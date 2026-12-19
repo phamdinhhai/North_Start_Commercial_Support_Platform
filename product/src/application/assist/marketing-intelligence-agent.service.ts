@@ -40,9 +40,9 @@ export interface MarketingCurrencyBucket {
   readonly provider: string;
   readonly currency: string;
   readonly campaignsCount: number;
-  readonly totalSpend: number;
-  readonly totalImpressions: number;
-  readonly totalClicks: number;
+  readonly totalSpend: number | null;
+  readonly totalImpressions: number | null;
+  readonly totalClicks: number | null;
   readonly weightedCtrPct: number | null;
   readonly incompleteRowsCount: number;
 }
@@ -147,7 +147,7 @@ export class MarketingIntelligenceAgentService {
 
       const bucketMap = new Map<string, {
         provider: string; currency: string; entities: Set<string>;
-        spend: number; impressions: number; clicks: number; incomplete: number;
+        spend: number; hasSpend: boolean; impressions: number; hasImpressions: boolean; clicks: number; hasClicks: boolean; incomplete: number;
       }>();
       const anomalyRows: MarketingAdsRowSummary[] = [];
 
@@ -156,12 +156,12 @@ export class MarketingIntelligenceAgentService {
         const key = `${row.provider}:${cur}`;
         const acc = bucketMap.get(key) ?? {
           provider: row.provider, currency: cur, entities: new Set<string>(),
-          spend: 0, impressions: 0, clicks: 0, incomplete: 0,
+          spend: 0, hasSpend: false, impressions: 0, hasImpressions: false, clicks: 0, hasClicks: false, incomplete: 0,
         };
         acc.entities.add(row.entityId);
-        if (typeof row.spend === 'number' && Number.isFinite(row.spend)) acc.spend += row.spend;
-        if (typeof row.impressions === 'number' && Number.isFinite(row.impressions)) acc.impressions += row.impressions;
-        if (typeof row.clicks === 'number' && Number.isFinite(row.clicks)) acc.clicks += row.clicks;
+        if (typeof row.spend === 'number' && Number.isFinite(row.spend)) { acc.spend += row.spend; acc.hasSpend = true; }
+        if (typeof row.impressions === 'number' && Number.isFinite(row.impressions)) { acc.impressions += row.impressions; acc.hasImpressions = true; }
+        if (typeof row.clicks === 'number' && Number.isFinite(row.clicks)) { acc.clicks += row.clicks; acc.hasClicks = true; }
         if (row.completeness !== 'complete') acc.incomplete += 1;
         bucketMap.set(key, acc);
 
@@ -179,10 +179,10 @@ export class MarketingIntelligenceAgentService {
           provider: b.provider,
           currency: b.currency,
           campaignsCount: b.entities.size,
-          totalSpend: Number(b.spend.toFixed(4)),
-          totalImpressions: b.impressions,
-          totalClicks: b.clicks,
-          weightedCtrPct: b.impressions > 0 ? Number(((b.clicks / b.impressions) * 100).toFixed(4)) : null,
+          totalSpend: b.hasSpend ? Number(b.spend.toFixed(4)) : null,
+          totalImpressions: b.hasImpressions ? b.impressions : null,
+          totalClicks: b.hasClicks ? b.clicks : null,
+          weightedCtrPct: b.hasImpressions && b.hasClicks && b.impressions > 0 ? Number(((b.clicks / b.impressions) * 100).toFixed(4)) : null,
           incompleteRowsCount: b.incomplete,
         }));
 

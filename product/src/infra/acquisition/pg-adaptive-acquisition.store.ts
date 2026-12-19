@@ -335,7 +335,8 @@ export class PgAdaptiveAcquisitionStore {
       readonly workerId: string;
       readonly fencingToken: number;
       readonly cursor: string;
-      readonly nextStatus: 'running' | 'partial' | 'completed';
+      readonly nextStatus: 'running' | 'partial' | 'completed' | 'failed';
+      readonly failureReason?: string | null;
       readonly executionReceipt?: Readonly<Record<string, unknown>>;
     },
   ): Promise<DurableAdaptiveJob> {
@@ -361,9 +362,12 @@ export class PgAdaptiveAcquisitionStore {
       }
       const nowIso = new Date(nowMs).toISOString();
       const finished = input.nextStatus === 'completed';
+      const failed = input.nextStatus === 'failed';
+      const releaseLease = finished || failed;
       const updated = (await tx.query<JobRow>(
         `UPDATE adaptive_acquisition_job
             SET status=$3, checkpoint_cursor=$4, execution_receipt=COALESCE($5::jsonb, execution_receipt),
+                last_error=CASE WHEN $8::text IS NOT NULL THEN $8::text ELSE last_error END,
                 lease_owner=CASE WHEN $6 THEN NULL ELSE lease_owner END,
                 lease_expires_at=CASE WHEN $6 THEN NULL ELSE lease_expires_at END,
                 finished_at=CASE WHEN $6 THEN $7::timestamptz ELSE finished_at END,
@@ -371,13 +375,19 @@ export class PgAdaptiveAcquisitionStore {
           WHERE job_id=$1 AND workspace_id=$2 RETURNING *`,
         [
           input.jobId, auth.workspaceId, input.nextStatus, input.cursor,
-          input.executionReceipt ? JSON.stringify(input.executionReceipt) : null, finished, nowIso,
+          input.executionReceipt ? JSON.stringify(input.executionReceipt) : null, releaseLease, nowIso,
+          failed ? (input.failureReason ?? 'JOB_FAILED') : null,
         ],
       )).rows[0]!;
       if (finished) {
         await tx.query(
           `UPDATE adaptive_acquisition_route SET last_success_at=$3, last_failure_reason=NULL, updated_at=$3 WHERE workspace_id=$1 AND route_id=$2`,
           [auth.workspaceId, row.route_id, nowIso],
+        );
+      } else if (failed) {
+        await tx.query(
+          `UPDATE adaptive_acquisition_route SET last_failure_reason=$3, updated_at=$4 WHERE workspace_id=$1 AND route_id=$2`,
+          [auth.workspaceId, row.route_id, input.failureReason ?? 'JOB_FAILED', nowIso],
         );
       }
       return mapJob(updated);

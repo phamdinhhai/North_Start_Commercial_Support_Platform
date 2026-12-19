@@ -5,6 +5,7 @@ import {
   deriveOrderStatusFromCorroboratedPayments,
 } from '../../domain/revenue/revenue-calculator';
 import { computeItemizedTotals } from '../../domain/revenue/revenue-w1';
+import { EXACT_ATTRIBUTION_MODEL_VERSION } from '../../domain/revenue/exact-attribution-contract';
 import {
   ATTRIBUTION_MODEL_VERSION,
   type AttributionRecord,
@@ -76,9 +77,9 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
         [workspaceId, order.id],
       ),
       tx.query<AttributionRecordRow>(
-        `SELECT * FROM attribution_record WHERE workspace_id = $1 AND order_id = $2::uuid AND model_version = $3
-          ORDER BY ${ATTRIBUTION_CAUSAL_ORDER_DESC} LIMIT 1`,
-        [workspaceId, order.id, ATTRIBUTION_MODEL_VERSION],
+        `SELECT * FROM attribution_record WHERE workspace_id = $1 AND order_id = $2::uuid AND model_version IN ($3, $4)
+          ORDER BY (model_version = $4) DESC, ${ATTRIBUTION_CAUSAL_ORDER_DESC} LIMIT 1`,
+        [workspaceId, order.id, ATTRIBUTION_MODEL_VERSION, EXACT_ATTRIBUTION_MODEL_VERSION],
       ),
       loadPgOrderLineItemsMap(tx, workspaceId, [order.id]),
     ]);
@@ -122,9 +123,9 @@ export class PgRevenueContinuityStore implements RevenueContinuityStore {
       ),
       this.db.query<AttributionRecordRow>(
         `SELECT DISTINCT ON (order_id) * FROM attribution_record
-          WHERE workspace_id = $1 AND order_id = ANY($2::uuid[]) AND model_version = $3
-          ORDER BY order_id, ${ATTRIBUTION_CAUSAL_ORDER_DESC}`,
-        [workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION],
+          WHERE workspace_id = $1 AND order_id = ANY($2::uuid[]) AND model_version IN ($3, $4)
+          ORDER BY order_id, (model_version = $4) DESC, ${ATTRIBUTION_CAUSAL_ORDER_DESC}`,
+        [workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION, EXACT_ATTRIBUTION_MODEL_VERSION],
       ),
       loadPgOrderLineItemsMap(this.db, workspaceId, orderIds),
     ]);

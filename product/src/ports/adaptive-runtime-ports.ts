@@ -68,6 +68,8 @@ export interface AdaptiveAcquisitionStorePort {
       readonly requiredScopes?: readonly string[];
       readonly operation?: string;
       readonly dataCategory?: string;
+      readonly reserveRequests?: number;
+      readonly reserveBytes?: number;
     },
   ): Promise<DurableAdaptiveJob>;
   advanceCheckpoint(
@@ -77,7 +79,8 @@ export interface AdaptiveAcquisitionStorePort {
       readonly workerId: string;
       readonly fencingToken: number;
       readonly cursor: string;
-      readonly nextStatus: 'running' | 'partial' | 'completed';
+      readonly nextStatus: 'running' | 'partial' | 'completed' | 'failed';
+      readonly failureReason?: string | null;
       readonly executionReceipt?: Readonly<Record<string, unknown>>;
     },
   ): Promise<DurableAdaptiveJob>;
@@ -204,6 +207,8 @@ export interface CrossRouteReconciledView {
   readonly accountOrResource?: string;
   readonly objectType: string;
   readonly partitionDay?: string | null;
+  readonly latestEffectiveAt?: string;
+  readonly fieldProvenance?: Readonly<Record<string, { readonly authorityPrecedence?: number }>>;
   readonly resolvedFields: Readonly<Record<string, RevisionFieldValue>>;
   readonly conflicts: readonly RevisionFieldConflict[];
   readonly hasVisibleConflict: boolean;

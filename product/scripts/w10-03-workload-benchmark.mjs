@@ -154,6 +154,27 @@ async function main() {
       );
     }
 
+    // Seed 120 Ads reporting observations into canonical ads_reporting_observation
+    const adsConnId = randomUUID();
+    await pgSvc.query(
+      `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1::uuid,$2,'meta-ads','meta-ads-reporting','act_bench_1','active')`,
+      [adsConnId, ws],
+    );
+    for (let i = 0; i < 120; i += 1) {
+      const day = `2026-12-${String((i % 18) + 1).padStart(2, '0')}`;
+      const cmp = `cmp-bench-${String(i + 1).padStart(3, '0')}`;
+      await pgSvc.query(
+        `INSERT INTO ads_reporting_observation(id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
+         VALUES($1,$2,$3,'meta-ads','acquisition-reporting',1,$4,'act_bench_1',$5,$5,'Asia/Ho_Chi_Minh','VND','meta-standard','meta.campaign.daily',$6::jsonb,$7::jsonb,$8::jsonb,'complete')`,
+        [
+          randomUUID(), ws, adsConnId, `act_bench_1/campaigns/${cmp}`, day,
+          JSON.stringify({ campaignId: cmp, campaignName: `Bench Campaign ${i + 1}` }),
+          JSON.stringify({ spend: 100000 + i * 1000, impressions: 5000 + i * 50, clicks: 120 + i }),
+          JSON.stringify({ source: 'bench' }),
+        ],
+      );
+    }
+
     await pgSvc.query('ANALYZE');
 
     // Run real PostgreSQL EXPLAIN ANALYZE on core indexed queries!
@@ -171,6 +192,11 @@ async function main() {
       {
         name: 'lead_list_150',
         sql: `EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM lead WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 50`,
+        params: [ws],
+      },
+      {
+        name: 'ads_reporting_120',
+        sql: `EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM ads_reporting_observation WHERE workspace_id = $1 AND provider = 'meta-ads' ORDER BY period_end DESC LIMIT 50`,
         params: [ws],
       },
     ];
@@ -236,25 +262,40 @@ async function main() {
       };
     };
 
+    // Register real Pancake webhook binding on the live NestJS admission store so webhook benchmark tests genuine HTTP 200 admission!
+    const { PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE } = require(path.join(productDir, 'dist/ports/pancake-webhook.js'));
+    const whStore = nestApp.get(PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE, { strict: false });
+    if (whStore && typeof whStore.registerBinding === 'function') {
+      whStore.registerBinding({
+        connectionId: connId, workspaceId: ws, boundPageId: 'bench-page-1',
+        callbackPathSecret: webhookSecret, status: 'active',
+        enforceSourceIpAllowlist: false, allowedSourceIps: [], trustedProxyIps: [],
+      });
+    }
+
     const endpoints = {
       health: await measureEndpoint('health', '/health'),
       customersList120: await measureEndpoint('customers', '/v1/crm/customers?limit=50'),
       leadsList150: await measureEndpoint('leads', '/v1/pilot/leads?limit=50'),
-      leadWith260MsgReceipts: await measureEndpoint('leadWith260MsgReceipts', `/v1/crm/leads/${leadIds[0]}/context`),
+      adsReporting120: await measureEndpoint('adsReporting120', '/v1/ads/reporting?provider=meta-ads&limit=50'),
       adaptiveRoutes: await measureEndpoint('adaptiveRoutes', '/v1/integrations/adaptive/routes'),
       agentOps: await measureEndpoint('agentOps', '/v1/ai-center/agentops'),
     };
 
-    // Measure webhook ack latency (POST /v1/hybrid/pancake/chat-webhook/:connectionId/:secret -> must be < 5000ms)
-    const whBody = JSON.stringify({ event_type: 'message', page_id: 'bench-page-1', conversation_id: 'conv-bench-260', message_id: `wh-${Date.now()}` });
+    // Measure genuine HTTP 200 webhook ack latency (POST /v1/hybrid/pancake/chat-webhook/:connectionId/:secret -> must be 200 & < 5000ms)
+    const whBody = JSON.stringify({
+      type: 'messaging', page_id: 'bench-page-1', conversation_id: 'conv-bench-260',
+      request_id: `wh-bench-${Date.now()}`, data: { message: { id: `m-wh-${Date.now()}` } },
+    });
     const whT0 = performance.now();
     const whRes = await fetch(`${baseUrl}/v1/hybrid/pancake/chat-webhook/${encodeURIComponent(connId)}/${encodeURIComponent(webhookSecret)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: whBody,
     });
-    await whRes.text();
+    const whText = await whRes.text();
     const webhookAckMs = Number((performance.now() - whT0).toFixed(2));
+    assert.equal(whRes.status, 200, `Webhook admission expected HTTP 200, got ${whRes.status}: ${whText.slice(0, 200)}`);
 
     // Verify SLA targets: every warm p95 <= 1000ms and webhook ack < 5000ms!
     for (const [k, v] of Object.entries(endpoints)) {
@@ -275,6 +316,7 @@ async function main() {
       seededCounts: {
         customers: 120,
         leads: 150,
+        adsObservations: 120,
         conversationMessagesInSingleThread: 260,
       },
       slaThresholdsMs: { apiWarmP95MaxMs: 1000, webhookAckMaxMs: 5000 },

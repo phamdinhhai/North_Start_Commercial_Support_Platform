@@ -31,7 +31,7 @@
       "agent_preparation": "Prepare smallest calibration and bounded acquisition on exact SHA, safe receipt masking, native UI comparator and disposable staging. Packet reference: 1 Page, Dec 4–17 2026 ICT, 40 GET incl. <=3 probe, <=25 conversations, <=300 messages, <=10 MB, <=4 calls/s/Page, concurrency 1, no binary.",
       "owner_action": "Confirm actual Page and exact field/date/operation scope; secure independent Page token if needed; explicit packet approval and source comparison evidence.",
       "post_approval": "Calibrate using approved probe; ambiguous remains partial. Reconcile bounded native data; repair any failed engineering criterion. No ongoing sync.",
-      "packet_ref": "docs/reports/unified-runtime-closure/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -48,7 +48,7 @@
       "agent_preparation": "Exact independent System User credential route; same account/date/currency/timezone/grain CSV comparator, candidate and staging; reference packet 11–17 Dec 2026, 30 GET, 15 MB, 100 campaigns, 250 daily rows, concurrency 1; no forms/POST/media.",
       "owner_action": "Confirm account and grant; supply matching Ads Manager export securely.",
       "post_approval": "Execute bounded approved GET, reconcile eligible subset and UI/PG/CSV; no operational sync.",
-      "packet_ref": "docs/reports/unified-runtime-closure/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -65,7 +65,7 @@
       "agent_preparation": "Direct OAuth and MCP separated; reference packet 11–17 Dec 2026 advertiser timezone, 25 GET, 15 MB, 100 campaigns, 200 rows, concurrency 1. Prepare matching CSV.",
       "owner_action": "Supply compatible independent direct token, or resolve incident and approve separately specified MCP route; confirm advertiser and matching CSV.",
       "post_approval": "Execute only approved route; no automatic switch or expanded scope.",
-      "packet_ref": "docs/reports/unified-runtime-closure/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -81,7 +81,7 @@
       "agent_preparation": "Prepare allowlisted pinned-IP retrieval, exact qualifying references from approved Packet 1, per-file <=5 MB, <=10 assets/15 GET/25 MB total, concurrency 1, 24h TTL.",
       "owner_action": "After reference acquisition, approve exact media scope separately.",
       "post_approval": "Retrieve and validate authorized assets; verify role access/revoke/cleanup. No indefinite retention.",
-      "packet_ref": "docs/reports/unified-runtime-closure/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -109,7 +109,7 @@
       "agent_preparation": "Split into separate packets per stream, resource, API method, field and purpose (notes/stats/posts/calls/staff, POS Shop, CRM import, lead-form Page, media, report creation POST, subscription).",
       "owner_action": "Approve only each independently enumerated packet needed by pilot; authorize data categories and operations explicitly.",
       "post_approval": "No blanket approval of O-EXTRA; run each scoped grant and report limitations separately.",
-      "packet_ref": "docs/reports/unified-runtime-closure/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -158,7 +158,7 @@
       "agent_preparation": "Pin model/capability/isolated synthetic-only AI Lab, vendor hard cap, sealed eval, dedicated credential, no customer egress; preserve approved envelope only if packet retains it.",
       "owner_action": "Approve exact model, synthetic-only scope, vendor cap and budget; secure credential entry.",
       "post_approval": "Run only approved qualification; reconcile usage and fresh independent quality results. Customer data use separate.",
-      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "packet_ref": "docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -186,7 +186,7 @@
       "agent_preparation": "Prepare W2 business policy and execution scope, synthetic rehearsal and rollback.",
       "owner_action": "Approve applicable business policy and separately authorize external financial actions.",
       "post_approval": "Execute approved scope only; reconcile exact financial effects.",
-      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W2-FINANCE-DECISION-PACKAGE.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
@@ -200,7 +200,7 @@
       "agent_preparation": "Prepare W3 scope, synthetic order/inventory/fulfillment rehearsal, roles and rollback.",
       "owner_action": "Approve applicable business policy and separately authorize external fulfillment actions.",
       "post_approval": "Execute approved scope only; verify order/stock transitions.",
-      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W3-FULFILLMENT-CS-DECISION-PACKAGE.md",
       "decision_ref": null,
       "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },

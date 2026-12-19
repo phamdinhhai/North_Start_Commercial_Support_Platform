@@ -110,12 +110,13 @@ async function setupFixture() {
 }
 
 describe('DurableAgentRuntimeService (AIP-05 & AUT-T03 / AG-06)', () => {
-  it('lists all 4 catalog agents for authenticated non-demo roles and denies unauth/demo', async () => {
+  it('lists all 5 catalog agents for authenticated non-demo roles and denies unauth/demo', async () => {
     const { service } = await setupFixture();
     const catalog = service.listAgentCatalog(viewer);
     expect(catalog.map((c) => c.agentId)).toEqual([
       'AG-03_MANAGER_OPS_COPILOT',
       'AG-04_CUSTOMER_INTELLIGENCE',
+      'AG-05_MARKETING_INTELLIGENCE',
       'AG-06_SALES_FOLLOWUP_AGENT',
       'AG-09_KNOWLEDGE_STEWARD',
     ]);

@@ -148,8 +148,8 @@ describePg('W03/W04/W01-09 Native Meta/TikTok Async Reports, Lead Task POST Gati
     });
     expect(outcome).toMatchObject({ provider: 'meta-ads', taskId: 'meta-run-77', status: 'COMPLETED', pollsUsed: 2, rowsAcquired: 2, rowsPersisted: 2, leadsCreated: 0 });
 
-    const r1 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:meta-run-77:cmp-m1:2026-12-15');
-    const r2 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:meta-run-77:cmp-m2:2026-12-15');
+    const r1 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:cmp-m1:2026-12-15');
+    const r2 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:cmp-m2:2026-12-15');
     const nativeCsv = [
       'date,campaign_id,currency,spend,impressions,clicks,conversions',
       '2026-12-15,cmp-m1,VND,1500000.50,25000,410,12',

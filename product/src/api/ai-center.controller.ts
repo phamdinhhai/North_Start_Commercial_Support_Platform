@@ -279,9 +279,11 @@ export class AiCenterController {
   ) {
     return this.run(headers, async (ctx) => {
       if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
-      const capability = typeof body?.capability === 'string' && body.capability.trim()
-        ? (body.capability.trim() as 'structured_output' | 'tool_calling' | 'text_generation')
-        : undefined;
+      const rawCap = typeof body?.capability === 'string' ? body.capability.trim() : '';
+      if (rawCap && rawCap !== 'structured_output' && rawCap !== 'tool_calling' && rawCap !== 'text_generation') {
+        throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'capability must be structured_output, tool_calling, or text_generation');
+      }
+      const capability = rawCap ? (rawCap as 'structured_output' | 'tool_calling' | 'text_generation') : undefined;
       return this.modelManagement.qualifyModel(ctx, connectionId, modelId, capability ? { capability } : undefined);
     });
   }

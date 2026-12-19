@@ -6,6 +6,7 @@ import type { PancakeCurrentCountMode } from './pancake-resumable-history.helper
 import { normalizeTimestamp } from './pancake-token-normalize';
 
 export const PANCAKE_CALIBRATION_NATIVE_KEY = 'calibration:current_count:v1';
+export const PANCAKE_CALIBRATION_OFFLINE_NATIVE_KEY = 'calibration:current_count:offline_fixture:v1';
 export const PANCAKE_CALIBRATION_PROTOCOL_VERSION = 'pancake_public_api_v1';
 export const DEFAULT_CALIBRATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -13,6 +14,7 @@ export interface PancakeCalibrationEvidence {
   readonly workspaceId: string;
   readonly pageId: string;
   readonly protocolVersion: string;
+  readonly executionMode?: 'live_authorized' | 'offline_fixture';
   readonly grantId: string | null;
   readonly probeReceiptIds: readonly string[];
   readonly verifiedMode: Exclude<PancakeCurrentCountMode, 'uncalibrated_single_page'>;
@@ -158,6 +160,7 @@ export async function executeServerPancakeCalibrationProbe(params: {
   readonly conversationId: string;
   readonly reportedMessageCount: number;
   readonly grantId: string | null;
+  readonly executionMode?: 'live_authorized' | 'offline_fixture';
   readonly fetchMessagesPage: (currentCount: number) => Promise<{
     readonly messages: readonly Record<string, unknown>[];
     readonly messageCount?: number | null;
@@ -214,6 +217,7 @@ export async function executeServerPancakeCalibrationProbe(params: {
   const evidence = await recordPancakeCalibrationEvidence(params.reconciler, params.actor, params.routeId, {
     pageId: params.pageId,
     protocolVersion: PANCAKE_CALIBRATION_PROTOCOL_VERSION,
+    executionMode: params.executionMode,
     grantId: params.grantId,
     probeReceiptIds,
     verifiedMode: verdict.mode,
@@ -253,6 +257,11 @@ export async function recordPancakeCalibrationEvidence(
   }
   const protocolVersion = evidence.protocolVersion ?? PANCAKE_CALIBRATION_PROTOCOL_VERSION;
   const grantId = evidence.grantId ?? null;
+  const executionMode: 'live_authorized' | 'offline_fixture' =
+    evidence.executionMode ?? (grantId ? 'live_authorized' : 'offline_fixture');
+  const nativeKey = executionMode === 'offline_fixture'
+    ? PANCAKE_CALIBRATION_OFFLINE_NATIVE_KEY
+    : PANCAKE_CALIBRATION_NATIVE_KEY;
   const probeReceiptIds = Object.freeze([...(evidence.probeReceiptIds ?? [])]);
   const calibratedMs = Date.parse(evidence.calibratedAt);
   const expiresAt = evidence.expiresAt ?? new Date((Number.isFinite(calibratedMs) ? calibratedMs : Date.now()) + DEFAULT_CALIBRATION_TTL_MS).toISOString();
@@ -264,15 +273,16 @@ export async function recordPancakeCalibrationEvidence(
     provider: 'pancake',
     accountOrResource: evidence.pageId,
     objectType: 'conversation_message',
-    nativeKey: PANCAKE_CALIBRATION_NATIVE_KEY,
+    nativeKey,
     partitionDay: evidence.calibratedAt.slice(0, 10),
     occurredAt: evidence.calibratedAt,
     effectiveAt: evidence.calibratedAt,
-    sourceVersion: `cal:${evidence.verifiedMode}:${evidence.evidenceDigest.slice(0, 16)}`,
+    sourceVersion: `cal:${executionMode}:${evidence.verifiedMode}:${evidence.evidenceDigest.slice(0, 16)}`,
     lifecycleAction: 'upsert',
     fields: {
       calibrationKind: 'pancake_current_count',
       protocolVersion,
+      executionMode,
       grantId: grantId ?? '__UNBOUND__',
       verifiedMode: evidence.verifiedMode,
       probeConversationId: evidence.probeConversationId,
@@ -286,12 +296,13 @@ export async function recordPancakeCalibrationEvidence(
       expiresAt,
       evidenceDigest: evidence.evidenceDigest,
     },
-    rawPayload: { ...evidence, protocolVersion, grantId, probeReceiptIds, expiresAt, workspaceId: actor.workspaceId },
+    rawPayload: { ...evidence, protocolVersion, executionMode, grantId, probeReceiptIds, expiresAt, workspaceId: actor.workspaceId },
   });
   return Object.freeze({
     ...evidence,
     workspaceId: actor.workspaceId,
     protocolVersion,
+    executionMode,
     grantId,
     probeReceiptIds,
     expiresAt,
@@ -299,8 +310,8 @@ export async function recordPancakeCalibrationEvidence(
 }
 
 /**
- * Loads server-verified Pancake `current_count` calibration mode for `(workspaceId, pageId)` from PostgreSQL.
- * Returns `null` if missing, malformed, protocol-mismatched, or expired.
+ * Loads server-verified LIVE Pancake `current_count` calibration mode for `(workspaceId, pageId)` from PostgreSQL.
+ * Strictly refuses `offline_fixture`, unbound (`grantId = null`), malformed, protocol-mismatched, or expired evidence (W02-17 AC2).
  */
 export async function loadVerifiedPancakeCalibrationMode(
   reconciler: CrossRouteReconcilerPort,
@@ -314,7 +325,12 @@ export async function loadVerifiedPancakeCalibrationMode(
   const mode = rec.resolvedFields.verifiedMode;
   const disjoint = Number(rec.resolvedFields.probeDisjointCount ?? 0);
   const protocolVersion = rec.resolvedFields.protocolVersion;
+  const executionMode = rec.resolvedFields.executionMode;
+  const grantId = rec.resolvedFields.grantId;
   if (protocolVersion !== PANCAKE_CALIBRATION_PROTOCOL_VERSION) {
+    return null;
+  }
+  if (executionMode !== 'live_authorized' || typeof grantId !== 'string' || !grantId.trim() || grantId === '__UNBOUND__') {
     return null;
   }
   const expiresAt = typeof rec.resolvedFields.expiresAt === 'string' ? Date.parse(rec.resolvedFields.expiresAt) : NaN;

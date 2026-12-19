@@ -524,7 +524,7 @@ async function main() {
           body: JSON.stringify({}),
         }),
       ]);
-      return { role: sess.role, agentsStatus: agentsRes.status, modelsStatus: modelsRes.status, ag05Status: ag05Res.status };
+      return { role: sess.context?.role ?? sess.role ?? null, agentsStatus: agentsRes.status, modelsStatus: modelsRes.status, ag05Status: ag05Res.status };
     });
     assert.equal(rbacProbe.role, 'sales');
     assert.equal(rbacProbe.agentsStatus, 200);

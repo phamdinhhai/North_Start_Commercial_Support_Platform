@@ -223,6 +223,9 @@ suite('W07-03 Core Brain Scope Revalidation & W08-03/W08-04 Marketing Intelligen
     });
     const catalog = runtimeSvc.listAgentCatalog(manager);
     expect(catalog.some((a) => a.agentId === 'AG-05_MARKETING_INTELLIGENCE')).toBe(true);
+    // RBAC & no-fallthrough guard on generic runAgent for AG-05_MARKETING_INTELLIGENCE
+    await expect(runtimeSvc.runAgent(sales, 'AG-05_MARKETING_INTELLIGENCE')).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(runtimeSvc.runAgent(manager, 'AG-05_MARKETING_INTELLIGENCE')).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
     const metrics = await runtimeSvc.getAgentOpsMetrics(manager);
     expect(metrics.totalRuns).toBeGreaterThanOrEqual(3);
     expect(metrics.proposalsByStatus.pending_review).toBe(2);

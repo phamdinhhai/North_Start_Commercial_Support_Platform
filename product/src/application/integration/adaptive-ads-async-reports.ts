@@ -162,7 +162,7 @@ export async function executeMetaAsyncInsightsReport(params: {
       await params.reconciler.ingest(params.actor, {
         routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
         provider: 'meta-ads', accountOrResource: adAccountId, objectType: 'ads_reporting_observation',
-        nativeKey: `async:${reportRunId}:${cid}:${day}`, partitionDay: day,
+        nativeKey: `async:${cid}:${day}`, partitionDay: day,
         occurredAt: `${day}T00:00:00.000Z`, effectiveAt: nowIso,
         sourceVersion: stableVer('meta-async', fields), lifecycleAction: 'upsert',
         fields, rawPayload: row,
@@ -300,7 +300,7 @@ export async function executeTikTokAsyncReportTask(params: {
     await params.reconciler.ingest(params.actor, {
       routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
       provider: 'tiktok-ads', accountOrResource: advertiserId, objectType: 'ads_reporting_observation',
-      nativeKey: `async:${taskId}:${cid}:${day}`, partitionDay: day,
+      nativeKey: `async:${cid}:${day}`, partitionDay: day,
       occurredAt: `${day}T00:00:00.000Z`, effectiveAt: nowIso,
       sourceVersion: stableVer('tt-async', fields), lifecycleAction: 'upsert',
       fields, rawPayload: row,
@@ -313,10 +313,29 @@ export async function executeTikTokAsyncReportTask(params: {
   return Object.freeze({ provider: 'tiktok-ads', taskId, status: 'COMPLETED', pollsUsed, pagesFetched: 1, nextAfterCursor: null, resumedExistingTask, rowsAcquired: downloadRows.length, rowsPersisted, leadsCreated: 0 });
 }
 
+function parseProviderTimestamp(raw: unknown): string | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    const ms = raw >= 1e11 ? raw : raw * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^\d{10,13}$/.test(trimmed)) {
+      const n = Number(trimmed);
+      const ms = trimmed.length >= 13 ? n : n * 1000;
+      const d = new Date(ms);
+      return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    }
+    return normalizeTimestamp(trimmed);
+  }
+  return null;
+}
+
 /**
  * W04-07 Native TikTok Instant Form Lead Task Create & Download (`POST /open_api/v1.3/page/lead/task/`
- * -> download). Strictly gated by `lead_task_create`, normalizes `row.create_time` for truthful
- * `occurredAt`, masks PII when `allowContactPii === false`, and creates ZERO commercial Leads (I-01).
+ * -> download). Strictly gated by `lead_task_create`, normalizes `row.create_time` (ISO or Unix epoch)
+ * for truthful `occurredAt`, masks PII when `allowContactPii === false`, and creates ZERO commercial Leads (I-01).
  */
 export async function executeTikTokLeadTaskDownload(params: {
   readonly actor: AuthContext;
@@ -373,7 +392,7 @@ export async function executeTikTokLeadTaskDownload(params: {
     const leadSubmissionId = String(row.lead_id ?? row.id ?? '').trim();
     if (!leadSubmissionId) continue;
     const safeRow = allowPii ? row : redactPiiRecursive(row, maskedPaths, `tt_lead.${leadSubmissionId}`);
-    const sourceCreatedAt = normalizeTimestamp(row.create_time ?? row.created_at);
+    const sourceCreatedAt = parseProviderTimestamp(row.create_time ?? row.created_at);
     const occurredAt = sourceCreatedAt ?? nowIso;
     await params.reconciler.ingest(params.actor, {
       routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,

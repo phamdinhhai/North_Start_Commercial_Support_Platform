@@ -105,17 +105,27 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     },
     {
       provide: CoreBrainService,
-      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER, DURABLE_AGENT_RUNTIME_STORE],
+      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER, DURABLE_AGENT_RUNTIME_STORE, PostgresService],
       useFactory: (
         agents: CommercialIntelligenceAgentsService,
         modelManagement: ModelManagementService,
         fallback: ModelProvider,
         runtimeStore: DurableAgentRuntimeStore,
+        db: PostgresService,
       ) => new CoreBrainService({
         tools: agents.toolRegistry,
         providerResolver: modelManagement,
         fallbackProvider: fallback,
         durableRuntimeStore: runtimeStore,
+        revalidateActorScope: async (actor) => {
+          if (resolvePilotStoreMode() !== 'postgres' || resolveAuthMode() !== 'oidc') return true;
+          const r = await db.query<{ readonly n: string }>(
+            `SELECT count(*)::text AS n FROM memberships m JOIN platform_user u ON u.id = m.user_id
+              WHERE m.workspace_id = $1 AND m.user_id::text = $2 AND m.status = 'active' AND u.status = 'active'`,
+            [actor.workspaceId, actor.userId],
+          );
+          return Number(r.rows[0]?.n ?? 0) > 0;
+        },
       }),
     },
     {

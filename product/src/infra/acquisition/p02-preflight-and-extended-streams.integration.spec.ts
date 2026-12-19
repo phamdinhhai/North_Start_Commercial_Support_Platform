@@ -143,6 +143,7 @@ suite('§1 & §3 Live Preflight Residual Closure, Durable Customer Directory, Mu
       pageId, verifiedMode: 'backward_index_from_total', probeConversationId: 'conv-45',
       probeMessageCount: 45, probePage0Count: 30, probePage1Count: 15, probeDisjointCount: 15, probeRequestsUsed: 3,
       calibratedAt: '2026-12-18T12:00:00.000Z', evidenceDigest: createHash('sha256').update('probe-45').digest('hex'),
+      executionMode: 'live_authorized', grantId: grant.grantId,
     });
 
     // 4. AFTER restart (fresh DB pool): caller mismatch rejected (`403 PANCAKE_CALIBRATION_MODE_MISMATCH`), valid dispatch uses server-bound mode & retrieves all 45!

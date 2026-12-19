@@ -314,7 +314,7 @@ export class CoreBrainService {
     try {
       const planStart = this.clock().getTime();
       const planResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: `Create a bounded commercial plan. Authorized read-only tools: ${[...authorizedToolIds].join(', ')}. Select one authorized read-only tool and optional follow-up steps (max ${maxSteps}). Never invent IDs or permissions.`,
         userPrompt: input.question, evidence: [], outputContract: PLAN_CONTRACT,
       });
@@ -341,7 +341,7 @@ export class CoreBrainService {
         if (!nextStep && plan.needsIterativeRefinement && !refined && toolResults.length > 0) {
           refined = true;
           const refineResult = await provider.generateStructured({
-            context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 400, requireEvidenceCitations: true, draftOnly: true },
+            context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 400, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
             systemPrompt: `Inspect prior tool evidence and select one bounded next read-only tool from: ${[...authorizedToolIds].join(', ')}.`,
             userPrompt: JSON.stringify({ question: input.question, priorResults: toolResults.map((r) => ({ toolId: r.toolId, data: r.data })) }),
             evidence: evidenceSnippets, outputContract: PLAN_CONTRACT,
@@ -378,7 +378,7 @@ export class CoreBrainService {
       this.checkNotCancelled(input.signal);
       const synthStart = this.clock().getTime();
       const answerResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 700, requireEvidenceCitations: true, draftOnly: true },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: requestId, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 700, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: 'Synthesize a concise grounded commercial answer. Cite the supplied tool evidence. Use ONLY numbers present in tool evidence. Do not claim mutations or approvals.',
         userPrompt: JSON.stringify({ question: input.question, plan: responsePlan, results: toolResults.map((r, i) => ({ step: i + 1, toolId: r.toolId, data: r.data })) }),
         evidence: evidenceSnippets, outputContract: ANSWER_CONTRACT,

@@ -21,6 +21,7 @@ import { AdaptiveRuntimeExtensionsService } from '../../application/integration/
 import { AdaptiveAcquisitionController } from '../../api/adaptive-acquisition.controller';
 import { parseDecimalToScaledInt } from '../../application/integration/native-export-reconciler';
 import { mapPancakeMessagesResponseContext } from '../../application/integration/pancake-native-customer-context';
+import { loadVerifiedPancakeCalibrationMode } from '../../application/integration/pancake-calibration.service';
 
 const DB_URL = process.env.TEST_DATABASE_URL;
 const describePg = DB_URL ? describe : describe.skip;
@@ -146,13 +147,14 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
       freshnessTargetMinutes: 15, unavailableReason: null, connectionId: null, authorizationGrantRef: null,
     });
 
-    // 1. Server-side calibration via HTTP controller (<=3 GETs)
+    // 1. Server-side calibration via HTTP controller (offline_fixture) -> NEVER accepted as live calibration (B-04 / W02-17 AC2)!
     const cal = await ctrl.calibratePancake({ 'x-actor': 'admin' }, {
       routeId: 'pk-rt-1', baseUrl: loopbackBase, executionMode: 'offline_fixture',
       conversationId: 'conv-45', reportedMessageCount: 45,
     });
     expect(cal.mode).toBe('offset_from_newest');
     expect(cal.outboundRequestsCount).toBe(3);
+    expect(await loadVerifiedPancakeCalibrationMode(rec, admin, 'pg-rt-1')).toBeNull();
 
     // 2. Resumable multi-page posts via HTTP controller (pageSize=2, maxPages=1 -> partial -> resume -> completed)
     const p1 = await ctrl.runPancakeExtended({ 'x-actor': 'admin' }, {
@@ -202,7 +204,7 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
   });
 
   it('W03-08, W01-09 & W01-08: runs resumable Meta Async Insights into canonical PgAdsReportingStore, reconciles duplicate-key CSV with 9-decimal BigInt precision, and enforces hardened gap-repair scope checks', async () => {
-    const { ws, admin, gov, acq, src, broker, liveAdsAuthority, adsStore, ctrl } = await setupStack('ws-ext-ads');
+    const { ws, admin, gov, acq, rec, src, broker, liveAdsAuthority, adsStore, ctrl } = await setupStack('ws-ext-ads');
     const conn = await src.createConnection(admin, { provider: 'meta-ads', route: 'meta-ads-live', pageId: 'act_9099' });
     const storedCred = await broker.store(admin, {
       workspaceId: ws, connectionId: conn.id, connectorId: 'meta-system-user-token', resourceId: 'act_9099',
@@ -257,7 +259,16 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
     const canonicalObs = await adsStore.list(ws, { provider: 'meta-ads' });
     expect(canonicalObs.length).toBe(2);
 
-    // 4. PG16-backed CSV Reconciliation merges duplicate composite keys cleanly & rejects >9 decimals fail-closed
+    // 4. PG16-backed CSV Reconciliation merges duplicate composite keys cleanly, NEVER double-counts sync + async (B-03), & rejects >9 decimals fail-closed
+    await rec.ingest(admin, {
+      routeId: 'meta-sync-rt', routeFamily: 'official_rest_sdk_mcp', authorityPrecedence: 90,
+      provider: 'meta-ads', accountOrResource: 'act_9099', objectType: 'ads_reporting_observation',
+      nativeKey: 'sync:cmp-a1:2026-12-15', partitionDay: '2026-12-15',
+      occurredAt: '2026-12-15T00:00:00.000Z', effectiveAt: '2026-12-15T01:00:00.000Z',
+      sourceVersion: 'sync-v1', lifecycleAction: 'upsert',
+      fields: { entityId: 'cmp-a1', campaignId: 'cmp-a1', currency: 'VND', spend: '1000000.123456789', impressions: '10000', clicks: '200', conversions: '4' },
+      rawPayload: {},
+    });
     const csvWithDupes = [
       'date,campaign_id,currency,spend,impressions,clicks,conversions',
       '2026-12-15,cmp-a1,VND,600000.123456789,6000,120,2',
@@ -279,7 +290,7 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
       evidenceSummary: 'Verify Meta async rows arrived',
     });
     await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
-      expectedCanonicalKeys: ['meta-ads|ads_reporting_observation|act_9099|async:meta-run-resume-1:cmp-a1:2026-12-15'],
+      expectedCanonicalKeys: ['meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15'],
     })).rejects.toMatchObject({ status: 409 });
 
     await ctrl.approveProposal({ 'x-actor': 'reviewer' }, prop.proposalId);
@@ -291,9 +302,9 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
 
     const verified = await ctrl.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
       expectedCanonicalKeys: [
-        'meta-ads|ads_reporting_observation|act_9099|async:meta-run-resume-1:cmp-a1:2026-12-15',
-        'meta-ads|ads_reporting_observation|act_9099|async:meta-run-resume-1:cmp-a1:2026-12-15', // duplicate deduped!
-        'meta-ads|ads_reporting_observation|act_9099|async:meta-run-resume-1:cmp-a2:2026-12-15',
+        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15',
+        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15', // duplicate deduped!
+        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a2:2026-12-15',
       ],
     });
     expect(verified.gapStatus).toBe('DATA_GAP_RESOLVED');

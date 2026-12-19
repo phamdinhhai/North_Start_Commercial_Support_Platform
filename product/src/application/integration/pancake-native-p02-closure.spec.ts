@@ -251,6 +251,7 @@ describe('P02 Pancake Native Data Plane & Adaptive Dispatcher Closure (D01-D05, 
       pageId: 'page-live-01', verifiedMode: 'offset_from_newest', probeConversationId: 'conv-live-1',
       probeMessageCount: 31, probePage0Count: 30, probePage1Count: 1, probeDisjointCount: 1, probeRequestsUsed: 2,
       calibratedAt: '2026-12-18T08:00:00.000Z', evidenceDigest: 'p02-closure-cal',
+      executionMode: 'live_authorized', grantId: 'grant-live-cal-01',
     });
     rt.reconciled.length = 0;
 

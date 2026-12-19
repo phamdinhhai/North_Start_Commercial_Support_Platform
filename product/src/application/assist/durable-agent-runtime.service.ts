@@ -266,7 +266,10 @@ export class DurableAgentRuntimeService {
     const typedAgentId = agentId as DurableAgentId;
     if (typedAgentId === 'AG-06_SALES_FOLLOWUP_AGENT') return this.runSalesDailyBrief(actor, body);
 
-    const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
+    const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-05_MARKETING_INTELLIGENCE' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
+    if (typedAgentId === 'AG-05_MARKETING_INTELLIGENCE') {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/marketing-intelligence for AG-05_MARKETING_INTELLIGENCE');
+    }
     await this.assertNotKillSwitched(ctx.workspaceId);
     let inputSummary: Record<string, unknown> = {};
     if (typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE') {

@@ -79,6 +79,10 @@ def checks(reg, manifest, queue, verify_files: bool = True):
             errors.append(f'{o["id"]}: invalid decision state')
         if o['status'] in {'APPROVED_SCOPED', 'EXECUTED_VERIFIED'} and not (o.get('decision_ref') and o.get('packet_ref')):
             errors.append(f'{o["id"]}: missing actual scoped decision/packet references')
+        if verify_files and o.get('packet_ref'):
+            p_path = _resolve_repo_path(o['packet_ref'])
+            if p_path is None or not p_path.is_file():
+                errors.append(f'{o["id"]}: packet_ref does not exist on disk ({o["packet_ref"]})')
 
     # Validate evidence manifest entries & on-disk SHA-256 integrity
     review_text_cache = {}

@@ -163,14 +163,23 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
         ceiling = pre.remainingBytes;
       }
     }
-    const res = await this.fetcher(params.url, {
-      method: params.method,
-      headers: { accept: 'application/json', ...(params.method === 'POST' ? { 'content-type': 'application/json' } : {}), ...(params.headers ?? {}) },
-      body: params.method === 'POST' ? JSON.stringify(params.body ?? {}) : undefined,
-      redirect: 'error',
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
+    let res: Response;
+    try {
+      res = await this.fetcher(params.url, {
+        method: params.method,
+        headers: { accept: 'application/json', ...(params.method === 'POST' ? { 'content-type': 'application/json' } : {}), ...(params.headers ?? {}) },
+        body: params.method === 'POST' ? JSON.stringify(params.body ?? {}) : undefined,
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      const msg = scrubSecretText(error instanceof Error ? error.message : 'network error', params.secretToRedact);
+      throw new DurableAdaptiveError('PROVIDER_FETCH_FAILED', 502, msg);
+    }
     const bounded = await readBoundedResponseUtf8(res, ceiling);
+    if (params.secretToRedact && params.secretToRedact.length >= 6 && bounded.text.includes(params.secretToRedact)) {
+      throw new DurableAdaptiveError('PROVIDER_SECRET_ECHO_BLOCKED', 502, 'Provider echoed credential secret');
+    }
     params.stats.requests += 1;
     params.stats.bytes += bounded.bytes;
     if (mustMeter && bounded.bytes > 0) {
@@ -201,7 +210,8 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
 
     const result = await executeServerPancakeCalibrationProbe({
       actor, reconciler: this.reconciler, routeId: route.routeId, pageId: route.accountOrResource,
-      conversationId, reportedMessageCount, grantId: route.authorizationGrantRef,
+      conversationId, reportedMessageCount, grantId: executionMode === 'live_authorized' ? route.authorizationGrantRef : null,
+      executionMode,
       fetchMessagesPage: async (currentCount) => {
         const u = new URL(`/api/public_api/v1/pages/${encodeURIComponent(route.accountOrResource)}/conversations/${encodeURIComponent(conversationId)}/messages`, baseOrigin);
         if (executionMode === 'live_authorized') u.searchParams.set('page_access_token', token);
@@ -214,7 +224,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
         return { messages: Array.isArray(payload.messages) ? payload.messages : [], messageCount: typeof payload.message_count === 'number' ? payload.message_count : reportedMessageCount };
       },
     });
-    return { ...result, outboundRequestsCount: stats.requests, outboundBytesCount: stats.bytes };
+    return { ...result, executionMode, outboundRequestsCount: stats.requests, outboundBytesCount: stats.bytes };
   }
 
   /** W02-08/10/11/12 Real HTTP/composed resumable Pancake extended stream execution with PG16 checkpoints. */
@@ -226,6 +236,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
       throw new DurableAdaptiveError('INPUT_INVALID', 400, `Unsupported Pancake extended stream kind: ${kind}`);
     }
     const executionMode = input.executionMode === 'live_authorized' ? 'live_authorized' : 'offline_fixture';
+    const mustMeter = Boolean(input.enforceGrantMetering || executionMode === 'live_authorized');
     const baseOrigin = resolveOrigin('pancake', typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
     const connectionId = String(input.connectionId ?? route.connectionId ?? '');
     const workerId = String(input.workerId ?? 'adaptive-ext-worker');
@@ -233,31 +244,55 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const partitionDay = String(input.partitionDay ?? new Date().toISOString().slice(0, 10));
     const sinceSec = Number(input.sinceSec ?? Math.floor(Date.parse(`${partitionDay}T00:00:00Z`) / 1000));
     const untilSec = Number(input.untilSec ?? sinceSec + 86399);
+    if (!Number.isFinite(sinceSec) || !Number.isFinite(untilSec) || untilSec < sinceSec) {
+      throw new DurableAdaptiveError('INPUT_INVALID', 400, 'Invalid sinceSec/untilSec range');
+    }
+
+    const persistedGrant = route.authorizationGrantRef && this.governance.getGrant
+      ? await this.governance.getGrant(actor, route.authorizationGrantRef)
+      : null;
+    if (mustMeter && persistedGrant) {
+      const startDay = new Date(sinceSec * 1000).toISOString().slice(0, 10);
+      const endDay = new Date(untilSec * 1000).toISOString().slice(0, 10);
+      if ((persistedGrant.dateWindowStart && startDay < persistedGrant.dateWindowStart) ||
+          (persistedGrant.dateWindowEnd && endDay > persistedGrant.dateWindowEnd)) {
+        throw new DurableAdaptiveError('GRANT_DATE_WINDOW_EXCEEDED', 403, 'sinceSec/untilSec exceeds approved grant date window');
+      }
+    }
+    const allowContactPii = mustMeter
+      ? (input.allowContactPii === true && Boolean(persistedGrant?.allowedDataCategories.includes('customer_pii')))
+      : (input.allowContactPii === true && (persistedGrant ? persistedGrant.allowedDataCategories.includes('customer_pii') : true));
+
+    const dataCategory = kind === 'call_logs' ? 'call_logs_metadata'
+      : kind === 'statistics' ? 'page_statistics'
+        : kind === 'staff_performance' ? 'staff_performance' : 'page_posts';
     const existingJobId = typeof input.existingJobId === 'string' && input.existingJobId.trim() ? input.existingJobId.trim() : undefined;
 
     const jobId = existingJobId ?? (await this.acquisition.enqueueJob(actor, {
       routeId: route.routeId, mode: 'backfill', requiredScopes: ['messages.read'], executionMode, requestedBy: 'human_operator',
       partitionStart: partitionDay, partitionEnd: partitionDay, maxRetries: 5,
       idempotencySalt: typeof input.idempotencySalt === 'string' ? input.idempotencySalt : `${kind}:${partitionDay}`,
-      operation: 'backfill', dataCategory: kind === 'call_logs' ? 'call_logs_metadata' : 'page_posts',
+      operation: 'backfill', dataCategory,
     })).job.jobId;
-    const leased = await this.acquisition.claimLease(actor, jobId, workerId, { executionMode, requiredScopes: ['messages.read'] });
+    const leased = await this.acquisition.claimLease(actor, jobId, workerId, {
+      executionMode, requiredScopes: ['messages.read'], operation: 'backfill', dataCategory, reserveRequests: 0,
+    });
     const prev = leased.checkpointCursor ? JSON.parse(leased.checkpointCursor) as { nextPageNumber?: number; nextLastConversationId?: string | null } : {};
     const stats = { requests: 0, bytes: 0 };
 
     const outcome = await acquirePancakeExtendedStreamNative(kind, {
       actor, reconciler: this.reconciler, routeId: route.routeId, pageId: route.accountOrResource,
       baseOrigin, pageAccessToken: token, sinceSec, untilSec, partitionDay,
-      allowContactPii: input.allowContactPii === true,
+      allowContactPii,
       sipPackageId: typeof input.sipPackageId === 'string' ? input.sipPackageId : undefined,
       startPage: prev.nextPageNumber ?? (typeof input.startPage === 'number' ? input.startPage : 1),
       lastConversationId: prev.nextLastConversationId ?? (typeof input.lastConversationId === 'string' ? input.lastConversationId : null),
       maxPages: typeof input.maxPages === 'number' ? input.maxPages : 5,
       pageSize: typeof input.pageSize === 'number' ? input.pageSize : 30,
-      meteredGetJson: async <T>(url: string, dataCategory: string) => this.meteredFetchJson<T>(actor, route, {
+      meteredGetJson: async <T>(url: string, cat: string) => this.meteredFetchJson<T>(actor, route, {
         url, method: 'GET', connectionId, executionMode,
-        enforceGrantMetering: Boolean(input.enforceGrantMetering || executionMode === 'live_authorized'),
-        operation: 'backfill', dataCategory, partitionStart: partitionDay, partitionEnd: partitionDay,
+        enforceGrantMetering: mustMeter,
+        operation: 'backfill', dataCategory: cat, partitionStart: partitionDay, partitionEnd: partitionDay,
         secretToRedact: executionMode === 'live_authorized' ? token : undefined, stats,
       }),
     });
@@ -276,16 +311,38 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const route = await this.loadRoute(actor, String(input.routeId ?? ''));
     if (route.provider !== 'meta-ads' && route.provider !== 'tiktok-ads') throw new DurableAdaptiveError('INPUT_INVALID', 400);
     const executionMode = input.executionMode === 'live_authorized' ? 'live_authorized' : 'offline_fixture';
+    const mustMeter = Boolean(input.enforceGrantMetering || executionMode === 'live_authorized');
     const baseOrigin = resolveOrigin(route.provider, typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
     const connectionId = String(input.connectionId ?? route.connectionId ?? '');
     const workerId = String(input.workerId ?? 'adaptive-ads-async-worker');
-    const partitionStart = String(input.partitionStart ?? '');
-    const partitionEnd = String(input.partitionEnd ?? partitionStart);
+    const partitionStart = String(input.partitionStart ?? '').trim();
+    const partitionEnd = String(input.partitionEnd ?? partitionStart).trim();
     const taskKind = input.taskKind === 'lead_task' ? 'lead_task' : 'insights_async';
 
     const persistedGrant = route.authorizationGrantRef && this.governance.getGrant
       ? await this.governance.getGrant(actor, route.authorizationGrantRef)
       : null;
+    if (mustMeter) {
+      if (!persistedGrant) throw new DurableAdaptiveError('GRANT_REQUIRED', 403, 'Persisted adaptive grant required');
+      if (taskKind === 'insights_async') {
+        if (!partitionStart || !partitionEnd) throw new DurableAdaptiveError('INPUT_INVALID', 400, 'partitionStart and partitionEnd required');
+        if ((persistedGrant.dateWindowStart && partitionStart < persistedGrant.dateWindowStart) ||
+            (persistedGrant.dateWindowEnd && partitionEnd > persistedGrant.dateWindowEnd)) {
+          throw new DurableAdaptiveError('GRANT_DATE_WINDOW_EXCEEDED', 403, 'Async report partition exceeds grant date window');
+        }
+      }
+    }
+    const pageId = String(input.pageId ?? '').trim();
+    if (taskKind === 'lead_task') {
+      if (!pageId) throw new DurableAdaptiveError('INPUT_INVALID', 400, 'Non-empty pageId is required for TikTok lead_task');
+      if (mustMeter && !persistedGrant?.allowedDataCategories.includes('ads_lead_forms')) {
+        throw new DurableAdaptiveError('GRANT_DATA_CATEGORY_MISMATCH', 403, 'Grant does not authorize ads_lead_forms');
+      }
+    }
+    const allowContactPii = mustMeter
+      ? (input.allowContactPii === true && Boolean(persistedGrant?.allowedDataCategories.includes('customer_pii')))
+      : (input.allowContactPii === true && (persistedGrant ? persistedGrant.allowedDataCategories.includes('customer_pii') : true));
+
     const grantedOperations: AdsAsyncOperationGrant[] = persistedGrant
       ? (persistedGrant.allowedOperations.filter((op): op is AdsAsyncOperationGrant =>
           op === 'get_read_only' || op === 'async_report_task' || op === 'lead_task_create' || op === 'reporting_subscription'))
@@ -296,15 +353,19 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const headers: Record<string, string> = token
       ? (route.provider === 'meta-ads' ? { Authorization: `Bearer ${token}` } : { 'Access-Token': token })
       : {};
+    const jobOperation = taskKind === 'lead_task' ? 'lead_task_create' : 'async_report_task';
+    const jobDataCategory = taskKind === 'lead_task' ? 'ads_lead_forms' : 'ads_insights';
     const existingJobId = typeof input.existingJobId === 'string' && input.existingJobId.trim() ? input.existingJobId.trim() : undefined;
     const jobId = existingJobId ?? (await this.acquisition.enqueueJob(actor, {
       routeId: route.routeId, mode: 'backfill', requiredScopes: ['ads.read'], executionMode, requestedBy: 'human_operator',
       partitionStart: partitionStart || null, partitionEnd: partitionEnd || null, maxRetries: 5,
       idempotencySalt: typeof input.idempotencySalt === 'string' ? input.idempotencySalt : `${taskKind}:${partitionStart}:${partitionEnd}`,
-      operation: taskKind === 'lead_task' ? 'lead_task_create' : 'async_report_task',
-      dataCategory: taskKind === 'lead_task' ? 'ads_lead_forms' : 'ads_insights',
+      operation: jobOperation,
+      dataCategory: jobDataCategory,
     })).job.jobId;
-    const leased = await this.acquisition.claimLease(actor, jobId, workerId, { executionMode, requiredScopes: ['ads.read'] });
+    const leased = await this.acquisition.claimLease(actor, jobId, workerId, {
+      executionMode, requiredScopes: ['ads.read'], operation: jobOperation, dataCategory: jobDataCategory, reserveRequests: 0,
+    });
     const prev = leased.checkpointCursor ? JSON.parse(leased.checkpointCursor) as { taskId?: string; nextAfterCursor?: string | null } : {};
     const stats = { requests: 0, bytes: 0 };
 
@@ -313,7 +374,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
       readonly operation: string; readonly body?: Record<string, unknown>; readonly headers?: Record<string, string>;
     }) => this.meteredFetchJson<T>(actor, route, {
       ...req, connectionId, executionMode,
-      enforceGrantMetering: Boolean(input.enforceGrantMetering || executionMode === 'live_authorized'),
+      enforceGrantMetering: mustMeter,
       partitionStart: partitionStart || null, partitionEnd: partitionEnd || null,
       secretToRedact: token, stats,
     });
@@ -325,33 +386,23 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
         ? `${row.accountOrResource}/campaigns/${row.entityId}`
         : `advertisers/${row.accountOrResource}/campaigns/${row.entityId}`;
       const units = row.provider === 'meta-ads' ? 'meta-standard' : 'tiktok-standard';
-      const metrics: Record<string, unknown> = {
-        spend: row.spend, impressions: row.impressions, clicks: row.clicks,
-        ...(row.conversions !== null ? { conversions: row.conversions } : {}),
-      };
+      const metrics: Record<string, unknown> = { spend: row.spend, impressions: row.impressions, clicks: row.clicks, ...(row.conversions !== null ? { conversions: row.conversions } : {}) };
       const contextDigest: Record<string, unknown> = {
         connectorId: row.provider === 'meta-ads' ? 'meta-system-user-token' : 'tiktok-ads-oauth',
         executionMode: executionMode === 'live_authorized' ? 'live' : 'synthetic',
-        currency: row.currency, accountTimezone: 'UTC', units, reportGrain: 'campaign',
-        attributionState: 'UNKNOWN', source: 'async_report',
+        currency: row.currency, accountTimezone: 'UTC', units, reportGrain: 'campaign', attributionState: 'UNKNOWN', source: 'async_report',
       };
-      const provenance: Record<string, unknown> = {
-        via: 'adaptive-runtime-extensions', routeId: route.routeId, executionMode,
-        campaignId: row.campaignId, entityId: row.entityId,
-      };
+      const provenance: Record<string, unknown> = { via: 'adaptive-runtime-extensions', routeId: route.routeId, executionMode, campaignId: row.campaignId, entityId: row.entityId };
       const deliveryDigest = createHash('sha256').update(JSON.stringify({ nativeResourceId, dateStart: row.dateStart, metrics }), 'utf8').digest('hex').slice(0, 24);
-      const nativeDeliveryId = `async-ads:${row.provider}:${connectionId}:${nativeResourceId}:${row.dateStart}:${deliveryDigest}`;
       await persistCanonicalRow(
         this.opts.adsReportingStore,
         {
           workspaceId: actor.workspaceId, connectionId, provider: row.provider, credentialVersion: 1,
           nativeResourceId, advertiserScope: row.accountOrResource, periodStart: row.dateStart, periodEnd: row.dateStart,
-          accountTimezone: 'UTC', currency: row.currency, units,
-          queryShape: `${row.provider}.async_report.campaign`,
-          dimensions: { entityLevel: 'campaign', nativeResourceId },
-          metrics, contextDigest, completeness: 'complete',
+          accountTimezone: 'UTC', currency: row.currency, units, queryShape: `${row.provider}.async_report.campaign`,
+          dimensions: { entityLevel: 'campaign', nativeResourceId }, metrics, contextDigest, completeness: 'complete',
         },
-        nativeDeliveryId,
+        `async-ads:${row.provider}:${connectionId}:${nativeResourceId}:${row.dateStart}:${deliveryDigest}`,
         provenance,
       );
       canonicalProjected += 1;
@@ -368,8 +419,8 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
       : taskKind === 'lead_task'
         ? await executeTikTokLeadTaskDownload({
             actor, route, reconciler: this.reconciler, baseOrigin,
-            pageId: String(input.pageId ?? ''), grantedOperations, existingTaskId: prev.taskId ?? null,
-            allowContactPii: input.allowContactPii === true, headers, meteredFetch,
+            pageId, grantedOperations, existingTaskId: prev.taskId ?? null,
+            allowContactPii, headers, meteredFetch,
           })
         : await executeTikTokAsyncReportTask({
             actor, route, reconciler: this.reconciler, baseOrigin,
@@ -379,17 +430,20 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
             headers, meteredFetch, onInsightRow,
           });
 
-    const isDone = outcome.status === 'COMPLETED' || outcome.status === 'FAILED' || outcome.status === 'EXPIRED';
+    const nextStatus = outcome.status === 'COMPLETED'
+      ? 'completed'
+      : (outcome.status === 'FAILED' || outcome.status === 'EXPIRED' ? 'failed' : 'partial');
     await this.acquisition.advanceCheckpoint(actor, {
       jobId: leased.jobId, workerId, fencingToken: leased.fencingToken,
       cursor: JSON.stringify({ taskId: outcome.taskId, nextAfterCursor: outcome.nextAfterCursor, status: outcome.status }),
-      nextStatus: isDone ? 'completed' : 'partial',
+      nextStatus,
+      ...(nextStatus === 'failed' ? { failureReason: `ASYNC_REPORT_${outcome.status}` } : {}),
       executionReceipt: { ...outcome, canonicalProjected },
     });
     return { jobId: leased.jobId, ...outcome, canonicalProjected, outboundRequestsCount: stats.requests, outboundBytesCount: stats.bytes };
   }
 
-  /** W01-09/W03-09/W04-09 Real PG16-backed Native CSV Export Reconciliation endpoint. */
+  /** W01-09/W03-09/W04-09 Real PG16-backed Native CSV Export Reconciliation endpoint (deduped per grain key). */
   async reconcileNativeAdsCsv(actor: AuthContext, input: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (actor.role !== 'admin' && actor.role !== 'manager') throw new DurableAdaptiveError('FORBIDDEN', 403);
     const provider = String(input.provider ?? '').trim();
@@ -401,7 +455,8 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     if (!this.reconciler.listCanonical) throw new DurableAdaptiveError('RECONCILER_LIST_UNAVAILABLE', 501);
 
     const records = await this.reconciler.listCanonical(actor, provider);
-    const nsRows: ComparableAdsMetricRow[] = [];
+    // B-03: Deduplicate across sync + async routes by canonical (date, entityId, currency), keeping highest authority / newest effectiveAt!
+    const latestByGrain = new Map<string, { readonly rank: number; readonly effectiveAt: string; readonly row: ComparableAdsMetricRow }>();
     for (const r of records) {
       if (r.objectType !== 'ads_reporting_observation') continue;
       if (r.accountOrResource && r.accountOrResource !== accountOrResource) continue;
@@ -410,16 +465,24 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
       if (partitionEnd && day && day > partitionEnd) continue;
       const f = r.resolvedFields;
       if (f.syntheticControlPlaneOnly === true) continue;
-      nsRows.push({
-        date: day,
-        entityId: String(f.entityId ?? f.campaignId ?? ''),
-        currency: String(f.currency ?? 'USD'),
+      const entityId = String(f.entityId ?? f.campaignId ?? '');
+      const currency = String(f.currency ?? 'USD');
+      const grainKey = `${day}|${entityId}|${currency}`;
+      const row: ComparableAdsMetricRow = {
+        date: day, entityId, currency,
         spend: f.spend != null ? String(f.spend) : null,
         impressions: f.impressions != null ? String(f.impressions) : null,
         clicks: f.clicks != null ? String(f.clicks) : null,
         conversions: f.conversions != null ? String(f.conversions) : null,
-      });
+      };
+      const rank = Number(r.fieldProvenance?.spend?.authorityPrecedence ?? 0);
+      const eff = String(r.latestEffectiveAt ?? '');
+      const prev = latestByGrain.get(grainKey);
+      if (!prev || rank > prev.rank || (rank === prev.rank && eff >= prev.effectiveAt)) {
+        latestByGrain.set(grainKey, { rank, effectiveAt: eff, row });
+      }
     }
+    const nsRows = [...latestByGrain.values()].map((entry) => entry.row);
     const nativeRows = parseNativeAdsExportCsv(csvText);
     const report = compareNativeCsvAgainstNorthStart(nativeRows, nsRows);
     return { provider, accountOrResource, partitionStart, partitionEnd, ...report };
