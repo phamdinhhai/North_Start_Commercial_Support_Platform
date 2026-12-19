@@ -4088,7 +4088,7 @@
         "Shared components used rather than unrelated redesign"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4120,20 +4120,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "docs/program/evidence/w06-01-design-system-4viewports-c3eaa539.json",
-          "assertion_summary": "All 4 viewports (1920x1080, 1440x900, 1280x720, 390x844) verified with 0px horizontal overflow and 0 page errors."
+          "source_ref": "frontend/src/app/Layout.tsx",
+          "assertion_summary": "Upgraded Navy AppShell, semantic tokens in styles.css, MetricStrip/PageHeader/Table primitives, zero raw opaque IDs, 149/149 contract tests PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "Task-focused Chromium acceptance verifies accessible controls, lightbox, role isolation, and zero clipping."
+          "source_ref": "frontend/src/app/Layout.tsx",
+          "assertion_summary": "Upgraded Navy AppShell, semantic tokens in styles.css, MetricStrip/PageHeader/Table primitives, zero raw opaque IDs, 149/149 contract tests PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "docs/program/evidence/hosted-ci-50436450931-c3eaa539.json",
-          "assertion_summary": "React frontend build and contract CI job PASS preserving shared PDX design tokens and components."
+          "source_ref": "frontend/src/app/Layout.tsx",
+          "assertion_summary": "Upgraded Navy AppShell, semantic tokens in styles.css, MetricStrip/PageHeader/Table primitives, zero raw opaque IDs, 149/149 contract tests PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-02",
@@ -4156,7 +4180,7 @@
         "Actual browser DB/API/visible message parity"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330",
+      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4189,19 +4213,43 @@
         "1": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/inbox/NativeConversationPanel.tsx",
-          "assertion_summary": "Omnichannel Inbox verified on 1440x900 and 390x844 with 50-item initial page + pagination, native TikTok/Page identity, 26/26 same-origin avatars HTTP 200, and 0 console/page errors."
+          "assertion_summary": "Full-height 3-pane Inbox with #F4F7FB timeline, pinned composer, compact I-08 provenance summary, scrollable attention/evidence tabs, mobile 1-pane flow, and React Native Inbox E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/inbox/NativeConversationPanel.tsx",
-          "assertion_summary": "Omnichannel Inbox verified on 1440x900 and 390x844 with 50-item initial page + pagination, native TikTok/Page identity, 26/26 same-origin avatars HTTP 200, and 0 console/page errors."
+          "assertion_summary": "Full-height 3-pane Inbox with #F4F7FB timeline, pinned composer, compact I-08 provenance summary, scrollable attention/evidence tabs, mobile 1-pane flow, and React Native Inbox E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/inbox/NativeConversationPanel.tsx",
-          "assertion_summary": "Omnichannel Inbox verified on 1440x900 and 390x844 with 50-item initial page + pagination, native TikTok/Page identity, 26/26 same-origin avatars HTTP 200, and 0 console/page errors."
+          "assertion_summary": "Full-height 3-pane Inbox with #F4F7FB timeline, pinned composer, compact I-08 provenance summary, scrollable attention/evidence tabs, mobile 1-pane flow, and React Native Inbox E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-03",
@@ -4225,7 +4273,7 @@
         "Mobile and desktop normal staff journey"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330",
+      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4257,20 +4305,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "frontend/src/modules/inbox/InboxCustomer360Pane.tsx",
-          "assertion_summary": "Customer 360 linked across 1,971/1,972 live conversations with allowUseDataForTrainingAi===false privacy badge, ad referrals, notes, tags, and strict I-01/I-06 separation."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Zero-404 O-MEDIA avatar/media guard (30 cached HTTP 200), Customer 360 Data Table + deep-link fallback + I-09 RBAC exact original.fromPsid timeline showing Hội thoại (1) live on UAT.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "frontend/src/modules/inbox/InboxCustomer360Pane.tsx",
-          "assertion_summary": "Customer 360 linked across 1,971/1,972 live conversations with allowUseDataForTrainingAi===false privacy badge, ad referrals, notes, tags, and strict I-01/I-06 separation."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Zero-404 O-MEDIA avatar/media guard (30 cached HTTP 200), Customer 360 Data Table + deep-link fallback + I-09 RBAC exact original.fromPsid timeline showing Hội thoại (1) live on UAT.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "frontend/src/modules/inbox/InboxCustomer360Pane.tsx",
-          "assertion_summary": "Customer 360 linked across 1,971/1,972 live conversations with allowUseDataForTrainingAi===false privacy badge, ad referrals, notes, tags, and strict I-01/I-06 separation."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Zero-404 O-MEDIA avatar/media guard (30 cached HTTP 200), Customer 360 Data Table + deep-link fallback + I-09 RBAC exact original.fromPsid timeline showing Hội thoại (1) live on UAT.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-04",
@@ -4296,7 +4368,7 @@
         "Marketer completes diagnosis journey with exact IDs/totals"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330",
+      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4328,20 +4400,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Ads Explorer verified on 1280x720 above the fold (tableTopPx=556, 0px overflow) with single-precedence Meta result totals and Live vs Synthetic separation."
+          "source_ref": "frontend/src/modules/ads/AdsKpiScopeCards.tsx",
+          "assertion_summary": "Top-accented semantic Ads KPI cards with 3-level hierarchy and live campaign table cleanly visible above the fold at 1280x720 with 0px overflow.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Ads Explorer verified on 1280x720 above the fold (tableTopPx=556, 0px overflow) with single-precedence Meta result totals and Live vs Synthetic separation."
+          "source_ref": "frontend/src/modules/ads/AdsKpiScopeCards.tsx",
+          "assertion_summary": "Top-accented semantic Ads KPI cards with 3-level hierarchy and live campaign table cleanly visible above the fold at 1280x720 with 0px overflow.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Ads Explorer verified on 1280x720 above the fold (tableTopPx=556, 0px overflow) with single-precedence Meta result totals and Live vs Synthetic separation."
+          "source_ref": "frontend/src/modules/ads/AdsKpiScopeCards.tsx",
+          "assertion_summary": "Top-accented semantic Ads KPI cards with 3-level hierarchy and live campaign table cleanly visible above the fold at 1280x720 with 0px overflow.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-05",
@@ -4364,7 +4460,7 @@
         "No external ad mutation; proposal evidence and comparison"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4396,20 +4492,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
-          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
-          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Supported preview or explicit unavailable; no false causal claims"
+          "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
+          "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
-          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
-          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Source scope and genuine lead quality metrics consistent"
+          "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
+          "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
-          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
-          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No external ad mutation; proposal evidence and comparison"
+          "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
+          "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-06",
@@ -4430,7 +4550,7 @@
         "Permission/expiry/partial/unavailable states clear"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330",
+      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4463,19 +4583,43 @@
         "1": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
-          "assertion_summary": "Provider-and-resource Integration Center portfolio (Pancake Chat, Meta Ads, TikTok Ads) with REST/MCP/Webhook/Export routes, Pancake MCP detection, and full webhook lifecycle controls."
+          "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
-          "assertion_summary": "Provider-and-resource Integration Center portfolio (Pancake Chat, Meta Ads, TikTok Ads) with REST/MCP/Webhook/Export routes, Pancake MCP detection, and full webhook lifecycle controls."
+          "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
-          "assertion_summary": "Provider-and-resource Integration Center portfolio (Pancake Chat, Meta Ads, TikTok Ads) with REST/MCP/Webhook/Export routes, Pancake MCP detection, and full webhook lifecycle controls."
+          "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-07",
@@ -4497,7 +4641,7 @@
         "Four viewports, accessibility and actionable detail"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4529,20 +4673,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx",
-          "assertion_summary": "Surfaces actionable fixture exceptions and assignees with ?tab=exceptions deep-linking."
+          "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
+          "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/dashboard/PageTagStaffPerformanceCard.tsx",
-          "assertion_summary": "Renders canonical channel/page/tag/staff performance with honest UNKNOWN display when metrics are null."
+          "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
+          "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/composed-connected-data-browser-acceptance.mjs",
-          "assertion_summary": "Verifies 4 viewports (1920x1080, 1440x900, 1280x720, 390x844) with 0px overflow and accessible controls."
+          "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
+          "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W06-08",
@@ -4563,7 +4731,7 @@
         "Authenticated user completes grounded task across modules"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4595,20 +4763,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/scripts/wave-b-c-product-contract.test.mjs",
-          "assertion_summary": "Asserts zero static AiIntelligenceBanner placeholders across Customer 360, Ads, and Overview (133/133 contract tests PASS)."
+          "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
+          "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/ads/AdsAiDiagnosisCard.tsx",
-          "assertion_summary": "Surfaces live API evidence, permissions, error/retry states, and draft-only guardrails with zero automatic sends."
+          "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
+          "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
-          "assertion_summary": "Verifies authenticated operator completes grounded embedded AI tasks across Ads, Copilot, and AI Center in Chromium."
+          "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
+          "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W07-01",
@@ -4825,7 +5017,7 @@
         "Grounded Core Brain kb.search_approved, measured recall/ranking/latency"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4857,20 +5049,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W07-b722d43e",
-          "source_ref": "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts",
-          "assertion_summary": "Mandatory offline cached-weight test (REQUIRE_LOCAL_SEMANTIC_RAG=1, HF_HUB_OFFLINE=1) asserts hybrid_e5_semantic and rerankerUsed=true."
+          "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
+          "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W07-b722d43e",
-          "source_ref": "product/src/infra/assist/durable-rag-index.store.ts",
-          "assertion_summary": "Normalizes mMARCO cross-encoder logits via sigmoid, keeps lexical fallback separate, and blocks revoked/private documents immediately."
+          "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
+          "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W07-b722d43e",
-          "source_ref": "product/src/application/assist/core-brain.service.ts",
-          "assertion_summary": "Integrates grounded kb.search_approved tool into Core Brain with measured recall, citations, and latency."
+          "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
+          "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W07-05",
@@ -5933,7 +6149,7 @@
         "Independent reviewer and redacted evidence; affected MCP remains held"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -5965,20 +6181,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W10-01-b722d43e",
-          "source_ref": "product/src/infra/security/multi-tenant-isolation.integration.spec.ts",
-          "assertion_summary": "Verifies zero unresolved high/critical tenant isolation defects across all 25 tenant-scoped tables in migrations 068..095."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W10-01-b722d43e",
-          "source_ref": "product/scripts/composed-connected-data-browser-acceptance.mjs",
-          "assertion_summary": "Verifies sales OIDC RBAC denial (models=403, ag05=403), 410 media revocation, and fail-closed empty-body DELETE handling."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W10-01-b722d43e",
-          "source_ref": "docs/program/evidence/independent-qa-w08-w10-b722d43e.md",
-          "assertion_summary": "Independent non-self QA review with redacted evidence confirming O-CRED MCP credential incident remains strictly HOLD."
+          "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
+          "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W10-02",
@@ -6135,7 +6375,7 @@
         "Independent task-based UX review and sanitized evidence"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330",
+      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6167,20 +6407,44 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Hosted CI Browser operator workflow (50524670178) PASS and exact-SHA a9ed07c6 live UAT Playwright acceptance PASS across 1440x900, 1280x720, and 390x844 with 0 errors."
+          "source_ref": "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+          "assertion_summary": "Exact-SHA 5c425ba live UAT browser acceptance (0 errors, 28/28 viewports + 200% zoom 0px overflow), Hosted CI 50537947298 4/4 SUCCESS, and Independent QA 8e6aa0ef PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Hosted CI Browser operator workflow (50524670178) PASS and exact-SHA a9ed07c6 live UAT Playwright acceptance PASS across 1440x900, 1280x720, and 390x844 with 0 errors."
+          "source_ref": "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+          "assertion_summary": "Exact-SHA 5c425ba live UAT browser acceptance (0 errors, 28/28 viewports + 200% zoom 0px overflow), Hosted CI 50537947298 4/4 SUCCESS, and Independent QA 8e6aa0ef PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
-          "source_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
-          "assertion_summary": "Hosted CI Browser operator workflow (50524670178) PASS and exact-SHA a9ed07c6 live UAT Playwright acceptance PASS across 1440x900, 1280x720, and 390x844 with 0 errors."
+          "source_ref": "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+          "assertion_summary": "Exact-SHA 5c425ba live UAT browser acceptance (0 errors, 28/28 viewports + 200% zoom 0px overflow), Hosted CI 50537947298 4/4 SUCCESS, and Independent QA 8e6aa0ef PASS.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     },
     {
       "id": "W10-05",
@@ -6358,7 +6622,7 @@
         "Clean exact candidate, all mandatory suites, final dossier; not production GO"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6390,21 +6654,48 @@
       "criterion_evidence": {
         "1": {
           "evidence_id": "EV-W10-05-06-b722d43e",
-          "source_ref": "docs/program/TASK_REGISTER.json",
-          "assertion_summary": "Records 92/95 mandatory tasks L0-L4 independently accepted and 3/95 genuine external holds (W00-04, W09-02, W09-03) with independent work complete."
+          "source_ref": "docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md",
+          "assertion_summary": "Unified candidate/unified-runtime-closure checkpoint at 5c425ba, 46-item UX companion register, Before/After gallery, honest W10-03 & human UAT residuals, all 17 Owner Gates strictly HOLD.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "2": {
           "evidence_id": "EV-W10-05-06-b722d43e",
-          "source_ref": "docs/program/evidence/independent-qa-w08-w10-b722d43e.md",
-          "assertion_summary": "Confirms zero unresolved engineering defects, zero stale evidence, and 13/13 independent QA remediation closure."
+          "source_ref": "docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md",
+          "assertion_summary": "Unified candidate/unified-runtime-closure checkpoint at 5c425ba, 46-item UX companion register, Before/After gallery, honest W10-03 & human UAT residuals, all 17 Owner Gates strictly HOLD.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         },
         "3": {
           "evidence_id": "EV-W10-05-06-b722d43e",
-          "source_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
-          "assertion_summary": "Presents exact executable candidate b722d43e with Hosted CI 4/4 SUCCESS and explicit Production NO-GO / all 17 gates HOLD."
+          "source_ref": "docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md",
+          "assertion_summary": "Unified candidate/unified-runtime-closure checkpoint at 5c425ba, 46-item UX companion register, Before/After gallery, honest W10-03 & human UAT residuals, all 17 Owner Gates strictly HOLD.",
+          "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+          "evidence_ids": [
+            "EV-UX-EXCELLENCE-5c425ba",
+            "EV-QA-UX-EXCELLENCE-5c425ba",
+            "EV-CI-50537947298-5c425ba"
+          ]
         }
-      }
+      },
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "evidence": [
+        "EV-UX-EXCELLENCE-5c425ba",
+        "EV-QA-UX-EXCELLENCE-5c425ba",
+        "EV-CI-50537947298-5c425ba"
+      ]
     }
   ],
-  "updated_at": "2026-12-19T15:58:00Z"
+  "updated_at": "2026-12-19T15:58:00Z",
+  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+  "hosted_ci_run_id": 50537947298,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298"
 }

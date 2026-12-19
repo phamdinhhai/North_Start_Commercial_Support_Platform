@@ -1,0 +1,92 @@
+{
+  "schema": "north-start-ux-excellence-evidence-v1",
+  "captured_at": "2026-12-20T03:59:00+07:00",
+  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+  "lineage": [
+    "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+    "2414ff807b63a21ec185edd454abc28ba2e3e373",
+    "307389f815ab7c63d698471f488826dd3af78579",
+    "b3f5e6d94e0d0fcc55b2340a7384b6f0d8b0046d",
+    "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+  ],
+  "branch": "candidate/unified-runtime-closure",
+  "hosted_ci_run_id": 50537947298,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298",
+  "hosted_ci_result": "4/4 SUCCESS",
+  "governance_invariants_preserved": [
+    "I-01..I-12 preserved without regression",
+    "All 7 Open Decisions (CE-1, CE-2, MM-1, ID-1, ID-2, PM-1, LG-1) untouched",
+    "All 17 Owner Gates strictly HOLD (O-SYNC, O-MEDIA, O-AI, O-ACTIONS, O-MAIN, O-PROMOTE)",
+    "Protected baselines untouched (b426fba :3000, north_start_op :55460, AI Lab :3100, main)",
+    "NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false strictly enforced on UAT :3500"
+  ],
+  "frontend_contract_suite": {
+    "command": "cd frontend && npm run typecheck && npm run build && npm test",
+    "result": "PASS",
+    "tests_passed": 149,
+    "tests_failed": 0,
+    "all_source_files_under_500_lines": true,
+    "browser_storage_usage": 0
+  },
+  "live_uat_browser_acceptance": {
+    "target_origin": "http://127.0.0.1:3500",
+    "workspace_id": "owner-uat-unified",
+    "executable_sha_verified": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+    "page_errors": 0,
+    "console_errors": 0,
+    "http_4xx": 0,
+    "http_5xx": 0,
+    "media_stream_http_200": 30,
+    "prior_avatar_404_regression_fixed": "20/20 eliminated under O-MEDIA HOLD while preserving 30 HTTP 200 cached media stream responses",
+    "viewport_overflow_matrix": {
+      "checked": 28,
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1280x720",
+        "1024x768",
+        "768x1024",
+        "390x844",
+        "320x640"
+      ],
+      "routes": [
+        "#/integrations",
+        "#/inbox",
+        "#/customers",
+        "#/ads"
+      ],
+      "overflow_violations_gt_2px": 0
+    },
+    "zoom_200_reflow_overflow_px": 0,
+    "keyboard_tab_focus_verified": true,
+    "inbox_secondary_tab_scroll_verified": true,
+    "provider_workspace_card_verified": {
+      "matches_owner_reference_layout": true,
+      "header_discovered_count": true,
+      "inline_3_stat_tiles": true,
+      "hairline_acquisition_routes_with_settings_controls": true,
+      "opaque_raw_page_ids_masked": true,
+      "friendly_resource_labels": [
+        "Page 01",
+        "Page 02",
+        "Page 03"
+      ],
+      "native_channel_inferred": "TikTok Business Messaging",
+      "webhook_gear_explicit_page_selection_prompt": true,
+      "connections_table_actions_unclipped_at_1440px": true
+    },
+    "bidirectional_inbox_to_c360_verified": {
+      "deep_linked_beyond_page_1": true,
+      "conversations_tab_label": "Hội thoại (1)",
+      "linked_conversation_rows_rendered": 1,
+      "return_to_inbox_link_rendered": true,
+      "i09_rbac_enforced_in_sql": true
+    }
+  },
+  "independent_qa_reviewer": "independent-qa-8e6aa0ef",
+  "independent_qa_verdict": "PASS",
+  "residuals_and_owner_holds": [
+    "W10-03 / UX-QA-03: 1M-message synthetic scale projection remains ~2.1s (>1s p95 target) and is recorded transparently as an explicit Owner scale-scope residual",
+    "Human 5-user usability validation (UX-QA-07) and live external writes/auto-sync/hosted AI remain READY_FOR_OWNER / HOLD under existing Owner Gates"
+  ]
+}

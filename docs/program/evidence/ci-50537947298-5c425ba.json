@@ -1,0 +1,37 @@
+{
+  "schema": "north-start-hosted-ci-evidence-v1",
+  "run_id": 50537947298,
+  "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298",
+  "branch": "candidate/unified-runtime-closure",
+  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+  "status": "completed",
+  "conclusion": "success",
+  "jobs_passed": 4,
+  "jobs_total": 4,
+  "jobs": [
+    {
+      "id": 155939004344,
+      "name": "React frontend build and contract",
+      "conclusion": "success",
+      "duration": "56s"
+    },
+    {
+      "id": 155939004509,
+      "name": "Focused J02 and typed Ads PostgreSQL acceptance",
+      "conclusion": "success",
+      "duration": "1m33s"
+    },
+    {
+      "id": 155939004525,
+      "name": "product",
+      "conclusion": "success",
+      "duration": "12m41s"
+    },
+    {
+      "id": 155939004613,
+      "name": "Browser operator workflow",
+      "conclusion": "success",
+      "duration": "8m42s"
+    }
+  ]
+}

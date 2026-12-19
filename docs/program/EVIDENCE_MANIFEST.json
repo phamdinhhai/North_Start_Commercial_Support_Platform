@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
-  "hosted_ci_run_id": 50524670178,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50524670178",
+  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+  "hosted_ci_run_id": 50537947298,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298",
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
@@ -2984,6 +2984,285 @@
         ]
       },
       "reviewer": "github-actions-ci+a82c6330",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-UX-EXCELLENCE-5c425ba",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "artifact_ref": "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+      "sha256": "68b5495e44c9ebd439cb59d3d39c055c0d97991eb4322845b044ad2325b86c2f",
+      "scope": "P0 Product Design & UX Excellence: Navy AppShell, semantic tokens, 3-col Integration Portfolio + clean Provider Workspace card matching Owner reference, full-height 3-pane Inbox + zero-404 O-MEDIA guard, Customer 360 Data Table + live bidirectional conversation timeline with I-09 RBAC, Ads 1280x720, Knowledge Library-First, compact Revenue/Overview/Operations/Settings, 28/28 viewports + 200% zoom 0px overflow",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-UX-EXCELLENCE-5c425ba",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "artifact_ref": "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+      "sha256": "1a98ecf85c74bde596ef20f38fc6fd0f57d8c2dbf21f8527ccf915f274c0dc88",
+      "scope": "Independent Read-Only QA Audit (8e6aa0ef) of P0 Product Design & UX Excellence across 2414ff80 -> 307389f -> b3f5e6d -> 5c425ba (all P0/P1/P2 defects remediated and re-audited PASS)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CI-50537947298-5c425ba",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "artifact_ref": "docs/program/evidence/ci-50537947298-5c425ba.json",
+      "sha256": "1a8ad042fa198a485465da338f95f3951897c8a37c0ef97a14ec00e3f2cffdef",
+      "scope": "Hosted CI Run 50537947298 (4/4 SUCCESS on 5c425ba: React frontend 149/149, Focused J02 & Ads PG16, product full PG16 + coverage + restore 001..097, Browser operator workflow all Playwright E2E journeys)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-ci+8e6aa0ef",
       "result": "PASS"
     }
   ]

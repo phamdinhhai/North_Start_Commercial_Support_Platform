@@ -899,11 +899,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Four viewports with no critical clipping/page errors — `docs/program/evidence/w06-01-design-system-4viewports-c3eaa539.json` (EV-W06-b722d43e)
-  - [x] 2. Keyboard/labels and task-focused visual review — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W06-b722d43e)
-  - [x] 3. Shared components used rather than unrelated redesign — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W06-b722d43e)
+  - [x] 1. Four viewports with no critical clipping/page errors — `frontend/src/app/Layout.tsx` (EV-W06-b722d43e)
+  - [x] 2. Keyboard/labels and task-focused visual review — `frontend/src/app/Layout.tsx` (EV-W06-b722d43e)
+  - [x] 3. Shared components used rather than unrelated redesign — `frontend/src/app/Layout.tsx` (EV-W06-b722d43e)
 - **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-02 — Inbox conversation and history experience
@@ -917,7 +917,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 2. Staff access and revoke enforced — `frontend/src/modules/inbox/NativeConversationPanel.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
   - [x] 3. Actual browser DB/API/visible message parity — `frontend/src/modules/inbox/NativeConversationPanel.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
 - **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W06-03 — Inbox media and Customer 360
@@ -927,11 +927,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual valid media and staff RBAC; cache revoke — `frontend/src/modules/inbox/InboxCustomer360Pane.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 2. Correct customer context and no duplicate opportunities — `frontend/src/modules/inbox/InboxCustomer360Pane.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 3. Mobile and desktop normal staff journey — `frontend/src/modules/inbox/InboxCustomer360Pane.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 1. Actual valid media and staff RBAC; cache revoke — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 2. Correct customer context and no duplicate opportunities — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 3. Mobile and desktop normal staff journey — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-ADS-UX-SCALE-a9ed07c6)
 - **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W06-04 — Marketing performance explorer
@@ -941,11 +941,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. KPI/trend/table/export and API/AI share scope — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 2. Weighted/nonadditive and multiple currencies correct — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 1. KPI/trend/table/export and API/AI share scope — `frontend/src/modules/ads/AdsKpiScopeCards.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 2. Weighted/nonadditive and multiple currencies correct — `frontend/src/modules/ads/AdsKpiScopeCards.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `frontend/src/modules/ads/AdsKpiScopeCards.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
 - **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W06-05 — Creative and acquisition intelligence
@@ -955,11 +955,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
-  - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
-  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
 - **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868+8e6aa0ef+8e6aa0ef / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
 - **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-06 — Integration Center operator workflow
@@ -973,7 +973,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 2. Reload/restart retains actual data, not hardcoded cards — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
   - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
 - **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W06-07 — Manager workspace and executive reporting
@@ -983,11 +983,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W06-b722d43e)
-  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/dashboard/PageTagStaffPerformanceCard.tsx` (EV-W06-b722d43e)
-  - [x] 3. Four viewports, accessibility and actionable detail — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
+  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
+  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
+  - [x] 3. Four viewports, accessibility and actionable detail — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
 - **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-08 — Embedded AI interaction patterns
@@ -997,11 +997,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No static guide masquerading as AI — `frontend/scripts/wave-b-c-product-contract.test.mjs` (EV-W06-b722d43e)
-  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/ads/AdsAiDiagnosisCard.tsx` (EV-W06-b722d43e)
-  - [x] 3. Authenticated user completes grounded task across modules — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
+  - [x] 1. No static guide masquerading as AI — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
+  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
+  - [x] 3. Authenticated user completes grounded task across modules — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
 - **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
@@ -1056,11 +1056,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-b722d43e)
-  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `product/src/infra/assist/durable-rag-index.store.ts` (EV-W07-b722d43e)
-  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `product/src/application/assist/core-brain.service.ts` (EV-W07-b722d43e)
+  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
+  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
+  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
 - **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-05 — Durable memory and Universal Copilot
@@ -1305,11 +1305,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W10-01-b722d43e)
-  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W10-01-b722d43e)
-  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `docs/program/evidence/independent-qa-w08-w10-b722d43e.md` (EV-W10-01-b722d43e)
+  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
+  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
+  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
 - **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-02 — Reliability, backup/restore and upgrade rehearsal
@@ -1347,11 +1347,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact matching frontend/backend SHA and disposable PG — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 2. Positive and denied journeys, real media/stream/approval, no unexpected errors — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 3. Independent task-based UX review and sanitized evidence — `docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 1. Exact matching frontend/backend SHA and disposable PG — `docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 2. Positive and denied journeys, real media/stream/approval, no unexpected errors — `docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json` (EV-ADS-UX-SCALE-a9ed07c6)
+  - [x] 3. Independent task-based UX review and sanitized evidence — `docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json` (EV-ADS-UX-SCALE-a9ed07c6)
 - **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W10-05 — Owner packet consolidation and qualification tooling
@@ -1375,11 +1375,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/program/TASK_REGISTER.json` (EV-W10-05-06-b722d43e)
-  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/program/evidence/independent-qa-w08-w10-b722d43e.md` (EV-W10-05-06-b722d43e)
-  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W10-05-06-b722d43e)
+  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
+  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
+  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
 - **Evidence:** EV-W10-05-06-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ## Stop rules

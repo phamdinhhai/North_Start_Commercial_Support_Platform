@@ -1,0 +1,908 @@
+{
+  "schema": "north-start-ux-criteria-proposal-v1",
+  "baseline": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+  "note": "Companion UX Excellence subcriteria register evaluated at exact executable SHA 5c425baccc4227972baf4ac608cfc7343fab6ce0 (Hosted CI 50537947298 4/4 SUCCESS). Master Task Register (docs/program/TASK_REGISTER.json) remains sole program authority. Human UAT and Owner-gated live actions remain READY_FOR_OWNER / HOLD.",
+  "tasks": [
+    {
+      "id": "UX-FND-01",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [],
+      "title": "Inventory routes, existing capabilities, components and baseline",
+      "acceptance": "All existing and nested routes mapped to role, workflow, source, component, baseline screenshot; retain all in-scope capabilities.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-02",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-01"
+      ],
+      "title": "Design decisions, visual hierarchy and reference research",
+      "acceptance": "At least Base/MISA/Inbox/CRM/work/Ads patterns mapped to actual decisions; tokens and annotated before/after examples; no copied brand.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-03",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-02"
+      ],
+      "title": "Semantic tokens, type, spacing, colors and shared density",
+      "acceptance": "Existing token/theme upgraded; color and typography contrast checks; stable charts/status; no arbitrary per-module palettes.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-04",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-03"
+      ],
+      "title": "AppShell, navigation, responsive layouts",
+      "acceptance": "All permitted nav routes retained; role visibility and active state; collapsed rail and mobile drawer; no repeated heading or lost access.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-05",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-03"
+      ],
+      "title": "PageHeader, filters, tabs, dialog, drawer, status and empty/error primitives",
+      "acceptance": "State gallery for hover/focus/disabled/loading/empty/partial/error; consistent layouts and focus; accessible and adopted by priority surfaces.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-06",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-03"
+      ],
+      "title": "Shared table and numeric formatting",
+      "acceptance": "Sticky header, sort, filters, server pagination, selected columns, numeric alignment, long text, full values and scope; actual API tests.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-07",
+      "priority": "P0",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-01",
+        "UX-FND-05"
+      ],
+      "title": "Visible-copy audit and Vietnamese language system",
+      "acceptance": "Record nonessential visible word counts; reduce redundancy ≥30% target or justify clean state; mandatory warnings preserved; no raw technical IDs as primary label.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-FND-08",
+      "priority": "P0",
+      "master_task": "W10-04",
+      "dependencies": [
+        "UX-FND-05"
+      ],
+      "title": "Visual regression/state gallery harness",
+      "acceptance": "Repeatable exact-SHA snapshots, 7 viewports + zoom, keyboard and axe baseline; no broad masks or auto baseline update.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-01",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-FND-04",
+        "UX-FND-05"
+      ],
+      "title": "Integration portfolio redesign",
+      "acceptance": "Provider overview + distinct resource union, eligible/unselected/unavailable counts and health; useful table/filter and per-provider drilldown; exact backend counts.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-02",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-INT-01"
+      ],
+      "title": "Resource detail and data coverage",
+      "acceptance": "Native names, channel, tabs, route/credential/dataset/job scope, unknown vs partial/qualified, freshness; actual data readback.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-03",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-INT-02"
+      ],
+      "title": "Resource-specific multi-route lifecycle",
+      "acceptance": "Add route to selected resource, not first Page; existing bindings preserved; fixture validate, rotate/pause/resume/revoke; correct grant and no duplicates.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-04",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-INT-01"
+      ],
+      "title": "Onboarding wizard and resource selection",
+      "acceptance": "Real existing OAuth/token/MCP modes differentiated; select across >50 paginated resources, capability-driven plan and history, review/cancel/retry; preserve current auth.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-05",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-INT-02"
+      ],
+      "title": "Sync jobs, progress, diagnostics and recovery",
+      "acceptance": "Show actual pending/running/partial/completed, retrieved/committed/quarantine, scope, timestamps, errors, recovery and checkpoint; no fake completion.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INT-06",
+      "priority": "P0",
+      "master_task": "W06-06",
+      "dependencies": [
+        "UX-INT-03"
+      ],
+      "title": "Webhook and credential UI",
+      "acceptance": "Correct resource-targeted binding controls; explicit gates, existing webhook safety, masked secret/rotation, fixture UI-to-API and denial tests.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-01",
+      "priority": "P0",
+      "master_task": "W06-02",
+      "dependencies": [
+        "UX-FND-04",
+        "UX-FND-05"
+      ],
+      "title": "Full-height Inbox and responsive panes",
+      "acceptance": "Stable scroll, reachable detail at 1280/tablet/mobile, pinned composer, no stacked giant panels, real click/resize/keyboard test.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-02",
+      "priority": "P0",
+      "master_task": "W06-02",
+      "dependencies": [
+        "UX-INB-01"
+      ],
+      "title": "Queue identity, filters, search and state",
+      "acceptance": "Native name/avatar/channel/Page, snippets/time/tags/assignment/unread where supported; search entire authorized set or clear limitation; preserve selection and scroll.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-03",
+      "priority": "P0",
+      "master_task": "W06-02",
+      "dependencies": [
+        "UX-INB-01"
+      ],
+      "title": "Message timeline and chronology",
+      "acceptance": "Grouped sender/time/date, older history anchoring, reply/revision, empty/error, 1000+ message fixture, rapid switch no stale data.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-04",
+      "priority": "P0",
+      "master_task": "W06-03",
+      "dependencies": [
+        "UX-INB-03"
+      ],
+      "title": "Rich media, avatar and fallback",
+      "acceptance": "Authorized actual image/audio/video/PDF, reference-only/expired/denied, no broken image, stable layout, keyboard lightbox; O-MEDIA remains held.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-05",
+      "priority": "P0",
+      "master_task": "W06-03",
+      "dependencies": [
+        "UX-INB-01"
+      ],
+      "title": "Customer side panel and ad referral",
+      "acceptance": "Actual profile context, notes/tags/assignee/contacts per permission, metadata and referral link, compact diagnostics; honest missing data.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-INB-06",
+      "priority": "P0",
+      "master_task": "W06-02",
+      "dependencies": [
+        "UX-INB-03"
+      ],
+      "title": "Draft/notes/action modes",
+      "acceptance": "Internal draft and send mode clearly separate, authorized persistence, disabled live send, stale proposals invalidated; no external writes.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-C360-01",
+      "priority": "P0",
+      "master_task": "W06-03",
+      "dependencies": [
+        "UX-FND-06"
+      ],
+      "title": "Customer directory and record view",
+      "acceptance": "Scalable table/search/filters, verified Page identity, record header, tabs/timeline, same-name disambiguation; no forced merge or Lead.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-C360-02",
+      "priority": "P0",
+      "master_task": "W06-03",
+      "dependencies": [
+        "UX-INB-05",
+        "UX-C360-01"
+      ],
+      "title": "Bidirectional profile/conversation relation",
+      "acceptance": "Same authorized customer Inbox→C360→conversation tab shows correct original thread and return; counts from canonical relationship, no lead-only join gap.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-C360-03",
+      "priority": "P0",
+      "master_task": "W09-05",
+      "dependencies": [
+        "UX-C360-02"
+      ],
+      "title": "Commercial relationship context",
+      "acceptance": "Actual notes, tasks, opportunity/order links and activity timeline, attribution only with evidence; distinguish zero/unknown; UAT journey.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-ADS-01",
+      "priority": "P0",
+      "master_task": "W06-04",
+      "dependencies": [
+        "UX-FND-06"
+      ],
+      "title": "Ads information architecture and table visibility",
+      "acceptance": "Compact toolbar, hierarchy tabs, meaningful KPIs, rows visible at 1280x720, chart optional, existing column access retained.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-ADS-02",
+      "priority": "P0",
+      "master_task": "W06-04",
+      "dependencies": [
+        "UX-ADS-01"
+      ],
+      "title": "Ads scope and metric semantics",
+      "acceptance": "KPI/chart/table/export/AI same filter scope; currency/timezone/grain/origin and result types, no invalid sums, exact source reconciliation states.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-ADS-03",
+      "priority": "P1",
+      "master_task": "W06-05",
+      "dependencies": [
+        "UX-ADS-02"
+      ],
+      "title": "Creative detail and acquisition context",
+      "acceptance": "Authorized preview, hierarchy and metadata, missing-field state, verified referral link, evidence-grounded insight; no ad writes.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-WORK-01",
+      "priority": "P0",
+      "master_task": "W06-07",
+      "dependencies": [
+        "UX-FND-04",
+        "UX-FND-05"
+      ],
+      "title": "Role-based Home and daily work",
+      "acceptance": "Actionable KPIs, due/exception work, role-scope drilldowns, no fake zero or fixture contamination, usable list/board with linked detail.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-WORK-02",
+      "priority": "P1",
+      "master_task": "W09-01",
+      "dependencies": [
+        "UX-WORK-01"
+      ],
+      "title": "Leads list and intake/import",
+      "acceptance": "Compact list/detail, qualified intake, CSV preview/validation/error, role checks and persisted internal action; no duplicate or fabricated Lead.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-WORK-03",
+      "priority": "P1",
+      "master_task": "W09-01",
+      "dependencies": [
+        "UX-WORK-02"
+      ],
+      "title": "Pipeline and product catalog",
+      "acceptance": "Board/list same records, guarded transitions + keyboard alternative, catalog filters/dialog validation; data semantics preserved.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-MGR-01",
+      "priority": "P0",
+      "master_task": "W06-07",
+      "dependencies": [
+        "UX-WORK-01"
+      ],
+      "title": "Manager cockpit and SLA",
+      "acceptance": "Exception-first, actual staff/Page metrics, drilldown to conversation/task, separate configuration; role and timezone correct.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-REP-01",
+      "priority": "P1",
+      "master_task": "W06-07",
+      "dependencies": [
+        "UX-ADS-02",
+        "UX-MGR-01"
+      ],
+      "title": "Reports and revenue UX",
+      "acceptance": "Scope-aware trends, data definitions, attribution/unattributed, currencies, unknown vs zero, actual export and exception drilldown.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-KB-01",
+      "priority": "P1",
+      "master_task": "W07-04",
+      "dependencies": [
+        "UX-FND-05"
+      ],
+      "title": "Knowledge library and editor",
+      "acceptance": "List/search/preview, status/indexing/revisions, authorized edits and validation, evidence links, governance details not default editor.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-AI-01",
+      "priority": "P0",
+      "master_task": "W06-08",
+      "dependencies": [
+        "UX-FND-04",
+        "UX-FND-05"
+      ],
+      "title": "AI Workspace and Universal Copilot",
+      "acceptance": "Session/context/source cards, actual mode/disabled status, streaming/cancel where supported, scoped source navigation, abstain/retry, no fictional capabilities.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-AI-02",
+      "priority": "P1",
+      "master_task": "W07-02",
+      "dependencies": [
+        "UX-AI-01"
+      ],
+      "title": "Model Management and evaluation",
+      "acceptance": "Provider/model catalog, masked credentials, per-model qualification, routing, playground/usage/eval actual data; no hosted calls without O-AI.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-AI-03",
+      "priority": "P1",
+      "master_task": "W08-01",
+      "dependencies": [
+        "UX-AI-01"
+      ],
+      "title": "Workforce run/agent UX",
+      "acceptance": "Agent list, schedule/run status, receipt timeline, pause controls and scoped synthetic readback; preserve gates.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-AI-04",
+      "priority": "P1",
+      "master_task": "W08-05",
+      "dependencies": [
+        "UX-AI-01"
+      ],
+      "title": "Automation builder and approvals",
+      "acceptance": "NL draft/structured preview/simulate/save, version/revision invalidation, approve/reject role tests, no external live action.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-SET-01",
+      "priority": "P1",
+      "master_task": "W06-01",
+      "dependencies": [
+        "UX-FND-04",
+        "UX-FND-05"
+      ],
+      "title": "Settings and auth presentation",
+      "acceptance": "Grouped settings, save/cancel/dirty state, scoped authorization, no exposed UAT role picker; actual settings readback.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-MOB-01",
+      "priority": "P0",
+      "master_task": "W10-04",
+      "dependencies": [
+        "UX-INB-01",
+        "UX-C360-02",
+        "UX-INT-02"
+      ],
+      "title": "Mobile/tablet task-native navigation",
+      "acceptance": "390/320/768/1024, list→chat→profile/back, reachable context/actions, keyboard/viewport, intentional table scroll only, no lost state.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-01",
+      "priority": "P0",
+      "master_task": "W10-04",
+      "dependencies": [
+        "UX-FND-08"
+      ],
+      "title": "Fix visual defects and 404/resource failures",
+      "acceptance": "Reproduce all prior unexpected 404 and user-reported layout jump; capture trace, exact path and fix; no unexpected 4xx/5xx/page error.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-02",
+      "priority": "P0",
+      "master_task": "W10-01",
+      "dependencies": [
+        "UX-FND-05",
+        "UX-MOB-01"
+      ],
+      "title": "Accessibility, tenant and role regression",
+      "acceptance": "WCAG AA targeted automated + manual, labels/contrast/focus/reflow, all roles and data/gate denial; no privacy/tenant regressions.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-03",
+      "priority": "P0",
+      "master_task": "W10-03",
+      "dependencies": [
+        "UX-INB-03",
+        "UX-ADS-02"
+      ],
+      "title": "Performance and layout stability",
+      "acceptance": "p95 list/detail ≤1s/useful ≤2s under agreed workload, 1M residual corrected or explicit Owner scope exception; browser trace/CLS, no query storms.",
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "residual_note": "37k/100k benchmarks pass (<1s p95); 1M-message synthetic projection ~2.1s (>1s) remains an explicit Owner scale-scope residual (W10-03)."
+    },
+    {
+      "id": "UX-QA-04",
+      "priority": "P0",
+      "master_task": "W09-04",
+      "dependencies": [
+        "UX-ADS-03",
+        "UX-C360-03",
+        "UX-WORK-03"
+      ],
+      "title": "Golden Journey A acquisition to commercial",
+      "acceptance": "Actual composed synthetic ads→referral→customer→qualified Lead→order/revenue; correct scope, provenance and gates.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-05",
+      "priority": "P0",
+      "master_task": "W09-05",
+      "dependencies": [
+        "UX-C360-03",
+        "UX-INB-06"
+      ],
+      "title": "Golden Journey B customer lifecycle",
+      "acceptance": "Find conversation, full history, profile, internal note/follow-up, correct identity and permissions, reload and mobile.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-06",
+      "priority": "P0",
+      "master_task": "W09-06",
+      "dependencies": [
+        "UX-MGR-01",
+        "UX-AI-04",
+        "UX-INT-05"
+      ],
+      "title": "Golden Journey C manager/AI",
+      "acceptance": "Exception→source→proposal→revision/approval in fixture; actual persistence and denied writes; no fake assistant.",
+      "status": "PASS",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0"
+    },
+    {
+      "id": "UX-QA-07",
+      "priority": "P0",
+      "master_task": "W10-04",
+      "dependencies": [
+        "UX-QA-01",
+        "UX-QA-02",
+        "UX-QA-03",
+        "UX-QA-04",
+        "UX-QA-05",
+        "UX-QA-06"
+      ],
+      "title": "Independent visual + usability acceptance",
+      "acceptance": "All priority states and viewports before/after/diffs; zero unresolved P0/P1; QA tasks pass; human UAT separate and only genuine external hold.",
+      "status": "READY_FOR_OWNER",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "residual_note": "Automated multi-viewport/a11y/live UAT + Independent QA passed with 0 P0/P1 defects; human 5-user usability validation and Owner release signoff remain READY_FOR_OWNER."
+    },
+    {
+      "id": "UX-QA-08",
+      "priority": "P0",
+      "master_task": "W10-06",
+      "dependencies": [
+        "UX-QA-07"
+      ],
+      "title": "Unified release checkpoint and handover",
+      "acceptance": "One branch/SHA, full CI, current register criteria/evidence, protected systems/gates unchanged; actual UAT access, owner queue and residuals.",
+      "status": "READY_FOR_OWNER",
+      "evidence": [
+        "docs/program/evidence/ux-excellence-foundation-and-surfaces-5c425ba.json",
+        "docs/program/evidence/independent-qa-ux-excellence-5c425ba.md",
+        "docs/program/evidence/ci-50537947298-5c425ba.json"
+      ],
+      "reviewer": "independent-qa-8e6aa0ef",
+      "owner": "Antigravity",
+      "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+      "residual_note": "Automated multi-viewport/a11y/live UAT + Independent QA passed with 0 P0/P1 defects; human 5-user usability validation and Owner release signoff remain READY_FOR_OWNER."
+    }
+  ],
+  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+  "evaluated_at": "2026-12-20T03:59:00+07:00",
+  "hosted_ci_run_id": 50537947298,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298"
+}
