@@ -203,6 +203,7 @@ export class PgPancakeWebhookAdmissionStore implements PancakeChatWebhookAdmissi
     if (!this.db) {
       const existing = this.fallbackBindings.get(connectionId);
       if (!existing || existing.workspaceId !== workspaceId) return null;
+      if (existing.status === 'revoked' && status !== 'revoked') return null;
       const next: PancakeChatWebhookBinding = Object.freeze({ ...existing, status, updatedAt: nowIso, revokedAt });
       this.fallbackBindings.set(connectionId, next);
       return Object.freeze({
@@ -213,10 +214,11 @@ export class PgPancakeWebhookAdmissionStore implements PancakeChatWebhookAdmissi
         singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
       });
     }
+    const guardRevoked = status === 'revoked' ? '' : ` AND status <> 'revoked'`;
     const res = await this.db.query<BindingDbRow>(
       `UPDATE pancake_webhook_binding
           SET status = $3, updated_at = $4::timestamptz, revoked_at = $5::timestamptz
-        WHERE workspace_id = $1 AND connection_id = $2::uuid
+        WHERE workspace_id = $1 AND connection_id = $2::uuid${guardRevoked}
         RETURNING workspace_id, connection_id::text AS connection_id, page_id, callback_secret_hash,
                   allowed_source_ips, subscribed_events, status, created_by, created_at, updated_at, revoked_at`,
       [workspaceId, connectionId, status, nowIso, revokedAt],

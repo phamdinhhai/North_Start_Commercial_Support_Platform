@@ -100,20 +100,25 @@ export function ProviderResourcePortfolio({
     const metaConns = liveConns.filter((c) => c.provider === 'meta-ads' || c.provider === 'meta-page');
     const tiktokConns = liveConns.filter((c) => c.provider === 'tiktok-ads');
 
-    const pancakeAcc = accounts.find((a) => a.providerFamily === 'pancake');
-    const metaAcc = accounts.find((a) => a.providerFamily === 'meta');
-    const tiktokAcc = accounts.find((a) => a.providerFamily === 'tiktok');
+    const pancakeAccs = accounts.filter((a) => a.providerFamily === 'pancake' && a.lifecycleState !== 'REVOKED');
+    const metaAccs = accounts.filter((a) => a.providerFamily === 'meta' && a.lifecycleState !== 'REVOKED');
+    const tiktokAccs = accounts.filter((a) => a.providerFamily === 'tiktok' && a.lifecycleState !== 'REVOKED');
 
     const activeWebhooks = webhooks.filter((w) => w.status === 'active').length;
     const pausedWebhooks = webhooks.filter((w) => w.status === 'paused').length;
     const out: ProviderPortfolioGroup[] = [];
 
-    if (pancakeConns.length > 0 || pancakeAcc) {
-      const discovered = Math.max(pancakeAcc?.discoveredCount ?? 0, pancakeConns.length);
+    if (pancakeConns.length > 0 || pancakeAccs.length > 0) {
+      const discovered = Math.max(
+        pancakeAccs.reduce((mx, a) => Math.max(mx, a.discoveredCount), 0),
+        pancakeConns.length,
+      );
       const connected = pancakeConns.filter((c) => c.status === 'active').length;
       const unavailable = Math.max(0, discovered - connected);
-      const hasRest = pancakeConns.some((c) => c.route === 'pancake-page-api' && c.status === 'active');
-      const hasMcp = pancakeConns.some((c) => c.route.includes('mcp') && c.status === 'active');
+      const hasRest = pancakeConns.some((c) => c.route === 'pancake-page-api' && c.status === 'active')
+        || pancakeAccs.some((a) => a.connectorId === 'pancake-page-token-api');
+      const hasMcp = pancakeAccs.some((a) => a.connectorId === 'pancake-remote-mcp')
+        || pancakeConns.some((c) => c.route.includes('mcp') && c.status === 'active');
       out.push({
         key: 'pancake',
         title: 'Pancake Chat',
@@ -173,11 +178,15 @@ export function ProviderResourcePortfolio({
       });
     }
 
-    if (metaConns.length > 0 || metaAcc) {
-      const discovered = Math.max(metaAcc?.discoveredCount ?? 0, metaConns.length);
+    if (metaConns.length > 0 || metaAccs.length > 0) {
+      const discovered = Math.max(
+        metaAccs.reduce((mx, a) => Math.max(mx, a.discoveredCount), 0),
+        metaConns.length,
+      );
       const connected = metaConns.filter((c) => c.status === 'active').length;
       const unselected = Math.max(0, discovered - connected);
-      const hasMcp = metaAcc?.connectorId === 'meta-ads-mcp';
+      const hasDirect = metaAccs.some((a) => a.connectorId !== 'meta-ads-mcp') || (metaAccs.length === 0 && connected > 0);
+      const hasMcp = metaAccs.some((a) => a.connectorId === 'meta-ads-mcp');
       out.push({
         key: 'meta',
         title: 'Meta Ads',
@@ -186,15 +195,15 @@ export function ProviderResourcePortfolio({
         metrics: [
           { label: 'Tài khoản đã kết nối', value: connected },
           { label: 'Chưa chọn / Khác', value: unselected },
-          { label: 'Tuyến hoạt động', value: connected > 0 ? 1 : 0 },
+          { label: 'Tuyến hoạt động', value: (hasDirect ? 1 : 0) + (hasMcp ? 1 : 0) },
         ],
         routes: [
           {
             key: 'meta-graph',
             name: 'Direct Graph API',
             description: 'Chiến dịch, nhóm quảng cáo, quảng cáo & creative',
-            statusLabel: !hasMcp && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
-            tone: !hasMcp && connected > 0 ? 'connected' : 'unverified',
+            statusLabel: hasDirect && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
+            tone: hasDirect && connected > 0 ? 'connected' : 'unverified',
             actionProvider: 'meta',
             actionConnectorId: 'meta-system-user-api',
           },
@@ -202,8 +211,8 @@ export function ProviderResourcePortfolio({
             key: 'meta-mcp',
             name: 'Remote MCP',
             description: 'Báo cáo Insights đa cấp & đọc bổ sung',
-            statusLabel: hasMcp && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
-            tone: hasMcp && connected > 0 ? 'connected' : 'unverified',
+            statusLabel: hasMcp ? 'Đã kết nối' : 'Chưa xác minh',
+            tone: hasMcp ? 'connected' : 'unverified',
             actionProvider: 'meta',
             actionConnectorId: 'meta-ads-mcp',
           },
@@ -216,21 +225,28 @@ export function ProviderResourcePortfolio({
             actionProvider: 'meta',
           },
         ],
-        resources: metaConns.map((c) => ({
-          connection: c,
-          name: resolveConnectionDisplayName(c),
-          channel: 'Meta Ads · 3 cấp (Campaign / Ad Set / Ad)',
-          stageLabel: 'Cần đối soát',
-          stageTone: 'reconcile',
-        })),
+        resources: metaConns.map((c) => {
+          const st = classifyQualificationStage(c);
+          return {
+            connection: c,
+            name: resolveConnectionDisplayName(c),
+            channel: 'Meta Ads · 3 cấp (Campaign / Ad Set / Ad)',
+            stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label,
+            stageTone: c.status === 'active' ? 'reconcile' : st.tone,
+          };
+        }),
       });
     }
 
-    if (tiktokConns.length > 0 || tiktokAcc) {
-      const discovered = Math.max(tiktokAcc?.discoveredCount ?? 0, tiktokConns.length);
+    if (tiktokConns.length > 0 || tiktokAccs.length > 0) {
+      const discovered = Math.max(
+        tiktokAccs.reduce((mx, a) => Math.max(mx, a.discoveredCount), 0),
+        tiktokConns.length,
+      );
       const connected = tiktokConns.filter((c) => c.status === 'active').length;
       const unselected = Math.max(0, discovered - connected);
-      const hasMcp = tiktokAcc?.connectorId === 'tiktok-ads-mcp';
+      const hasDirect = tiktokAccs.some((a) => a.connectorId !== 'tiktok-ads-mcp') || (tiktokAccs.length === 0 && connected > 0);
+      const hasMcp = tiktokAccs.some((a) => a.connectorId === 'tiktok-ads-mcp');
       out.push({
         key: 'tiktok',
         title: 'TikTok Ads',
@@ -239,15 +255,15 @@ export function ProviderResourcePortfolio({
         metrics: [
           { label: 'Tài khoản đã kết nối', value: connected },
           { label: 'Chưa chọn / Khác', value: unselected },
-          { label: 'Tuyến hoạt động', value: connected > 0 ? 1 : 0 },
+          { label: 'Tuyến hoạt động', value: (hasDirect ? 1 : 0) + (hasMcp ? 1 : 0) },
         ],
         routes: [
           {
             key: 'tt-api',
             name: 'Direct OAuth v1.3',
             description: 'Chiến dịch, nhóm quảng cáo, quảng cáo & báo cáo',
-            statusLabel: !hasMcp && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
-            tone: !hasMcp && connected > 0 ? 'connected' : 'unverified',
+            statusLabel: hasDirect && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
+            tone: hasDirect && connected > 0 ? 'connected' : 'unverified',
             actionProvider: 'tiktok',
             actionConnectorId: 'tiktok-ads-oauth',
           },
@@ -255,8 +271,8 @@ export function ProviderResourcePortfolio({
             key: 'tt-mcp',
             name: 'Remote MCP',
             description: 'Đọc báo cáo tích hợp & danh mục thực thể',
-            statusLabel: hasMcp && connected > 0 ? 'Đã kết nối' : 'Chưa xác minh',
-            tone: hasMcp && connected > 0 ? 'connected' : 'unverified',
+            statusLabel: hasMcp ? 'Đã kết nối' : 'Chưa xác minh',
+            tone: hasMcp ? 'connected' : 'unverified',
             actionProvider: 'tiktok',
             actionConnectorId: 'tiktok-ads-mcp',
           },
@@ -269,13 +285,16 @@ export function ProviderResourcePortfolio({
             actionProvider: 'tiktok',
           },
         ],
-        resources: tiktokConns.map((c) => ({
-          connection: c,
-          name: resolveConnectionDisplayName(c),
-          channel: 'TikTok Ads · 3 cấp (Campaign / Ad Group / Ad)',
-          stageLabel: 'Cần đối soát',
-          stageTone: 'reconcile',
-        })),
+        resources: tiktokConns.map((c) => {
+          const st = classifyQualificationStage(c);
+          return {
+            connection: c,
+            name: resolveConnectionDisplayName(c),
+            channel: 'TikTok Ads · 3 cấp (Campaign / Ad Group / Ad)',
+            stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label,
+            stageTone: c.status === 'active' ? 'reconcile' : st.tone,
+          };
+        }),
       });
     }
 

@@ -309,7 +309,14 @@ export function compactOversizedPancakeOriginal(
     attachmentsTotalCount = allAtts.length;
     attachmentsManifestSha256 = createHash('sha256').update(JSON.stringify(allAtts)).digest('hex');
     const minimal = allAtts.map((a) => (isRec(a)
-      ? { ...(a.type ? { type: a.type } : {}), ...(a.url ? { url: a.url } : {}), ...(a.mimeType ? { mimeType: a.mimeType } : {}) }
+      ? {
+          ...(a.id ? { id: a.id } : {}),
+          ...(a.kind ? { kind: a.kind } : {}),
+          ...(a.type ? { type: a.type } : {}),
+          ...(a.url ? { url: a.url } : {}),
+          ...(a.mimeType ? { mimeType: a.mimeType } : {}),
+          ...(a.assetState ? { assetState: a.assetState } : {}),
+        }
       : a));
     original.attachments = minimal;
     compactedFields.push('attachments.metadata');

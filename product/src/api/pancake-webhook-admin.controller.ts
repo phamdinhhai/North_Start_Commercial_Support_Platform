@@ -118,6 +118,13 @@ export class PancakeWebhookAdminController {
     const actor = this.requireAdmin(headers);
     this.requireUuid(connectionId);
     if (!this.store?.updateBindingStatus) throw new HttpException({ code: 'WEBHOOK_STORE_UNAVAILABLE' }, 503);
+    if (this.store.listWorkspaceBindings) {
+      const existing = (await this.store.listWorkspaceBindings(actor.workspaceId)).find((b) => b.connectionId === connectionId);
+      if (!existing) throw new HttpException({ code: 'WEBHOOK_BINDING_NOT_FOUND' }, 404);
+      if (existing.status === 'revoked') {
+        throw new HttpException({ code: 'WEBHOOK_REVOKED_REQUIRES_REGISTER', message: 'Revoked webhook bindings cannot be paused or resumed; register a new secret' }, 409);
+      }
+    }
     const updated = await this.store.updateBindingStatus(actor.workspaceId, connectionId, 'paused');
     if (!updated) throw new HttpException({ code: 'WEBHOOK_BINDING_NOT_FOUND' }, 404);
     return { binding: updated, singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE };

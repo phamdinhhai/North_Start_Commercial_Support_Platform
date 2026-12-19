@@ -130,6 +130,37 @@ describe('Pancake receipt, revision, cross-route dedup & 64KB protected evidence
     expect((orig.protectedEvidencePayload as Record<string, unknown>).from).toEqual({ id: 'psid-999', name: 'Khach Hang Big' });
     expect(Array.isArray(orig.attachments)).toBe(true);
     expect((orig.attachments as unknown[]).length).toBe(12);
+
+    // Also exercise attachment-compaction branch directly (>52KB in attachments alone) -> must preserve kind & assetState!
+    const massiveAtts = Array.from({ length: 30 }, (_, idx) => ({
+      id: `mass-${idx}`,
+      kind: 'image' as const,
+      url: `https://content.pancake.vn/1/s/mass-${idx}.jpg`,
+      previewUrl: `https://content.pancake.vn/1/s/thumb-${idx}.jpg`,
+      stickerId: null,
+      assetState: 'reference_only' as const,
+      mimeType: 'image/jpeg',
+      fileName: `photo-${idx}.jpg`,
+      sizeBytes: 99_999,
+      width: 1920,
+      height: 1080,
+      durationSeconds: null,
+      title: `Long metadata payload ${idx} ${'Z'.repeat(2200)}`,
+    }));
+    const attObs = buildPancakeSourceObservation({
+      connectorId: 'pancake-page-token-api',
+      pageId: 'pg-big-ev',
+      route: 'pancake-page-api',
+      executionMode: 'live',
+      observedAt: '2026-12-19T09:02:00.000Z',
+      msg: { ...oversizedMsg, messageId: 'msg-att-compact', protectedEvidencePayload: undefined, attachments: massiveAtts },
+    });
+    expect(Buffer.byteLength(JSON.stringify(attObs), 'utf8')).toBeLessThanOrEqual(52_000);
+    const attOrig = attObs.rawPayload.original as Record<string, unknown>;
+    const compactedAtts = attOrig.attachments as Array<Record<string, unknown>>;
+    expect(compactedAtts.length).toBe(30);
+    expect(compactedAtts[0]).toMatchObject({ id: 'mass-0', kind: 'image', mimeType: 'image/jpeg', assetState: 'reference_only' });
+    expect((attOrig.protectedEvidenceRef as Record<string, unknown>).attachmentsTotalCount).toBe(30);
   });
 
   it('deduplicates canonical messages across REST/MCP/Webhook and applies latest edit/recall & mutable context', () => {

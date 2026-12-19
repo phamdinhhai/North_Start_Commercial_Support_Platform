@@ -375,10 +375,12 @@ suite('CP-UAT-01/02/04 Multi-Route Pancake Coexistence, Durable Webhook, CRM & M
     expect(cp).not.toBeNull();
     expect(cp!.recordsPersistedTotal).toBe(1);
 
-    // 3. Revoke -> resume must fail closed with 409 WEBHOOK_REVOKED_REQUIRES_REGISTER
+    // 3. Revoke -> both pause and resume must fail closed with 409 WEBHOOK_REVOKED_REQUIRES_REGISTER (no revoked->paused->active bypass)
     const revoked = await webhookCtrl.revokeBinding({}, conn.connectionId);
     expect(revoked.binding.status).toBe('revoked');
+    await expect(webhookCtrl.pauseBinding({}, conn.connectionId)).rejects.toMatchObject({ status: 409 });
     await expect(webhookCtrl.resumeBinding({}, conn.connectionId)).rejects.toMatchObject({ status: 409 });
+    expect(await webhookStore.updateBindingStatus(workspaceId, conn.connectionId, 'paused')).toBeNull();
 
     // 4. Local idempotent backfill creates 0 duplicates when customers already projected
     const bf = await backfillUnprojectedPancakeCustomersFromReceipts(db, admin);
