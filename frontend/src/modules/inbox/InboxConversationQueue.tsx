@@ -178,7 +178,7 @@ export function InboxConversationQueue({
                     </p>
                     {item.messageHistoryTruncated && (
                       <p className="mt-1 text-[11px] font-medium text-amber-800">
-                        Đang hiển thị {item.messageHistoryLimit ?? item.messages.length} tin gần nhất · Có thể tải thêm
+                        Giới hạn {item.messageHistoryLimit ?? item.messages.length} tin gần nhất · completeness vẫn UNKNOWN · Có thể tải thêm
                       </p>
                     )}
                   </button>
