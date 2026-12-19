@@ -241,7 +241,8 @@ async function run() {
     await page.waitForSelector('[data-testid="revenue-intelligence-page"]');
     const attrRes = await authedFetch('/v1/revenue/attribution');
     assert.equal(attrRes.status, 200);
-    assert.ok(Array.isArray(attrRes.body.items) && attrRes.body.items.length >= 1, 'Expected live exact attribution rows after corroboration');
+    assert.ok(Array.isArray(attrRes.body.records) && attrRes.body.records.length >= 1, 'Expected live exact attribution records after corroboration');
+    assert.equal(attrRes.body.totalsByCurrency?.VND?.totalMinor, '12500000', 'Expected exact VND revenue conservation');
     await snap(page, 'journey-a-revenue-attribution.png');
     assertions.journeyA_revenueAttribution = true;
 
