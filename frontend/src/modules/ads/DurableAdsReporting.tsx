@@ -105,7 +105,10 @@ function ReportingRequest({
   const matchKpiScope = lockedBucket !== null;
 
   const reportingPath = useMemo(() => {
-    const params = new URLSearchParams({ summary: 'full' });
+    const params = new URLSearchParams({
+      summary: 'full',
+      entityLevel: lockedBucket ? normalizeLevelParam(lockedBucket.level) : entityLevel,
+    });
     const effProvider = lockedBucket?.provider ?? filters.provider;
     if (effProvider) params.set('provider', effProvider);
     if (filters.periodStart) params.set('periodStart', filters.periodStart);
@@ -117,11 +120,10 @@ function ReportingRequest({
       params.set('currency', lockedBucket.currency);
       params.set('timezone', lockedBucket.timezone);
       params.set('queryShape', lockedBucket.queryShape);
-      params.set('entityLevel', normalizeLevelParam(lockedBucket.level));
       if (lockedBucket.dataOrigin) params.set('dataOrigin', lockedBucket.dataOrigin);
     }
     return `/v1/ads/reporting?${params.toString()}`;
-  }, [filters, accountFilter, searchKeyword, dataOrigin, lockedBucket]);
+  }, [filters, accountFilter, searchKeyword, dataOrigin, entityLevel, lockedBucket]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -263,7 +265,7 @@ function ReportingRequest({
   const hasAnyData = visibleRows.length > 0 || (entitiesState.data?.items.length ?? 0) > 0;
 
   return (
-    <div className="space-y-3" data-testid="ads-reporting">
+    <div className="space-y-2" data-testid="ads-reporting">
       <AdsReportingControlBar
         effectiveOrigin={effectiveOrigin}
         entityLevel={entityLevel}
@@ -321,7 +323,7 @@ function ReportingRequest({
                   </span>
                   <span data-testid="ads-reporting-scope" className="text-xs text-muted-foreground">
                     {entitiesState.data
-                      ? `Tổng hợp máy chủ: ${formatIntegerMetric(entitiesState.data.totalEntities)} thực thể từ ${formatIntegerMetric(entitiesState.data.totalObservations)} bản ghi ngày (đối soát nguồn: UNKNOWN).`
+                      ? `${formatIntegerMetric(entitiesState.data.totalEntities)} thực thể · tổng hợp từ ${formatIntegerMetric(entitiesState.data.totalObservations)} bản ghi ngày.`
                       : `Hiển thị ${fallbackCampaigns.length} chiến dịch (${scopedRows.length}/${state.rows.length} bản ghi đã tải).`}
                   </span>
                 </div>

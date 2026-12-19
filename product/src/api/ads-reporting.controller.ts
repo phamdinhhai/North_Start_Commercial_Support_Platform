@@ -44,6 +44,14 @@ function parseSharedFilters(query: Record<string, string | undefined>): AdsRepor
   if (advertiserScope && advertiserScope.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
   if (campaignSearch && campaignSearch.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
   if (parentEntityId && parentEntityId.length > 160) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+  const currency = query.currency?.trim();
+  if (currency !== undefined && currency !== '' && !CURRENCY_RE.test(currency)) {
+    throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+  }
+  const timezone = query.timezone?.trim();
+  if (timezone && timezone.length > 64) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+  const queryShape = query.queryShape?.trim();
+  if (queryShape && queryShape.length > 128) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
   return {
     ...(provider ? { provider } : {}),
     ...(query.periodStart ? { periodStart: query.periodStart } : {}),
@@ -53,6 +61,9 @@ function parseSharedFilters(query: Record<string, string | undefined>): AdsRepor
     ...(entityLevel ? { entityLevel } : {}),
     ...(parentEntityId ? { parentEntityId } : {}),
     ...(dataOrigin ? { dataOrigin } : {}),
+    ...(currency ? { currency: currency.toUpperCase() } : {}),
+    ...(timezone ? { timezone } : {}),
+    ...(queryShape ? { queryShape } : {}),
   };
 }
 
@@ -100,14 +111,6 @@ export class AdsReportingController {
     if (query.offset !== undefined && (!/^\d+$/.test(query.offset) || offset < 0 || offset > 1_000_000)) {
       throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     }
-    const currency = query.currency?.trim();
-    if (currency !== undefined && currency !== '' && !CURRENCY_RE.test(currency)) {
-      throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-    }
-    const timezone = query.timezone?.trim();
-    if (timezone && timezone.length > 64) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-    const queryShape = query.queryShape?.trim();
-    if (queryShape && queryShape.length > 128) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     const sortBy = query.sortBy?.trim() as AdsReportingEntitiesSortBy | undefined;
     if (sortBy && !VALID_SORT_BY.has(sortBy)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     const sortDir = query.sortDir?.trim() as 'asc' | 'desc' | undefined;
@@ -120,9 +123,6 @@ export class AdsReportingController {
       ...filters,
       entityLevel: filters.entityLevel ?? 'campaign',
       dataOrigin: filters.dataOrigin ?? 'all',
-      ...(currency ? { currency: currency.toUpperCase() } : {}),
-      ...(timezone ? { timezone } : {}),
-      ...(queryShape ? { queryShape } : {}),
       ...(sortBy ? { sortBy } : {}),
       ...(sortDir ? { sortDir } : {}),
       limit,

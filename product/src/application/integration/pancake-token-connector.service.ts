@@ -10,7 +10,11 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { subtractIsoDays } from './connector-checkpoint-window';
-import { mapPancakeMessagesResponseContext } from './pancake-native-customer-context';
+import {
+  projectPancakeSyncArtifacts,
+  type PancakeCanonicalCustomerProjectorPort,
+  type PancakeMediaReferenceRegistrarPort,
+} from './pancake-sync-projection.helper';
 import { resolveScopedConnectorExecutionMode, resolveScopedPilotResourceBounds, type ScopedPilotReadOperation } from './provider-scoped-activation';
 import {
   DEFAULT_MAX_PANCAKE_PAGINATION_PAGES, defaultPancakeFetcher, discoverPancakePages, fetchPancakeConversations,
@@ -83,21 +87,10 @@ export interface PancakeConversationSyncResult {
   readonly acquiredReceipts: number; readonly duplicateReceipts: number;
   readonly completeness: 'UNKNOWN' | 'PARTIAL'; readonly syncedAt: string; readonly receipts: readonly SourceReceipt[];
 }
-export interface PancakeCanonicalCustomerProjectorPort {
-  (actor: AuthContext, record: {
-    readonly identity: {
-      readonly pageId: string; readonly pageCustomerId: string | null; readonly psid: string | null;
-      readonly globalCustomerId: string | null; readonly globalCustomerScopeVerification: 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' | 'NOT_PRESENT';
-    };
-    readonly name: string | null; readonly gender?: string | null; readonly birthday?: string | null;
-    readonly livesIn?: string | null; readonly canInbox?: boolean | null; readonly avatarUrl?: string | null;
-    readonly orderCount?: number | null; readonly purchasedAmount?: number | null; readonly levelName?: string | null;
-    readonly recentOrdersSummary?: readonly Readonly<Record<string, unknown>>[];
-    readonly adClicks?: readonly Readonly<Record<string, unknown>>[];
-    readonly phoneNumbers: readonly string[]; readonly emails: readonly string[]; readonly tags: readonly string[];
-    readonly allowUseDataForTrainingAi: boolean | null;
-  }): Promise<{ readonly customerId: string; readonly created: boolean }>;
-}
+export {
+  type PancakeCanonicalCustomerProjectorPort,
+  type PancakeMediaReferenceRegistrarPort,
+} from './pancake-sync-projection.helper';
 export interface PancakeTokenConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'> & { readonly pageName?: string | null; readonly pagePlatform?: string | null; readonly pageAvatarUrl?: string | null }): Promise<SourceConnection>;
   connection(ctx: AuthContext, id: string): Promise<SourceConnection>;
@@ -125,6 +118,7 @@ export class PancakeTokenConnectorService {
     private readonly now: () => Date = () => new Date(),
     private readonly env: NodeJS.ProcessEnv = process.env,
     private readonly projectCanonicalCustomer?: PancakeCanonicalCustomerProjectorPort | null,
+    private readonly registerMediaReference?: PancakeMediaReferenceRegistrarPort | null,
   ) {}
 
   async discoverPages(ctx: AuthContext | null, input: DiscoverPancakePagesInput): Promise<PancakePageDiscoveryResult> {
@@ -373,28 +367,15 @@ export class PancakeTokenConnectorService {
       if (receipt.disposition === 'receipt_duplicate') duplicateReceipts += 1;
     }
 
-    if (this.projectCanonicalCustomer && input.selectedDatasets?.includes('customers') && conversationContexts?.length) {
-      for (const env of conversationContexts) {
-        if (!env.rawMessagesResponse) continue;
-        const mapped = mapPancakeMessagesResponseContext({
-          workspaceId: actor.workspaceId, accountId: connection.pageId, pageId: connection.pageId,
-          conversationId: env.conversationId, messagesResponse: env.rawMessagesResponse,
-          conversation: env.rawConversation, allowContactPii: false,
-        });
-        const firstIdentity = mapped.customers[0];
-        if (!firstIdentity || (!firstIdentity.pageCustomerId && !firstIdentity.psid && !firstIdentity.globalCustomerId)) continue;
-        const pc = mapped.conversationContext.pageCustomer;
-        await this.projectCanonicalCustomer(actor, {
-          identity: firstIdentity,
-          name: (typeof pc?.name === 'string' ? pc.name : typeof mapped.convFrom?.name === 'string' ? mapped.convFrom.name : null),
-          gender: mapped.gender ?? null, birthday: mapped.birthday ?? null, livesIn: mapped.livesIn ?? null,
-          canInbox: mapped.canInbox, avatarUrl: typeof pc?.avatar === 'string' ? pc.avatar : null,
-          orderCount: mapped.recentOrders.length || null, recentOrdersSummary: mapped.recentOrders, adClicks: mapped.adClicks,
-          phoneNumbers: mapped.recentPhoneNumbers, emails: mapped.recentEmails, tags: [],
-          allowUseDataForTrainingAi: mapped.allowUseDataForTrainingAi,
-        }).catch(() => undefined);
-      }
-    }
+    await projectPancakeSyncArtifacts({
+      actor,
+      pageId: connection.pageId,
+      messages,
+      conversationContexts,
+      includeCustomers: !input.selectedDatasets || input.selectedDatasets.includes('customers'),
+      projectCanonicalCustomer: this.projectCanonicalCustomer,
+      registerMediaReference: this.registerMediaReference,
+    });
 
     const spanDays = effectiveSince
       ? Math.max(1, Math.floor((Date.parse(`${effectiveUntil}T00:00:00.000Z`) - Date.parse(`${effectiveSince}T00:00:00.000Z`)) / 86_400_000) + 1)

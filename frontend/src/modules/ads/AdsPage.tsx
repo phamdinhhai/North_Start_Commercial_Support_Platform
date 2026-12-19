@@ -44,12 +44,18 @@ export function AdsPage() {
   const invalidDates = Boolean(periodStart && periodEnd && periodStart > periodEnd);
   const hasActiveControls = Boolean(provider || accountFilter || searchKeyword.trim() || periodStart || periodEnd);
 
-  function applyScope(start: string, end: string) {
+  function applyScope(
+    start: string,
+    end: string,
+    overrides?: { readonly provider?: ReportingProvider | ''; readonly accountFilter?: string },
+  ) {
     const next = new URLSearchParams();
-    const slash = accountFilter.indexOf('/');
-    const selectedProvider = slash >= 0 ? accountFilter.slice(0, slash) : provider;
+    const effAccount = overrides?.accountFilter !== undefined ? overrides.accountFilter : accountFilter;
+    const effProvider = overrides?.provider !== undefined ? overrides.provider : provider;
+    const slash = effAccount.indexOf('/');
+    const selectedProvider = slash >= 0 ? effAccount.slice(0, slash) : effProvider;
     if (selectedProvider) next.set('provider', selectedProvider);
-    if (slash >= 0) next.set('advertiserScope', accountFilter.slice(slash + 1));
+    if (slash >= 0) next.set('advertiserScope', effAccount.slice(slash + 1));
     if (searchKeyword.trim()) next.set('campaignSearch', searchKeyword.trim());
     if (start) next.set('periodStart', start);
     if (end) next.set('periodEnd', end);
@@ -86,28 +92,43 @@ export function AdsPage() {
   }
 
   return (
-    <section className="min-w-0 space-y-5" aria-labelledby="ads-title">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <section className="min-w-0 space-y-3" aria-labelledby="ads-title">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 id="ads-title" className="text-2xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <h1 id="ads-title" className="text-xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Theo dõi hiệu suất chiến dịch, chi tiêu theo tiền tệ gốc và nguồn dữ liệu đồng bộ từ các nền tảng quảng cáo.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2" aria-label="Nền tảng quảng cáo được hỗ trợ">
-          {(Object.entries(reportingProviders) as [ReportingProvider, string][]).map(([id, label]) => (
-            <span
-              key={id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground"
-            >
-              <PlatformLogo platform={id} size="sm" />
-              <span>{label}</span>
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc nhanh theo nền tảng quảng cáo">
+          {(Object.entries(reportingProviders) as [ReportingProvider, string][]).map(([id, label]) => {
+            const active = appliedProvider === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  const nextProv: ReportingProvider | '' = active ? '' : id;
+                  setProvider(nextProv);
+                  setAccountFilter('');
+                  applyScope(periodStart, periodEnd, { provider: nextProv, accountFilter: '' });
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'border-[#2457D6] bg-[#EEF4FF] text-[#2457D6] shadow-2xs'
+                    : 'border-border bg-card text-foreground hover:border-[#2457D6]/40 hover:bg-slate-50'
+                }`}
+              >
+                <PlatformLogo platform={id} size="sm" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
       </header>
 
-      <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-2 rounded-xl border border-border bg-card p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh khoảng thời gian">
             <span className="mr-1 text-xs font-medium text-muted-foreground">Khoảng nhanh:</span>
@@ -144,6 +165,7 @@ export function AdsPage() {
                 const next = e.target.value as ReportingProvider | '';
                 setProvider(next);
                 setAccountFilter('');
+                applyScope(periodStart, periodEnd, { provider: next, accountFilter: '' });
               }}
             >
               <option value="">Tất cả nền tảng</option>
@@ -159,7 +181,11 @@ export function AdsPage() {
               aria-label="Lọc theo tài khoản quảng cáo"
               className={fieldClass}
               value={accountFilter}
-              onChange={(e) => setAccountFilter(e.target.value)}
+              onChange={(e) => {
+                const nextAcc = e.target.value;
+                setAccountFilter(nextAcc);
+                applyScope(periodStart, periodEnd, { accountFilter: nextAcc });
+              }}
             >
               <option value="">Tất cả tài khoản ({accounts.length})</option>
               {accountFilter && !accounts.some(acc => `${acc.provider}/${acc.id}` === accountFilter) && (
@@ -233,7 +259,15 @@ export function AdsPage() {
         onAccountsDiscovered={handleAccountsDiscovered}
       />
 
-      <AdsHierarchyExplorer filters={filters} accountFilter={advertiserScope} />
+      <details className="rounded-xl border border-slate-200/90 bg-card shadow-2xs">
+        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-[#17233B] hover:bg-slate-50/70">
+          Khám phá phân cấp sâu (Chiến dịch → Nhóm quảng cáo → Quảng cáo)
+          <span className="ml-2 text-xs font-normal text-muted-foreground">Bấm để mở rộng drill-down theo từng tầng</span>
+        </summary>
+        <div className="border-t border-slate-100 p-3">
+          <AdsHierarchyExplorer filters={filters} accountFilter={advertiserScope} />
+        </div>
+      </details>
       <CreativeIntelligenceTab provider={appliedProvider ?? ''} />
       <MarketingIntelligenceAgentCard provider={appliedProvider ?? undefined} />
     </section>

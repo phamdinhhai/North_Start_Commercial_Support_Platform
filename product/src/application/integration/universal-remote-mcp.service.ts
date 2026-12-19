@@ -353,12 +353,15 @@ export class UniversalRemoteMcpService {
         requireSyncGrant: () => { this.requireExecutionMode(actor, connectorId, ['sync']); },
         call: (name, args) => this.invokeMcp(profile, mode, endpoint, headerMode, lease.bundle.mcpToken, 'tools/call', { name, arguments: args }),
         ...(allowGraphFallback ? {
-          graphFallback: (adAccountId, syncWindowDays, account) => fetchMetaGraphInsightsFallback(
+          graphFallback: (adAccountId, syncWindowDays, account, range) => fetchMetaGraphInsightsFallback(
             lease.bundle.mcpToken, adAccountId, syncWindowDays, this.fetcher,
             {
               baseUrl: this.opts.metaGraphBaseUrl, timeoutMs: this.timeoutMs, now: () => new Date(this.now()),
               accountCurrency: typeof account.metadata.currency === 'string' ? account.metadata.currency : (account.currency ?? null),
               accountTimezone: typeof account.metadata.timezoneName === 'string' ? account.metadata.timezoneName : (account.timezone ?? null),
+              ...(range?.sinceDate ? { sinceDate: range.sinceDate } : {}),
+              ...(range?.untilDate ? { untilDate: range.untilDate } : {}),
+              ...(range?.level ? { level: range.level } : {}),
             },
           ),
         } : {}),

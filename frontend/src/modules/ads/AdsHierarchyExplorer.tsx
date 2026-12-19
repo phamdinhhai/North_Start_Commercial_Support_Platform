@@ -198,12 +198,12 @@ export function AdsHierarchyExplorer({
               <tbody className="divide-y divide-border/70">
                 {rows.map((item) => {
                   const resolved = item.metadataStatus === 'resolved' && Boolean(item.displayName?.trim());
-                  const spendDisplay = item.spend !== null ? formatCurrencyAmount(item.spend, item.currency) : 'UNKNOWN';
-                  const impressionsDisplay = item.impressions !== null ? formatIntegerMetric(item.impressions) : 'UNKNOWN';
-                  const clicksDisplay = item.clicks !== null ? formatIntegerMetric(item.clicks) : 'UNKNOWN';
-                  const ctrDisplay = item.ctr !== null ? `${item.ctr.toFixed(2)}%` : 'UNKNOWN';
-                  const cpcDisplay = item.cpc !== null ? formatCurrencyAmount(item.cpc, item.currency) : 'UNKNOWN';
-                  const leadsDisplay = item.leads !== null ? formatIntegerMetric(item.leads) : 'UNKNOWN';
+                  const spendDisplay = item.spend !== null ? formatCurrencyAmount(item.spend, item.currency) : 'Chưa có dữ liệu';
+                  const impressionsDisplay = item.impressions !== null ? formatIntegerMetric(item.impressions) : '—';
+                  const clicksDisplay = item.clicks !== null ? formatIntegerMetric(item.clicks) : '—';
+                  const ctrDisplay = item.ctr !== null ? `${(item.ctr * 100).toFixed(2)}%` : '—';
+                  const cpcDisplay = item.cpc !== null ? formatCurrencyAmount(item.cpc, item.currency) : '—';
+                  const leadsDisplay = item.leads !== null ? formatIntegerMetric(item.leads) : '—';
                   const cplDisplay = item.cpl !== null ? formatCurrencyAmount(item.cpl, item.currency) : '—';
                   const rowKey = `${item.provider}|${item.entityLevel}|${item.entityId}|${item.currency}|${item.dataOrigin}`;
                   return (

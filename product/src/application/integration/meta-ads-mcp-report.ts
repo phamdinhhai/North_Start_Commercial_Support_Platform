@@ -74,22 +74,37 @@ export async function readMetaMcpCampaignDay(
   let truncated = false;
   let continuationCursor: string | null = null;
 
+  const META_MCP_RICH_FIELDS = ['name', 'amount_spent', 'impressions', 'clicks', 'reach', 'frequency', 'inline_link_clicks', 'actions', 'action_values'];
+  const META_MCP_CORE_FIELDS = ['name', 'amount_spent', 'impressions', 'clicks', 'reach'];
+  let useCoreFieldsOnly = false;
+
   for (const chunk of chunks) {
     const seenCursors = new Set<string>();
     let cursor: string | undefined;
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       totalPages += 1;
-      const reply = await call(TOOL_NAME, buildMetaAdsMcpToolArgs(TOOL_NAME, {
+      const callMeta = (fields: readonly string[]) => call(TOOL_NAME, buildMetaAdsMcpToolArgs(TOOL_NAME, {
         ad_account_id: account.resourceId,
         level: 'campaign',
         time_range: JSON.stringify({ since: chunk.startDate, until: chunk.endDate }),
         time_increment: '1',
-        fields: ['name', 'amount_spent', 'impressions', 'clicks', 'reach'],
+        fields,
         limit: PAGE_LIMIT,
         ...(cursor ? { cursor } : {}),
       }, conversationId));
+      let reply = await callMeta(useCoreFieldsOnly ? META_MCP_CORE_FIELDS : META_MCP_RICH_FIELDS);
+      if (reply.isError === true && !useCoreFieldsOnly) {
+        useCoreFieldsOnly = true;
+        reply = await callMeta(META_MCP_CORE_FIELDS);
+      }
       if (reply.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Ads report request failed');
-      const payload = extractMcpResultPayload(reply);
+      let payload = extractMcpResultPayload(reply);
+      if ((!isRecord(payload) || payload.error || (payload.code !== undefined && payload.code !== 0)) && !useCoreFieldsOnly) {
+        useCoreFieldsOnly = true;
+        reply = await callMeta(META_MCP_CORE_FIELDS);
+        if (reply.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Ads report request failed');
+        payload = extractMcpResultPayload(reply);
+      }
       if (!isRecord(payload) || payload.error || (payload.code !== undefined && payload.code !== 0)) invalidReport();
       const entities = parseMaybeJson(payload.ad_entities);
       if (!Array.isArray(entities) || entities.length > PAGE_LIMIT) invalidReport();
@@ -116,12 +131,16 @@ export async function readMetaMcpCampaignDay(
           impressions: unwrapMetric(entity.impressions),
           clicks: unwrapMetric(entity.clicks),
           reach: unwrapMetric(entity.reach),
+          frequency: unwrapMetric(entity.frequency),
+          inline_link_clicks: unwrapMetric(entity.inline_link_clicks),
         };
         const metrics: Record<string, number | null> = {};
         let hasObservedMetric = false;
         for (const [key, val] of Object.entries(candidates)) {
           if (val == null || val === '') {
-            metrics[key] = null;
+            if (key === 'spend' || key === 'impressions' || key === 'clicks' || key === 'reach') {
+              metrics[key] = null;
+            }
             continue;
           }
           if ((typeof val !== 'number' && (typeof val !== 'string' || !/^\d+(\.\d+)?$/.test(val)))
@@ -131,9 +150,13 @@ export async function readMetaMcpCampaignDay(
         }
         if (!hasObservedMetric && typeof entity.name !== 'string') invalidReport();
         seenCampaignDays.add(dedupKey);
+        const parsedActions = parseMaybeJson(entity.actions);
+        const parsedActionValues = parseMaybeJson(entity.action_values);
         rows.push({
           campaign_id: campaignId, campaign_name: entity.name, date_start: dateStart, date_stop: dateStart,
           account_currency: currency, account_timezone: timezone, metrics,
+          ...(Array.isArray(parsedActions) ? { actions: parsedActions } : {}),
+          ...(Array.isArray(parsedActionValues) ? { action_values: parsedActionValues } : {}),
         });
       }
       const pagination = payload.pagination;
@@ -185,6 +208,7 @@ export async function syncMetaMcpCampaignReport(input: {
   readonly syncWindowDays?: number;
   readonly sinceDate?: string;
   readonly untilDate?: string;
+  readonly includeSubLevels?: boolean;
   readonly discover: () => Promise<UniversalMcpDiscoverResult>;
   readonly requireSyncGrant: () => void;
   readonly call: (toolName: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -192,7 +216,7 @@ export async function syncMetaMcpCampaignReport(input: {
     accountId: string,
     syncWindowDays: number,
     account: DiscoveredMcpResource,
-    range?: { readonly sinceDate?: string; readonly untilDate?: string },
+    range?: { readonly sinceDate?: string; readonly untilDate?: string; readonly level?: 'campaign' | 'adset' | 'ad' },
   ) => Promise<{
     readonly rows: readonly Record<string, unknown>[];
     readonly pages: number;
@@ -272,6 +296,16 @@ export async function syncMetaMcpCampaignReport(input: {
         continuationCursor = res.continuationCursor;
         effectiveSince = res.effectiveSince;
         effectiveUntil = res.effectiveUntil;
+
+        // Meta Official Remote MCP frequently returns 200 OK with empty `ad_entities: []` for ad accounts
+        // that have active spend in Meta Graph API v27.0. Automatically verify via Graph API fallback when empty.
+        if (rows.length === 0 && input.graphFallback && account.metadata.graphApiFallbackAvailable !== false) {
+          try {
+            await runGraphFallback();
+          } catch {
+            // Non-fatal: preserve empty MCP result if Graph fallback is unavailable for this token/account.
+          }
+        }
       } catch (mcpErr) {
         if (input.graphFallback && mcpErr instanceof UniversalMcpError
           && (mcpErr.code === 'PROVIDER_UNAVAILABLE' || mcpErr.code === 'PROVIDER_RESPONSE_INVALID' || mcpErr.code === 'REPORTING_NOT_SUPPORTED')) {
@@ -293,6 +327,37 @@ export async function syncMetaMcpCampaignReport(input: {
       accountTimezone: typeof account.metadata.timezoneName === 'string' ? account.metadata.timezoneName : (account.timezone ?? null),
       queryShape, syncedAt: now.toISOString(), checkpointLease,
     });
+
+    // Sync child hierarchy grains (AdSet & Ad) non-fatally in live mode when campaign data exists
+    // so Ads Explorer tabs (Nhóm quảng cáo / Quảng cáo) and drill-down have real live observations.
+    const shouldSyncSubLevels = input.includeSubLevels ?? (mode === 'live');
+    if (shouldSyncSubLevels && rows!.length > 0 && input.graphFallback && account.metadata.graphApiFallbackAvailable !== false) {
+      const currencyMeta = typeof account.metadata.currency === 'string' ? account.metadata.currency : (account.currency ?? null);
+      const tzMeta = typeof account.metadata.timezoneName === 'string' ? account.metadata.timezoneName : (account.timezone ?? null);
+      for (const sub of [
+        { level: 'adset' as const, shape: 'meta_ads.adset.daily' },
+        { level: 'ad' as const, shape: 'meta_ads.ad.daily' },
+      ]) {
+        try {
+          input.requireSyncGrant();
+          const subRes = await input.graphFallback(accountId, syncWindowDays, account, {
+            sinceDate: effectiveSince,
+            untilDate: effectiveUntil,
+            level: sub.level,
+          });
+          if (subRes.rows.length > 0) {
+            await destination.persistBatch({
+              workspaceId: actor.workspaceId, connectionId, connectorId, provider: 'meta-ads',
+              advertiserScope: accountId, credentialVersion, executionMode: mode, rows: subRes.rows,
+              accountCurrency: currencyMeta, accountTimezone: tzMeta,
+              queryShape: sub.shape, syncedAt: now.toISOString(),
+            });
+          }
+        } catch {
+          // Non-fatal: preserve complete campaign-level sync even if adset/ad insights fail.
+        }
+      }
+    }
     const spanDays = Math.max(1, Math.floor((Date.parse(`${effectiveUntil}T00:00:00.000Z`) - Date.parse(`${effectiveSince}T00:00:00.000Z`)) / 86_400_000) + 1);
     const dateCoverage: IntegrationSyncDateCoverage = Object.freeze({
       historyMode: input.sinceDate || input.untilDate ? 'custom_range' : spanDays === 7 ? 'preset_7d' : spanDays === 90 ? 'preset_90d' : spanDays === 365 ? 'preset_365d' : 'preset_30d',

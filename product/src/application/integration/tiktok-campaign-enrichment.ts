@@ -63,7 +63,7 @@ export function enrichTikTokReportRowsWithCampaigns(
   return reportRows.map((row) => {
     if (!isRecord(row)) return row;
     const dims = isRecord(row.dimensions) ? row.dimensions : null;
-    const rawId = dims?.campaign_id ?? row.campaign_id;
+    const rawId = dims?.campaign_id ?? dims?.campaignId ?? row.campaign_id ?? row.campaignId;
     const campaignId = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : '';
     const meta = campaignId ? campaignIndex.get(campaignId) : undefined;
     if (!meta) return row;
@@ -79,6 +79,10 @@ export function enrichTikTokReportRowsWithCampaigns(
     if (dims) {
       return {
         ...row,
+        ...(!existingName && meta.campaignName ? { campaign_name: meta.campaignName } : {}),
+        ...(!existingStatus && meta.campaignStatus ? { campaign_status: meta.campaignStatus } : {}),
+        ...(!existingObjective && meta.objective ? { objective: meta.objective } : {}),
+        ...(!existingType && meta.campaignType ? { campaign_type: meta.campaignType } : {}),
         dimensions: {
           ...dims,
           ...(!existingName && meta.campaignName ? { campaign_name: meta.campaignName } : {}),

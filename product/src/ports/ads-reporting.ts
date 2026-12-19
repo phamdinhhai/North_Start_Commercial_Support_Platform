@@ -123,9 +123,6 @@ export interface AdsObservationSummary {
 export type AdsReportingEntitiesSortBy = 'spend' | 'impressions' | 'clicks' | 'leads' | 'periodEnd';
 
 export interface AdsReportingEntitiesFilters extends AdsReportingFilters {
-  readonly currency?: string;
-  readonly timezone?: string;
-  readonly queryShape?: string;
   readonly sortBy?: AdsReportingEntitiesSortBy;
   readonly sortDir?: 'asc' | 'desc';
   readonly limit?: number;
@@ -204,4 +201,7 @@ export interface AdsReportingFilters {
   readonly entityLevel?: AdsFilterEntityLevel;
   readonly parentEntityId?: string;
   readonly dataOrigin?: AdsDataOriginFilter;
+  readonly currency?: string;
+  readonly timezone?: string;
+  readonly queryShape?: string;
 }

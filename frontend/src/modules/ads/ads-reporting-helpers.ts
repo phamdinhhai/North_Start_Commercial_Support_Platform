@@ -34,7 +34,7 @@ export interface AdsReportingEntityItem {
   readonly accountTimezone: string; readonly units: string; readonly queryShape: string; readonly dataOrigin: AdsDataOrigin;
   readonly dayCount: number; readonly minPeriodStart: string; readonly maxPeriodEnd: string;
   readonly spend: number | null; readonly exactSingleDaySpend?: string | null; readonly impressions: number | null; readonly clicks: number | null;
-  readonly linkClicks?: number | null; readonly leads: number | null; readonly conversions: number | null;
+  readonly linkClicks?: number | null; readonly leads: number | null; readonly messagingStarted?: number | null; readonly conversions: number | null;
   readonly conversionValue: number | null; readonly ctr: number | null; readonly cpc: number | null;
   readonly cpm: number | null; readonly cpl: number | null; readonly roas: number | null;
   readonly reach?: number | null; readonly frequency?: number | null; readonly nonAdditiveMetricsSkipped?: readonly string[] | boolean;

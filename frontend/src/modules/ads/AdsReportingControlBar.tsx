@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Filter, X } from 'lucide-react';
 import {
   formatEntityLevelLabel,
   reportingProviders,
@@ -14,8 +14,8 @@ const ENTITY_LEVEL_OPTIONS: readonly { readonly value: AdsEntityLevel; readonly 
 ];
 
 const DATA_ORIGIN_OPTIONS: readonly { readonly value: AdsDataOriginFilter; readonly label: string }[] = [
-  { value: 'live', label: 'Dữ liệu thật (Live)' },
-  { value: 'synthetic', label: 'Dữ liệu mẫu (Synthetic)' },
+  { value: 'live', label: 'Dữ liệu thật' },
+  { value: 'synthetic', label: 'Dữ liệu mẫu' },
   { value: 'all', label: 'Tất cả' },
 ];
 
@@ -34,10 +34,29 @@ export function AdsReportingControlBar({
 }) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs" data-testid="ads-origin-level-bar">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-card px-3.5 py-2.5 text-xs shadow-2xs" data-testid="ads-origin-level-bar">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-muted-foreground">Nguồn dữ liệu:</span>
-          <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label="Chọn nguồn dữ liệu quảng cáo" data-testid="ads-data-origin-toggle">
+          <span className="font-medium text-muted-foreground">Cấp xem:</span>
+          <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Chọn cấp thực thể quảng cáo" data-testid="ads-entity-level-selector">
+            {ENTITY_LEVEL_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={entityLevel === opt.value}
+                data-testid={`ads-level-${opt.value}`}
+                onClick={() => onChangeLevel(opt.value)}
+                className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                  entityLevel === opt.value ? 'bg-background text-[#2457D6] shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-muted-foreground">Nguồn:</span>
+          <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Chọn nguồn dữ liệu quảng cáo" data-testid="ads-data-origin-toggle">
             {DATA_ORIGIN_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -54,32 +73,13 @@ export function AdsReportingControlBar({
             ))}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-muted-foreground">Cấp thực thể:</span>
-          <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5" role="group" aria-label="Chọn cấp thực thể quảng cáo" data-testid="ads-entity-level-selector">
-            {ENTITY_LEVEL_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={entityLevel === opt.value}
-                data-testid={`ads-level-${opt.value}`}
-                onClick={() => onChangeLevel(opt.value)}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  entityLevel === opt.value ? 'bg-background text-[#2457D6] shadow-2xs' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
       {syntheticOnlyNotice && effectiveOrigin === 'synthetic' && (
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950" data-testid="ads-synthetic-only-banner">
           <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
-            Không gian hiện chỉ có <strong>Dữ liệu mẫu (Synthetic)</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật (Live).
+            Không gian hiện chỉ có <strong>Dữ liệu mẫu (Synthetic)</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật.
           </span>
         </div>
       )}
@@ -102,41 +102,65 @@ export function AdsScopeSelectorStrip({
   readonly onToggleLock: () => void;
   readonly onReset: () => void;
 }) {
-  if (buckets.length === 0) return null;
+  if (buckets.length <= 1 && !matchKpiScope) return null;
+  const current = buckets[safeBucketIndex];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <label className="inline-flex min-w-0 items-center gap-1.5">
-        <span className="shrink-0">Phạm vi chỉ số</span>
-        <select
-          className="max-w-[380px] truncate rounded border px-2 py-1 text-xs"
-          value={safeBucketIndex}
-          onChange={(e) => onSelectIndex(Number(e.target.value))}
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
+      <div className="inline-flex min-w-0 items-center gap-2 text-slate-700">
+        <Filter className="size-3.5 shrink-0 text-[#2457D6]" aria-hidden="true" />
+        {matchKpiScope && current ? (
+          <span className="truncate">
+            Đang lọc sâu theo nhóm:{' '}
+            <strong className="text-[#17233B]">
+              {reportingProviders[current.provider]} · {current.currency} · {formatEntityLevelLabel(current.level)}
+            </strong>
+          </span>
+        ) : (
+          <span className="truncate">
+            Đang hiển thị tổng quan <strong>{buckets.length} nhóm nguồn</strong> — bấm trực tiếp vào thẻ nền tảng bên dưới để lọc sâu.
+          </span>
+        )}
+      </div>
+      <div className="inline-flex shrink-0 items-center gap-1.5">
+        {matchKpiScope && buckets.length > 1 && (
+          <select
+            aria-label="Chuyển nhanh nhóm phạm vi"
+            className="max-w-[260px] truncate rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+            value={safeBucketIndex}
+            onChange={(e) => onSelectIndex(Number(e.target.value))}
+          >
+            {buckets.map((b, i) => (
+              <option key={i} value={i}>
+                {reportingProviders[b.provider]} · {b.currency} · {b.timezone === 'Asia/Bangkok' ? 'TH (UTC+7)' : b.timezone === 'Asia/Ho_Chi_Minh' ? 'VN (UTC+7)' : b.timezone}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={onToggleLock}
+          aria-pressed={matchKpiScope}
+          data-testid="ads-scope-parity-toggle"
+          className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+            matchKpiScope
+              ? 'border-[#2457D6]/30 bg-[#EEF4FF] text-[#2457D6] hover:bg-[#E0EBFF]'
+              : 'border-slate-200 bg-white text-slate-700 hover:border-[#2457D6]/40 hover:text-[#2457D6]'
+          }`}
         >
-          {buckets.map((b, i) => (
-            <option key={i} value={i}>
-              {reportingProviders[b.provider]} · {b.currency} · {formatEntityLevelLabel(b.level)} · {b.dataOrigin ? b.dataOrigin.toUpperCase() : 'ALL'} · {b.timezone} · {b.queryShape}
-            </option>
-          ))}
-        </select>
-      </label>
-      {buckets.length > 1 && (
-        <div className="inline-flex shrink-0 items-center gap-1.5">
+          {matchKpiScope ? 'Đang khóa 1 nhóm' : 'Khóa nhóm đầu tiên'}
+        </button>
+        {matchKpiScope && (
           <button
             type="button"
-            onClick={onToggleLock}
-            aria-pressed={matchKpiScope}
-            data-testid="ads-scope-parity-toggle"
-            className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-medium ${matchKpiScope ? 'border-[#2457D6]/40 bg-[#EEF4FF] text-[#2457D6]' : 'border-amber-300 bg-amber-50 text-amber-900'}`}
+            data-testid="ads-scope-reset-btn"
+            onClick={onReset}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
-            {matchKpiScope ? 'Đang khóa 1 phạm vi KPI (truy vấn máy chủ)' : `Tách ${buckets.length} phạm vi · Bấm thẻ để khóa & truy vấn`}
+            <X className="size-3" aria-hidden="true" />
+            Xem tất cả
           </button>
-          {matchKpiScope && (
-            <button type="button" data-testid="ads-scope-reset-btn" onClick={onReset} className="rounded-lg border border-border bg-card px-2 py-1 text-xs text-muted-foreground hover:text-foreground">
-              Đặt lại
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export const META_AD_ACCOUNT_CAPABILITIES: readonly string[] = Object.freeze(['a
 export const META_GRAPH_CORE_INSIGHTS_FIELDS = 'campaign_id,campaign_name,date_start,date_stop,account_currency,impressions,clicks,spend,reach';
 
 const MAX_DISCOVERY_PAGES = 10;
-const MAX_INSIGHT_PAGES_PER_CHUNK = 5;
+const MAX_INSIGHT_PAGES_PER_CHUNK = 10;
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_RATE_LIMIT_RETRIES = 2;
 
@@ -189,7 +189,13 @@ export async function fetchMetaGraphInsightsFallback(
   adAccountId: string,
   syncWindowDays = 30,
   fetchFn: UniversalHttpFetcher = (url, init) => fetch(url, init),
-  options: MetaGraphHybridOptions & { readonly accountCurrency?: string | null; readonly accountTimezone?: string | null } = {},
+  options: MetaGraphHybridOptions & {
+    readonly accountCurrency?: string | null;
+    readonly accountTimezone?: string | null;
+    readonly sinceDate?: string;
+    readonly untilDate?: string;
+    readonly level?: 'campaign' | 'adset' | 'ad';
+  } = {},
 ): Promise<MetaGraphInsightsFallbackResult> {
   const actId = normalizeMetaGraphActId(adAccountId);
   if (!actId) throw new UniversalMcpError('INPUT_INVALID', 400, 'Invalid Meta adAccountId');
@@ -198,9 +204,15 @@ export async function fetchMetaGraphInsightsFallback(
   const retryDelayMs = options.retryDelayMs ?? 250;
   const nowDate = (options.now ?? (() => new Date()))();
   const clampedDays = Math.min(365, Math.max(1, Math.trunc(syncWindowDays || 30)));
-  const endDate = subtractIsoDays(nowDate.toISOString().slice(0, 10), 1);
-  const startDate = subtractIsoDays(endDate, clampedDays - 1);
+  const isoDayRe = /^\d{4}-\d{2}-\d{2}$/u;
+  const defaultEnd = subtractIsoDays(nowDate.toISOString().slice(0, 10), 1);
+  const endDate = options.untilDate && isoDayRe.test(options.untilDate) ? options.untilDate : defaultEnd;
+  const rawStart = options.sinceDate && isoDayRe.test(options.sinceDate)
+    ? options.sinceDate
+    : subtractIsoDays(endDate, clampedDays - 1);
+  const startDate = rawStart <= endDate ? rawStart : endDate;
   const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 13);
+  const graphLevel = options.level ?? 'campaign';
 
   const rows: Record<string, unknown>[] = [];
   let pages = 0;
@@ -214,11 +226,11 @@ export async function fetchMetaGraphInsightsFallback(
 
     for (let page = 0; page < MAX_INSIGHT_PAGES_PER_CHUNK; page += 1) {
       const url = new URL(`/${META_GRAPH_HYBRID_VERSION}/${encodeURIComponent(actId)}/insights`, baseUrl);
-      url.searchParams.set('level', 'campaign');
+      url.searchParams.set('level', graphLevel);
       url.searchParams.set('time_increment', '1');
       url.searchParams.set('fields', fields);
       url.searchParams.set('time_range', JSON.stringify({ since: chunk.startDate, until: chunk.endDate }));
-      url.searchParams.set('limit', '100');
+      url.searchParams.set('limit', '500');
       if (afterCursor) url.searchParams.set('after', afterCursor);
 
       const res = await executeMetaGraphGet(url.toString(), accessToken, fetchFn, timeoutMs, retryDelayMs);
@@ -260,10 +272,29 @@ export async function fetchMetaGraphInsightsFallback(
           ...(cpm !== null ? { cpm } : {}),
           ...(ctr !== null ? { ctr } : {}),
         };
+        const entityLevelTag = graphLevel === 'adset' ? 'ad_set' : graphLevel === 'ad' ? 'ad' : 'campaign';
+        const campaignIdStr = String(rawRow.campaign_id ?? (graphLevel === 'campaign' ? rawRow.id : '') ?? '');
+        const adsetIdStr = typeof rawRow.adset_id === 'string' || typeof rawRow.adset_id === 'number'
+          ? String(rawRow.adset_id)
+          : (graphLevel === 'adset' && rawRow.id ? String(rawRow.id) : '');
+        const adIdStr = typeof rawRow.ad_id === 'string' || typeof rawRow.ad_id === 'number'
+          ? String(rawRow.ad_id)
+          : (graphLevel === 'ad' && rawRow.id ? String(rawRow.id) : '');
+        const parentEntityId = graphLevel === 'ad'
+          ? (adsetIdStr || campaignIdStr || null)
+          : graphLevel === 'adset'
+            ? (campaignIdStr || null)
+            : null;
         rows.push({
           ...rawRow,
-          campaign_id: String(rawRow.campaign_id ?? rawRow.id ?? ''),
-          campaign_name: typeof rawRow.campaign_name === 'string' ? rawRow.campaign_name : (typeof rawRow.name === 'string' ? rawRow.name : null),
+          entityLevel: entityLevelTag,
+          ...(parentEntityId ? { parentEntityId } : {}),
+          campaign_id: campaignIdStr,
+          campaign_name: typeof rawRow.campaign_name === 'string' ? rawRow.campaign_name : (graphLevel === 'campaign' && typeof rawRow.name === 'string' ? rawRow.name : null),
+          ...(adsetIdStr ? { adset_id: adsetIdStr } : {}),
+          ...(typeof rawRow.adset_name === 'string' ? { adset_name: rawRow.adset_name } : {}),
+          ...(adIdStr ? { ad_id: adIdStr } : {}),
+          ...(typeof rawRow.ad_name === 'string' ? { ad_name: rawRow.ad_name } : {}),
           date_start: typeof rawRow.date_start === 'string' ? rawRow.date_start : chunk.startDate,
           date_stop: typeof rawRow.date_stop === 'string' ? rawRow.date_stop : chunk.endDate,
           account_currency: typeof rawRow.account_currency === 'string' ? rawRow.account_currency : (options.accountCurrency ?? null),

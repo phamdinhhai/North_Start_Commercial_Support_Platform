@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AdsReportingController } from '../../api/ads-reporting.controller';
 import { classifyAdsRow } from './ads-reporting-row-parser';
 import { fetchMetaGraphInsightsFallback } from './meta-graph-hybrid';
+import { syncMetaMcpCampaignReport } from './meta-ads-mcp-report';
 import { META_INSIGHTS_FIELDS } from './ads-protocol-helpers';
 import {
   TIKTOK_OFFICIAL_CAMPAIGN_GET_TOOL,
@@ -330,5 +331,62 @@ describe('Track 1 — Ads Product Closure unit verification', () => {
     expect(adsSql).toContain("COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'campaign') = 'campaign'");
     const metaRow = report.acquisitionToRevenue.find(r => r.channel === 'meta');
     expect(metaRow?.adSpendByCurrency).toEqual({ VND: 1000000 });
+  });
+
+  it('syncMetaMcpCampaignReport automatically triggers Graph API fallback with explicit sinceDate/untilDate when Meta MCP returns 0 rows and syncs adset/ad sub-levels', async () => {
+    const persistBatch = vi.fn(async () => ({
+      recordsFetched: 1, reportingRowsDetected: 1, validReportingRows: 1, invalidReportingRows: 0,
+      quarantinedRows: 0, recordsPersisted: 1, newlyAdmitted: 1, duplicates: 0, revisedObservations: 0,
+      contextConflicts: 0, failedRecords: 0, syncOutcome: 'persisted_new_records', cursorWatermark: 'meta:1',
+      checkpointAdvanced: true, destinationConfigured: true, mode: 'reporting_observations',
+    } as never));
+    const seenLevels: Array<string | undefined> = [];
+    const graphFallback = vi.fn(async (_acct: string, _days: number, _res: unknown, range?: { sinceDate?: string; untilDate?: string; level?: string }) => {
+      expect(range?.sinceDate).toBe('2026-11-18');
+      expect(range?.untilDate).toBe('2026-12-18');
+      seenLevels.push(range?.level);
+      return {
+        rows: [{
+          campaign_id: '120243538180690533', campaign_name: 'FA_mess_xuandt_P118',
+          adset_id: 'as_1', adset_name: 'AdSet 1', ad_id: 'ad_1', ad_name: 'Ad 1',
+          entityLevel: range?.level === 'adset' ? 'ad_set' : range?.level === 'ad' ? 'ad' : 'campaign',
+          date_start: '2026-12-18', date_stop: '2026-12-18', account_currency: 'VND',
+          spend: 5924378, impressions: 166094, clicks: 3355,
+          actions: [{ action_type: 'lead', value: '12' }],
+        }],
+        pages: 1,
+        truncated: false,
+        syncStatus: 'COMPLETE' as const,
+      };
+    });
+
+    const result = await syncMetaMcpCampaignReport({
+      actor: adminCtx, connectionId: 'c-meta', accountId: 'act_1606503820588574', mode: 'live',
+      sinceDate: '2026-11-18', untilDate: '2026-12-18', syncWindowDays: 30,
+      destination: {
+        withCheckpointLease: async (_k: unknown, _o: string, _t: number, fn: (lease: null) => Promise<unknown>) => fn(null),
+        persistBatch,
+      } as never,
+      binding: { bindReportingAccount: vi.fn(async () => undefined) } as never,
+      credentialVersion: 1, now: () => new Date('2026-12-19T00:00:00Z'), requireSyncGrant: vi.fn(),
+      discover: vi.fn(async () => ({
+        connectorId: 'meta-ads-mcp' as const, endpointUrl: 'https://mcp.facebook.com/ads',
+        authHeaderMode: 'authorization-bearer' as const,
+        allowedReadOnlyTools: [{ name: 'ads_get_ad_entities', description: 'entities', readOnly: true as const }],
+        blockedToolNames: [],
+        resources: [{
+          resourceId: 'act_1606503820588574', displayName: 'EDA92', resourceName: 'EDA92',
+          resourceType: 'meta_ad_account' as const,
+          metadata: { currency: 'VND', timezoneName: 'Asia/Ho_Chi_Minh', graphApiFallbackAvailable: true },
+        }],
+      })),
+      call: vi.fn(async () => ({ structuredContent: { ad_entities: [] } })),
+      graphFallback,
+    });
+
+    expect(seenLevels).toEqual([undefined, 'adset', 'ad']);
+    expect(persistBatch).toHaveBeenCalledTimes(3);
+    expect(result.report.acquisitionRoute).toBe('graph_v27_fallback');
+    expect(result.recordsAcquired).toBe(1);
   });
 });

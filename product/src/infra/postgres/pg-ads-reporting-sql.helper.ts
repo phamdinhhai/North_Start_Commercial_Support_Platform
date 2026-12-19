@@ -198,8 +198,13 @@ export function buildAdsReportingWhereClause(
     filters.push(`strpos(lower(${searchExpr}), lower($${values.length}::text)) > 0`);
   }
   if (options.entityLevel) {
-    values.push(normalizeMetadataEntityLevel(options.entityLevel));
-    filters.push(`${normalizedEntityLevelSql('o')} = $${values.length}`);
+    const normalizedLevel = normalizeMetadataEntityLevel(options.entityLevel);
+    if (normalizedLevel === 'ad_set' || normalizedLevel === 'adgroup') {
+      filters.push(`${normalizedEntityLevelSql('o')} IN ('ad_set', 'adgroup')`);
+    } else {
+      values.push(normalizedLevel);
+      filters.push(`${normalizedEntityLevelSql('o')} = $${values.length}`);
+    }
   }
   if (options.parentEntityId) {
     values.push(options.parentEntityId);
