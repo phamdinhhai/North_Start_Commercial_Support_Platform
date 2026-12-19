@@ -1,0 +1,113 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "workstream": "W09 (W09-01..W09-07)",
+  "goldenJourneysAbc": {
+    "status": "PASS",
+    "generatedAt": "2026-12-19T06:38:37.519Z",
+    "gitHead": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+    "workingTreeDirty": false,
+    "port": 3410,
+    "database": "qa_browser_golden_abc_mxu1pt64",
+    "assertions": {
+      "journeyA_adsHierarchyCreativeAg05": true,
+      "journeyA_revenueAttribution": true,
+      "journeyB_inboxPaginationDisambiguation": true,
+      "journeyB_customer360NotesTagsReload": true,
+      "journeyB_copilot4TierMemory": true,
+      "journeyC_managerCockpitChannelStats": true,
+      "journeyC_integrationCenterCsv": true,
+      "journeyC_automationPg16DraftReload": true,
+      "journeyC_workforceAndApprovalIntegrity": true,
+      "journeyC_modelManagementCenter": true
+    },
+    "screenshots": [
+      "journey-a-ads-hierarchy-creatives-ag05.png",
+      "journey-a-revenue-attribution.png",
+      "journey-b-inbox-pagination-disambiguation.png",
+      "journey-b-customer360-notes-tags.png",
+      "journey-b-copilot-4tier-memory.png",
+      "journey-c-manager-cockpit.png",
+      "journey-c-integration-center-csv.png",
+      "journey-c-automation-pg16-draft.png",
+      "journey-c-ai-workforce-approvals.png",
+      "journey-c-model-management-center.png"
+    ],
+    "pageErrors": []
+  },
+  "goldenScreenshotsDir": "docs/program/evidence/screenshots-b722d43e/golden",
+  "ownerUatAcceptanceEnvironment": {
+    "status": "PASS",
+    "capturedAt": "2026-12-19T06:45:27.752Z",
+    "appUrl": "http://127.0.0.1:3500/v1/app/",
+    "roleChecks": [
+      {
+        "account": "uat-admin",
+        "role": "admin",
+        "workspaceId": "owner-uat-unified",
+        "modelsStatus": 200,
+        "agentsStatus": 200
+      },
+      {
+        "account": "uat-manager",
+        "role": "manager",
+        "workspaceId": "owner-uat-unified",
+        "modelsStatus": 403,
+        "agentsStatus": 200
+      },
+      {
+        "account": "uat-marketing",
+        "role": "manager",
+        "workspaceId": "owner-uat-unified",
+        "modelsStatus": 403,
+        "agentsStatus": 200
+      },
+      {
+        "account": "uat-sales",
+        "role": "sales",
+        "workspaceId": "owner-uat-unified",
+        "modelsStatus": 403,
+        "agentsStatus": 200
+      },
+      {
+        "account": "uat-customer-service",
+        "role": "sales",
+        "workspaceId": "owner-uat-unified",
+        "modelsStatus": 403,
+        "agentsStatus": 200
+      }
+    ],
+    "screenshots": [
+      "01-uat-oidc-role-picker.png",
+      "02-uat-manager-cockpit-overview.png",
+      "03-uat-omnichannel-inbox.png",
+      "04-uat-customers-and-c360.png",
+      "05-uat-leads-pipeline.png",
+      "06-uat-daily-work-center-tasks.png",
+      "07-uat-ads-hierarchy-creatives.png",
+      "08-uat-revenue-intelligence.png",
+      "09-uat-operations-automation.png",
+      "10-uat-ai-center-workforce-proposals.png",
+      "11-uat-knowledge-base.png",
+      "12-uat-integration-center.png"
+    ],
+    "pageErrors": []
+  },
+  "ownerUatScreenshotsDir": "docs/program/evidence/screenshots-b722d43e/uat",
+  "w2FinanceHold": {
+    "taskId": "W09-02",
+    "decisionId": "O-FIN",
+    "status": "BLOCKED_EXTERNAL",
+    "independentWorkComplete": true,
+    "packetRef": "docs/reports/option-b-owner-experience-2026-12-15/W2-FINANCE-DECISION-PACKAGE.md",
+    "w2CodeImplemented": false
+  },
+  "w3FulfillmentHold": {
+    "taskId": "W09-03",
+    "decisionId": "O-FUL",
+    "status": "BLOCKED_EXTERNAL",
+    "independentWorkComplete": true,
+    "packetRef": "docs/reports/option-b-owner-experience-2026-12-15/W3-FULFILLMENT-CS-DECISION-PACKAGE.md",
+    "w3CodeImplemented": false
+  }
+}

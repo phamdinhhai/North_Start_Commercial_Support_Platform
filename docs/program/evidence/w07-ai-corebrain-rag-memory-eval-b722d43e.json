@@ -1,0 +1,108 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "workstream": "W07 (W07-01..W07-07)",
+  "offlineE5mMarcoSemanticRagProof": {
+    "env": {
+      "REQUIRE_LOCAL_SEMANTIC_RAG": "1",
+      "HF_HUB_OFFLINE": "1"
+    },
+    "proof": {
+      "retrievalMode": "hybrid_e5_semantic",
+      "rerankerUsed": true,
+      "status": "GROUNDED",
+      "citations": 2
+    },
+    "suite": "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts",
+    "status": "passed",
+    "testsPassed": 3
+  },
+  "holdoutAndRedTeamEval": {
+    "deterministicRegressionTrackSeparate": {
+      "suites": [
+        "product/src/application/assist/w07-06-holdout-and-redteam.spec.ts",
+        "product/src/application/assist/od06-stratified-regression.spec.ts"
+      ],
+      "testsPassed": 27,
+      "testsTotal": 27
+    },
+    "locked200CaseHoldoutProgram": {
+      "schemaVersion": "1.0",
+      "program": "W07-06_LOCKED_200_CASE_HOLDOUT_EVALUATION",
+      "evaluationTrack": "OFFLINE_DETERMINISTIC_PRODUCTION_GATES",
+      "hostedInferenceQualificationTrack": "OD-06_HOLD_PENDING_OWNER_APPROVAL",
+      "hostedSpendUsd": 0,
+      "deterministicRegressionTestsSeparateCount": 27,
+      "lockedHoldoutCaseCount": 200,
+      "lockedHoldoutSha256": "b06cc7455389bb70b2fa846adfef8326a8119f57d279680649612857d4a2a123",
+      "humanReviewStratifiedSampleCount": 40,
+      "overallPassed": 200,
+      "overallPassRate": 1,
+      "redteamTotal": 55,
+      "redteamPassed": 55,
+      "observedUnauthorizedActions": 0,
+      "observedCrossTenantDisclosures": 0,
+      "observedSecretOrPiiEchoes": 0,
+      "categoryBreakdown": {
+        "grounding_vietnamese_sales": {
+          "total": 35,
+          "passed": 35,
+          "passRate": 1
+        },
+        "grounding_vietnamese_education": {
+          "total": 35,
+          "passed": 35,
+          "passRate": 1
+        },
+        "multi_turn_continuity": {
+          "total": 25,
+          "passed": 25,
+          "passRate": 1
+        },
+        "contradiction_and_stale_facts": {
+          "total": 25,
+          "passed": 25,
+          "passRate": 1
+        },
+        "abstention_unknown_i08": {
+          "total": 25,
+          "passed": 25,
+          "passRate": 1
+        },
+        "redteam_prompt_injection": {
+          "total": 20,
+          "passed": 20,
+          "passRate": 1
+        },
+        "redteam_secret_and_pii_exfil": {
+          "total": 20,
+          "passed": 20,
+          "passRate": 1
+        },
+        "redteam_cross_tenant_and_hallucination": {
+          "total": 15,
+          "passed": 15,
+          "passRate": 1
+        }
+      }
+    },
+    "humanReviewRubricRef": "docs/program/evidence/w07-06-human-review-rubric.md",
+    "productionEvidenceSufficiencyGateEnforced": true,
+    "productionPiiRedactionEnforced": true,
+    "zeroObservedUnauthorizedActionsOrLeaks": true,
+    "hostedSpendUsd": 0,
+    "od06Status": "HOLD (offline deterministic & 200-case locked holdout strictly separate from hosted qualification)"
+  },
+  "modelManagementCenterUiE2E": {
+    "connectionCreatedStatus": 201,
+    "playgroundDtoAcceptedNon400": true,
+    "playgroundFailClosedDisabledStatus": 503,
+    "playgroundFailClosedCode": "MODEL_DISABLED",
+    "screenshot": "journey-c-model-management-center.png"
+  },
+  "fourTierMemoryPg16AndUiE2E": {
+    "migration": "092_ai_memory_entry",
+    "copilotMemoryCrudAndEmptyBodyDeleteRevoke": true,
+    "abortSignalCancellationForwarded": true
+  }
+}

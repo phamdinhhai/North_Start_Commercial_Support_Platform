@@ -1,0 +1,56 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "workstream": "W03",
+  "pg16Suites": [
+    {
+      "suite": "product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "W02-17, W02-10, W02-02 & W01-06: runs Pancake calibration, resumable multi-page posts + comment bodies via HTTP controller, prevents concurrent CRM duplicates, and enforces fail-closed allowContactPii default",
+        "W03-08, W01-09 & W01-08: runs resumable Meta Async Insights into canonical PgAdsReportingStore, reconciles duplicate-key CSV with 9-decimal BigInt precision, and enforces hardened gap-repair scope checks"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "W03-08 & W01-09: enforces GET-only POST denial, runs Meta async insights create/poll/paginate to PG16, and reconciles exact decimals against native CSV",
+        "W04-07, W04-08 & W04-10: enforces POST gating on TikTok async report & lead task download, masks lead PII, creates 0 Leads, and verifies v1.3/v2.0 + 4 campaign families"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 3,
+      "testsTotal": 3,
+      "assertions": [
+        "dispatches Pancake 250-message resumable history through real HTTP protocol + PancakeDurableHistoryService with 0 fabricated support Leads",
+        "halts MID-RUN on exhausted request budget, exhausted byte budget, kill-switch trip, credential revocation & scope mismatch",
+        "dispatches Meta Ads campaign+insights protocol over HTTP boundary with reconciled campaign names"
+      ]
+    },
+    {
+      "suite": "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "proves magic-byte verification, redirect SSRF defense, authorized restart-durable streaming, RBAC, refresh, TTL expiry & revocation (§9)",
+        "proves persistent Meta Lead Ads & TikTok Instant Forms schema revisions, idempotent webhook+backfill replay across restarts & canonical Lead seeding (§10)"
+      ]
+    }
+  ],
+  "composedAdsProof": {
+    "splitPerScopeKpisVisible": true,
+    "multiScopeTrendAligned": true,
+    "singleScopeFocusFiltersTableAndChart": true,
+    "resetRestoresOverview": true
+  },
+  "reverifiedAt": "2026-12-19T13:50:00+07:00",
+  "reverificationBasis": "Hosted CI 50455472634 (4/4 SUCCESS, 108/108 PG16 integration suites) + local PG16 w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts on b722d43e3a03696fd9800fce983fdb64c4da47d3"
+}

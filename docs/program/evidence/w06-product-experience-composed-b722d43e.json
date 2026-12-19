@@ -1,0 +1,102 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "workstream": "W06 (W06-01..W06-08)",
+  "frontendContractTests": {
+    "suite": "frontend/scripts/wave-b-c-product-contract.test.mjs",
+    "totalPassed": 133,
+    "totalFailed": 0,
+    "zeroLocalSessionStorageForCopilot": true,
+    "zeroStaticAiPlaceholderBanners": true
+  },
+  "pg16Suite": {
+    "suite": "product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts",
+    "status": "passed",
+    "testsPassed": 2,
+    "testsTotal": 2
+  },
+  "composedBrowserE2E": {
+    "goldenJourneysAssertions": {
+      "journeyA_adsHierarchyCreativeAg05": true,
+      "journeyA_revenueAttribution": true,
+      "journeyB_inboxPaginationDisambiguation": true,
+      "journeyB_customer360NotesTagsReload": true,
+      "journeyB_copilot4TierMemory": true,
+      "journeyC_managerCockpitChannelStats": true,
+      "journeyC_integrationCenterCsv": true,
+      "journeyC_automationPg16DraftReload": true,
+      "journeyC_workforceAndApprovalIntegrity": true,
+      "journeyC_modelManagementCenter": true
+    },
+    "goldenJourneysScreenshots": [
+      "journey-a-ads-hierarchy-creatives-ag05.png",
+      "journey-a-revenue-attribution.png",
+      "journey-b-inbox-pagination-disambiguation.png",
+      "journey-b-customer360-notes-tags.png",
+      "journey-b-copilot-4tier-memory.png",
+      "journey-c-manager-cockpit.png",
+      "journey-c-integration-center-csv.png",
+      "journey-c-automation-pg16-draft.png",
+      "journey-c-ai-workforce-approvals.png",
+      "journey-c-model-management-center.png"
+    ],
+    "fourViewportBrowserAcceptance": {
+      "viewports": [
+        "1920x1080",
+        "1440x900",
+        "1280x720",
+        "390x844"
+      ],
+      "frontendBuildSha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "backendBuildSha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "inboxMedia": {
+        "convOrderDesc": true,
+        "supportWithoutLeadVisible": true,
+        "providerLinkedHttpRetrieval": true,
+        "overflow1920Px": 0,
+        "overflow390Px": 0,
+        "imgInfo": {
+          "src": "/v1/media/11e916dd-83dc-4d84-9233-655e2fa6d128/stream",
+          "complete": true,
+          "w": 160,
+          "h": 90
+        },
+        "audioPlayback": {
+          "src": "/v1/media/ba3a1e07-cd97-490b-b8b5-a0707b3b9db1/stream",
+          "duration": 0.6,
+          "advanced": 0.024765
+        },
+        "pdfAndRevoke": {
+          "pdfStatus": 200,
+          "pdfCt": "application/pdf",
+          "pdfHeader": "%PDF-1.4",
+          "pdfHasReadableTitle": true,
+          "pdfLen": 607,
+          "mp4RangeStatus": 206,
+          "mp4ContentRange": "bytes 0-31/184",
+          "mp4AcceptRanges": "bytes",
+          "mp4SliceLen": 32,
+          "revokedStatus": 410
+        },
+        "lightboxOk": true
+      },
+      "adsSplitScoped": {
+        "splitPerScopeKpisVisible": true,
+        "multiScopeTrendAligned": true,
+        "singleScopeFocusFiltersTableAndChart": true,
+        "resetRestoresOverview": true
+      },
+      "integrationsDurable": {
+        "loadedFromPostgres": true,
+        "survivedFullReload": true,
+        "approvedAndDispatchedSynthetic": true
+      },
+      "salesRbac": {
+        "role": "sales",
+        "agentsStatus": 200,
+        "modelsStatus": 403,
+        "ag05Status": 403
+      }
+    }
+  }
+}

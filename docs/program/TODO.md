@@ -2,7 +2,7 @@
 
 **Generated view.** Edit `TASK_REGISTER.json` and `EVIDENCE_MANIFEST.json`, then run `python tools/todo.py render`. Do not maintain a competing status register.
 
-Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `2cfca531544d7df4b2f611d5c1bb970749dc9a0d`. Waves A-D complete and independently verified on 2cfca531544d7df4b2f611d5c1bb970749dc9a0d (Hosted CI 50450819797 4/4 SUCCESS, 108/108 PG16 suites, Golden Journeys A/B/C + 4-viewport Chromium PASS). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 0/30 live streams; OD-06 disabled; Commercial Stable b426fba untouched.
+Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `b722d43e3a03696fd9800fce983fdb64c4da47d3`. Waves A-D complete and independently verified on b722d43e3a03696fd9800fce983fdb64c4da47d3 (Hosted CI 50455472634 4/4 SUCCESS, 108/108 PG16 suites, Golden Journeys A/B/C + 4-viewport Chromium PASS). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 0/30 live streams; OD-06 disabled; Commercial Stable b426fba untouched.
 
 ## Program status
 
@@ -26,12 +26,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Current SHA and executable diff recorded; exact CI and builds verified — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W00-2cfca531)
-  - [x] 2. Stable b426fba / schema 070 and operational DB untouched; disposable environments isolated — `docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json` (EV-W00-2cfca531)
-  - [x] 3. No competing permanent integration branch — `docs/program/evidence/w00-rebaseline-and-governance-c3eaa539.json` (EV-W00-2cfca531)
-- **Evidence:** EV-W00-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Current SHA and executable diff recorded; exact CI and builds verified — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W00-b722d43e)
+  - [x] 2. Stable b426fba / schema 070 and operational DB untouched; disposable environments isolated — `docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json` (EV-W00-b722d43e)
+  - [x] 3. No competing permanent integration branch — `docs/program/evidence/w00-rebaseline-and-governance-c3eaa539.json` (EV-W00-b722d43e)
+- **Evidence:** EV-W00-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W00-02 — Import all original goals into task register
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W00-01
@@ -40,12 +40,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every existing goal mapped or explicitly retained with disposition — `docs/program/GOAL_CROSSWALK.md` (EV-W00-2cfca531)
-  - [x] 2. Single authoritative register; no dropped scope or duplicated source of status — `docs/program/TASK_REGISTER.json` (EV-W00-2cfca531)
-  - [x] 3. Owner gates and frozen quality thresholds preserved — `docs/program/OWNER_DECISION_QUEUE.json` (EV-W00-2cfca531)
-- **Evidence:** EV-W00-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Every existing goal mapped or explicitly retained with disposition — `docs/program/GOAL_CROSSWALK.md` (EV-W00-b722d43e)
+  - [x] 2. Single authoritative register; no dropped scope or duplicated source of status — `docs/program/TASK_REGISTER.json` (EV-W00-b722d43e)
+  - [x] 3. Owner gates and frozen quality thresholds preserved — `docs/program/OWNER_DECISION_QUEUE.json` (EV-W00-b722d43e)
+- **Evidence:** EV-W00-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W00-03 — Initialize evidence and independent QA discipline
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W00-01
@@ -54,12 +54,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact-SHA evidence schema and safe artifact paths usable — `docs/program/tools/todo.py` (EV-W00-2cfca531)
-  - [x] 2. No self-certified completions; independent reviewer assigned — `docs/program/tools/test_todo.py` (EV-W00-2cfca531)
-  - [x] 3. Existing test coverage/quality floors retained — `product/scripts/ci-integration.mjs` (EV-W00-2cfca531)
-- **Evidence:** EV-W00-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Exact-SHA evidence schema and safe artifact paths usable — `docs/program/tools/todo.py` (EV-W00-b722d43e)
+  - [x] 2. No self-certified completions; independent reviewer assigned — `docs/program/tools/test_todo.py` (EV-W00-b722d43e)
+  - [x] 3. Existing test coverage/quality floors retained — `product/scripts/ci-integration.mjs` (EV-W00-b722d43e)
+- **Evidence:** EV-W00-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [ ] W00-04 — Recover and safely clean residual worktrees
 - **State:** `BLOCKED_EXTERNAL` | **Priority:** P2 | **Depends:** W00-01
@@ -71,10 +71,10 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Recoverability verified beyond checksum counts
   - [ ] 2. No unreviewed deletion, no secret exports or operational runtime changes
   - [ ] 3. Residuals logged with exact disposition
-- **Evidence:** EV-W00-2cfca531, EV-QA-W00-W04-2cfca531
+- **Evidence:** EV-W00-b722d43e, EV-QA-W00-W04-b722d43e
 - **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539 / c3eaa539cec836d237d882b9476bda26e82f0bc9
 - **Next:** Preserve ns-gr03-pdx-qa untouched; continue reopened engineering tasks.
-- **Blocker:** {"decision_id": "O-CLEANUP", "independent_work_complete": true, "evidence_ref": "EV-W00-2cfca531", "reason": "Sensitive dirty worktree ns-gr03-pdx-qa requires explicit Owner decision before deletion or export.", "reproduction": "node product/scripts/audit-dirty-worktrees-nul.mjs", "remaining_work": "Await explicit Owner disposition for ns-gr03-pdx-qa.", "unblock_condition": "Owner issues scoped O-CLEANUP approval.", "next_independent_action": "Preserve ns-gr03-pdx-qa untouched; continue reopened engineering tasks."}
+- **Blocker:** {"decision_id": "O-CLEANUP", "independent_work_complete": true, "evidence_ref": "EV-W00-b722d43e", "reason": "Sensitive dirty worktree ns-gr03-pdx-qa requires explicit Owner decision before deletion or export.", "reproduction": "node product/scripts/audit-dirty-worktrees-nul.mjs", "remaining_work": "Await explicit Owner disposition for ns-gr03-pdx-qa.", "unblock_condition": "Owner issues scoped O-CLEANUP approval.", "next_independent_action": "Preserve ns-gr03-pdx-qa untouched; continue reopened engineering tasks."}
 
 
 ## W01 — Shared acquisition (9/9 engineering accepted)
@@ -86,12 +86,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. 30 exact stream IDs + 2 avatar tracks mapped — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Native contract tests assert required request/response fields, auth, error bodies and pagination — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 3. Sources/version/checksum and research gaps recorded — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. 30 exact stream IDs + 2 avatar tracks mapped — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Native contract tests assert required request/response fields, auth, error bodies and pagination — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 3. Sources/version/checksum and research gaps recorded — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W01-02 — Unify provider connection and credential lifecycle
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W00-01
@@ -100,12 +100,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-CRED, O-PAN, O-META, O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Wrong workspace/resource/token type/revocation rejected — `product/src/infra/acquisition/pg-adaptive-governance.store.ts` (EV-W01-2cfca531)
-  - [x] 2. No secrets in UI/logs/URLs outside prescribed transport — `product/src/application/integration/adaptive-grant-scope.ts` (EV-W01-2cfca531)
-  - [x] 3. Actual composed discovery and operator status readback — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-CRED, O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Wrong workspace/resource/token type/revocation rejected — `product/src/infra/acquisition/pg-adaptive-governance.store.ts` (EV-W01-b722d43e)
+  - [x] 2. No secrets in UI/logs/URLs outside prescribed transport — `product/src/application/integration/adaptive-grant-scope.ts` (EV-W01-b722d43e)
+  - [x] 3. Actual composed discovery and operator status readback — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-CRED, O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W01-03 — Immutable grant and transport limits
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-02
@@ -114,12 +114,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN, O-META, O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Restart and multi-job budgets exact — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Mid-stream oversized response aborts; mid-run revocation prevents unauthorized calls/commits — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W01-2cfca531)
-  - [x] 3. Boundary overfetch discarded before persistence/logging; no arbitrary origin or widened scope — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Restart and multi-job budgets exact — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Mid-stream oversized response aborts; mid-run revocation prevents unauthorized calls/commits — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W01-b722d43e)
+  - [x] 3. Boundary overfetch discarded before persistence/logging; no arbitrary origin or widened scope — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W01-04 — Durable scheduling, leasing and checkpoint recovery
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-03
@@ -128,12 +128,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Crash/restart each checkpoint boundary without loss/duplicate — `product/src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Two workers cannot double apply; rate/backoff/revoke obeyed — `product/src/infra/acquisition/pg-adaptive-acquisition.store.ts` (EV-W01-2cfca531)
-  - [x] 3. Actual scheduler/worker/HTTP paths and health readback proven — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Crash/restart each checkpoint boundary without loss/duplicate — `product/src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Two workers cannot double apply; rate/backoff/revoke obeyed — `product/src/infra/acquisition/pg-adaptive-acquisition.store.ts` (EV-W01-b722d43e)
+  - [x] 3. Actual scheduler/worker/HTTP paths and health readback proven — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W01-05 — Canonical receipts and revision reconciliation
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-03
@@ -142,12 +142,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W01-2cfca531)
-  - [x] 2. Partial absence not deletion; unknown not zero; rollback atomic — `product/src/application/integration/native-export-reconciler.ts` (EV-W01-2cfca531)
-  - [x] 3. No synthetic live rows; actual canonical consumer readback — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W01-b722d43e)
+  - [x] 2. Partial absence not deletion; unknown not zero; rollback atomic — `product/src/application/integration/native-export-reconciler.ts` (EV-W01-b722d43e)
+  - [x] 3. No synthetic live rows; actual canonical consumer readback — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W01-06 — Field-level privacy and safe evidence
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-03
@@ -156,12 +156,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Nested aliases/numeric PII/depth >8/signed URLs negative tests — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Authorized identifiers preserved; prohibited data absent from receipts, logs, AI, exports — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-2cfca531)
-  - [x] 3. Retention/deletion and RBAC verified — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Nested aliases/numeric PII/depth >8/signed URLs negative tests — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Authorized identifiers preserved; prohibited data absent from receipts, logs, AI, exports — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-b722d43e)
+  - [x] 3. Retention/deletion and RBAC verified — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W01-07 — Route comparison and dynamic coverage
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-01, W01-04, W01-05
@@ -170,12 +170,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No fabricated coverage percentage for unknown denominator — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Budget-bounded and repeated cursor paths visibly partial — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 3. Route matrix and Integration Center derive from durable runtime, not static flags — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. No fabricated coverage percentage for unknown denominator — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Budget-bounded and repeated cursor paths visibly partial — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 3. Route matrix and Integration Center derive from durable runtime, not static flags — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W01-08 — Executable automatic gap repair
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-04, W01-05, W01-07
@@ -184,12 +184,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Injected missing records recovered end-to-end — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Restart and revoked grant tested; no fake partitionRepaired marker — `product/src/api/adaptive-acquisition.controller.ts` (EV-W01-2cfca531)
-  - [x] 3. Actual coverage, audit and operator repair reason visible — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Injected missing records recovered end-to-end — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Restart and revoked grant tested; no fake partitionRepaired marker — `product/src/api/adaptive-acquisition.controller.ts` (EV-W01-b722d43e)
+  - [x] 3. Actual coverage, audit and operator repair reason visible — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W01-09 — Canonical import/export reconciliation alternatives
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-05, W01-07
@@ -198,12 +198,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same native identity through CSV and REST does not duplicate — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-2cfca531)
-  - [x] 2. Source vs DB diff lists missing/extra/revision/invalid IDs — `product/src/application/integration/native-export-reconciler.ts` (EV-W01-2cfca531)
-  - [x] 3. Controlled import and export workflow; no browser capture bypass — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-2cfca531)
-- **Evidence:** EV-W01-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Same native identity through CSV and REST does not duplicate — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-b722d43e)
+  - [x] 2. Source vs DB diff lists missing/extra/revision/invalid IDs — `product/src/application/integration/native-export-reconciler.ts` (EV-W01-b722d43e)
+  - [x] 3. Controlled import and export workflow; no browser capture bypass — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W01-b722d43e)
+- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
 ## W02 — Pancake (21/21 engineering accepted)
@@ -215,12 +215,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact eligible Page IDs; scoped switching; revoked resource denied — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. No automatic token regeneration — `product/src/infra/acquisition/pg-adaptive-governance.store.ts` (EV-W02A-2cfca531)
-  - [x] 3. Actual Connection Center labels and health — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Exact eligible Page IDs; scoped switching; revoked resource denied — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. No automatic token regeneration — `product/src/infra/acquisition/pg-adaptive-governance.store.ts` (EV-W02A-b722d43e)
+  - [x] 3. Actual Connection Center labels and health — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-02 — Durable Customer Directory to CRM
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-04, W01-05, W01-06, W05-01
@@ -229,12 +229,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. >100 customers and multi-page restart, changed/duplicate/empty pages truthful — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. Actual factory -> canonical customer list/Customer 360; 0 fabricated Leads — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W02A-2cfca531)
-  - [x] 3. No now-as-source-time; out-of-scope PII excluded — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. >100 customers and multi-page restart, changed/duplicate/empty pages truthful — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. Actual factory -> canonical customer list/Customer 360; 0 fabricated Leads — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W02A-b722d43e)
+  - [x] 3. No now-as-source-time; out-of-scope PII excluded — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-03 — Native conversation directory
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-04, W01-05, W05-02
@@ -243,12 +243,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. >60 rows, same IDs on two Pages, repeated cursor and concurrent updates — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. Zero-message support accessible; no preview-as-message — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Actual Inbox order, filter, paging and role access — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. >60 rows, same IDs on two Pages, repeated cursor and concurrent updates — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. Zero-message support accessible; no preview-as-message — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Actual Inbox order, filter, paging and role access — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-04 — Native history, lifecycle and continuity
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-03, W02-17, W01-06, W05-02
@@ -257,12 +257,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. 0/1/30/31/60/61/250+ histories, restart and arrivals during backfill — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Uncalibrated native mode stays partial; history API and scroll readback — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. 0/1/30/31/60/61/250+ histories, restart and arrivals during backfill — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Uncalibrated native mode stays partial; history API and scroll readback — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-05 — Authorized media retrieval and playback
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-04, W01-03, W01-06
@@ -271,12 +271,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-MEDIA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Decodable image, playable/seekable audio/video, valid multi-object PDF/download — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W02A-2cfca531)
-  - [x] 2. Assigned staff authorized; foreign/revoked denied; TTL purge verified — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Metadata grant never retrieves bytes; real application media viewer — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Decodable image, playable/seekable audio/video, valid multi-object PDF/download — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W02A-b722d43e)
+  - [x] 2. Assigned staff authorized; foreign/revoked denied; TTL purge verified — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Metadata grant never retrieves bytes; real application media viewer — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-06 — Tag catalog and associations
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-05
@@ -285,12 +285,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact IDs and relationships across routes; no label-only merge — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. Rename/delete revisions preserve historical evidence — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W02A-2cfca531)
-  - [x] 3. Inbox and Customer 360 filters match canonical data — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Exact IDs and relationships across routes; no label-only merge — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. Rename/delete revisions preserve historical evidence — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W02A-b722d43e)
+  - [x] 3. Inbox and Customer 360 filters match canonical data — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-07 — Staff directory and assignment
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-05
@@ -299,12 +299,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Assignment change and unassigned cases; identity not guessed — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. Correct staff and role-specific access; stale assignment revoked — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Inbox/manager views match canonical links — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Assignment change and unassigned cases; identity not guessed — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. Correct staff and role-specific access; stale assignment revoked — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Inbox/manager views match canonical links — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-08 — Page and tag statistics
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-04, W01-05
@@ -313,12 +313,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual dispatcher fetch -> PG -> manager read model — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-2cfca531)
-  - [x] 2. Unknown/null not 0; timezone and source total parity — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. No statistics counted as messages or duplicate aggregate sums — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Actual dispatcher fetch -> PG -> manager read model — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-b722d43e)
+  - [x] 2. Unknown/null not 0; timezone and source total parity — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. No statistics counted as messages or duplicate aggregate sums — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-09 — Customer notes and authorized context
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-02, W02-04, W01-06
@@ -327,12 +327,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Native acquisition, changed note text with same count processed — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 2. No fabricated author/date, masked forbidden fields — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Notes visible through Customer 360/AI with role isolation — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Native acquisition, changed note text with same count processed — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 2. No fabricated author/date, masked forbidden fields — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Notes visible through Customer 360/AI with role isolation — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-10 — Posts and actual comment records
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-03, W01-04, W01-05
@@ -341,12 +341,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Post count not reported as comment history — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-2cfca531)
-  - [x] 2. Supported native pages/restarts; explicit proven gaps if individual records unavailable — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Product acquisition and comment thread readback — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Post count not reported as comment history — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-b722d43e)
+  - [x] 2. Supported native pages/restarts; explicit proven gaps if individual records unavailable — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Product acquisition and comment thread readback — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-11 — Call log metadata and alternatives
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-04, W01-06
@@ -355,12 +355,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Pinned schema and permission/availability evidence — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-2cfca531)
-  - [x] 2. Native emulator/import durable readback and exact units; no call recording without separate approval — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-2cfca531)
-  - [x] 3. Unsupported-by-current-connector remains backlog until proven — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-2cfca531)
-- **Evidence:** EV-W02A-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Pinned schema and permission/availability evidence — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02A-b722d43e)
+  - [x] 2. Native emulator/import durable readback and exact units; no call recording without separate approval — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
+  - [x] 3. Unsupported-by-current-connector remains backlog until proven — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02A-b722d43e)
+- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-12 — Staff performance statistics
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-07, W02-08
@@ -369,12 +369,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Missing metrics remain null; no fake rankings — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02B-2cfca531)
-  - [x] 2. Source grain and distinct staff IDs reconciled — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Manager drilldown/readback and restricted roles — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Missing metrics remain null; no fake rankings — `product/src/application/integration/pancake-extended-native-acquisition.ts` (EV-W02B-b722d43e)
+  - [x] 2. Source grain and distinct staff IDs reconciled — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Manager drilldown/readback and restricted roles — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-13 — Ad referral and acquisition evidence
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-04, W05-01
@@ -383,12 +383,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact link where evidence exists; ambiguous/unattributed explicit — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. No duplicate spend or conversion of click to message/qualified Lead — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Customer and marketing readback and AI citations — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Exact link where evidence exists; ambiguous/unattributed explicit — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. No duplicate spend or conversion of click to message/qualified Lead — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Customer and marketing readback and AI citations — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-14 — POS orders, payments and returns
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-01, W01-04, W05-01
@@ -397,12 +397,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Independent Shop scope and correct POS contracts — `product/src/infra/crm/pg-pos-order-observation.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. Replay/revisions; paid vs order value vs settlement separate — `product/src/infra/integration/pancake-pos-mcp.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Actual authorized read-model consumer; no real order/payment action — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Independent Shop scope and correct POS contracts — `product/src/infra/crm/pg-pos-order-observation.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. Replay/revisions; paid vs order value vs settlement separate — `product/src/infra/integration/pancake-pos-mcp.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Actual authorized read-model consumer; no real order/payment action — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-15 — POS catalog, SKU and stock
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-14
@@ -411,12 +411,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. SKU namespace exact and freshness explicit; missing stock not assumed available — `product/src/infra/integration/pancake-pos-mcp.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. Versioned durable import/native acquisition — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Product lookup and authorized inventory readback — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. SKU namespace exact and freshness explicit; missing stock not assumed available — `product/src/infra/integration/pancake-pos-mcp.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. Versioned durable import/native acquisition — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Product lookup and authorized inventory readback — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-16 — Legacy CRM import and customer continuity
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-02, W01-09
@@ -425,12 +425,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Validated real format contract, zero unintended Leads — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. Ambiguous identity held, replay no duplication — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W02B-2cfca531)
-  - [x] 3. CRM list and rollback proof — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Validated real format contract, zero unintended Leads — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. Ambiguous identity held, replay no duplication — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W02B-b722d43e)
+  - [x] 3. CRM list and rollback proof — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-17 — Safe Pancake pagination calibration harness
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-01, W01-03
@@ -439,12 +439,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Ambiguous/missing timestamps or one-sided probe fail closed; 60-message equal indices inconclusive — `product/src/application/integration/pancake-calibration.service.ts` (EV-W02B-2cfca531)
-  - [x] 2. Fixture calibration never accepted as live; persisted evidence validated on restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Minimal Owner packet ready; no unapproved call — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Ambiguous/missing timestamps or one-sided probe fail closed; 60-message equal indices inconclusive — `product/src/application/integration/pancake-calibration.service.ts` (EV-W02B-b722d43e)
+  - [x] 2. Fixture calibration never accepted as live; persisted evidence validated on restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Minimal Owner packet ready; no unapproved call — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-18 — Page avatar enrichment
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-01, W01-06
@@ -453,12 +453,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-MEDIA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Correct Page on switch and missing/error fallback — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. No unauthorized download or signed URL leakage — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Actual UI avatar with reason on failure — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Correct Page on switch and missing/error fallback — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. No unauthorized download or signed URL leakage — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Actual UI avatar with reason on failure — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-19 — Customer avatar enrichment
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-02, W01-06
@@ -467,12 +467,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-MEDIA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same-name/different customer never shares wrong avatar — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. Correct role/revocation and binary grant boundary — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. UI fallback and reference readback — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Same-name/different customer never shares wrong avatar — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. Correct role/revocation and binary grant boundary — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. UI fallback and reference readback — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W02-20 — Full MessagesResponse context projection
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W02-02, W02-04, W01-06
@@ -481,12 +481,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No N× duplicates, no unrestricted nested raw copies — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 2. Revision, field coverage, allowed purpose and AI consent signal retained — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Actual CRM/Inbox/attribution/AI consumers read correct context — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. No N× duplicates, no unrestricted nested raw copies — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 2. Revision, field coverage, allowed purpose and AI consent signal retained — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Actual CRM/Inbox/attribution/AI consumers read correct context — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W02-21 — Durable Pancake webhook and catch-up
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-03, W02-04, W01-04
@@ -495,12 +495,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption — `docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json` (EV-W02B-2cfca531)
-  - [x] 2. Offline gap recover with REST; no live callback modification — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02B-2cfca531)
-  - [x] 3. Coexistence/fanout, slot impact and kill-switch runbook — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W02B-2cfca531)
-- **Evidence:** EV-W02B-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption — `docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json` (EV-W02B-b722d43e)
+  - [x] 2. Offline gap recover with REST; no live callback modification — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02B-b722d43e)
+  - [x] 3. Coexistence/fanout, slot impact and kill-switch runbook — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W02B-b722d43e)
+- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 
 ## W03 — Meta Ads (9/9 engineering accepted)
@@ -512,12 +512,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/meta-ads-acquisition.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/meta-ads-acquisition.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-02 — Campaign hierarchy and metadata
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-01, W01-04, W01-05
@@ -526,12 +526,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. >100 records, page loop and restart; exact IDs and parent — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Missing names explicit, enriched without rewriting metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 3. Product campaign explorer and selection — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. >100 records, page loop and restart; exact IDs and parent — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Missing names explicit, enriched without rewriting metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 3. Product campaign explorer and selection — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-03 — Ad Set hierarchy
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-02
@@ -540,12 +540,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every eligible child linked to correct parent; missing parent held — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Independent cursor and restart; no silent page truncation — `product/src/infra/integration/meta-ads-acquisition.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 3. Product drilldown and scope parity — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Every eligible child linked to correct parent; missing parent held — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Independent cursor and restart; no silent page truncation — `product/src/infra/integration/meta-ads-acquisition.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 3. Product drilldown and scope parity — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-04 — Ad hierarchy and creative links
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-03
@@ -554,12 +554,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact native ad IDs and parent relationships — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Changed status/revision correct after replay — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W03-2cfca531)
-  - [x] 3. Actual ad drilldown, no double-count parent/child — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Exact native ad IDs and parent relationships — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Changed status/revision correct after replay — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W03-b722d43e)
+  - [x] 3. Actual ad drilldown, no double-count parent/child — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-05 — Creative metadata and asset intelligence
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-04, W01-06
@@ -568,12 +568,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual creative IDs and linked ads; unavailable assets reason — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Media transport and RBAC proven; metadata grant excludes bytes — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 3. Creative library, preview and correct performance scope — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Actual creative IDs and linked ads; unavailable assets reason — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Media transport and RBAC proven; metadata grant excludes bytes — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 3. Creative library, preview and correct performance scope — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-06 — Native reporting, revisions and exact metrics
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-01, W01-04, W01-05
@@ -582,12 +582,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W03-2cfca531)
-  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W03-b722d43e)
+  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-07 — Lead forms and submissions
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-01, W05-02, W01-06
@@ -596,12 +596,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Wrong Page/form and duplicate delivery denied/deduped — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Schema revisions and PII controls; no automatic qualified Lead — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 3. Actual intake and canonical form/submission readback — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Wrong Page/form and duplicate delivery denied/deduped — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Schema revisions and PII controls; no automatic qualified Lead — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 3. Actual intake and canonical form/submission readback — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-08 — Bulk asynchronous reporting preparation
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-06, W01-04
@@ -610,12 +610,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Large-report emulator, resumable task and expiry/error — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Sync vs async scope compared, no truncation claim — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W03-2cfca531)
-  - [x] 3. GET-only grants cannot create jobs; separate Owner packet — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Large-report emulator, resumable task and expiry/error — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Sync vs async scope compared, no truncation claim — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W03-b722d43e)
+  - [x] 3. GET-only grants cannot create jobs; separate Owner packet — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W03-09 — Continuous Ads updates and scope reconciliation
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-02, W03-06, W01-08
@@ -624,12 +624,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Late conversion revisions, missing partition repair and restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W03-2cfca531)
-  - [x] 2. Exact comparable totals; explain provider revision deltas — `product/src/application/integration/native-export-reconciler.ts` (EV-W03-2cfca531)
-  - [x] 3. Operator monitors freshness and gap status — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W03-2cfca531)
-- **Evidence:** EV-W03-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Late conversion revisions, missing partition repair and restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W03-b722d43e)
+  - [x] 2. Exact comparable totals; explain provider revision deltas — `product/src/application/integration/native-export-reconciler.ts` (EV-W03-b722d43e)
+  - [x] 3. Operator monitors freshness and gap status — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W03-b722d43e)
+- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 
 ## W04 — TikTok Ads (10/10 engineering accepted)
@@ -641,12 +641,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-02 — Campaign hierarchy and metadata
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-01, W01-04, W01-05
@@ -655,12 +655,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. >100 records, page loop and restart; exact IDs and parent — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Missing names explicit, enriched without rewriting metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 3. Product campaign explorer and selection — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. >100 records, page loop and restart; exact IDs and parent — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Missing names explicit, enriched without rewriting metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 3. Product campaign explorer and selection — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-03 — Ad Group hierarchy
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-02
@@ -669,12 +669,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every eligible child linked to correct parent; missing parent held — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Independent cursor and restart; no silent page truncation — `product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 3. Product drilldown and scope parity — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Every eligible child linked to correct parent; missing parent held — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Independent cursor and restart; no silent page truncation — `product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 3. Product drilldown and scope parity — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-04 — Ad hierarchy and creative links
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-03
@@ -683,12 +683,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact native ad IDs and parent relationships — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Changed status/revision correct after replay — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W04-2cfca531)
-  - [x] 3. Actual ad drilldown, no double-count parent/child — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Exact native ad IDs and parent relationships — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Changed status/revision correct after replay — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W04-b722d43e)
+  - [x] 3. Actual ad drilldown, no double-count parent/child — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-05 — Creative metadata and asset intelligence
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-04, W01-06
@@ -697,12 +697,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual creative IDs and linked ads; unavailable assets reason — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Media transport and RBAC proven; metadata grant excludes bytes — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 3. Creative library, preview and correct performance scope — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Actual creative IDs and linked ads; unavailable assets reason — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Media transport and RBAC proven; metadata grant excludes bytes — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 3. Creative library, preview and correct performance scope — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-06 — Native reporting, revisions and exact metrics
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-01, W01-04, W01-05
@@ -711,12 +711,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W04-2cfca531)
-  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W04-b722d43e)
+  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-07 — Lead forms and submissions
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-01, W05-02, W01-06
@@ -725,12 +725,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Wrong Page/form and duplicate delivery denied/deduped — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W04-2cfca531)
-  - [x] 2. Schema revisions and PII controls; no automatic qualified Lead — `product/src/application/integration/adaptive-ads-async-reports.ts` (EV-W04-2cfca531)
-  - [x] 3. Actual intake and canonical form/submission readback — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Wrong Page/form and duplicate delivery denied/deduped — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W04-b722d43e)
+  - [x] 2. Schema revisions and PII controls; no automatic qualified Lead — `product/src/application/integration/adaptive-ads-async-reports.ts` (EV-W04-b722d43e)
+  - [x] 3. Actual intake and canonical form/submission readback — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-08 — Bulk asynchronous reporting preparation
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-06, W01-04
@@ -739,12 +739,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Large-report emulator, resumable task and expiry/error — `product/src/application/integration/adaptive-ads-async-reports.ts` (EV-W04-2cfca531)
-  - [x] 2. Sync vs async scope compared, no truncation claim — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W04-2cfca531)
-  - [x] 3. GET-only grants cannot create jobs; separate Owner packet — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Large-report emulator, resumable task and expiry/error — `product/src/application/integration/adaptive-ads-async-reports.ts` (EV-W04-b722d43e)
+  - [x] 2. Sync vs async scope compared, no truncation claim — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-W04-b722d43e)
+  - [x] 3. GET-only grants cannot create jobs; separate Owner packet — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-09 — Continuous Ads updates and scope reconciliation
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-02, W04-06, W01-08
@@ -753,12 +753,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Late conversion revisions, missing partition repair and restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. Exact comparable totals; explain provider revision deltas — `product/src/application/integration/native-export-reconciler.ts` (EV-W04-2cfca531)
-  - [x] 3. Operator monitors freshness and gap status — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Late conversion revisions, missing partition repair and restart — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. Exact comparable totals; explain provider revision deltas — `product/src/application/integration/native-export-reconciler.ts` (EV-W04-b722d43e)
+  - [x] 3. Operator monitors freshness and gap status — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W04-10 — TikTok family/version and Reporting Subscription
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-06, W01-01
@@ -767,12 +767,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-EXTRA, O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Family-specific reporting keys and correct supported metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-2cfca531)
-  - [x] 2. No assumption of event stream or token interchangeability — `product/src/application/integration/tiktok-native-reporting.ts` (EV-W04-2cfca531)
-  - [x] 3. Native emulator and explicit separate activation packet — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W04-2cfca531)
-- **Evidence:** EV-W04-2cfca531, EV-QA-W00-W04-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-EXTRA, O-SYNC (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Family-specific reporting keys and correct supported metrics — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
+  - [x] 2. No assumption of event stream or token interchangeability — `product/src/application/integration/tiktok-native-reporting.ts` (EV-W04-b722d43e)
+  - [x] 3. Native emulator and explicit separate activation packet — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W04-b722d43e)
+- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-EXTRA, O-SYNC (strictly HOLD); engineering verified on b722d43e.
 
 
 ## W05 — Commercial integrity (8/8 engineering accepted)
@@ -784,12 +784,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same ID across routes dedupes; different namespaces/workspaces isolated — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W05-2cfca531)
-  - [x] 2. Same name/avatar/shared or unverified phone never auto-merges — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 3. Conflict review and Customer identity readback — `product/src/infra/identity/pg-identity-graph.store.integration.spec.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Same ID across routes dedupes; different namespaces/workspaces isolated — `product/src/infra/crm/pg-pancake-canonical-customer-projector.ts` (EV-W05-b722d43e)
+  - [x] 2. Same name/avatar/shared or unverified phone never auto-merges — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 3. Conflict review and Customer identity readback — `product/src/infra/identity/pg-identity-graph.store.integration.spec.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W05-02 — Mandatory commercial intake boundary
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W05-01
@@ -798,12 +798,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. 100 support messages and zero-message threads create 0 Leads — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. Valid new opportunity and legitimate multiple opportunities correct — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 3. Caller flag bypass, concurrent intake and leadless RBAC tested — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. 100 support messages and zero-message threads create 0 Leads — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. Valid new opportunity and legitimate multiple opportunities correct — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 3. Caller flag bypass, concurrent intake and leadless RBAC tested — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W05-03 — Cross-route chronology, revisions and customer evidence
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W05-01, W05-02
@@ -812,12 +812,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No fallback timestamps/senders or fabricated previews — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. Exact event identity/revisions and role access across routes — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W05-2cfca531)
-  - [x] 3. Contact mentioned in message not verified sender identity — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. No fallback timestamps/senders or fabricated previews — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. Exact event identity/revisions and role access across routes — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W05-b722d43e)
+  - [x] 3. Contact mentioned in message not verified sender identity — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W05-04 — Historical impact and repair proposal
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W05-02, W05-03
@@ -826,12 +826,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-REPAIR
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every candidate rationale and dependency recorded — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. No arbitrary 297 relinks or target 60 Leads — `product/src/infra/source-continuity/effective-lead-projection.ts` (EV-W05-2cfca531)
-  - [x] 3. Exact snapshot hash, proposed reversible map and exclusions; no operational mutation — `docs/reports/connected-platform-review-2026-12-18/HISTORICAL-LEAD-AMPLIFICATION-IMPACT-AND-REPAIR-PROPOSAL.md` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-REPAIR (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Every candidate rationale and dependency recorded — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. No arbitrary 297 relinks or target 60 Leads — `product/src/infra/source-continuity/effective-lead-projection.ts` (EV-W05-b722d43e)
+  - [x] 3. Exact snapshot hash, proposed reversible map and exclusions; no operational mutation — `docs/reports/connected-platform-review-2026-12-18/HISTORICAL-LEAD-AMPLIFICATION-IMPACT-AND-REPAIR-PROPOSAL.md` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-REPAIR (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W05-05 — Reversible repair rehearsal and effective projections
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W05-04
@@ -840,12 +840,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-REPAIR
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Raw rows/audit preserved; no orphan WorkItems/customers/deals — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. Exact effective counts across actual consumers; restore original counts — `product/src/infra/postgres/pg-manager-exceptions.ts` (EV-W05-2cfca531)
-  - [x] 3. Snapshot drift guard and OD-03 runbook prepared — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-REPAIR (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Raw rows/audit preserved; no orphan WorkItems/customers/deals — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. Exact effective counts across actual consumers; restore original counts — `product/src/infra/postgres/pg-manager-exceptions.ts` (EV-W05-b722d43e)
+  - [x] 3. Snapshot drift guard and OD-03 runbook prepared — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-REPAIR (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W05-06 — Exact attribution runtime and revenue conservation
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W05-01, W01-05
@@ -854,12 +854,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact reference, unmatched, duplicate, late, conflicting, currency mismatch fixtures — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. Per-currency attributed + unattributed = eligible revenue — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 3. Rerun/rollback and actual report/API/export/AI parity — `product/src/scripts/revenue-continuity.module.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Exact reference, unmatched, duplicate, late, conflicting, currency mismatch fixtures — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. Per-currency attributed + unattributed = eligible revenue — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 3. Rerun/rollback and actual report/API/export/AI parity — `product/src/scripts/revenue-continuity.module.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W05-07 — Commercial metric consistency
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W05-02, W05-06, W03-06, W04-06
@@ -868,12 +868,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Cross-module exact fixture metric counts and definitions — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. Unknown vs zero, date/currency/grain aligned — `product/src/infra/revenue/pg-revenue-continuity.intelligence.ts` (EV-W05-2cfca531)
-  - [x] 3. Marketing-to-Revenue readback and evidence links — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Cross-module exact fixture metric counts and definitions — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. Unknown vs zero, date/currency/grain aligned — `product/src/infra/revenue/pg-revenue-continuity.intelligence.ts` (EV-W05-b722d43e)
+  - [x] 3. Marketing-to-Revenue readback and evidence links — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W05-08 — Canonical identity quality monitoring
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W05-03, W05-07
@@ -882,12 +882,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Known injected conflict found and safely reviewed — `product/src/infra/attention/attention-reconciliation-resolution.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 2. No unsupported auto-merge; unresolved visible — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-2cfca531)
-  - [x] 3. Role-scoped diagnostics trace evidence and effective counts — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-2cfca531)
-- **Evidence:** EV-W05-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Known injected conflict found and safely reviewed — `product/src/infra/attention/attention-reconciliation-resolution.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 2. No unsupported auto-merge; unresolved visible — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W05-b722d43e)
+  - [x] 3. Role-scoped diagnostics trace evidence and effective counts — `product/src/infra/source-continuity/od03-rehearsal.integration.spec.ts` (EV-W05-b722d43e)
+- **Evidence:** EV-W05-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
 ## W06 — Product experience (8/8 engineering accepted)
@@ -899,12 +899,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Four viewports with no critical clipping/page errors — `docs/program/evidence/w06-01-design-system-4viewports-c3eaa539.json` (EV-W06-2cfca531)
-  - [x] 2. Keyboard/labels and task-focused visual review — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W06-2cfca531)
-  - [x] 3. Shared components used rather than unrelated redesign — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Four viewports with no critical clipping/page errors — `docs/program/evidence/w06-01-design-system-4viewports-c3eaa539.json` (EV-W06-b722d43e)
+  - [x] 2. Keyboard/labels and task-focused visual review — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W06-b722d43e)
+  - [x] 3. Shared components used rather than unrelated redesign — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-02 — Inbox conversation and history experience
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W02-03, W02-04, W02-06, W02-07
@@ -913,12 +913,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Correct two same-name customers; history >100 and no stale switch — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-W06-2cfca531)
-  - [x] 2. Staff access and revoke enforced — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W06-2cfca531)
-  - [x] 3. Actual browser DB/API/visible message parity — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Correct two same-name customers; history >100 and no stale switch — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-W06-b722d43e)
+  - [x] 2. Staff access and revoke enforced — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W06-b722d43e)
+  - [x] 3. Actual browser DB/API/visible message parity — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-03 — Inbox media and Customer 360
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-02, W02-05, W02-18, W02-19, W02-20, W05-01
@@ -927,12 +927,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual valid media and staff RBAC; cache revoke — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-2cfca531)
-  - [x] 2. Correct customer context and no duplicate opportunities — `frontend/src/modules/crm/Customer360MediaAndNotesTab.tsx` (EV-W06-2cfca531)
-  - [x] 3. Mobile and desktop normal staff journey — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Actual valid media and staff RBAC; cache revoke — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
+  - [x] 2. Correct customer context and no duplicate opportunities — `frontend/src/modules/crm/Customer360MediaAndNotesTab.tsx` (EV-W06-b722d43e)
+  - [x] 3. Mobile and desktop normal staff journey — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-04 — Marketing performance explorer
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W03-03, W03-04, W03-06, W04-03, W04-04, W04-06, W05-07
@@ -941,12 +941,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. KPI/trend/table/export and API/AI share scope — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-W06-2cfca531)
-  - [x] 2. Weighted/nonadditive and multiple currencies correct — `frontend/src/modules/ads/AdsTrendAndCoverageRow.tsx` (EV-W06-2cfca531)
-  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. KPI/trend/table/export and API/AI share scope — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-W06-b722d43e)
+  - [x] 2. Weighted/nonadditive and multiple currencies correct — `frontend/src/modules/ads/AdsTrendAndCoverageRow.tsx` (EV-W06-b722d43e)
+  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-05 — Creative and acquisition intelligence
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-04, W03-05, W04-05, W02-13, W05-06
@@ -955,12 +955,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/CreativeIntelligenceTab.tsx` (EV-W06-2cfca531)
-  - [x] 2. Source scope and genuine lead quality metrics consistent — `product/src/infra/ads/pg-ads-creative-intelligence.reader.ts` (EV-W06-2cfca531)
-  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/CreativeIntelligenceTab.tsx` (EV-W06-b722d43e)
+  - [x] 2. Source scope and genuine lead quality metrics consistent — `product/src/infra/ads/pg-ads-creative-intelligence.reader.ts` (EV-W06-b722d43e)
+  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-06 — Integration Center operator workflow
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W01-07, W01-08
@@ -969,12 +969,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/AdaptiveRepairAndCsvPanel.tsx` (EV-W06-2cfca531)
-  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-2cfca531)
-  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/AdaptiveRepairAndCsvPanel.tsx` (EV-W06-b722d43e)
+  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
+  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-07 — Manager workspace and executive reporting
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W02-08, W02-12, W05-07
@@ -983,12 +983,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W06-2cfca531)
-  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/dashboard/PageTagStaffPerformanceCard.tsx` (EV-W06-2cfca531)
-  - [x] 3. Four viewports, accessibility and actionable detail — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W06-b722d43e)
+  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/dashboard/PageTagStaffPerformanceCard.tsx` (EV-W06-b722d43e)
+  - [x] 3. Four viewports, accessibility and actionable detail — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-08 — Embedded AI interaction patterns
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-03, W06-04, W07-05
@@ -997,12 +997,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No static guide masquerading as AI — `frontend/scripts/wave-b-c-product-contract.test.mjs` (EV-W06-2cfca531)
-  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/ads/AdsAiDiagnosisCard.tsx` (EV-W06-2cfca531)
-  - [x] 3. Authenticated user completes grounded task across modules — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-2cfca531)
-- **Evidence:** EV-W06-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. No static guide masquerading as AI — `frontend/scripts/wave-b-c-product-contract.test.mjs` (EV-W06-b722d43e)
+  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/ads/AdsAiDiagnosisCard.tsx` (EV-W06-b722d43e)
+  - [x] 3. Authenticated user completes grounded task across modules — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
 ## W07 — AI Core Brain (7/7 engineering accepted)
@@ -1014,12 +1014,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-AI
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Provider-specific native emulator, structured validation and errors — `product/src/infra/assist/multi-provider-model-adapters.ts` (EV-W07-2cfca531)
-  - [x] 2. No registry-only capability misreported as executable — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 3. Model catalog/actual adapter routing and honest unsupported capabilities — `product/src/application/assist/model-management.service.ts` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Provider-specific native emulator, structured validation and errors — `product/src/infra/assist/multi-provider-model-adapters.ts` (EV-W07-b722d43e)
+  - [x] 2. No registry-only capability misreported as executable — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 3. Model catalog/actual adapter routing and honest unsupported capabilities — `product/src/application/assist/model-management.service.ts` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W07-02 — Model Management and credential custody
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W07-01, W01-06
@@ -1028,12 +1028,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-AI
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. AAD tamper/foreign credential/disabled capability denied — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 2. Exact model-specific connection challenge, no global status promotion — `product/src/application/assist/model-management.service.ts` (EV-W07-2cfca531)
-  - [x] 3. Actual Model Center CRUD/history/playground with cost/permission indicators — `frontend/src/modules/assist/ModelManagementCenterPanel.tsx` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. AAD tamper/foreign credential/disabled capability denied — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 2. Exact model-specific connection challenge, no global status promotion — `product/src/application/assist/model-management.service.ts` (EV-W07-b722d43e)
+  - [x] 3. Actual Model Center CRUD/history/playground with cost/permission indicators — `frontend/src/modules/assist/ModelManagementCenterPanel.tsx` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W07-03 — Durable Core Brain and typed tools
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W07-02, W05-02
@@ -1042,12 +1042,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual bounded multi-step tool execution across business tools — `product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 2. Crash/restart/interrupted runs and scope revalidation; no side effect replay — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 3. Run history and citations from actual API, no static template substitution — `product/src/application/assist/core-brain.service.ts` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Actual bounded multi-step tool execution across business tools — `product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 2. Crash/restart/interrupted runs and scope revalidation; no side effect replay — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 3. Run history and citations from actual API, no static template substitution — `product/src/application/assist/core-brain.service.ts` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-04 — Governed knowledge and semantic RAG
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W07-03
@@ -1056,12 +1056,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `product/src/infra/assist/durable-rag-index.store.ts` (EV-W07-2cfca531)
-  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `product/src/application/assist/core-brain.service.ts` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `product/src/infra/assist/durable-rag-index.store.ts` (EV-W07-b722d43e)
+  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `product/src/application/assist/core-brain.service.ts` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-05 — Durable memory and Universal Copilot
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W07-03, W07-04, W06-01
@@ -1070,12 +1070,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Multi-session restart, stale/conflicting facts and revoked memory — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 2. No cross-tenant leakage or model guesses as facts — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W07-2cfca531)
-  - [x] 3. Composed Copilot supports stream/cancel/retry and grounded action drafts — `frontend/src/modules/assist/UniversalCopilotDrawer.tsx` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Multi-session restart, stale/conflicting facts and revoked memory — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 2. No cross-tenant leakage or model guesses as facts — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W07-b722d43e)
+  - [x] 3. Composed Copilot supports stream/cancel/retry and grounded action drafts — `frontend/src/modules/assist/UniversalCopilotDrawer.tsx` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-06 — Independent AI evaluation and regression closure
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W07-05
@@ -1084,12 +1084,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-AI
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo — `product/src/application/assist/od06-stratified-regression.spec.ts` (EV-W07-2cfca531)
-  - [x] 2. Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute — `product/src/application/assist/w07-06-holdout-and-redteam.spec.ts` (EV-W07-2cfca531)
-  - [x] 3. Separate offline vs hosted qualification results — `product/src/application/assist/evidence-sufficiency-gate.ts` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo — `product/src/application/assist/w07-06-locked-200-holdout.spec.ts` (EV-W07-b722d43e)
+  - [x] 2. Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute — `product/src/application/assist/w07-06-locked-200-holdout.dataset.ts` (EV-W07-b722d43e)
+  - [x] 3. Separate offline vs hosted qualification results — `docs/program/evidence/w07-06-human-review-rubric.md` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W07-07 — OD-06 hosted qualification readiness
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W07-02, W07-03, W07-06
@@ -1098,12 +1098,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-AI
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Dedicated credential flow and no customer-data egress — `docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md` (EV-W07-2cfca531)
-  - [x] 2. Dry-run budget/stop/expiry/cancel controls; approved packet constraints retained — `product/src/application/assist/ai-model-gateway.service.ts` (EV-W07-2cfca531)
-  - [x] 3. Ready runbook for actual model inference, no hosted spend without approval — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W07-2cfca531)
-- **Evidence:** EV-W07-2cfca531, EV-QA-W05-W07-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Dedicated credential flow and no customer-data egress — `docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md` (EV-W07-b722d43e)
+  - [x] 2. Dry-run budget/stop/expiry/cancel controls; approved packet constraints retained — `product/src/application/assist/ai-model-gateway.service.ts` (EV-W07-b722d43e)
+  - [x] 3. Ready runbook for actual model inference, no hosted spend without approval — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W07-b722d43e)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
 
 ## W08 — Workforce & automation (6/6 engineering accepted)
@@ -1115,12 +1115,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Restart mid-run, duplicate trigger, cancellation and unavailable model — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-2cfca531)
-  - [x] 2. Revocation and scoped tool checks; no duplicate side effects — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-2cfca531)
-  - [x] 3. AgentOps actual run state — `frontend/src/modules/assist/WorkforceQueueAndControlsPanel.tsx` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Restart mid-run, duplicate trigger, cancellation and unavailable model — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-b722d43e)
+  - [x] 2. Revocation and scoped tool checks; no duplicate side effects — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-b722d43e)
+  - [x] 3. AgentOps actual run state — `frontend/src/modules/assist/WorkforceQueueAndControlsPanel.tsx` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W08-02 — Customer and sales agents AG04/AG06
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W08-01, W06-03, W07-05
@@ -1129,12 +1129,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Support thread remains leadless; actual overdue follow-up evidence — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W08-2cfca531)
-  - [x] 2. Correct staff, citations, proposal only without external permission — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-2cfca531)
-  - [x] 3. End-to-end UI/API and durable run — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Support thread remains leadless; actual overdue follow-up evidence — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W08-b722d43e)
+  - [x] 2. Correct staff, citations, proposal only without external permission — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-b722d43e)
+  - [x] 3. End-to-end UI/API and durable run — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W08-03 — Marketing intelligence and optimization agent
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W08-01, W06-05
@@ -1143,12 +1143,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Correct grain/account/unknown handling; no invented causal claim — `product/src/application/assist/marketing-intelligence-agent.service.ts` (EV-W08-2cfca531)
-  - [x] 2. Actual tool traces and proposal evidence — `product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts` (EV-W08-2cfca531)
-  - [x] 3. No ad changes without authorization — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Correct grain/account/unknown handling; no invented causal claim — `product/src/application/assist/marketing-intelligence-agent.service.ts` (EV-W08-b722d43e)
+  - [x] 2. Actual tool traces and proposal evidence — `product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts` (EV-W08-b722d43e)
+  - [x] 3. No ad changes without authorization — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W08-04 — Manager and knowledge agents AG03/AG09
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W08-01, W06-07, W07-04
@@ -1157,12 +1157,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exception -> proposal -> correct assignee; approved revision workflow — `product/src/application/assist/ag03-proposal-helper.ts` (EV-W08-2cfca531)
-  - [x] 2. Scoped evidence, no unauthorized knowledge edits — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-2cfca531)
-  - [x] 3. Run recovery and audit — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Exception -> proposal -> correct assignee; approved revision workflow — `product/src/application/assist/ag03-proposal-helper.ts` (EV-W08-b722d43e)
+  - [x] 2. Scoped evidence, no unauthorized knowledge edits — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-b722d43e)
+  - [x] 3. Run recovery and audit — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W08-05 — Natural-language automation builder
 - **State:** `READY_FOR_OWNER` | **Priority:** P1 | **Depends:** W08-01, W07-05
@@ -1171,12 +1171,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-ACTIONS
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Draft/preview/approve workflow in actual UI and synthetic execution — `frontend/src/modules/operations/AutomationAiDraftCard.tsx` (EV-W08-2cfca531)
-  - [x] 2. Invalid action schema and denied approval fail closed — `product/src/application/automation/workflow-automation.service.ts` (EV-W08-2cfca531)
-  - [x] 3. Restart/retry/idempotency and audit — `product/src/infra/automation/pg-automation-draft.store.ts` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Draft/preview/approve workflow in actual UI and synthetic execution — `frontend/src/modules/operations/AutomationAiDraftCard.tsx` (EV-W08-b722d43e)
+  - [x] 2. Invalid action schema and denied approval fail closed — `product/src/application/automation/workflow-automation.service.ts` (EV-W08-b722d43e)
+  - [x] 3. Restart/retry/idempotency and audit — `product/src/infra/automation/pg-automation-draft.store.ts` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W08-06 — Approval Inbox and governed action dispatch
 - **State:** `READY_FOR_OWNER` | **Priority:** P1 | **Depends:** W08-05
@@ -1185,12 +1185,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-ACTIONS
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Replay/double-click no duplicate action; stale/edited approval denied — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W08-2cfca531)
-  - [x] 2. No model-controlled privilege; provider authorization separate — `product/src/infra/assist/pg-durable-agent-runtime.store.ts` (EV-W08-2cfca531)
-  - [x] 3. Real proposal-to-action-to-audit journey — `frontend/src/modules/assist/ProposalDetailAndAuditDrawer.tsx` (EV-W08-2cfca531)
-- **Evidence:** EV-W08-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on 2cfca531.
+  - [x] 1. Replay/double-click no duplicate action; stale/edited approval denied — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W08-b722d43e)
+  - [x] 2. No model-controlled privilege; provider authorization separate — `product/src/infra/assist/pg-durable-agent-runtime.store.ts` (EV-W08-b722d43e)
+  - [x] 3. Real proposal-to-action-to-audit journey — `frontend/src/modules/assist/ProposalDetailAndAuditDrawer.tsx` (EV-W08-b722d43e)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on b722d43e.
 
 
 ## W09 — Commercial journeys (5/7 engineering accepted)
@@ -1202,12 +1202,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Role/state invariants enforced; invalid transitions rejected — `docs/program/evidence/w09-native-crm-and-w2w3-holds-c3eaa539.json` (EV-W09-2cfca531)
-  - [x] 2. Durable relations and restart; exact business records — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W09-2cfca531)
-  - [x] 3. Actual operator actions in application — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W09-2cfca531)
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Role/state invariants enforced; invalid transitions rejected — `docs/program/evidence/w09-native-crm-and-w2w3-holds-c3eaa539.json` (EV-W09-b722d43e)
+  - [x] 2. Durable relations and restart; exact business records — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W09-b722d43e)
+  - [x] 3. Actual operator actions in application — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W09-b722d43e)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [ ] W09-02 — Finance W2 engineering and rehearsal
 - **State:** `BLOCKED_EXTERNAL` | **Priority:** P1 | **Depends:** W09-01, W05-06
@@ -1219,10 +1219,10 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Existing W2 goal-specific tests and exact amounts/conservation
   - [ ] 2. No real financial posting; approval/rollback runbook
   - [ ] 3. Finance consumer and operator journey verified
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e
 - **Reviewer / SHA:** independent-qa-w08-w10+reaudit-c3eaa539 / c3eaa539cec836d237d882b9476bda26e82f0bc9
 - **Next:** Keep W2 untouched; complete W05-06 attribution DI wiring and W06-W09 UI.
-- **Blocker:** {"decision_id": "O-FIN", "independent_work_complete": true, "evidence_ref": "EV-W09-2cfca531", "reason": "W2 Finance (OD-07-W2) is explicitly HOLD in W2-FINANCE-DECISION-PACKAGE.md; zero W2 code/migrations permitted prior to Owner approval.", "reproduction": "Review docs/reports/grand-review-02-addendum-2026-12-14/W2-FINANCE-DECISION-PACKAGE.md", "remaining_work": "Implement W2 finance schema/workflow only after explicit OD-07-W2 approval.", "unblock_condition": "Owner signs scoped O-FIN / OD-07-W2 approval.", "next_independent_action": "Keep W2 untouched; complete W05-06 attribution DI wiring and W06-W09 UI."}
+- **Blocker:** {"decision_id": "O-FIN", "independent_work_complete": true, "evidence_ref": "EV-W09-b722d43e", "reason": "W2 Finance (OD-07-W2) is explicitly HOLD in W2-FINANCE-DECISION-PACKAGE.md; zero W2 code/migrations permitted prior to Owner approval.", "reproduction": "Review docs/reports/grand-review-02-addendum-2026-12-14/W2-FINANCE-DECISION-PACKAGE.md", "remaining_work": "Implement W2 finance schema/workflow only after explicit OD-07-W2 approval.", "unblock_condition": "Owner signs scoped O-FIN / OD-07-W2 approval.", "next_independent_action": "Keep W2 untouched; complete W05-06 attribution DI wiring and W06-W09 UI."}
 
 ### [ ] W09-03 — Fulfillment W3 engineering and rehearsal
 - **State:** `BLOCKED_EXTERNAL` | **Priority:** P1 | **Depends:** W09-01, W02-15
@@ -1234,10 +1234,10 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Existing W3 goal-specific tests and inventory freshness
   - [ ] 2. No real order or external fulfillment execution
   - [ ] 3. Actual composed state transitions and rollback
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e
 - **Reviewer / SHA:** independent-qa-w08-w10+reaudit-c3eaa539 / c3eaa539cec836d237d882b9476bda26e82f0bc9
 - **Next:** Keep W3 untouched; complete reopened UI and AI/Workforce tasks.
-- **Blocker:** {"decision_id": "O-FUL", "independent_work_complete": true, "evidence_ref": "EV-W09-2cfca531", "reason": "W3 Fulfillment & Retention (OD-08) is explicitly HOLD in W3-FULFILLMENT-CS-DECISION-PACKAGE.md; zero W3 code/migrations permitted prior to Owner approval.", "reproduction": "Review docs/reports/grand-review-02-addendum-2026-12-14/W3-FULFILLMENT-CS-DECISION-PACKAGE.md", "remaining_work": "Implement W3 fulfillment schema/workflow only after explicit OD-08 approval.", "unblock_condition": "Owner signs scoped O-FUL / OD-08 approval.", "next_independent_action": "Keep W3 untouched; complete reopened UI and AI/Workforce tasks."}
+- **Blocker:** {"decision_id": "O-FUL", "independent_work_complete": true, "evidence_ref": "EV-W09-b722d43e", "reason": "W3 Fulfillment & Retention (OD-08) is explicitly HOLD in W3-FULFILLMENT-CS-DECISION-PACKAGE.md; zero W3 code/migrations permitted prior to Owner approval.", "reproduction": "Review docs/reports/grand-review-02-addendum-2026-12-14/W3-FULFILLMENT-CS-DECISION-PACKAGE.md", "remaining_work": "Implement W3 fulfillment schema/workflow only after explicit OD-08 approval.", "unblock_condition": "Owner signs scoped O-FUL / OD-08 approval.", "next_independent_action": "Keep W3 untouched; complete reopened UI and AI/Workforce tasks."}
 
 ### [x] W09-04 — Golden Journey A Marketing to Revenue
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W09-01, W05-07, W06-05, W07-05
@@ -1246,12 +1246,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-2cfca531)
-  - [x] 2. Exact IDs, money, unallocated bucket, duplicate/refund/denial cases — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W09-2cfca531)
-  - [x] 3. Effective funnel and revenue reports consistent after restart — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W09-2cfca531)
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
+  - [x] 2. Exact IDs, money, unallocated bucket, duplicate/refund/denial cases — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W09-b722d43e)
+  - [x] 3. Effective funnel and revenue reports consistent after restart — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W09-b722d43e)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-05 — Golden Journey B Customer Lifecycle
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W09-01, W06-03, W08-02
@@ -1260,12 +1260,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same name/multichannel/zero-message/multiple legitimate opportunities correct — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-2cfca531)
-  - [x] 2. Staff access, cancelled proposal, no spurious Leads/tasks — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W09-2cfca531)
-  - [x] 3. User completes workflow end-to-end with evidence — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W09-2cfca531)
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Same name/multichannel/zero-message/multiple legitimate opportunities correct — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
+  - [x] 2. Staff access, cancelled proposal, no spurious Leads/tasks — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W09-b722d43e)
+  - [x] 3. User completes workflow end-to-end with evidence — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W09-b722d43e)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-06 — Golden Journey C Manager Operations
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W09-01, W08-04, W08-06, W06-06
@@ -1274,12 +1274,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Conflicting/stale data, rejected/expired approval, restart/retrigger — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-2cfca531)
-  - [x] 2. Exact assignee, metrics and result; no external mutation — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W09-2cfca531)
-  - [x] 3. Composed manager workflow — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W09-2cfca531)
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Conflicting/stale data, rejected/expired approval, restart/retrigger — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
+  - [x] 2. Exact assignee, metrics and result; no external mutation — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W09-b722d43e)
+  - [x] 3. Composed manager workflow — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W09-b722d43e)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-07 — Customer Success and remaining approved North Star outcomes
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W00-02, W09-01
@@ -1288,12 +1288,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every original goal has evidence or precise open dependency — `frontend/src/modules/crm/CustomerSuccessRetentionPanel.tsx` (EV-W09-2cfca531)
-  - [x] 2. No dropped original commitments — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W09-2cfca531)
-  - [x] 3. Business lifecycle and original goal-specific acceptance tests — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-2cfca531)
-- **Evidence:** EV-W09-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Every original goal has evidence or precise open dependency — `frontend/src/modules/crm/CustomerSuccessRetentionPanel.tsx` (EV-W09-b722d43e)
+  - [x] 2. No dropped original commitments — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W09-b722d43e)
+  - [x] 3. Business lifecycle and original goal-specific acceptance tests — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
 ## W10 — QA & readiness (6/6 engineering accepted)
@@ -1305,12 +1305,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W10-01-2cfca531)
-  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W10-01-2cfca531)
-  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `docs/program/evidence/independent-qa-w08-w10-2cfca531.md` (EV-W10-01-2cfca531)
-- **Evidence:** EV-W10-01-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W10-01-b722d43e)
+  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W10-01-b722d43e)
+  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `docs/program/evidence/independent-qa-w08-w10-b722d43e.md` (EV-W10-01-b722d43e)
+- **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-02 — Reliability, backup/restore and upgrade rehearsal
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W00-01, W01-04, W05-05
@@ -1319,12 +1319,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No migration conflicts or unexplained timeouts/skips — `docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json` (EV-W10-02-2cfca531)
-  - [x] 2. Restored data invariants exact; documented RTO/RPO and app vs DB rollback — `product/scripts/rehearse-upgrade-070-to-head.mjs` (EV-W10-02-2cfca531)
-  - [x] 3. Protected stable and operational DB not mutated — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W10-02-2cfca531)
-- **Evidence:** EV-W10-02-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. No migration conflicts or unexplained timeouts/skips — `docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json` (EV-W10-02-b722d43e)
+  - [x] 2. Restored data invariants exact; documented RTO/RPO and app vs DB rollback — `product/scripts/rehearse-upgrade-070-to-head.mjs` (EV-W10-02-b722d43e)
+  - [x] 3. Protected stable and operational DB not mutated — `docs/program/evidence/hosted-ci-50436450931-c3eaa539.json` (EV-W10-02-b722d43e)
+- **Evidence:** EV-W10-02-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-03 — Performance and realistic workload acceptance
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W06-02, W06-04, W07-05, W01-08
@@ -1333,12 +1333,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Proposed p95 list/detail <=1s, useful initial content <=2s, ack under 5s or explicit agreed bounded exception — `product/scripts/w10-03-workload-benchmark.mjs` (EV-W10-03-2cfca531)
-  - [x] 2. 250+ messages, >100 rows, multi-account/concurrent workers — `docs/program/evidence/w10-03-workload-benchmark-2cfca531.json` (EV-W10-03-2cfca531)
-  - [x] 3. No silent performance waiver; reproducible host/workload — `product/scripts/w10-03-workload-benchmark.mjs` (EV-W10-03-2cfca531)
-- **Evidence:** EV-W10-03-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Proposed p95 list/detail <=1s, useful initial content <=2s, ack under 5s or explicit agreed bounded exception — `product/scripts/w10-03-workload-benchmark.mjs` (EV-W10-03-b722d43e)
+  - [x] 2. 250+ messages, >100 rows, multi-account/concurrent workers — `docs/program/evidence/w10-03-workload-benchmark-b722d43e.json` (EV-W10-03-b722d43e)
+  - [x] 3. No silent performance waiver; reproducible host/workload — `product/scripts/w10-03-workload-benchmark.mjs` (EV-W10-03-b722d43e)
+- **Evidence:** EV-W10-03-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-04 — Full composed browser and role regression
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W09-04, W09-05, W09-06, W06-08, W06-06, W07-06
@@ -1347,12 +1347,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Exact matching frontend/backend SHA and disposable PG — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W10-04-2cfca531)
-  - [x] 2. Positive and denied journeys, real media/stream/approval, no unexpected errors — `docs/program/evidence/w10-04-composed-4viewport-browser-2cfca531.json` (EV-W10-04-2cfca531)
-  - [x] 3. Independent task-based UX review and sanitized evidence — `docs/program/evidence/independent-qa-w08-w10-2cfca531.md` (EV-W10-04-2cfca531)
-- **Evidence:** EV-W10-04-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Exact matching frontend/backend SHA and disposable PG — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W10-04-b722d43e)
+  - [x] 2. Positive and denied journeys, real media/stream/approval, no unexpected errors — `docs/program/evidence/w10-04-composed-4viewport-browser-b722d43e.json` (EV-W10-04-b722d43e)
+  - [x] 3. Independent task-based UX review and sanitized evidence — `docs/program/evidence/independent-qa-w08-w10-b722d43e.md` (EV-W10-04-b722d43e)
+- **Evidence:** EV-W10-04-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-05 — Owner packet consolidation and qualification tooling
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-09, W02-17, W05-04, W07-07
@@ -1361,12 +1361,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. All decisions precise and independently actionable; no routine engineering asks — `docs/program/OWNER_DECISION_QUEUE.json` (EV-W10-05-06-2cfca531)
-  - [x] 2. Optional early calibration identified once; no live calls without grant — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W10-05-06-2cfca531)
-  - [x] 3. Post-approval sequence and no broadened authority — `docs/program/tools/todo.py` (EV-W10-05-06-2cfca531)
-- **Evidence:** EV-W10-05-06-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. All decisions precise and independently actionable; no routine engineering asks — `docs/program/OWNER_DECISION_QUEUE.json` (EV-W10-05-06-b722d43e)
+  - [x] 2. Optional early calibration identified once; no live calls without grant — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W10-05-06-b722d43e)
+  - [x] 3. Post-approval sequence and no broadened authority — `docs/program/tools/todo.py` (EV-W10-05-06-b722d43e)
+- **Evidence:** EV-W10-05-06-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-06 — Single candidate final engineering exit dossier
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W00-01, W00-02, W00-03, W01-01, W01-02, W01-03, W01-04, W01-05, W01-06, W01-07, W01-08, W01-09, W02-01, W02-02, W02-03, W02-04, W02-05, W02-06, W02-07, W02-08, W02-09, W02-10, W02-11, W02-12, W02-13, W02-14, W02-15, W02-16, W02-17, W02-18, W02-19, W02-20, W02-21, W03-01, W03-02, W03-03, W03-04, W03-05, W03-06, W03-07, W03-08, W03-09, W04-01, W04-02, W04-03, W04-04, W04-05, W04-06, W04-07, W04-08, W04-09, W04-10, W05-01, W05-02, W05-03, W05-04, W05-05, W05-06, W05-07, W05-08, W06-01, W06-02, W06-03, W06-04, W06-05, W06-06, W06-07, W06-08, W07-01, W07-02, W07-03, W07-04, W07-05, W07-06, W07-07, W08-01, W08-02, W08-03, W08-04, W08-05, W08-06, W09-01, W09-02, W09-03, W09-04, W09-05, W09-06, W09-07, W10-01, W10-02, W10-03, W10-04, W10-05
@@ -1375,12 +1375,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/program/TASK_REGISTER.json` (EV-W10-05-06-2cfca531)
-  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/program/evidence/independent-qa-w08-w10-2cfca531.md` (EV-W10-05-06-2cfca531)
-  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W10-05-06-2cfca531)
-- **Evidence:** EV-W10-05-06-2cfca531, EV-QA-W08-W10-2cfca531, EV-CI-50450819797-2cfca531
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624 / 2cfca531544d7df4b2f611d5c1bb970749dc9a0d
-- **Next:** Engineering complete and independently verified on 2cfca531 (Hosted CI 50450819797 4/4 SUCCESS).
+  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/program/TASK_REGISTER.json` (EV-W10-05-06-b722d43e)
+  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/program/evidence/independent-qa-w08-w10-b722d43e.md` (EV-W10-05-06-b722d43e)
+  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W10-05-06-b722d43e)
+- **Evidence:** EV-W10-05-06-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ## Stop rules
 

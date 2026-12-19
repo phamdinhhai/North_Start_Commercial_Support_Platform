@@ -1,0 +1,23 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "branch": "candidate/unified-runtime-closure",
+  "workingTreeDirty": false,
+  "hostedCiRunId": 50455472634,
+  "hostedCiConclusion": "success",
+  "protectedStableRelease": "b426fba4e8f5989462d49d9f51e4985c0748d284 (schema 070, untouched)",
+  "operationalDbUntouched": true,
+  "todoUnitTests": {
+    "script": "docs/program/tools/test_todo.py",
+    "passed": 8,
+    "total": 8
+  },
+  "worktreeHousekeeping": {
+    "task_id": "W00-04",
+    "status": "BLOCKED_EXTERNAL",
+    "decision_id": "O-CLEANUP",
+    "independent_work_complete": true,
+    "summary": "147 clean worktrees removed; 7/7 nested .scratch archives SHA-256 restore-verified; sensitive worktree ns-gr03-pdx-qa preserved untouched under O-CLEANUP."
+  },
+  "reverifiedAt": "2026-12-19T13:50:00+07:00",
+  "reverificationBasis": "Hosted CI 50455472634 (4/4 SUCCESS, 108/108 PG16 integration suites) + local PG16 w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts on b722d43e3a03696fd9800fce983fdb64c4da47d3"
+}

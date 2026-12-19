@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "rehearsal": "W10-02_UPGRADE_070_TO_HEAD_AND_RESTORE",
+  "status": "PASS",
+  "startedAt": "2026-12-19T06:38:55.486Z",
+  "completedAt": "2026-12-19T06:39:00.163Z",
+  "gitSha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "workingTreeDirty": false,
+  "isolatedDisposablePgPort": 55501,
+  "operationalDbTouched": false,
+  "baselineVersion": 70,
+  "targetHeadVersion": 95,
+  "appliedDeltaCount": 8,
+  "appliedDeltaVersions": [
+    71,
+    72,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95
+  ],
+  "timingsMs": {
+    "baselineMigrateMs": 1950,
+    "backupDurationMs": 419,
+    "upgradeDurationMs": 388,
+    "restoreDurationMs": 1506
+  },
+  "rtoSeconds": 1.506,
+  "rpoLostRecords": 0,
+  "backupDumpBytes": 550128,
+  "beforeCounts": {
+    "customers": 15,
+    "leads": 20,
+    "orders": 1,
+    "corroboratedRevenueMinor": 12500000,
+    "schemaHead": 70,
+    "appliedMigrations": 69
+  },
+  "afterUpgradeCounts": {
+    "customers": 15,
+    "leads": 20,
+    "orders": 1,
+    "corroboratedRevenueMinor": 12500000,
+    "schemaHead": 95,
+    "appliedMigrations": 77
+  },
+  "restoredCounts": {
+    "customers": 15,
+    "leads": 20,
+    "orders": 1,
+    "corroboratedRevenueMinor": 12500000,
+    "schemaHead": 70,
+    "appliedMigrations": 69
+  }
+}

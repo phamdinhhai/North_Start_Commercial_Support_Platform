@@ -1,0 +1,57 @@
+{
+  "status": "PASS",
+  "capturedAt": "2026-12-19T06:45:27.752Z",
+  "appUrl": "http://127.0.0.1:3500/v1/app/",
+  "roleChecks": [
+    {
+      "account": "uat-admin",
+      "role": "admin",
+      "workspaceId": "owner-uat-unified",
+      "modelsStatus": 200,
+      "agentsStatus": 200
+    },
+    {
+      "account": "uat-manager",
+      "role": "manager",
+      "workspaceId": "owner-uat-unified",
+      "modelsStatus": 403,
+      "agentsStatus": 200
+    },
+    {
+      "account": "uat-marketing",
+      "role": "manager",
+      "workspaceId": "owner-uat-unified",
+      "modelsStatus": 403,
+      "agentsStatus": 200
+    },
+    {
+      "account": "uat-sales",
+      "role": "sales",
+      "workspaceId": "owner-uat-unified",
+      "modelsStatus": 403,
+      "agentsStatus": 200
+    },
+    {
+      "account": "uat-customer-service",
+      "role": "sales",
+      "workspaceId": "owner-uat-unified",
+      "modelsStatus": 403,
+      "agentsStatus": 200
+    }
+  ],
+  "screenshots": [
+    "01-uat-oidc-role-picker.png",
+    "02-uat-manager-cockpit-overview.png",
+    "03-uat-omnichannel-inbox.png",
+    "04-uat-customers-and-c360.png",
+    "05-uat-leads-pipeline.png",
+    "06-uat-daily-work-center-tasks.png",
+    "07-uat-ads-hierarchy-creatives.png",
+    "08-uat-revenue-intelligence.png",
+    "09-uat-operations-automation.png",
+    "10-uat-ai-center-workforce-proposals.png",
+    "11-uat-knowledge-base.png",
+    "12-uat-integration-center.png"
+  ],
+  "pageErrors": []
+}

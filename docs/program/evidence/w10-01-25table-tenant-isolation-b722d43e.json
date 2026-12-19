@@ -1,0 +1,21 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "taskId": "W10-01",
+  "tenantIsolationPg16": {
+    "suite": "product/src/infra/security/multi-tenant-isolation.integration.spec.ts",
+    "status": "passed",
+    "tenantScopedTablesVerified068To095": 25,
+    "includingAdaptiveReconciledRecordCountReceipts": true
+  },
+  "rbacAndRedaction": {
+    "salesOidcRbac": {
+      "role": "sales",
+      "agentsStatus": 200,
+      "modelsStatus": 403,
+      "ag05Status": 403
+    },
+    "zeroSecretEchoes": true,
+    "credIncidentHeld": "O-CRED (CRED-2026-12-17-MCP-01) strictly HOLD"
+  }
+}

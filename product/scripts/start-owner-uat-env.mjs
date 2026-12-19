@@ -121,11 +121,11 @@ button{background:#2457d6;color:#fff;border:none;font-weight:600;cursor:pointer}
         const sign = (audience, payload) => new SignJWT(payload)
           .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
           .setIssuer(issuer).setAudience(audience).setSubject(code.account)
-          .setIssuedAt().setExpirationTime('8h').sign(privateKey);
+          .setIssuedAt().setExpirationTime('10m').sign(privateKey);
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify({
           token_type: 'Bearer',
-          expires_in: 28800,
+          expires_in: 600,
           access_token: await sign('north-start-uat-api', { email: acct?.email }),
           id_token: await sign('north-start-uat', { nonce: code.params.get('nonce'), email: acct?.email }),
         }));
@@ -155,12 +155,13 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     [connId, WORKSPACE_ID],
   );
   await db.query(
-    `INSERT INTO adaptive_route_registry
+    `INSERT INTO adaptive_acquisition_route
        (workspace_id,route_id,provider,account_or_resource,object_type,route_family,acquisition_modes,authority_precedence,field_coverage,allowed_scope,retention_policy,cost_estimate,rate_limit_behavior,replay_support,content_privacy_boundary,qualification_state,freshness_target_minutes,connection_id)
      VALUES
        ($1,'uat-pancake-edu-rt','pancake','pg-uat-edu-01','conversation_message','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['messages','attachments','customer_context'],ARRAY['messages.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',15,$2::uuid),
        ($1,'uat-meta-ads-rt','meta-ads','act_uat_edu_01','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,NULL),
-       ($1,'uat-tiktok-ads-rt','tiktok-ads','77001999','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,NULL)`,
+       ($1,'uat-tiktok-ads-rt','tiktok-ads','77001999','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,NULL)
+     ON CONFLICT (workspace_id, route_id) DO NOTHING`,
     [WORKSPACE_ID, connId],
   );
   const repairPropId = randomUUID();
@@ -211,9 +212,9 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
   await db.query(
     `INSERT INTO lead(id,workspace_id,customer_id,conversation_source,acquisition_lineage,attribution,status,display_name,owner_user_id)
      VALUES
-       ($1::uuid,$3,$4::uuid,'pancake','{"provider":"meta-ads","campaignId":"cmp-ielts-q4"}'::jsonb,'{"model":"exact"}'::jsonb,'qualified','Đăng ký khóa IELTS Intensive 7.0 — Nguyễn Minh Anh',$6),
-       ($2::uuid,$3,$5::uuid,'pancake','{"provider":"tiktok-ads","campaignId":"tt-crm-b2b"}'::jsonb,'{"model":"exact"}'::jsonb,'new','Triển khai CRM Pro 25 nhân sự — Công ty Minh Quang',$6)`,
-    [randomUUID(), randomUUID(), WORKSPACE_ID, cust1, cust2, adminActor.userId],
+       ($1::uuid,$3,NULL,'pancake','meta_ads:cmp-ielts-q4','unknown','Follow-up','Đăng ký khóa IELTS Intensive 7.0 — Nguyễn Minh Anh',$4),
+       ($2::uuid,$3,NULL,'pancake','tiktok_ads:tt-crm-b2b','unknown','New','Triển khai CRM Pro 25 nhân sự — Công ty Minh Quang',$4)`,
+    [randomUUID(), randomUUID(), WORKSPACE_ID, adminActor.userId],
   );
 
   // 3. Omnichannel Inbox: 115-message history pagination + Same-name customer on Page 2 + Support thread with ZERO Lead
@@ -286,7 +287,7 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
       currency: 'VND',
     });
     const orderId = createdOrd.order?.id || createdOrd.id;
-    const pay = await rev.recordPayment(adminActor, orderId, {
+    const pay = await rev.recordPaymentEvidence(adminActor, orderId, {
       entryKind: 'payment',
       amountMinor: 12_500_000,
       currency: 'VND',
@@ -306,8 +307,8 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
   await db.query(
     `INSERT INTO ai_memory_entry(id,workspace_id,tier,scope_kind,scope_id,memory_key,fact_kind,content,provenance_json,status,created_by)
      VALUES
-       ($1::uuid,$3,'workspace','workspace','workspace','tuition_policy_2026','verified_fact','Khóa IELTS Intensive 7.0 có học phí niêm yết 12.500.000 VND (12 tuần), hoàn học phí trong 7 ngày đầu.','{"source":"kb-uat-tuition"}'::jsonb,'active',$4),
-       ($2::uuid,$3,'customer','customer',$5,'preferred_schedule','verified_fact','Học viên Nguyễn Minh Anh ưu tiên lớp tối thứ 2-4-6 từ 19:30.','{"source":"conv-uat-115-history"}'::jsonb,'active',$4)`,
+       ($1::uuid,$3,'semantic','workspace','workspace','tuition_policy_2026','verified_fact','Khóa IELTS Intensive 7.0 có học phí niêm yết 12.500.000 VND (12 tuần), hoàn học phí trong 7 ngày đầu.','{"source":"kb-uat-tuition"}'::jsonb,'active',$4),
+       ($2::uuid,$3,'episodic','customer',$5,'preferred_schedule','verified_fact','Học viên Nguyễn Minh Anh ưu tiên lớp tối thứ 2-4-6 từ 19:30.','{"source":"conv-uat-115-history"}'::jsonb,'active',$4)`,
     [randomUUID(), randomUUID(), WORKSPACE_ID, adminActor.userId, cust1],
   );
   await db.query(

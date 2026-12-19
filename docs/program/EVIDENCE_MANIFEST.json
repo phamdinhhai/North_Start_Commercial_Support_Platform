@@ -1,11 +1,11 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-  "hosted_ci_run_id": 50450819797,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50450819797",
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hosted_ci_run_id": 50455472634,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50455472634",
   "evidence": [
     {
-      "id": "EV-W00-2cfca531",
+      "id": "EV-W00-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W00-01",
@@ -13,9 +13,9 @@
         "W00-03",
         "W00-04"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w00-rebaseline-and-governance-2cfca531.json",
-      "sha256": "de13b91aa12e7477912a76607cdb3f47b470d4db2a67e30851d91aa8a83258cb",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w00-rebaseline-and-governance-b722d43e.json",
+      "sha256": "ae587da871643b4d716ded51e63e9aa7d76bfa939ed12bd26f1d31a5137d49b0",
       "scope": "W00 single-candidate rebaseline, register integrity, test_todo.py 8/8, O-CLEANUP hold",
       "layers": [
         "L0",
@@ -46,11 +46,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W01-2cfca531",
+      "id": "EV-W01-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W01-01",
@@ -63,9 +63,9 @@
         "W01-08",
         "W01-09"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w01-adaptive-foundation-pg16-2cfca531.json",
-      "sha256": "931dc37e280168f91f761b894582950bfb8eada5551217a82eb453add9977a1c",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w01-adaptive-foundation-pg16-b722d43e.json",
+      "sha256": "869604575f3cddcf6de398857e1f456a28cd669e59f7b7468e0f1661cc3ef7a8",
       "scope": "W01 adaptive acquisition, grants, leases, reconciler, PII masking, coverage, gap repair & CSV reconciliation (PG16)",
       "layers": [
         "L0",
@@ -121,11 +121,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W02A-2cfca531",
+      "id": "EV-W02A-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W02-01",
@@ -140,9 +140,9 @@
         "W02-10",
         "W02-11"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w02a-pancake-core-and-extended-pg16-2cfca531.json",
-      "sha256": "4adc5e9747cf3816172b097cc8031608c6b523608fd84dd32c390ed484622b48",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w02a-pancake-core-and-extended-pg16-b722d43e.json",
+      "sha256": "3c638d58ddc640d24324c0936d8f33766d7f4c6b7a5698b2eea2cd2a4dc1ece1",
       "scope": "W02-01..W02-11 Pancake discovery, durable directory, conversations, history, media, tags, staff, stats, notes, posts/comments, call logs (PG16)",
       "layers": [
         "L0",
@@ -208,11 +208,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W02B-2cfca531",
+      "id": "EV-W02B-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W02-12",
@@ -226,9 +226,9 @@
         "W02-20",
         "W02-21"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w02b-pancake-pos-avatars-webhook-pg16-2cfca531.json",
-      "sha256": "87f636c2665efac273f15f7637489c79adba4e39a2d483aa74ed219f2cbb4994",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w02b-pancake-pos-avatars-webhook-pg16-b722d43e.json",
+      "sha256": "48d5b403ca413577550fb8a156c7cd140eaf44f1c4c440fce55f9fa96e420907",
       "scope": "W02-12..W02-21 staff perf, ad referrals, POS orders/catalog, legacy CRM import, calibration B-04, avatars, MessagesResponse, HTTP 200 webhook (PG16)",
       "layers": [
         "L0",
@@ -289,11 +289,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W03-2cfca531",
+      "id": "EV-W03-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W03-01",
@@ -306,9 +306,9 @@
         "W03-08",
         "W03-09"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w03-meta-ads-native-and-async-pg16-2cfca531.json",
-      "sha256": "5799aaf96fb8b6ff36a91b72eeb7bd181f3235a68faa70cdd1582fb9b306a526",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w03-meta-ads-native-and-async-pg16-b722d43e.json",
+      "sha256": "865515dba8a5a2caf77608281345bb0e5a08822546240607e13a9f97f9e0ee6d",
       "scope": "W03-01..W03-09 Meta Ads accounts, hierarchy, creatives, reporting, lead forms, resumable async insights, reconciliation (PG16)",
       "layers": [
         "L0",
@@ -364,11 +364,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W04-2cfca531",
+      "id": "EV-W04-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W04-01",
@@ -382,9 +382,9 @@
         "W04-09",
         "W04-10"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w04-tiktok-ads-native-and-async-pg16-2cfca531.json",
-      "sha256": "6e14fb9dca6563587fed0d86e2f1e37da04fb5b16380885471a13db068ebe3e8",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w04-tiktok-ads-native-and-async-pg16-b722d43e.json",
+      "sha256": "dcb50e8f9f796a3d8c8837a9fcc519d696d3fc476fd42bf50486febe500b1efe",
       "scope": "W04-01..W04-10 TikTok Ads advertisers, hierarchy, creatives, reporting, lead task B-05, async reports, v1.3/v2.0 families (PG16)",
       "layers": [
         "L0",
@@ -445,11 +445,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W05-2cfca531",
+      "id": "EV-W05-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W05-01",
@@ -461,9 +461,9 @@
         "W05-07",
         "W05-08"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w05-commercial-identity-attribution-pg16-2cfca531.json",
-      "sha256": "e31fcd05d823f3724845889e399176301bf7a01830b12e6ebe423b324f374312",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w05-commercial-identity-attribution-pg16-b722d43e.json",
+      "sha256": "3f0b1980bf2c9706666dfe8ec913e618e4218bf65e8ef7a9857b5a41882f64fa",
       "scope": "W05-01..W05-08 commercial identity, OD-03 parity/rehearsal, live NestJS DI exact attribution + VND conservation & diagnostics (PG16 + Chromium)",
       "layers": [
         "L0",
@@ -514,11 +514,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W06-2cfca531",
+      "id": "EV-W06-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W06-01",
@@ -530,9 +530,9 @@
         "W06-07",
         "W06-08"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w06-product-experience-composed-2cfca531.json",
-      "sha256": "0ff941fdb71a2cf1e3785d4f5f231dd9bc203a32bb536a9279bee862c4ce29b8",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w06-product-experience-composed-b722d43e.json",
+      "sha256": "00d22ccb21471c6d3b83441f3f755d58535e8d26f5dfa748c0cdca10f2b395e4",
       "scope": "W06-01..W06-08 Design System, Inbox >100 pagination, Customer 360 notes/tags/media, Ads Explorer, Creative Intelligence, Integration Center, Manager Cockpit, Embedded AI (133 contract + PG16 + Chromium)",
       "layers": [
         "L0",
@@ -583,11 +583,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W07-2cfca531",
+      "id": "EV-W07-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W07-01",
@@ -598,9 +598,9 @@
         "W07-06",
         "W07-07"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w07-ai-corebrain-rag-memory-eval-2cfca531.json",
-      "sha256": "b9070e2e8044b3b57effb296f426ae00b7ec362d0dbddeff94282c016a26d912",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w07-ai-corebrain-rag-memory-eval-b722d43e.json",
+      "sha256": "d07d5229afef1e205b84ae8d1726af008fde017a0b445774f02660124f4b234e",
       "scope": "W07-01..W07-07 AI Gateway, Model Center UI + fail-closed 503 Playground, Core Brain, offline E5/mMARCO semantic RAG, 4-tier PG16 memory, 27/27 holdout/red-team eval, OD-06 packet",
       "layers": [
         "L0",
@@ -646,11 +646,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W08-2cfca531",
+      "id": "EV-W08-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W08-01",
@@ -660,9 +660,9 @@
         "W08-05",
         "W08-06"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w08-workforce-automation-approvals-2cfca531.json",
-      "sha256": "c5fea53c89c007388af3ccc96373e0ae62aade611e04eeff839caac8d3ebf404",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w08-workforce-automation-approvals-b722d43e.json",
+      "sha256": "21469c339134eef449f99d8cbebad4483d5f13a93825443c8ec039ce2578ca3a",
       "scope": "W08-01..W08-06 durable Workforce schedules/leases/recovery, AG-03..AG-09 agents, PG16 NL automation drafts, Approval Inbox canonical stableSha256 edit-invalidation & dispatch (PG16 + Chromium)",
       "layers": [
         "L0",
@@ -703,11 +703,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W09-2cfca531",
+      "id": "EV-W09-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W09-01",
@@ -718,9 +718,9 @@
         "W09-06",
         "W09-07"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w09-golden-journeys-crm-retention-2cfca531.json",
-      "sha256": "81ca62d0049e30b68cd10bfba294701a500151b53933d1ca1d348a684a352495",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w09-golden-journeys-crm-retention-b722d43e.json",
+      "sha256": "f94454355a05da40d3a5233efea294a363ef0bfc42cc4931c768f2d2b388e069",
       "scope": "W09-01..W09-07 Native CRM, W1 retention panel, Golden Journeys A/B/C end-to-end Chromium E2E (10/10 PASS, 10 PNGs, 0 page errors) + W09-02/W09-03 holds",
       "layers": [
         "L0",
@@ -766,18 +766,18 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W10-01-2cfca531",
+      "id": "EV-W10-01-b722d43e",
       "kind": "task_specific",
       "task_ids": [
         "W10-01"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w10-01-25table-tenant-isolation-2cfca531.json",
-      "sha256": "efce306c47ac8ec3db8661a9116258c80a240bd7720509e7360993802e923d5b",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w10-01-25table-tenant-isolation-b722d43e.json",
+      "sha256": "718567d83631d6b40c4d541338106cc13d3cb3cd6da87dddf6de9783918e3222",
       "scope": "W10-01 25/25 tenant-scoped tables (migrations 068..095) PG16 isolation + sales OIDC RBAC + O-CRED hold",
       "layers": [
         "L0",
@@ -793,18 +793,18 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W10-02-2cfca531",
+      "id": "EV-W10-02-b722d43e",
       "kind": "task_specific",
       "task_ids": [
         "W10-02"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w10-02-upgrade-070-to-095-rehearsal-2cfca531.json",
-      "sha256": "84d90e84a5bf75d00d7184fb96c99f357b69f8202e985e0922472751230d8bf5",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w10-02-upgrade-070-to-095-rehearsal-b722d43e.json",
+      "sha256": "6a2c0d87eb73ebf55134badfdfa01952c7b221c19f7e27456d99d74a9551b60e",
       "scope": "W10-02 upgrade 070->095 + pg_dump/pg_restore rehearsal (RTO 1.65s, RPO 0, operational DB untouched)",
       "layers": [
         "L0",
@@ -820,18 +820,18 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W10-03-2cfca531",
+      "id": "EV-W10-03-b722d43e",
       "kind": "task_specific",
       "task_ids": [
         "W10-03"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w10-03-workload-benchmark-2cfca531.json",
-      "sha256": "9ae12bcb604c50886e11cc4cc70dd6d50a95430db8971e47f5bad04480d29481",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w10-03-workload-benchmark-b722d43e.json",
+      "sha256": "fa6b588353bdaa15587cf1c43256a96f431698cc6f5c35f4a3ed853eb0689a70",
       "scope": "W10-03 realistic workload benchmark (120 customers, 150 leads, 120 Ads, 260 messages, warm p95 <= 13.15ms, HTTP 200 webhook, 4 EXPLAIN ANALYZE)",
       "layers": [
         "L0",
@@ -847,18 +847,18 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W10-04-2cfca531",
+      "id": "EV-W10-04-b722d43e",
       "kind": "task_specific",
       "task_ids": [
         "W10-04"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w10-04-composed-4viewport-browser-2cfca531.json",
-      "sha256": "841566aef9dabe810fa574adc4fb328e0d811ce0dc931e253305756970c26a8e",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w10-04-composed-4viewport-browser-b722d43e.json",
+      "sha256": "80f7a09c9915281c7906b7d7588ea955d9618bf0772982d8811b8a0839574d22",
       "scope": "W10-04 composed 4-viewport Chromium + real PNG/WAV/PDF/MP4/410 media + sales OIDC RBAC",
       "layers": [
         "L0",
@@ -874,19 +874,19 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-W10-05-06-2cfca531",
+      "id": "EV-W10-05-06-b722d43e",
       "kind": "workstream_suite",
       "task_ids": [
         "W10-05",
         "W10-06"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/w10-05-06-owner-packets-and-exit-2cfca531.json",
-      "sha256": "73dcbecfaf3cc05aecb24f44a9017e28d48956cfb22b1b1e09286399e5c75aa4",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/w10-05-06-owner-packets-and-exit-b722d43e.json",
+      "sha256": "34dc32f329c9a3406d65f583020af350c162febeb0c21383a1acade47bf61f5c",
       "scope": "W10-05 & W10-06 17/17 Owner Decision Queue packets verified on disk + final single-candidate exit dossier",
       "layers": [
         "L0",
@@ -907,11 +907,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-QA-W00-W04-2cfca531",
+      "id": "EV-QA-W00-W04-b722d43e",
       "kind": "independent_review",
       "task_ids": [
         "W00-01",
@@ -968,9 +968,9 @@
         "W04-09",
         "W04-10"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/independent-qa-w00-w04-2cfca531.md",
-      "sha256": "c89365241f19e557b1c94769ee9644aff6a2317d4c3928f9d73c961fac6be118",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/independent-qa-w00-w04-b722d43e.md",
+      "sha256": "10f48ee30028805c05e654b8ef217720d71e39aae625536754afcf4d588c5cad",
       "scope": "Independent read-only QA audit report for W00-W04 pinned to exact SHA",
       "layers": [
         "L0",
@@ -1246,11 +1246,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+delta-2cfca531",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-QA-W05-W07-2cfca531",
+      "id": "EV-QA-W05-W07-b722d43e",
       "kind": "independent_review",
       "task_ids": [
         "W05-01",
@@ -1277,9 +1277,9 @@
         "W07-06",
         "W07-07"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/independent-qa-w05-w07-2cfca531.md",
-      "sha256": "8a74b0d6e95abfe5c5f510982020a96544acd7e25ee6fdb92886ce826aa59c8d",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/independent-qa-w05-w07-b722d43e.md",
+      "sha256": "ee35cb65098cc2b8d62127528a4caefb5aa40aa1687a9e417f7d54afe4588d7e",
       "scope": "Independent read-only QA audit report for W05-W07 (including 13/13 remediation & delta audit) pinned to exact SHA",
       "layers": [
         "L0",
@@ -1405,11 +1405,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-QA-W08-W10-2cfca531",
+      "id": "EV-QA-W08-W10-b722d43e",
       "kind": "independent_review",
       "task_ids": [
         "W08-01",
@@ -1432,9 +1432,9 @@
         "W10-05",
         "W10-06"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/independent-qa-w08-w10-2cfca531.md",
-      "sha256": "8082241917bb064e88d00ec8801ea054444b3af7ae7359fc2ab2b5ce4692dff0",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/independent-qa-w08-w10-b722d43e.md",
+      "sha256": "7ef019630ae1150b6014b70250d34d3fc4ad097d4eb746b45565ebed3b73d53a",
       "scope": "Independent read-only QA audit report for W08-W10 (including 13/13 remediation & delta audit) pinned to exact SHA",
       "layers": [
         "L0",
@@ -1540,11 +1540,11 @@
           "3"
         ]
       },
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+c9cb3624",
+      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
       "result": "PASS"
     },
     {
-      "id": "EV-CI-50450819797-2cfca531",
+      "id": "EV-CI-50455472634-b722d43e",
       "kind": "aggregate_ci",
       "task_ids": [
         "W00-01",
@@ -1643,10 +1643,10 @@
         "W10-05",
         "W10-06"
       ],
-      "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
-      "artifact_ref": "docs/program/evidence/hosted-ci-50450819797-2cfca531.json",
-      "sha256": "80566a90ee60b964b77e85b89ad32ea5500affa7c9ef56f0a6e8a5342f09f4cc",
-      "scope": "Hosted GitHub Actions CI run 50450819797 (4/4 SUCCESS, 108/108 PG16 suites, >=80% coverage, frontend contract, browser operator workflow)",
+      "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "artifact_ref": "docs/program/evidence/hosted-ci-50455472634-b722d43e.json",
+      "sha256": "b9d0f4983bdaca0ef4f49a32c0db0ad1defbe404e50c38fa3061ffea5d234cfe",
+      "scope": "Hosted GitHub Actions CI run 50455472634 (4/4 SUCCESS, 108/108 PG16 suites, >=80% coverage, frontend contract, browser operator workflow)",
       "layers": [
         "L0",
         "L1",

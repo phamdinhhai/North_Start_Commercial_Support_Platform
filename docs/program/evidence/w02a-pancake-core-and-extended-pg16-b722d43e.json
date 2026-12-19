@@ -1,0 +1,104 @@
+{
+  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+  "hostedCiRunId": 50455472634,
+  "workstream": "W02 (W02-01..W02-11)",
+  "pg16Suites": [
+    {
+      "suite": "product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "§1 binds Pancake current_count strictly to server-side PG16 calibration evidence, masks recursive nested PII, eliminates receipt duplication & prevents zero-message count inflation",
+        "§1 & §3 executes durable Customer Directory across restart, enforces cumulative multi-job grant budgets/revocation, enforces Meta Page-specific Lead Forms gate & persists 5 extended Pancake streams"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 5,
+      "testsTotal": 5,
+      "assertions": [
+        "W01-06: fails closed at depth > 8, masks Vietnamese/English aliases & numeric PII, scrubs signed URLs, and preserves native numeric IDs",
+        "W02-17: rejects total=60, null timestamps, one-sided & drifting probes; executes server metered <=3 GET probe and enforces expiration in PG16",
+        "W02-02: projects Pancake Customer Directory into canonical PG16 crm_customer without auto-merge (I-06) or Leads (I-01) and detects provider drift",
+        "W02-08/10/11/12: acquires native stats, ICT /statistics/users, posts, and sip_call_logs with null preservation, quarantine, PII masking & 0 message count inflation",
+        "W01-03 & W01-08: meters HTTP 429 retries against adaptive_acquisition_grant and separates REPAIR_PROPOSAL_COMPLETED from DATA_GAP_RESOLVED"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "W02-17, W02-10, W02-02 & W01-06: runs Pancake calibration, resumable multi-page posts + comment bodies via HTTP controller, prevents concurrent CRM duplicates, and enforces fail-closed allowContactPii default",
+        "W03-08, W01-09 & W01-08: runs resumable Meta Async Insights into canonical PgAdsReportingStore, reconciles duplicate-key CSV with 9-decimal BigInt precision, and enforces hardened gap-repair scope checks"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 3,
+      "testsTotal": 3,
+      "assertions": [
+        "dispatches Pancake 250-message resumable history through real HTTP protocol + PancakeDurableHistoryService with 0 fabricated support Leads",
+        "halts MID-RUN on exhausted request budget, exhausted byte budget, kill-switch trip, credential revocation & scope mismatch",
+        "dispatches Meta Ads campaign+insights protocol over HTTP boundary with reconciled campaign names"
+      ]
+    },
+    {
+      "suite": "product/src/infra/media/media-rbac-and-transport.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "blocks private IPv4, IPv6, IPv4-mapped IPv6, and DNS-rebind redirect hops via pinned-IP transport",
+        "enforces server-side canonical RBAC on GET /v1/media/:id/stream for assigned/unassigned sales, viewer, leadless conversation & revocation"
+      ]
+    },
+    {
+      "suite": "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "proves magic-byte verification, redirect SSRF defense, authorized restart-durable streaming, RBAC, refresh, TTL expiry & revocation (§9)",
+        "proves persistent Meta Lead Ads & TikTok Instant Forms schema revisions, idempotent webhook+backfill replay across restarts & canonical Lead seeding (§10)"
+      ]
+    }
+  ],
+  "composedMediaProof": {
+    "convOrderDesc": true,
+    "supportWithoutLeadVisible": true,
+    "providerLinkedHttpRetrieval": true,
+    "overflow1920Px": 0,
+    "overflow390Px": 0,
+    "imgInfo": {
+      "src": "/v1/media/9ecd03be-cf54-4936-8f4c-b5a6a96a162e/stream",
+      "complete": true,
+      "w": 160,
+      "h": 90
+    },
+    "audioPlayback": {
+      "src": "/v1/media/36690936-f74e-47fc-a560-0a950c106612/stream",
+      "duration": 0.6,
+      "advanced": 0.000409
+    },
+    "pdfAndRevoke": {
+      "pdfStatus": 200,
+      "pdfCt": "application/pdf",
+      "pdfHeader": "%PDF-1.4",
+      "pdfHasReadableTitle": true,
+      "pdfLen": 607,
+      "mp4RangeStatus": 206,
+      "mp4ContentRange": "bytes 0-31/184",
+      "mp4AcceptRanges": "bytes",
+      "mp4SliceLen": 32,
+      "revokedStatus": 410
+    },
+    "lightboxOk": true
+  },
+  "reverifiedAt": "2026-12-19T13:50:00+07:00",
+  "reverificationBasis": "Hosted CI 50455472634 (4/4 SUCCESS, 108/108 PG16 integration suites) + local PG16 w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts on b722d43e3a03696fd9800fce983fdb64c4da47d3"
+}

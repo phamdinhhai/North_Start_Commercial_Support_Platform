@@ -1,9 +1,10 @@
 # OD-06 Bounded Model-Backed Benchmark Authorization Packet (§5 D3)
 
 **Document ID:** `OD-06-BOUNDED-BENCHMARK-PACKET`
-**Date:** 2026-12-17 UTC
-**Status:** `PENDING_OWNER_SIGN_OFF` — **0 external LLM calls executed**
-**Branch / Target Surface:** `candidate/gr03-pdx-integrated` (`product/scripts/run-od06-fabricated-benchmark.mjs`)
+**Date:** 2026-12-19 ICT (Revalidated against final unified candidate)
+**Status:** `PENDING_OWNER_SIGN_OFF` — **0 external LLM calls executed · \$0.00 spend · Gate `O-AI` strictly `HOLD`**
+**Branch / Exact Pinned Candidate SHA:** `candidate/unified-runtime-closure` · **`b722d43e3a03696fd9800fce983fdb64c4da47d3`** (Hosted CI [`50455472634`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50455472634) — 4/4 `SUCCESS`; runner `product/scripts/run-od06-fabricated-benchmark.mjs`)
+**Offline Prerequisite Companion (Separate Track):** Locked 200-case SHA-256 holdout (`b06cc7455389bb70b2fa846adfef8326a8119f57d279680649612857d4a2a123`, `200/200` offline production-gate PASS, `55/55` red-team `0%` violations) + 40-case blinded human-review rubric (`docs/program/evidence/w07-06-human-review-rubric.md`, Cohen's kappa `>= 0.80`) — strictly separate from hosted inference qualification.
 **Canonical Invariants Enforced:** I-03 (Draft-Only / Zero Auto-Send), I-08 (`UNKNOWN` Visible), I-09 (Workspace & RBAC Isolation), I-12 (Raw Immutable / No Fabrication)
 
 > **Execution Honesty Disclosure:** **Zero (`0`) external LLM API calls** and **\$0.00** vendor spend have been incurred for this candidate. This packet is an authorization specification prepared for explicit Owner sign-off under Grand Review III Owner Decision §5 D3 (`OD-06`). No live hosted model call may execute until the Owner signs the authorization block below and supplies a bounded vendor-side billing cap and ephemeral credential.

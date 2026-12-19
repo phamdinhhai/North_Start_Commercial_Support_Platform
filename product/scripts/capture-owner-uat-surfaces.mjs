@@ -57,7 +57,7 @@ async function main() {
         const sess = await (await fetch('/v1/auth/session', { credentials: 'same-origin' })).json();
         const models = await fetch('/v1/ai-center/models', { credentials: 'same-origin' });
         const agents = await fetch('/v1/ai-center/agents', { credentials: 'same-origin' });
-        return { role: sess.role, workspaceId: sess.workspaceId, modelsStatus: models.status, agentsStatus: agents.status };
+        return { role: sess.context?.role ?? sess.role, workspaceId: sess.context?.workspaceId ?? sess.workspaceId, modelsStatus: models.status, agentsStatus: agents.status };
       });
       assert.equal(check.role, r.expectedRole, `Role mismatch for ${r.account}`);
       assert.equal(check.modelsStatus, r.expectModelsStatus, `Models RBAC mismatch for ${r.account}`);
