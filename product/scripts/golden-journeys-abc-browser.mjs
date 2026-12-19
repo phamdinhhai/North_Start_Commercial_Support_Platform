@@ -230,10 +230,10 @@ async function run() {
       body: JSON.stringify({ entryKind: 'payment', amountMinor: 12_500_000, currency: 'VND', paymentMethod: 'bank_transfer', evidenceRef: 'bank-golden-1' }),
     });
     assert.equal(payRes.status, 201);
-    const paymentId = payRes.body.entry?.id || payRes.body.id;
+    const paymentId = payRes.body.payment?.id || payRes.body.entry?.id || payRes.body.id;
     const corRes = await authedFetch(`/v1/revenue/payments/${encodeURIComponent(paymentId)}/corroborate`, {
       method: 'POST',
-      body: JSON.stringify({ verificationStatus: 'corroborated', evidenceRef: 'bank-stmt-golden-1' }),
+      body: JSON.stringify({ evidenceRef: 'bank-stmt-golden-1', note: 'Matched bank statement' }),
     });
     assert.equal(corRes.status, 200);
 
