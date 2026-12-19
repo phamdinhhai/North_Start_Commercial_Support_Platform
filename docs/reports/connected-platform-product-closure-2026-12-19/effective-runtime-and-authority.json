@@ -158,5 +158,24 @@
     },
     "externalWritesExecuted": 0,
     "hostedLlmCallsExecuted": 0
+  },
+  "postRemediationClosure": {
+    "reconciledAt": "2026-12-19T15:52:09Z",
+    "executableSha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "hostedCiRunId": 50505941215,
+    "hostedCiResult": "4/4 SUCCESS (product 110/110 PG16 + >=80% coverage + restore-rehearsal 001..096 + E2E smoke; React frontend build and contract 149/149; Focused J02; Browser operator workflow)",
+    "effectiveBackendBuildSha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "effectiveFrontendBuildSha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "frontendIndexHtmlSha256": "529237f6219ee19bb0222a4268978ed22a99ca169d2eb264c7fb4cbcb3c01b73",
+    "migrationsCount": 78,
+    "migrationHead": "096_connected_platform_product_closure",
+    "migrationsManifestSha256": "5f3c3725754a83c397fcd4a687a6d78a86eebf5735afcde2cd177b72ecb35b4e",
+    "pre096BackupPath": "C:/Users/admin/AppData/Local/NorthStart/backups/north_start_owner_uat_pre096_20261219.dump",
+    "runtimeProcessTaskId": "d5e9c2c4-d884-4460-9910-ea92db41379e/task-15154",
+    "healthCheck": "GET http://127.0.0.1:3500/v1/health -> 200 OK; GET http://127.0.0.1:3500/v1/app/ -> 200 OK",
+    "liveExternalWritesExecutedByAgent": 0,
+    "hostedLlmCallsExecuted": 0,
+    "ownerGatesStatus": "All 17 gates in OWNER_DECISION_QUEUE.json strictly HOLD (decision_ref: null)",
+    "protectedBaselinesUntouched": true
   }
 }

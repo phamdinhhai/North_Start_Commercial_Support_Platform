@@ -1,0 +1,38 @@
+{
+  "schema_version": "2.0",
+  "id": "EV-CP-UAT-ADS-UX-313062b3",
+  "kind": "workstream_suite",
+  "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+  "hosted_ci_run_id": 50505941215,
+  "captured_at": "2026-12-19T15:52:09Z",
+  "scope": "CP-UAT-03/04/05 3-level Meta/TikTok Ads reporting parity, data_origin separation, ads_entity_metadata, Integration Center, Omnichannel Inbox, Customer 360 & above-the-fold Ads UI closure",
+  "task_ids": [
+    "W03-01",
+    "W03-06",
+    "W04-01",
+    "W04-06",
+    "W06-02",
+    "W06-03",
+    "W06-04",
+    "W06-05",
+    "W06-06"
+  ],
+  "layers": ["L0", "L1", "L2", "L3", "L4"],
+  "verified_suites": [
+    "product/src/infra/postgres/ads-product-closure.integration.spec.ts (PG16 — 3/3 PASS across 2,100+ rows)",
+    "product/src/application/integration/ads-product-closure.spec.ts (8/8 PASS)",
+    "product/src/application/integration/tiktok-ads-mcp-report.spec.ts (5/5 PASS)",
+    "product/src/api/ads-reporting.controller.spec.ts (4/4 PASS)",
+    "frontend npm test (149/149 contract tests PASS incl. ads-explorer-closure, account-first UX & inbox/C360 contracts)",
+    "product/e2e/external-platform/provider-reads.browser.mjs (Playwright E2E — PASS, Meta & TikTok spend in viewport 1280x720)"
+  ],
+  "live_uat_db_reconciliation_sanitized": {
+    "database": "127.0.0.1:55501/north_start_owner_uat",
+    "ads_observations_total": 8389,
+    "meta_named_metadata": { "campaign": 22, "ad_set": 28, "ad": 27 },
+    "tiktok_named_metadata": { "campaign": 389, "adgroup": 613, "ad_set": 1, "ad": 671 },
+    "zero_double_counting_verified": true,
+    "non_additive_reach_frequency_guarded": true
+  },
+  "result": "PASS"
+}

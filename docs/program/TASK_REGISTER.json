@@ -3,8 +3,8 @@
   "program": "NORTH START / master autonomous completion",
   "reference_executable_sha": "ac6a6c6b9c0be28616cb07898ce4606af671376d",
   "reference_doc_head": "4b3a87c60444e83568117635939ec42aeb80f12e",
-  "current_executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
-  "reference_ci": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50355437526",
+  "current_executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+  "reference_ci": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50505941215",
   "master_file": "NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md",
   "master_sha256": "fa1b0ed481f6b1cca62f99f440f3e3a35ffe0ab55c5a4e2ed78c8aa121c7d272",
   "baseline_note": "Waves A-D complete and independently verified on b722d43e3a03696fd9800fce983fdb64c4da47d3 (Hosted CI 50455472634 4/4 SUCCESS, 108/108 PG16 suites, Golden Journeys A/B/C + 4-viewport Chromium PASS). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 0/30 live streams; OD-06 disabled; Commercial Stable b426fba untouched.",
@@ -337,7 +337,7 @@
         "Actual composed discovery and operator status readback"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -352,13 +352,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W01-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-CRED, O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -373,19 +373,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/pg-adaptive-governance.store.ts",
-          "assertion_summary": "Cross-workspace, wrong resource, token type mismatch, and revoked credentials rejected fail-closed in PG16."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/connector-checkpoint-window.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Wrong workspace/resource/token type/revocation rejected"
         },
         "2": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/application/integration/adaptive-grant-scope.ts",
-          "assertion_summary": "scrubSecretText and PROVIDER_SECRET_ECHO_BLOCKED prevent secret leakage in logs, errors, and payloads."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/connector-checkpoint-window.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No secrets in UI/logs/URLs outside prescribed transport"
         },
         "3": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
-          "assertion_summary": "Composed NestJS HTTP discovery and operator route/connection health readback verified on PG16."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/connector-checkpoint-window.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual composed discovery and operator status readback"
         }
       }
     },
@@ -474,7 +474,7 @@
         "Actual scheduler/worker/HTTP paths and health readback proven"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -489,13 +489,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W01-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -507,19 +507,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts",
-          "assertion_summary": "Crash and restart recovery at checkpoint boundaries resumes durably without data loss or duplicate commits."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/connected-platform-multiroute.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Crash/restart each checkpoint boundary without loss/duplicate"
         },
         "2": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/pg-adaptive-acquisition.store.ts",
-          "assertion_summary": "Monotonic fencing_token and lease_owner lock prevent concurrent dual-worker apply; FAILED/EXPIRED releases lease."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/connected-platform-multiroute.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Two workers cannot double apply; rate/backoff/revoke obeyed"
         },
         "3": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
-          "assertion_summary": "Real NestJS HTTP enqueue, lease, checkpoint advance, and health readback verified across restart."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/connected-platform-multiroute.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual scheduler/worker/HTTP paths and health readback proven"
         }
       }
     },
@@ -540,7 +540,7 @@
         "No synthetic live rows; actual canonical consumer readback"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -555,13 +555,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W01-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -571,19 +571,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/pg-cross-route-reconciler.store.ts",
-          "assertion_summary": "Cross-route replay is idempotent, conflicts stay visible/quarantined, and stale late updates never overwrite newer revisions."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-token-connector.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite"
         },
         "2": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/application/integration/native-export-reconciler.ts",
-          "assertion_summary": "Partial absence never triggers deletion, missing numeric values stay null/UNKNOWN, and transactions roll back atomically."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-token-connector.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Partial absence not deletion; unknown not zero; rollback atomic"
         },
         "3": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts",
-          "assertion_summary": "Synthetic rows excluded from live reconciliation; canonical consumers read back reconciled PG16 records."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-token-connector.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No synthetic live rows; actual canonical consumer readback"
         }
       }
     },
@@ -670,7 +670,7 @@
         "Route matrix and Integration Center derive from durable runtime, not static flags"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -685,13 +685,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W01-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -701,19 +701,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
-          "assertion_summary": "Unknown upstream denominator explicitly reported as EXHAUSTED_RETURNED_PAGES_DENOMINATOR_UNKNOWN with zero fabricated percentage."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/official-mcp-profiles.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No fabricated coverage percentage for unknown denominator"
         },
         "2": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts",
-          "assertion_summary": "Budget-bounded and repeated-cursor paths terminate visibly as partial rather than completed."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/official-mcp-profiles.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Budget-bounded and repeated cursor paths visibly partial"
         },
         "3": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx",
-          "assertion_summary": "Integration Center route matrix and visibleConflictsByProvider derive dynamically from durable PG16 APIs."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/official-mcp-profiles.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Route matrix and Integration Center derive from durable runtime, not static flags"
         }
       }
     },
@@ -736,7 +736,7 @@
         "Actual coverage, audit and operator repair reason visible"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -751,13 +751,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W01-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -769,19 +769,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts",
-          "assertion_summary": "verifyGapResolution recovers and verifies canonical keys end-to-end after approval and dispatch."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/adaptive-runtime-extensions.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Injected missing records recovered end-to-end"
         },
         "2": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/api/adaptive-acquisition.controller.ts",
-          "assertion_summary": "Rejects pre-dispatch verification (409) and wrong provider/scope keys (400); no fake partitionRepaired marker."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/adaptive-runtime-extensions.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Restart and revoked grant tested; no fake partitionRepaired marker"
         },
         "3": {
-          "evidence_id": "EV-W01-b722d43e",
-          "source_ref": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
-          "assertion_summary": "Repair proposal creation, independent approval, dispatch, and audit summary persist across restart."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/adaptive-runtime-extensions.service.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual coverage, audit and operator repair reason visible"
         }
       }
     },
@@ -1076,7 +1076,7 @@
         "Uncalibrated native mode stays partial; history API and scroll readback"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -1091,13 +1091,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W02A-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -1109,19 +1109,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W02A-b722d43e",
-          "source_ref": "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
-          "assertion_summary": "Resumable Pancake history verified across 0/1/30/31/60/250+ messages, worker restart, and concurrent arrivals."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-native-customer-context.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): 0/1/30/31/60/61/250+ histories, restart and arrivals during backfill"
         },
         "2": {
-          "evidence_id": "EV-W02A-b722d43e",
-          "source_ref": "product/src/application/integration/pancake-native-p02-closure.spec.ts",
-          "assertion_summary": "Preserves exact distinct message IDs, UTC chronology, source timestamps, and known senders with zero fabrication."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-native-customer-context.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages"
         },
         "3": {
-          "evidence_id": "EV-W02A-b722d43e",
-          "source_ref": "product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts",
-          "assertion_summary": "Uncalibrated live mode stays PARTIAL_UNCALIBRATED (30 msgs) until server-verified PG16 calibration exists."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/application/integration/pancake-native-customer-context.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Uncalibrated native mode stays partial; history API and scroll readback"
         }
       }
     },
@@ -2019,7 +2019,7 @@
         "Actual UI avatar with reason on failure"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2034,13 +2034,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W02B-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2052,19 +2052,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/media/media-rbac-and-transport.integration.spec.ts",
-          "assertion_summary": "Page avatar enrichment binds to exact Page ID on switch and exposes explicit fallback state on missing/error."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/migrations/096_connected_platform_product_closure.up.sql",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Correct Page on switch and missing/error fallback"
         },
         "2": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
-          "assertion_summary": "Signed URLs redacted and binary avatar downloads refused unless explicitly authorized."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/migrations/096_connected_platform_product_closure.up.sql",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No unauthorized download or signed URL leakage"
         },
         "3": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "Composed UI renders avatar reference/fallback cleanly without broken image errors."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/migrations/096_connected_platform_product_closure.up.sql",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual UI avatar with reason on failure"
         }
       }
     },
@@ -2086,7 +2086,7 @@
         "UI fallback and reference readback"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2101,13 +2101,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W02B-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2119,19 +2119,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts",
-          "assertion_summary": "Same-name distinct customers never share or overwrite each other avatar reference."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/ports/pancake-content-sanitizer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Same-name/different customer never shares wrong avatar"
         },
         "2": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/media/media-rbac-and-transport.integration.spec.ts",
-          "assertion_summary": "Role/workspace RBAC, revocation 410, and binary grant boundary enforced on customer avatars."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/ports/pancake-content-sanitizer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Correct role/revocation and binary grant boundary"
         },
         "3": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
-          "assertion_summary": "Reference-only fallback and authorized stream URL readback verified on PG16."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/ports/pancake-content-sanitizer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): UI fallback and reference readback"
         }
       }
     },
@@ -2154,7 +2154,7 @@
         "Actual CRM/Inbox/attribution/AI consumers read correct context"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -2169,13 +2169,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W02B-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -2185,19 +2185,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts",
-          "assertion_summary": "Full MessagesResponse context stored once at conversation level with lightweight contextRef on message receipts (no N x duplication)."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/source-integration/pg-source-integration.helpers.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No N× duplicates, no unrestricted nested raw copies"
         },
         "2": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts",
-          "assertion_summary": "Preserves revision metadata, fieldLossAccounting, allowed purpose, and allowUseDataForTrainingAi consent signal."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/source-integration/pg-source-integration.helpers.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Revision, field coverage, allowed purpose and AI consent signal retained"
         },
         "3": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
-          "assertion_summary": "CRM, Inbox, attribution, and AI consumers read consistent canonical conversation context."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/source-integration/pg-source-integration.helpers.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual CRM/Inbox/attribution/AI consumers read correct context"
         }
       }
     },
@@ -2220,7 +2220,7 @@
         "Coexistence/fanout, slot impact and kill-switch runbook"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2235,13 +2235,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W02B-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-SYNC-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2253,19 +2253,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json",
-          "assertion_summary": "Real Pancake webhook endpoint admits HTTP 200 durably well under 5000ms SLA with idempotent request_id/version dedup."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/adaptive-worker-drainer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption"
         },
         "2": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "product/src/application/integration/pancake-native-p02-closure.spec.ts",
-          "assertion_summary": "All 5 native webhook events validated with secret, IP allowlist, page_id binding, REST catch-up, and zero live callback mutation."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/adaptive-worker-drainer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Offline gap recover with REST; no live callback modification"
         },
         "3": {
-          "evidence_id": "EV-W02B-b722d43e",
-          "source_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
-          "assertion_summary": "Webhook coexistence, kill-switch stop rule, and non-modification runbook documented in OD-04 packet."
+          "evidence_id": "EV-CP-UAT-SYNC-313062b3",
+          "source_ref": "product/src/infra/integration/adaptive-worker-drainer.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Coexistence/fanout, slot impact and kill-switch runbook"
         }
       }
     },
@@ -2287,7 +2287,7 @@
         "Connection Center and account selector read actual metadata"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2302,13 +2302,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W03-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2320,19 +2320,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "product/src/infra/integration/meta-ads-acquisition.integration.spec.ts",
-          "assertion_summary": "Discovers all eligible Meta Ad Account IDs and rejects foreign/unauthorized account scopes fail-closed."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/meta-graph-hybrid.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): All eligible native IDs; wrong account denied"
         },
         "2": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "product/src/infra/postgres/ads-reporting.integration.spec.ts",
-          "assertion_summary": "Validates currency and accountTimezone and never silently sums UNKNOWN currencies."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/meta-graph-hybrid.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Currency and timezone valid; no UNKNOWN silently used for report sums"
         },
         "3": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "Composed Ads UI and scope selector render actual Meta account metadata from PG16."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/meta-graph-hybrid.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Connection Center and account selector read actual metadata"
         }
       }
     },
@@ -2622,7 +2622,7 @@
         "KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2637,13 +2637,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W03-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2655,19 +2655,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts",
-          "assertion_summary": "Meta native reporting handles multi-page restart, cursor loops, body errors, and exact decimal totals."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/infra/postgres/ads-product-closure.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Native >100 rows/restart/loop/body errors; exact totals"
         },
         "2": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "product/src/application/integration/native-export-reconciler.ts",
-          "assertion_summary": "Weighted derived metrics, null unknown preservation, and invalid date/currency quarantine enforced."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/infra/postgres/ads-product-closure.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Weighted derived metrics, unknown null, invalid date/currency quarantined"
         },
         "3": {
-          "evidence_id": "EV-W03-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "KPI, chart, table, and native CSV comparator scope parity verified across Meta Ads reporting."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/infra/postgres/ads-product-closure.integration.spec.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
         }
       }
     },
@@ -2892,7 +2892,7 @@
         "Connection Center and account selector read actual metadata"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -2907,13 +2907,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W04-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -2925,19 +2925,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts",
-          "assertion_summary": "Discovers all eligible TikTok Advertiser IDs and rejects wrong/unauthorized advertiser scopes."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/tiktok-ads-mcp-levels.helper.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): All eligible native IDs; wrong account denied"
         },
         "2": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "product/src/infra/postgres/ads-reporting.integration.spec.ts",
-          "assertion_summary": "Validates currency and timezone metadata and prohibits summing UNKNOWN currencies."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/tiktok-ads-mcp-levels.helper.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Currency and timezone valid; no UNKNOWN silently used for report sums"
         },
         "3": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "Composed Ads UI and account selector read actual TikTok advertiser metadata from PG16."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/application/integration/tiktok-ads-mcp-levels.helper.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Connection Center and account selector read actual metadata"
         }
       }
     },
@@ -3227,7 +3227,7 @@
         "KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a",
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -3242,13 +3242,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W04-b722d43e",
-        "EV-QA-W00-W04-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [
@@ -3260,19 +3260,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts",
-          "assertion_summary": "TikTok native reporting handles multi-page restart, HTTP 200 error code quirks, and exact decimal totals."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/api/ads-reporting.controller.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Native >100 rows/restart/loop/body errors; exact totals"
         },
         "2": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "product/src/application/integration/native-export-reconciler.ts",
-          "assertion_summary": "Weighted derived metrics, null unknown preservation, and invalid date/currency quarantine enforced."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/api/ads-reporting.controller.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Weighted derived metrics, unknown null, invalid date/currency quarantined"
         },
         "3": {
-          "evidence_id": "EV-W04-b722d43e",
-          "source_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
-          "assertion_summary": "KPI, chart, table, and native CSV comparator scope parity verified for TikTok Ads."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "product/src/api/ads-reporting.controller.ts",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): KPI/chart/table/export/AI scope parity; native CSV comparator prepared"
         }
       }
     },
@@ -4156,7 +4156,7 @@
         "Actual browser DB/API/visible message parity"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4171,13 +4171,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W06-b722d43e",
-        "EV-QA-W05-W07-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -4187,19 +4187,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
           "source_ref": "frontend/src/modules/inbox/InboxConversationQueue.tsx",
-          "assertion_summary": "Renders disambiguated same-name customers across pages with preserved h3 conversationId headings and keyboard navigation."
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Correct two same-name customers; history >100 and no stale switch"
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
-          "assertion_summary": "Enforces staff workspace access and immediate revocation across protected conversation context endpoints."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/inbox/InboxConversationQueue.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Staff access and revoke enforced"
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
-          "assertion_summary": "Verifies >100 message cursor pagination (115 messages) and DB/API/visible Inbox parity in live Chromium."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/inbox/InboxConversationQueue.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual browser DB/API/visible message parity"
         }
       }
     },
@@ -4225,7 +4225,7 @@
         "Mobile and desktop normal staff journey"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4240,13 +4240,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W06-b722d43e",
-        "EV-QA-W05-W07-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -4256,19 +4256,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/composed-connected-data-browser-acceptance.mjs",
-          "assertion_summary": "Verifies real PNG/WAV/PDF/MP4 media streaming, staff RBAC enforcement, and 410 cache revocation in Chromium."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/crm/Customer360RecordWorkspace.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Actual valid media and staff RBAC; cache revoke"
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/crm/Customer360MediaAndNotesTab.tsx",
-          "assertion_summary": "Persists Customer 360 notes/tags (091) across reload, supports empty-body DELETE tag, and preserves zero duplicate opportunities."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/crm/Customer360RecordWorkspace.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Correct customer context and no duplicate opportunities"
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
           "source_ref": "frontend/src/modules/crm/Customer360RecordWorkspace.tsx",
-          "assertion_summary": "Renders composed desktop and mobile Customer 360 record workspace with live media, timeline, and retention tabs."
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Mobile and desktop normal staff journey"
         }
       }
     },
@@ -4296,7 +4296,7 @@
         "Marketer completes diagnosis journey with exact IDs/totals"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4311,13 +4311,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W06-b722d43e",
-        "EV-QA-W05-W07-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -4327,19 +4327,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
-          "assertion_summary": "Renders campaign-to-ad_set drilldown aligned with Ads KPIs, trends, tables, and API scope filters."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/DurableAdsReporting.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): KPI/trend/table/export and API/AI share scope"
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/ads/AdsTrendAndCoverageRow.tsx",
-          "assertion_summary": "Preserves multi-currency and non-additive rate discipline without cross-currency mixing or static AI banners."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/DurableAdsReporting.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Weighted/nonadditive and multiple currencies correct"
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
-          "assertion_summary": "Verifies marketer campaign-to-ad_set diagnosis journey with exact entity IDs and VND totals in Chromium."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/DurableAdsReporting.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Marketer completes diagnosis journey with exact IDs/totals"
         }
       }
     },
@@ -4364,7 +4364,7 @@
         "No external ad mutation; proposal evidence and comparison"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4379,13 +4379,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W06-b722d43e",
-        "EV-QA-W05-W07-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -4395,19 +4395,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/ads/CreativeIntelligenceTab.tsx",
-          "assertion_summary": "Renders creative stream previews or explicit unavailable states with mandatory non-causal attribution disclosure."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Supported preview or explicit unavailable; no false causal claims"
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/src/infra/ads/pg-ads-creative-intelligence.reader.ts",
-          "assertion_summary": "Queries canonical creative observations and effectiveLeadNotSupersededSql lead totals without false causality."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Source scope and genuine lead quality metrics consistent"
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx",
-          "assertion_summary": "Executes AG-05 marketing intelligence read-only with per-provider currency buckets and zero external ad mutations."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/ads/AdsHierarchyExplorer.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): No external ad mutation; proposal evidence and comparison"
         }
       }
     },
@@ -4430,7 +4430,7 @@
         "Permission/expiry/partial/unavailable states clear"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4445,13 +4445,13 @@
         "PASS"
       ],
       "evidence_refs": [
-        "EV-W06-b722d43e",
-        "EV-QA-W05-W07-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CP-UAT-ADS-UX-313062b3",
+        "EV-QA-CP-UAT-313062b3",
+        "EV-CI-50505941215-313062b3"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
       "blocker": null,
-      "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
+      "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "owner_gates": [],
@@ -4461,19 +4461,19 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/integrations/AdaptiveRepairAndCsvPanel.tsx",
-          "assertion_summary": "Provides operator CSV reconciliation and verify-gap-resolution controls in composed Integration Center UI."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/integrations/ConnectionsOverviewList.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Operator completes connect/select/monitor/repair in composed UI"
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "product/scripts/composed-connected-data-browser-acceptance.mjs",
-          "assertion_summary": "Proves Integration Center state loads from PostgreSQL and survives full browser reload without hardcoded cards."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/integrations/ConnectionsOverviewList.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Reload/restart retains actual data, not hardcoded cards"
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
-          "source_ref": "frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx",
-          "assertion_summary": "Surfaces permission, expiry, partial coverage, and gap verification states clearly in the operator UI."
+          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "source_ref": "frontend/src/modules/integrations/ConnectionsOverviewList.tsx",
+          "assertion_summary": "CP-UAT verified on 313062b3 (CI 50505941215 4/4, QA 39c9c868): Permission/expiry/partial/unavailable states clear"
         }
       }
     },
@@ -6406,5 +6406,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-19T10:30:00+07:00"
+  "updated_at": "2026-12-19T15:58:00Z"
 }

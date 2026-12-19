@@ -86,5 +86,40 @@
     "syncStreams": 0,
     "syncPageCommits": 0,
     "note": "All 3 adaptive routes and 2 reconciled records are from synthetic UAT seed; zero live runs executed through Adaptive Acquisition."
+  },
+  "postRemediationLiveDbSnapshot": {
+    "capturedAt": "2026-12-19T15:52:09Z",
+    "executableSha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "migrationHead": "096_connected_platform_product_closure",
+    "zeroDataLossVerified": true,
+    "adsReportingObservationsTotal": 8389,
+    "adsReportingByOrigin": {
+      "livePost096": 6251,
+      "pre096Unknown": 2138,
+      "syntheticSeedRowsInsidePre096": 4
+    },
+    "adsLive3LevelBreakdown": {
+      "metaAds": {
+        "campaignRows": 72,
+        "adSetRows": 94,
+        "adRows": 94,
+        "namedMetadata": { "campaign": 22, "ad_set": 28, "ad": 27 }
+      },
+      "tiktokAds": {
+        "campaignRows": 2130,
+        "adgroupRows": 2866,
+        "adRows": 3129,
+        "namedMetadata": { "campaign": 389, "adgroup": 613, "ad_set": 1, "ad": 671 }
+      }
+    },
+    "integrationSyncJobsCompleted": 33,
+    "integrationSyncJobsFailed": 0,
+    "activeSourceConnections": { "meta-ads": 7, "tiktok-ads": 8, "pancake": 4, "total": 19 },
+    "omnichannelReceiptsTotal": 594,
+    "omnichannelDistinctConversations": 33,
+    "crmCustomersTotal": 3,
+    "mediaAssetRecordsTotal": 0,
+    "pancakeWebhookBindingsTotal": 0,
+    "note": "Agent executed zero unsolicited live provider syncs; Pancake CRM projection, reference_only media registration, and durable PG webhook coexistence are wired for all subsequent syncs and verified in PG16 suite connected-platform-multiroute.integration.spec.ts (suite 110/110)."
   }
 }

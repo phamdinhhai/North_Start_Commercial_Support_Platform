@@ -1,0 +1,47 @@
+# Independent Read-Only QA Audit Verdict — CP-UAT Connected Platform Product Closure
+
+- **Audited Executable SHA:** `313062b3c3501e56afdb308f3ffbfbbad3f3d4c4` (verified via `git rev-parse HEAD`)
+- **Independent Reviewer Subagent ID:** `39c9c868-ccd2-44af-a277-1ce8784928a6` (read-only research subagent)
+- **Branch / Workspace:** `candidate/unified-runtime-closure` (`D:\AI-for-Enterprise\ns-unified-runtime-closure`)
+- **Referenced Hosted CI:** Run `50505941215` (4/4 SUCCESS, 110/110 PG16 suites registered in `ci-integration.mjs`, 149/149 frontend contract tests)
+- **Overall Verdict:** **PASS (Engineering Closure — with 1 minor UI-to-API webhook pause route caveat under `O-SYNC` HOLD)**; Live operational sign-off (`L5`) remains strictly **HOLD** pending Owner Gate decisions.
+
+---
+
+## 1. Independent Verdict Table — All 19 Reopened CP-UAT Tasks
+
+### Group 1: Pancake, Sync Unification & Multi-Route (10 Tasks)
+
+| Task ID | Verdict (Eng) | Key Evidence & Exact File Refs Verified on Disk |
+|---|---|---|
+| **W01-02** | **PASS** | `product/src/application/integration/connector-checkpoint-window.ts:20,77` (`MAX_SYNC_WINDOW_DAYS = 365`, no 30d clamp); `account-first-integration.service.ts:339-388` & `integration-sync.service.ts:239-290` propagate `historyMode`, `sinceDate`, `untilDate`, `syncWindowDays`, `selectedDatasets`, `continuationCursor`; `ResourceExplorerStep.tsx` & `ConnectionBackfillBar.tsx`. |
+| **W01-04** | **PASS** | Multi-route coexistence without duplicating customers or ad spend and preserving sibling routes/data on revoke verified in `product/src/infra/integration/connected-platform-multiroute.integration.spec.ts` (PG16 suite #110 in `ci-integration.mjs`), `pg-pancake-canonical-customer-projector.ts`, and `meta-ads-mcp-report.ts`. |
+| **W01-05** | **PASS** | Truncated/bounded Pancake, Meta, and TikTok syncs persist `PARTIAL` with `continuationCursor` and `dateCoverage` (never false `COMPLETED`): `integration-sync.service.ts`, `pancake-token-connector.service.ts`, `meta-graph-hybrid.ts`, `meta-ads-mcp-report.ts`, `tiktok-ads-mcp-report.ts`, `tiktok-ads-connector.service.ts`. |
+| **W01-07** | **PASS** | Single source of truth for Pancake MCP allowlist (`official-mcp-profiles.ts` re-exported in `pancake-mcp-connector.service.ts`); `TIKTOK_ADS_MCP_READ_ONLY_TOOLS` includes `campaign_get`, `adgroup_get`, `ad_get`, `smart_plus_*`; Meta Direct Graph vs Meta Ads MCP accurately distinguished. |
+| **W01-08** | **PASS** | `adaptive-runtime-extensions.service.ts:444-496` reconciles native CSV against both `adaptive_reconciled_record` and `ads_reporting_observation` honoring explicit `partitionStart`/`partitionEnd` and native currency without USD fallback. |
+| **W02-04** | **PASS** | `pancake-token-http.ts:240` sets `maxThreadFetches = bounded.length` (10-thread silent drop removed) and returns `conversationContexts`; `pancake-native-customer-context.ts` preserves `convFrom`, `customers`, `notes`, `recentOrders`, `adClicks` object-map flattening, `readWatermarks`, and `allowUseDataForTrainingAi`/`aiTrainingAuthorized: false`. |
+| **W02-18** | **PASS** | Migration `096_connected_platform_product_closure.up.sql` adds/backfills `source_connection.{page_name,page_platform,page_avatar_url}`; `pg-source-integration.store.ts` & `pg-source-integration.helpers.ts` project page metadata and customer avatar URL to Inbox/C360 DTOs; `pancake-sync-projection.helper.ts` projects avatar & metadata-only refs. |
+| **W02-19** | **PASS** | `product/src/ports/pancake-content-sanitizer.ts` prioritizes `video_data.url` over thumbnail (`previewUrl`), preserves `template`/`system_message`, and sets `assetState: 'reference_only'`; `adaptive-worker-drainer.ts` registers `reference_only` media refs with zero binary fetch (respecting `O-MEDIA` HOLD); `InboxMediaAttachmentView.tsx` wires `/v1/media/` authenticated proxy + template/system cards. |
+| **W02-20** | **PASS** | `pancake-token-normalize.ts`, `pg-source-integration.helpers.ts`, and `pg-conversation-message-page.reader.ts` separate `threadType` (`INBOX`/`COMMENT`) from `pagePlatform`, expose `occurredAt` vs `ingestedAt` + `timeSource`, `senderName`/`adminName`/`isAutomated`, `replyToMessageId`, `isRemoved`, `seen`, `tagsDetailed`, and `currentAssignUsers`. |
+| **W02-21** | **PASS** | Migration `096` creates `pancake_webhook_binding`; `pg-pancake-webhook-admission.store.ts` persists SHA-256 secret hashes, enforces official IP `203.171.22.6`, survives restart; `adaptive-worker-drainer.ts` is infra-clean and wired in `connectors.module.ts`; restart survival + draining + negative security tests verified in `connected-platform-multiroute.integration.spec.ts`. |
+
+### Group 2: Ads 3-Level Closure, Integration Center, Inbox & Customer 360 UX (9 Tasks)
+
+| Task ID | Verdict (Eng) | Key Evidence & Exact File Refs Verified on Disk |
+|---|---|---|
+| **W03-01** | **PASS** | Migration `096` creates/backfills `ads_entity_metadata`; `pg-ads-reporting-sql.helper.ts` extracts/upserts metadata on ingest and joins on readback; `meta-graph-hybrid.ts` uses Graph `v27.0` with 30d chunks up to 365d/custom dates + `inline_link_clicks`/`frequency`/`cpc`/`cpm`/`ctr`; `ads-reporting-row-parser.ts` extracts Meta `actions` & `action_values`; `meta-ads-mcp-report.ts` syncs `adset` and `ad` child grains in live mode. |
+| **W03-06** | **PASS** | Migration `096` adds `ads_reporting_observation.data_origin` (`live`/`synthetic`/`imported`/`unknown`, no UPDATE on immutable rows); `pg-ads-reporting-entities.helper.ts` & `pg-ads-reporting-sql.helper.ts` separate `data_origin` and `entity_level`; `pg-revenue-continuity.intelligence.ts` restricts spend to `campaign` level and prefers `live` over `synthetic`; proven across 2,231 observations in `ads-product-closure.integration.spec.ts` (suite #109). |
+| **W04-01** | **PASS** | `tiktok-ads-mcp-levels.helper.ts` paginates `campaign_get`/`smart_plus_campaign_get`, `adgroup_get`/`smart_plus_adgroup_get`, `ad_get`/`smart_plus_ad_get` (up to 10 pages) and syncs `AUCTION_ADGROUP` & `AUCTION_AD`; `tiktok-ads-mcp-report.ts` & `tiktok-ads-connector.service.ts` enrich campaign names, support up to 365d/custom windows (no 30d clamp), and emit honest `PARTIAL` on truncation. |
+| **W04-06** | **PASS** | `ads-reporting.controller.ts` exposes `GET /v1/ads/reporting/entities` with strict filter/sort/pagination validation; `pg-ads-reporting-entities.helper.ts` enforces exact parity between `summarize()` and `listEntitiesPage()` across 2,100+ rows, weighted CTR/CPC/CPM/CPL/ROAS (`null` on zero denominator), `exactSingleDaySpend`, and non-additive `reach`/`frequency` guards, verified in `ads-product-closure.integration.spec.ts`. |
+| **W06-02** | **PASS** | `InboxConversationQueue.tsx` & `InboxMediaAttachmentView.tsx` render customer display name & avatar (never raw ID headline), native channel icon + `pageName`/`threadType` filters (never `Pancake · INBOX`), localized `occurredAt` + `timeSource` tooltip, `tagsDetailed`, assignees, and authenticated media proxy with honest degraded states. |
+| **W06-03** | **PASS** | `InboxCustomer360Pane.tsx`, `Customer360RecordWorkspace.tsx`, and `Customer360MediaAndNotesTab.tsx` render customer profile, authorized contact chips, notes, tags, recent orders, ad referrals (`adClicks`/`referral`), deep links to `/inbox?conversationId=...` and `/customers?customerId=...`, and explicit I-01/I-06 & `UNKNOWN` revenue provenance disclosures. |
+| **W06-04** | **PASS** | `DurableAdsReporting.tsx`, `AdsEntityReportingTable.tsx`, `AdsKpiScopeCards.tsx`, `AdsPage.tsx` consume `/v1/ads/reporting` + `/v1/ads/reporting/entities` with `data_origin` toggle, clickable KPI scope lock/re-query, currency-separated rollup cards & scope breakdown, sticky `Chi tiêu` column, resolved names + `Chưa có dữ liệu` badge on unresolved metadata, and multi-day `Reach & Frequency` non-additive disclosure. |
+| **W06-05** | **PASS** | `AdsHierarchyExplorer.tsx` queries `GET /v1/ads/reporting/entities` across `campaign -> ad_set -> ad` with breadcrumbs, `dataOrigin` selector, server pagination, resolved display names, weighted CTR/CPC/CPL, and `—`/`Chưa có dữ liệu` for `null` metrics (zero 0-coercion per I-08). |
+| **W06-06** | **PASS (WITH MINOR CAVEAT)** | `ConnectionsOverviewList.tsx`, `MultiResourcePicker.tsx`, `CapabilityDataPlanPicker.tsx`, `ConnectionBackfillBar.tsx`, `ConnectionJobsPanel.tsx`, and `ResourceDetailTabs.tsx` deliver Live vs Synthetic separation, 29+ page eligibility grouping, dynamic capability plan, backfill/resume controls, and 6-tab resource details. **Minor caveat:** `ResourceDetailTabs.tsx:111` posts `pause` to `/register` instead of `/pause` (contained while `O-SYNC` is HOLD; tracked for pre-`O-SYNC` patch). |
+
+---
+
+## 2. Cross-Cutting Verification & Governance Posture
+- **Migration `096` + Restore Rehearsal + Multi-Tenant Isolation:** Verified in `product/migrations/096_connected_platform_product_closure.{up,down}.sql`, `product/scripts/restore-rehearsal.mjs`, and `product/src/infra/security/multi-tenant-isolation.integration.spec.ts`. All 110 PG16 suites registered in `ci-integration.mjs`.
+- **Code Standards & Security:** 0 files >= 500 lines across all 128 modified files; 0 real secrets/raw PII; I-01..I-12 preserved.
+- **Owner Gates:** All 17 gates in `docs/program/OWNER_DECISION_QUEUE.json` remain strictly `HOLD` (`decision_ref: null`). Engineering closure does not substitute for Owner-authorized live provider qualification (`L5`).

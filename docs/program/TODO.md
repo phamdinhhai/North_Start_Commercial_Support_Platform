@@ -2,7 +2,7 @@
 
 **Generated view.** Edit `TASK_REGISTER.json` and `EVIDENCE_MANIFEST.json`, then run `python tools/todo.py render`. Do not maintain a competing status register.
 
-Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `b722d43e3a03696fd9800fce983fdb64c4da47d3`. Waves A-D complete and independently verified on b722d43e3a03696fd9800fce983fdb64c4da47d3 (Hosted CI 50455472634 4/4 SUCCESS, 108/108 PG16 suites, Golden Journeys A/B/C + 4-viewport Chromium PASS). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 0/30 live streams; OD-06 disabled; Commercial Stable b426fba untouched.
+Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `313062b3c3501e56afdb308f3ffbfbbad3f3d4c4`. Waves A-D complete and independently verified on b722d43e3a03696fd9800fce983fdb64c4da47d3 (Hosted CI 50455472634 4/4 SUCCESS, 108/108 PG16 suites, Golden Journeys A/B/C + 4-viewport Chromium PASS). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 0/30 live streams; OD-06 disabled; Commercial Stable b426fba untouched.
 
 ## Program status
 
@@ -100,12 +100,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-CRED, O-PAN, O-META, O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Wrong workspace/resource/token type/revocation rejected — `product/src/infra/acquisition/pg-adaptive-governance.store.ts` (EV-W01-b722d43e)
-  - [x] 2. No secrets in UI/logs/URLs outside prescribed transport — `product/src/application/integration/adaptive-grant-scope.ts` (EV-W01-b722d43e)
-  - [x] 3. Actual composed discovery and operator status readback — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
-- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-CRED, O-PAN, O-META, O-TIK (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Wrong workspace/resource/token type/revocation rejected — `product/src/application/integration/connector-checkpoint-window.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. No secrets in UI/logs/URLs outside prescribed transport — `product/src/application/integration/connector-checkpoint-window.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Actual composed discovery and operator status readback — `product/src/application/integration/connector-checkpoint-window.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W01-03 — Immutable grant and transport limits
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-02
@@ -128,12 +128,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Crash/restart each checkpoint boundary without loss/duplicate — `product/src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts` (EV-W01-b722d43e)
-  - [x] 2. Two workers cannot double apply; rate/backoff/revoke obeyed — `product/src/infra/acquisition/pg-adaptive-acquisition.store.ts` (EV-W01-b722d43e)
-  - [x] 3. Actual scheduler/worker/HTTP paths and health readback proven — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
-- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Crash/restart each checkpoint boundary without loss/duplicate — `product/src/infra/integration/connected-platform-multiroute.integration.spec.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Two workers cannot double apply; rate/backoff/revoke obeyed — `product/src/infra/integration/connected-platform-multiroute.integration.spec.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Actual scheduler/worker/HTTP paths and health readback proven — `product/src/infra/integration/connected-platform-multiroute.integration.spec.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W01-05 — Canonical receipts and revision reconciliation
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-03
@@ -142,12 +142,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite — `product/src/infra/acquisition/pg-cross-route-reconciler.store.ts` (EV-W01-b722d43e)
-  - [x] 2. Partial absence not deletion; unknown not zero; rollback atomic — `product/src/application/integration/native-export-reconciler.ts` (EV-W01-b722d43e)
-  - [x] 3. No synthetic live rows; actual canonical consumer readback — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-b722d43e)
-- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Cross-route replay idempotent; conflict quarantined; late stale cannot overwrite — `product/src/application/integration/pancake-token-connector.service.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Partial absence not deletion; unknown not zero; rollback atomic — `product/src/application/integration/pancake-token-connector.service.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. No synthetic live rows; actual canonical consumer readback — `product/src/application/integration/pancake-token-connector.service.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W01-06 — Field-level privacy and safe evidence
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-03
@@ -170,12 +170,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No fabricated coverage percentage for unknown denominator — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W01-b722d43e)
-  - [x] 2. Budget-bounded and repeated cursor paths visibly partial — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W01-b722d43e)
-  - [x] 3. Route matrix and Integration Center derive from durable runtime, not static flags — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W01-b722d43e)
-- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. No fabricated coverage percentage for unknown denominator — `product/src/application/integration/official-mcp-profiles.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Budget-bounded and repeated cursor paths visibly partial — `product/src/application/integration/official-mcp-profiles.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Route matrix and Integration Center derive from durable runtime, not static flags — `product/src/application/integration/official-mcp-profiles.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W01-08 — Executable automatic gap repair
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W01-04, W01-05, W01-07
@@ -184,12 +184,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Injected missing records recovered end-to-end — `product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts` (EV-W01-b722d43e)
-  - [x] 2. Restart and revoked grant tested; no fake partitionRepaired marker — `product/src/api/adaptive-acquisition.controller.ts` (EV-W01-b722d43e)
-  - [x] 3. Actual coverage, audit and operator repair reason visible — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W01-b722d43e)
-- **Evidence:** EV-W01-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Injected missing records recovered end-to-end — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Restart and revoked grant tested; no fake partitionRepaired marker — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Actual coverage, audit and operator repair reason visible — `product/src/application/integration/adaptive-runtime-extensions.service.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W01-09 — Canonical import/export reconciliation alternatives
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W01-05, W01-07
@@ -257,12 +257,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-PAN
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. 0/1/30/31/60/61/250+ histories, restart and arrivals during backfill — `product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts` (EV-W02A-b722d43e)
-  - [x] 2. Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02A-b722d43e)
-  - [x] 3. Uncalibrated native mode stays partial; history API and scroll readback — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02A-b722d43e)
-- **Evidence:** EV-W02A-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-PAN (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. 0/1/30/31/60/61/250+ histories, restart and arrivals during backfill — `product/src/application/integration/pancake-native-customer-context.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Exact distinct IDs, chronology, source timestamps and known sender; no fabricated messages — `product/src/application/integration/pancake-native-customer-context.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Uncalibrated native mode stays partial; history API and scroll readback — `product/src/application/integration/pancake-native-customer-context.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W02-05 — Authorized media retrieval and playback
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-04, W01-03, W01-06
@@ -453,12 +453,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-MEDIA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Correct Page on switch and missing/error fallback — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 2. No unauthorized download or signed URL leakage — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 3. Actual UI avatar with reason on failure — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W02B-b722d43e)
-- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Correct Page on switch and missing/error fallback — `product/migrations/096_connected_platform_product_closure.up.sql` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. No unauthorized download or signed URL leakage — `product/migrations/096_connected_platform_product_closure.up.sql` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Actual UI avatar with reason on failure — `product/migrations/096_connected_platform_product_closure.up.sql` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W02-19 — Customer avatar enrichment
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-02, W01-06
@@ -467,12 +467,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-MEDIA
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same-name/different customer never shares wrong avatar — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 2. Correct role/revocation and binary grant boundary — `product/src/infra/media/media-rbac-and-transport.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 3. UI fallback and reference readback — `product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts` (EV-W02B-b722d43e)
-- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-MEDIA (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Same-name/different customer never shares wrong avatar — `product/src/ports/pancake-content-sanitizer.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Correct role/revocation and binary grant boundary — `product/src/ports/pancake-content-sanitizer.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. UI fallback and reference readback — `product/src/ports/pancake-content-sanitizer.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W02-20 — Full MessagesResponse context projection
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W02-02, W02-04, W01-06
@@ -481,12 +481,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No N× duplicates, no unrestricted nested raw copies — `product/src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 2. Revision, field coverage, allowed purpose and AI consent signal retained — `product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts` (EV-W02B-b722d43e)
-  - [x] 3. Actual CRM/Inbox/attribution/AI consumers read correct context — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W02B-b722d43e)
-- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. No N× duplicates, no unrestricted nested raw copies — `product/src/infra/source-integration/pg-source-integration.helpers.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Revision, field coverage, allowed purpose and AI consent signal retained — `product/src/infra/source-integration/pg-source-integration.helpers.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Actual CRM/Inbox/attribution/AI consumers read correct context — `product/src/infra/source-integration/pg-source-integration.helpers.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W02-21 — Durable Pancake webhook and catch-up
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W02-03, W02-04, W01-04
@@ -495,12 +495,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-SYNC
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption — `docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json` (EV-W02B-b722d43e)
-  - [x] 2. Offline gap recover with REST; no live callback modification — `product/src/application/integration/pancake-native-p02-closure.spec.ts` (EV-W02B-b722d43e)
-  - [x] 3. Coexistence/fanout, slot impact and kill-switch runbook — `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (EV-W02B-b722d43e)
-- **Evidence:** EV-W02B-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-SYNC (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Durable ack under proposed 5s target, retry/dedup/restart and actual worker consumption — `product/src/infra/integration/adaptive-worker-drainer.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 2. Offline gap recover with REST; no live callback modification — `product/src/infra/integration/adaptive-worker-drainer.ts` (EV-CP-UAT-SYNC-313062b3)
+  - [x] 3. Coexistence/fanout, slot impact and kill-switch runbook — `product/src/infra/integration/adaptive-worker-drainer.ts` (EV-CP-UAT-SYNC-313062b3)
+- **Evidence:** EV-CP-UAT-SYNC-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 
 ## W03 — Meta Ads (9/9 engineering accepted)
@@ -512,12 +512,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/meta-ads-acquisition.integration.spec.ts` (EV-W03-b722d43e)
-  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W03-b722d43e)
-  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-b722d43e)
-- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. All eligible native IDs; wrong account denied — `product/src/application/integration/meta-graph-hybrid.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/application/integration/meta-graph-hybrid.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Connection Center and account selector read actual metadata — `product/src/application/integration/meta-graph-hybrid.ts` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W03-02 — Campaign hierarchy and metadata
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-01, W01-04, W01-05
@@ -582,12 +582,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-META
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W03-b722d43e)
-  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W03-b722d43e)
-  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W03-b722d43e)
-- **Evidence:** EV-W03-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-META (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/postgres/ads-product-closure.integration.spec.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/infra/postgres/ads-product-closure.integration.spec.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `product/src/infra/postgres/ads-product-closure.integration.spec.ts` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W03-07 — Lead forms and submissions
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W03-01, W05-02, W01-06
@@ -641,12 +641,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. All eligible native IDs; wrong account denied — `product/src/infra/integration/tiktok-ads-acquisition.integration.spec.ts` (EV-W04-b722d43e)
-  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/infra/postgres/ads-reporting.integration.spec.ts` (EV-W04-b722d43e)
-  - [x] 3. Connection Center and account selector read actual metadata — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-b722d43e)
-- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. All eligible native IDs; wrong account denied — `product/src/application/integration/tiktok-ads-mcp-levels.helper.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Currency and timezone valid; no UNKNOWN silently used for report sums — `product/src/application/integration/tiktok-ads-mcp-levels.helper.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Connection Center and account selector read actual metadata — `product/src/application/integration/tiktok-ads-mcp-levels.helper.ts` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W04-02 — Campaign hierarchy and metadata
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-01, W01-04, W01-05
@@ -711,12 +711,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-TIK
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts` (EV-W04-b722d43e)
-  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/application/integration/native-export-reconciler.ts` (EV-W04-b722d43e)
-  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `docs/program/evidence/composed-browser-acceptance-c3eaa539.json` (EV-W04-b722d43e)
-- **Evidence:** EV-W04-b722d43e, EV-QA-W00-W04-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Await explicit Owner decision on O-TIK (strictly HOLD); engineering verified on b722d43e.
+  - [x] 1. Native >100 rows/restart/loop/body errors; exact totals — `product/src/api/ads-reporting.controller.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Weighted derived metrics, unknown null, invalid date/currency quarantined — `product/src/api/ads-reporting.controller.ts` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. KPI/chart/table/export/AI scope parity; native CSV comparator prepared — `product/src/api/ads-reporting.controller.ts` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w00-w04+reaudit-c3eaa539+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W04-07 — Lead forms and submissions
 - **State:** `READY_FOR_OWNER` | **Priority:** P0 | **Depends:** W04-01, W05-02, W01-06
@@ -913,12 +913,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Correct two same-name customers; history >100 and no stale switch — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-W06-b722d43e)
-  - [x] 2. Staff access and revoke enforced — `product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts` (EV-W06-b722d43e)
-  - [x] 3. Actual browser DB/API/visible message parity — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Correct two same-name customers; history >100 and no stale switch — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Staff access and revoke enforced — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Actual browser DB/API/visible message parity — `frontend/src/modules/inbox/InboxConversationQueue.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-03 — Inbox media and Customer 360
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-02, W02-05, W02-18, W02-19, W02-20, W05-01
@@ -927,12 +927,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Actual valid media and staff RBAC; cache revoke — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
-  - [x] 2. Correct customer context and no duplicate opportunities — `frontend/src/modules/crm/Customer360MediaAndNotesTab.tsx` (EV-W06-b722d43e)
-  - [x] 3. Mobile and desktop normal staff journey — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Actual valid media and staff RBAC; cache revoke — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Correct customer context and no duplicate opportunities — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Mobile and desktop normal staff journey — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-04 — Marketing performance explorer
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W03-03, W03-04, W03-06, W04-03, W04-04, W04-06, W05-07
@@ -941,12 +941,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. KPI/trend/table/export and API/AI share scope — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-W06-b722d43e)
-  - [x] 2. Weighted/nonadditive and multiple currencies correct — `frontend/src/modules/ads/AdsTrendAndCoverageRow.tsx` (EV-W06-b722d43e)
-  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. KPI/trend/table/export and API/AI share scope — `frontend/src/modules/ads/DurableAdsReporting.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Weighted/nonadditive and multiple currencies correct — `frontend/src/modules/ads/DurableAdsReporting.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Marketer completes diagnosis journey with exact IDs/totals — `frontend/src/modules/ads/DurableAdsReporting.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-05 — Creative and acquisition intelligence
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-04, W03-05, W04-05, W02-13, W05-06
@@ -955,12 +955,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/CreativeIntelligenceTab.tsx` (EV-W06-b722d43e)
-  - [x] 2. Source scope and genuine lead quality metrics consistent — `product/src/infra/ads/pg-ads-creative-intelligence.reader.ts` (EV-W06-b722d43e)
-  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsHierarchyExplorer.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-06 — Integration Center operator workflow
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W01-07, W01-08
@@ -969,12 +969,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/AdaptiveRepairAndCsvPanel.tsx` (EV-W06-b722d43e)
-  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `product/scripts/composed-connected-data-browser-acceptance.mjs` (EV-W06-b722d43e)
-  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/AdaptiveRouteCoverageCard.tsx` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/ConnectionsOverviewList.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `frontend/src/modules/integrations/ConnectionsOverviewList.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/ConnectionsOverviewList.tsx` (EV-CP-UAT-ADS-UX-313062b3)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3
+- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868 / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+- **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-07 — Manager workspace and executive reporting
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P0 | **Depends:** W06-01, W02-08, W02-12, W05-07

@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
-  "hosted_ci_run_id": 50455472634,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50455472634",
+  "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+  "hosted_ci_run_id": 50505941215,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50505941215",
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
@@ -2132,6 +2132,432 @@
         ]
       },
       "reviewer": "github-actions-hosted-ci",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CP-UAT-SYNC-313062b3",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W01-02",
+        "W01-04",
+        "W01-05",
+        "W01-07",
+        "W01-08",
+        "W02-04",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21"
+      ],
+      "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "artifact_ref": "docs/program/evidence/cp-uat-pancake-sync-multiroute-313062b3.json",
+      "sha256": "127b54e582b98313acc30be7e60d50b44b6cab9e5e8e00d3c604ca7e0a85fa93",
+      "scope": "CP-UAT-01/02/04 Pancake sync unification, durable PG webhook coexistence, worker drainer, CRM projection (I-01/I-06) & metadata-only media refs (O-MEDIA HOLD)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-20": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-39c9c868",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CP-UAT-ADS-UX-313062b3",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W03-01",
+        "W03-06",
+        "W04-01",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06"
+      ],
+      "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "artifact_ref": "docs/program/evidence/cp-uat-ads-ux-closure-313062b3.json",
+      "sha256": "2ccb573811b52bbada1fddf5af1ffa46b99ea2f92111f2fbb548bb579e8655d8",
+      "scope": "CP-UAT-03/04/05 3-level Meta/TikTok Ads parity, data_origin separation, Integration Center, Omnichannel Inbox & Customer 360 UX closure",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-39c9c868",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-CP-UAT-313062b3",
+      "kind": "independent_review",
+      "task_ids": [
+        "W01-02",
+        "W01-04",
+        "W01-05",
+        "W01-07",
+        "W01-08",
+        "W02-04",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21",
+        "W03-01",
+        "W03-06",
+        "W04-01",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06"
+      ],
+      "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "artifact_ref": "docs/program/evidence/independent-qa-cp-uat-313062b3.md",
+      "sha256": "e6ab3a483f6f38b0c5a72b711c01d0c7f3c667993b415213f7f2227371ba6a27",
+      "scope": "Independent read-only QA audit of all 19 reopened CP-UAT tasks on exact executable SHA 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-20": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-39c9c868",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CI-50505941215-313062b3",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W01-02",
+        "W01-04",
+        "W01-05",
+        "W01-07",
+        "W01-08",
+        "W02-04",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21",
+        "W03-01",
+        "W03-06",
+        "W04-01",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06"
+      ],
+      "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "artifact_ref": "docs/program/evidence/ci-50505941215-313062b3.json",
+      "sha256": "420a62a738124b19f2d6236a007e4ad0c3850b1256d4622b8c95bb22d6b140ba",
+      "scope": "Hosted CI Run 50505941215 (4/4 SUCCESS: product 110/110 PG16 + coverage + restore 001..096, React frontend 149/149, Focused J02, Browser operator workflow)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-20": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-ci+39c9c868",
       "result": "PASS"
     }
   ]

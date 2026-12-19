@@ -1,0 +1,43 @@
+{
+  "schema_version": "2.0",
+  "id": "EV-CP-UAT-SYNC-313062b3",
+  "kind": "workstream_suite",
+  "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+  "hosted_ci_run_id": 50505941215,
+  "captured_at": "2026-12-19T15:52:09Z",
+  "scope": "CP-UAT-01/02/04 Pancake sync unification, durable PG webhook coexistence, adaptive worker drainer, CRM customer projection (I-01/I-06) & metadata-only media refs (O-MEDIA HOLD)",
+  "task_ids": [
+    "W01-02",
+    "W01-04",
+    "W01-05",
+    "W01-07",
+    "W01-08",
+    "W02-04",
+    "W02-18",
+    "W02-19",
+    "W02-20",
+    "W02-21"
+  ],
+  "layers": ["L0", "L1", "L2", "L3", "L4"],
+  "verified_suites": [
+    "product/src/infra/integration/connected-platform-multiroute.integration.spec.ts (PG16 suite 110/110 — PASS)",
+    "product/src/infra/integration/pg-pancake-native-webhook.integration.spec.ts (PG16 — PASS)",
+    "product/src/infra/security/multi-tenant-isolation.integration.spec.ts (PG16 incl. pancake_webhook_binding & ads_entity_metadata — PASS)",
+    "product/src/application/integration/pancake-token-connector.service.spec.ts (11/11 PASS)",
+    "product/src/application/integration/universal-remote-mcp.spec.ts (6/6 PASS)",
+    "product/src/application/integration/p0-account-first-live-remediation.spec.ts (5/5 PASS)"
+  ],
+  "verified_migrations": {
+    "count": 78,
+    "head": "096_connected_platform_product_closure",
+    "manifest_sha256": "5f3c3725754a83c397fcd4a687a6d78a86eebf5735afcde2cd177b72ecb35b4e",
+    "restore_rehearsal": "PASS (001..096 in Hosted CI 50505941215)"
+  },
+  "invariants_verified": [
+    "I-01: Pancake sync projects canonical crm_customer without fabricating commercial Lead",
+    "I-06: Same-name customers across distinct pages remain distinct crm_customer rows (no cross-page auto-merge)",
+    "I-08: Bounded Pancake sync returns PARTIAL + continuationCursor and UNKNOWN completeness honestly",
+    "O-MEDIA HOLD: Media registration uses storageMode='reference_only' with redacted URLs and zero outbound binary fetch"
+  ],
+  "result": "PASS"
+}
