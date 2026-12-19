@@ -348,7 +348,7 @@ describe('P0 Backend Account-First & Live Meta/TikTok/Pancake Remediation', () =
         structuredContent: {
           code: 0,
           data: {
-            list: [{ dimensions: { campaign_id: '888001', stat_time_day: '2026-12-15 00:00:00' }, metrics: { impressions: '500', clicks: '20', spend: '15000' } }],
+            list: [{ dimensions: { campaign_id: '888001', stat_time_day: '2026-12-15 00:00:00' }, metrics: { campaign_name: 'Layered Campaign 888001', impressions: '500', clicks: '20', spend: '15000' } }],
             page_info: { page: 1, page_size: 100, total_page: 1 },
           },
         },
@@ -358,7 +358,7 @@ describe('P0 Backend Account-First & Live Meta/TikTok/Pancake Remediation', () =
     const synced = await syncTikTokMcpCampaignReport({
       actor: ADMIN, connectionId: 'conn-tt-layer', advertiserId: '7200001', mode: 'live',
       destination: makeAdsDestination() as never, binding: { bindReportingAccount: vi.fn(async () => undefined) },
-      credentialVersion: 1, now: () => new Date('2026-12-16T03:00:00Z'), retryDelayMs: 0,
+      credentialVersion: 1, now: () => new Date('2026-12-16T03:00:00Z'), retryDelayMs: 0, includeSubLevels: false,
       metrics: ['impressions', 'clicks', 'spend', 'bogus_metric'],
       discover: async () => disc, requireSyncGrant: vi.fn(), call: reportCall,
     });

@@ -34,7 +34,7 @@ export function AdsReportingControlBar({
 }) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-card px-3.5 py-2.5 text-xs shadow-2xs" data-testid="ads-origin-level-bar">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-card px-3 py-1.5 text-xs shadow-2xs" data-testid="ads-origin-level-bar">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-muted-foreground">Cấp xem:</span>
           <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Chọn cấp thực thể quảng cáo" data-testid="ads-entity-level-selector">
@@ -76,7 +76,7 @@ export function AdsReportingControlBar({
       </div>
 
       {syntheticOnlyNotice && effectiveOrigin === 'synthetic' && (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950" data-testid="ads-synthetic-only-banner">
+        <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-950" data-testid="ads-synthetic-only-banner">
           <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
             Không gian hiện chỉ có <strong>Dữ liệu mẫu (Synthetic)</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật.
@@ -105,7 +105,7 @@ export function AdsScopeSelectorStrip({
   if (buckets.length <= 1 && !matchKpiScope) return null;
   const current = buckets[safeBucketIndex];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-1 text-xs">
       <div className="inline-flex min-w-0 items-center gap-2 text-slate-700">
         <Filter className="size-3.5 shrink-0 text-[#2457D6]" aria-hidden="true" />
         {matchKpiScope && current ? (

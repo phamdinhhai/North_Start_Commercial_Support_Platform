@@ -310,35 +310,35 @@ function ReportingRequest({
             onSelectBucket={lockToBucket}
           />
 
-          <section className="space-y-2.5 rounded-xl border border-border bg-card p-3 shadow-xs" aria-labelledby="ads-reporting-title">
+          <section className="space-y-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-xs" aria-labelledby="ads-reporting-title">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-1">
-                <h2 id="ads-reporting-title" className="text-base font-semibold text-[#17233B]">Báo cáo {formatEntityLevelLabel(entityLevel).toLowerCase()}</h2>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="ads-provenance-strip">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="ads-reporting-title" className="text-sm font-semibold text-[#17233B]">Báo cáo {formatEntityLevelLabel(entityLevel).toLowerCase()}</h2>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground" data-testid="ads-provenance-strip">
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 font-medium text-foreground">
-                    <ShieldCheck className="size-3.5 text-emerald-600" aria-hidden="true" />{formatDataOriginLabel(effectiveOrigin)} (chỉ đọc)
+                    <ShieldCheck className="size-3 text-emerald-600" aria-hidden="true" />{formatDataOriginLabel(effectiveOrigin)} (chỉ đọc)
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5">
-                    <Clock className="size-3.5" aria-hidden="true" />{serverSummary?.latestObservedAt?.slice(0, 10) ?? 'Độ mới chưa xác định'}
+                    <Clock className="size-3" aria-hidden="true" />{serverSummary?.latestObservedAt?.slice(0, 10) ?? 'Độ mới chưa xác định'}
                   </span>
-                  <span data-testid="ads-reporting-scope" className="text-xs text-muted-foreground">
+                  <span data-testid="ads-reporting-scope" className="text-[11px] text-muted-foreground">
                     {entitiesState.data
-                      ? `${formatIntegerMetric(entitiesState.data.totalEntities)} thực thể · tổng hợp từ ${formatIntegerMetric(entitiesState.data.totalObservations)} bản ghi ngày.`
-                      : `Hiển thị ${fallbackCampaigns.length} chiến dịch (${scopedRows.length}/${state.rows.length} bản ghi đã tải).`}
+                      ? `${formatIntegerMetric(entitiesState.data.totalEntities)} thực thể · ${formatIntegerMetric(entitiesState.data.totalObservations)} bản ghi ngày`
+                      : `${fallbackCampaigns.length} chiến dịch (${scopedRows.length}/${state.rows.length})`}
                   </span>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5 text-xs" role="group" aria-label="Chế độ xem bảng chiến dịch">
-                  <button type="button" onClick={() => setTableView('campaign')} aria-pressed={tableView === 'campaign'} data-testid="ads-view-campaign-btn" className={`rounded-md px-2.5 py-1 font-medium ${tableView === 'campaign' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <button type="button" onClick={() => setTableView('campaign')} aria-pressed={tableView === 'campaign'} data-testid="ads-view-campaign-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'campaign' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
                     Theo {formatEntityLevelLabel(entityLevel).toLowerCase()} ({entitiesState.data ? formatIntegerMetric(entitiesState.data.totalEntities) : fallbackCampaigns.length})
                   </button>
-                  <button type="button" onClick={() => setTableView('daily')} aria-pressed={tableView === 'daily'} data-testid="ads-view-daily-btn" className={`rounded-md px-2.5 py-1 font-medium ${tableView === 'daily' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <button type="button" onClick={() => setTableView('daily')} aria-pressed={tableView === 'daily'} data-testid="ads-view-daily-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'daily' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
                     Theo ngày ({scopedRows.length})
                   </button>
                 </div>
-                <Button type="button" variant="outline" size="sm" className="h-8 text-xs" disabled={scopedRows.length === 0 || exportStatus === 'loading'} onClick={() => void exportCsv()} data-testid="ads-export-csv-btn">
-                  <Download className="mr-1.5 size-3.5" aria-hidden="true" />{exportStatus === 'loading' ? 'Đang xuất…' : 'Xuất toàn phạm vi (CSV)'}
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={scopedRows.length === 0 || exportStatus === 'loading'} onClick={() => void exportCsv()} data-testid="ads-export-csv-btn">
+                  <Download className="mr-1 size-3" aria-hidden="true" />{exportStatus === 'loading' ? 'Đang xuất…' : 'Xuất CSV'}
                 </Button>
               </div>
             </div>

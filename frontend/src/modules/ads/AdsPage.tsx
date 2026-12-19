@@ -15,7 +15,7 @@ import {
   type ReportingProvider,
 } from './DurableAdsReporting';
 
-const fieldClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const fieldClass = 'h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 const DATE_PRESETS = [
   { days: 7 as const, label: '7 ngày', testId: 'ads-preset-7d' },
@@ -92,13 +92,11 @@ export function AdsPage() {
   }
 
   return (
-    <section className="min-w-0 space-y-3" aria-labelledby="ads-title">
+    <section className="min-w-0 space-y-2" aria-labelledby="ads-title">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 id="ads-title" className="text-xl font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Theo dõi hiệu suất chiến dịch, chi tiêu theo tiền tệ gốc và nguồn dữ liệu đồng bộ từ các nền tảng quảng cáo.
-          </p>
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <h1 id="ads-title" className="text-lg font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
+          <p className="text-xs text-muted-foreground">Hiệu suất chiến dịch &amp; chi tiêu theo tiền tệ gốc</p>
         </div>
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc nhanh theo nền tảng quảng cáo">
           {(Object.entries(reportingProviders) as [ReportingProvider, string][]).map(([id, label]) => {
@@ -128,7 +126,7 @@ export function AdsPage() {
         </div>
       </header>
 
-      <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-2 rounded-xl border border-border bg-card p-3">
+      <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-1.5 rounded-xl border border-border bg-card px-3 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh khoảng thời gian">
             <span className="mr-1 text-xs font-medium text-muted-foreground">Khoảng nhanh:</span>
@@ -140,22 +138,22 @@ export function AdsPage() {
                 variant={activePreset === preset.days ? 'default' : 'outline'}
                 onClick={() => applyDatePreset(preset.days)}
                 data-testid={preset.testId}
-                className="h-8 px-2.5 text-xs"
+                className="h-6 px-2 text-xs"
               >
                 {preset.label}
               </Button>
             ))}
           </div>
           {hasActiveControls && (
-            <Button type="button" variant="ghost" size="sm" onClick={resetAllFilters} className="h-8 px-2.5 text-xs">
-              <RotateCcw className="mr-1 size-3.5" aria-hidden="true" />
+            <Button type="button" variant="ghost" size="sm" onClick={resetAllFilters} className="h-6 px-2 text-xs">
+              <RotateCcw className="mr-1 size-3" aria-hidden="true" />
               Đặt lại
             </Button>
           )}
         </div>
 
-        <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1.3fr_1.4fr_1fr_1fr_auto]">
-          <label className="grid gap-1 text-sm font-medium">
+        <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1.1fr_1.2fr_1.3fr_1fr_1fr_auto]">
+          <label className="grid gap-0.5 text-xs font-medium">
             Nền tảng
             <select
               aria-label="Lọc theo nền tảng quảng cáo"
@@ -175,7 +173,7 @@ export function AdsPage() {
             </select>
           </label>
 
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-0.5 text-xs font-medium">
             Tài khoản / Nguồn
             <select
               aria-label="Lọc theo tài khoản quảng cáo"
@@ -197,14 +195,14 @@ export function AdsPage() {
             </select>
           </label>
 
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-0.5 text-xs font-medium">
             Tìm chiến dịch
             <span className="relative block">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
                 type="search"
                 aria-label="Tìm kiếm chiến dịch"
-                className={`${fieldClass} pl-9`}
+                className={`${fieldClass} pl-8`}
                 value={searchKeyword}
                 maxLength={160}
                 onChange={(e) => setSearchKeyword(e.target.value)}
@@ -214,7 +212,7 @@ export function AdsPage() {
             </span>
           </label>
 
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-0.5 text-xs font-medium">
             Từ ngày
             <input
               className={fieldClass}
@@ -224,7 +222,7 @@ export function AdsPage() {
             />
           </label>
 
-          <label className="grid gap-1 text-sm font-medium">
+          <label className="grid gap-0.5 text-xs font-medium">
             Đến ngày
             <input
               className={fieldClass}
@@ -239,7 +237,7 @@ export function AdsPage() {
           <button
             type="submit"
             disabled={invalidDates}
-            className="h-10 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+            className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
           >
             Áp dụng
           </button>

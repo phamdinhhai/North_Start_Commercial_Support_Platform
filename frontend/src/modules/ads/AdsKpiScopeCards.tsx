@@ -116,37 +116,37 @@ export function AdsKpiScopeCards({
           const outcomeLabel = r.leads !== null && r.leads > 0 ? 'Leads (Nền tảng)' : r.conversions !== null && r.conversions > 0 ? 'Chuyển đổi (Nền tảng)' : 'Leads / Chuyển đổi';
           const costPerOutcome = r.spend !== null && outcomeCount && outcomeCount > 0 ? formatCurrencyAmount(r.spend / outcomeCount, r.currency) : MISSING;
           return (
-            <div key={r.currency} className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4" data-testid={`ads-currency-rollup-${r.currency}`}>
-              <div className="rounded-xl border border-slate-200/90 bg-card p-2.5 shadow-2xs" data-testid="ads-kpi-spend">
-                <p className="text-xs font-medium text-muted-foreground">Tổng chi tiêu ({r.currency})</p>
-                <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums text-[#17233B]">
+            <div key={r.currency} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" data-testid={`ads-currency-rollup-${r.currency}`}>
+              <div className="rounded-lg border border-slate-200/90 bg-card px-3 py-2 shadow-2xs" data-testid="ads-kpi-spend">
+                <p className="text-[11px] font-medium text-muted-foreground">Tổng chi tiêu ({r.currency})</p>
+                <p className="text-base font-semibold tracking-tight tabular-nums text-[#17233B]">
                   {r.spend !== null ? formatCurrencyAmount(r.spend, r.currency) : MISSING}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                <p className="truncate text-[11px] text-muted-foreground">
                   {r.providers.join(' + ')} · {formatIntegerMetric(r.distinctEntities)} thực thể
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200/90 bg-card p-2.5 shadow-2xs">
-                <p className="text-xs font-medium text-muted-foreground">Lượt hiển thị</p>
-                <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums text-[#17233B]">
+              <div className="rounded-lg border border-slate-200/90 bg-card px-3 py-2 shadow-2xs">
+                <p className="text-[11px] font-medium text-muted-foreground">Lượt hiển thị</p>
+                <p className="text-base font-semibold tracking-tight tabular-nums text-[#17233B]">
                   {r.impressions !== null ? formatIntegerMetric(r.impressions) : MISSING}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">CPM bình quân: {cpm}</p>
+                <p className="truncate text-[11px] tabular-nums text-muted-foreground">CPM: {cpm}</p>
               </div>
-              <div className="rounded-xl border border-slate-200/90 bg-card p-2.5 shadow-2xs">
-                <p className="text-xs font-medium text-muted-foreground">Lượt nhấp &amp; CTR</p>
-                <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums text-[#17233B]">
+              <div className="rounded-lg border border-slate-200/90 bg-card px-3 py-2 shadow-2xs">
+                <p className="text-[11px] font-medium text-muted-foreground">Lượt nhấp &amp; CTR</p>
+                <p className="text-base font-semibold tracking-tight tabular-nums text-[#17233B]">
                   {r.clicks !== null ? formatIntegerMetric(r.clicks) : MISSING}
-                  <span className="ml-2 text-sm font-medium text-[#2457D6]">{ctr}</span>
+                  <span className="ml-1.5 text-xs font-medium text-[#2457D6]">{ctr}</span>
                 </p>
-                <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">CPC bình quân: {cpc}</p>
+                <p className="truncate text-[11px] tabular-nums text-muted-foreground">CPC: {cpc}</p>
               </div>
-              <div className="rounded-xl border border-slate-200/90 bg-card p-2.5 shadow-2xs">
-                <p className="text-xs font-medium text-muted-foreground">{outcomeLabel}</p>
-                <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums text-[#17233B]">
+              <div className="rounded-lg border border-slate-200/90 bg-card px-3 py-2 shadow-2xs">
+                <p className="text-[11px] font-medium text-muted-foreground">{outcomeLabel}</p>
+                <p className="text-base font-semibold tracking-tight tabular-nums text-[#17233B]">
                   {outcomeCount !== null ? formatIntegerMetric(outcomeCount) : 'Chưa có dữ liệu'}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted-foreground">
+                <p className="truncate text-[11px] tabular-nums text-muted-foreground">
                   {outcomeCount !== null ? `Chi phí / KQ: ${costPerOutcome}` : 'Chưa ghi nhận từ nền tảng'}
                 </p>
               </div>
@@ -154,7 +154,7 @@ export function AdsKpiScopeCards({
           );
         })}
 
-        <details className="rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2" data-testid="ads-scope-breakdown-details">
+        <details className="rounded-lg border border-slate-200/80 bg-slate-50/40 px-2.5 py-1" data-testid="ads-scope-breakdown-details">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-slate-700 hover:text-[#2457D6]">
             <span>Chi tiết theo từng phạm vi nguồn ({buckets.length} nhóm · bấm để lọc riêng)</span>
             <span className="text-[11px] text-muted-foreground">Mở rộng / Thu gọn</span>
