@@ -1,0 +1,24 @@
+{
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hostedCiRunId": 50436450931,
+  "task_id": "W06-01",
+  "workingTreeDirty": false,
+  "viewports": [
+    "1920x1080",
+    "1440x900",
+    "1280x720",
+    "390x844"
+  ],
+  "pageErrors": [],
+  "overflow1920Px": 0,
+  "overflow390Px": 0,
+  "frontendBuildIdentity": {
+    "version": "0.1.0",
+    "buildSha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+    "indexHtmlSha256": "8dbaa1a9bbf9cbdd417213e1f120853330a6fa2b5a00e5e9043ddff256a409ab",
+    "assetCount": 78,
+    "builtAt": "2026-12-19T03:13:41.378Z",
+    "source": "build-artifact"
+  },
+  "frontendCiJob": "success"
+}

@@ -1,0 +1,31 @@
+{
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hostedCiRunId": 50436450931,
+  "workstream": "W09 (W09-01..03)",
+  "browserOperatorCiJob": "success",
+  "pg16Suites": [
+    {
+      "suite": "product/src/infra/security/multi-tenant-isolation.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 1,
+      "testsTotal": 1,
+      "assertions": [
+        "blocks all cross-tenant reads and mutations across CRM, Knowledge, Automation, and Revenue stores"
+      ]
+    },
+    {
+      "suite": "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 4,
+      "testsTotal": 4,
+      "assertions": [
+        "admits only coherent Lead, Customer and Deal associations with no partial writes",
+        "persists orders, append-only payments & refunds, ADR-008 attribution, intelligence, and DB immutability triggers",
+        "enforces aggregate-scoped causal revision_seq on equal-timestamp opposite-UUID rows, concurrent corroborations, legacy NULL rows, and cancelled orders (GR02-F-01)",
+        "delivers W1-1 Direct Customer Order, W1-2 immutable line snapshots, W1-3 versioned Quote conversion, and GR02-F-04 idempotency on PostgreSQL"
+      ]
+    }
+  ],
+  "w2FinanceHoldPacket": "docs/reports/grand-review-02-addendum-2026-12-14/W2-FINANCE-DECISION-PACKAGE.md",
+  "w3FulfillmentHoldPacket": "docs/reports/grand-review-02-addendum-2026-12-14/W3-FULFILLMENT-CS-DECISION-PACKAGE.md"
+}

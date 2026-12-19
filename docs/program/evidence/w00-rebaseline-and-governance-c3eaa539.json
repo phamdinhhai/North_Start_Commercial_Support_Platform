@@ -1,0 +1,21 @@
+{
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "branch": "candidate/unified-runtime-closure",
+  "workingTreeDirty": false,
+  "hostedCiRunId": 50436450931,
+  "hostedCiConclusion": "success",
+  "protectedStableRelease": "b426fba4e8f5989462d49d9f51e4985c0748d284 (schema 070, untouched)",
+  "operationalDbUntouched": true,
+  "todoUnitTests": {
+    "script": "docs/program/tools/test_todo.py",
+    "passed": 8,
+    "total": 8
+  },
+  "worktreeHousekeeping": {
+    "task_id": "W00-04",
+    "status": "BLOCKED_EXTERNAL",
+    "decision_id": "O-CLEANUP",
+    "independent_work_complete": true,
+    "summary": "147 clean worktrees removed; 7/7 nested .scratch archives SHA-256 restore-verified; sensitive worktree ns-gr03-pdx-qa preserved untouched under O-CLEANUP."
+  }
+}

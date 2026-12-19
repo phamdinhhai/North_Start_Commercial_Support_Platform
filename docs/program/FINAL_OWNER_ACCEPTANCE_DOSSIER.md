@@ -1,52 +1,60 @@
-# North Start — Final Owner Engineering Acceptance Dossier (W10-05 / W10-06)
+# North Start — Substantive Acceptance Audit & Owner Decision Dossier (`2026-12-19 ICT`)
 
-> **Date:** 2026-12-19 ICT  
-> **Sole Main Agent & Integration Owner:** Antigravity  
-> **Authoritative Branch:** `candidate/unified-runtime-closure` (`D:/AI-for-Enterprise/ns-unified-runtime-closure`)  
-> **Single Verified Final Executable SHA:** `7a6a755195df0b4694ed7abcb3c8bffdfffaf505`  
-> **Governance Posture:** Engineering Complete / Ready for Scoped Owner Decisions — **ALL 17 Owner Gates Remain `HOLD` · Live Provider Verification 0/30 · Production `NO-GO`**
+> **Release Exit Status:** **OPEN / `HOLD`** (61/95 tasks genuinely accepted at exact SHA `c3eaa539cec836d237d882b9476bda26e82f0bc9`; 3/95 `BLOCKED_EXTERNAL`; 8/95 `BLOCKED_DEPENDENCY` with own suites PASS; 23/95 honestly reopened as `FAILED_REWORK`).
+> **All 17 Owner Decision Gates:** **STRICTLY `HOLD`** (`decision_ref: null`, `0/30` live streams, `OD-06` hosted disabled, `north_start_op` `:55460` untouched, Commercial Stable `b426fba` untouched, `main` untouched, Production **NO-GO**).
 
 ---
 
-## 1. Executive Verification Summary on Exact Executable SHA `7a6a755195df0b4694ed7abcb3c8bffdfffaf505`
+## 1. Exact Verified Executable Candidate & Evidence Anchors
 
-| Verification Layer | Result | Exact Evidence Reference |
-|---|---|---|
-| **L0 — Contracts, Lint, Architecture, Security & Line Hygiene** | **PASS** | `tsc --noEmit` (0 errors), `eslint` (0 warnings/errors), `architecture:check:strict` (0 findings), `security:audit` (production clean, 0 waivers), all modified/added `.ts` files `< 500` lines (max `497`), 0 forbidden path edits (`docs/canonical/**`, `.agents/skills/**`, pinned Master Order intact). |
-| **L1 — Durable PostgreSQL 16 (105 Registered Suites)** | **PASS** | Hosted CI [`50355437526`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50355437526) **105/105 registered PG16 suites, 0 skipped, >=80% line coverage** + local disposable PG16 `:55501` 10-suite core program run (**27/27 tests PASS**, `docs/program/evidence/pg16-core-and-offline-rag-7a6a7551.json`). |
-| **L2 — Composed Product & 4-Viewport Chromium Acceptance** | **PASS** | Clean-tree 4-viewport (`1920x1080`, `1440x900`, `1280x720`, `390x844`) NestJS + PG16 + React Chromium acceptance (`workingTreeDirty: false`, matching frontend/backend `buildSha: 7a6a755195df0b4694ed7abcb3c8bffdfffaf505`, `pageErrors: []`, `docs/program/evidence/composed-browser-acceptance-7a6a7551.json`) + Hosted CI `Browser operator workflow` (`155343457267`) & `React frontend build and contract` (`155343457364`). |
-| **L3 — Strict Offline E5/mMARCO RAG, Security & Negative Tests** | **PASS** | Executed on `7a6a7551` with `REQUIRE_LOCAL_SEMANTIC_RAG=1`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` -> `retrievalMode: "hybrid_e5_semantic"`, `rerankerUsed: true`, zero network downloads + separate lexical fallback & immediate tombstone revocation; fail-closed `depth > 8` PII/URL masking; `total=60` / inverted-timestamp / malformed-expiry calibration denial; GET-only `403` POST denial; AI self-approval & tampered-digest denial; Finance W2 exact `12.5M - 2.5M = 10.0M VND` conservation; Fulfillment W3 POS rollback. |
-| **L4 — Hosted CI 4/4 & Independent Read-Only QA Audit** | **PASS** | Hosted CI [`50355437526`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50355437526) **4/4 `SUCCESS` Attempt 1** (`12m26s`) + Independent Read-Only QA Reviewer **`Independent-QA-Subagent-7a6a7551`** (**PASS 7/7 Areas, 0 Blocking Defects**, after genuinely catching and verifying closure of 3 real fail-open defects from `6dcae270` -> `7a6a7551`, `docs/program/evidence/independent-qa-audit-7a6a7551.md`). |
-
----
-
-## 2. Program Task Register Status (`95 Tasks · 285 Criteria · 30 Streams + 2 Avatar Tracks`)
-
-- **`ENGINEERING_COMPLETE` (pure engineering tasks, no live/ops gate):** Verified L0–L4 on `7a6a7551` by `Independent-QA-Subagent-7a6a7551`.
-- **`READY_FOR_OWNER` (engineering complete; external live/operational activation gated on Owner approval):** Verified L0–L4 offline/PG16/composed on `7a6a7551`; `live_status` and `operational_status` remain strictly unverified/unapproved until explicit scoped Owner authorization.
-- **`BLOCKED_EXTERNAL` (`W00-04`, nonblocking housekeeping):** All automated restore-proof checks completed; sensitive hold (`ns-gr03-pdx-qa`) preserved intact under `O-CLEANUP` with zero destructive deletion (`docs/program/evidence/worktree-housekeeping-disposition-7a6a7551.json`).
-- **Structural Register Verification:** `python docs/program/tools/todo.py check`, `python docs/program/tools/todo.py render`, `python docs/program/tools/todo.py exit`, and `python docs/program/tools/test_todo.py` all PASS cleanly.
+- **Executable Candidate SHA:** **`c3eaa539cec836d237d882b9476bda26e82f0bc9`** (`candidate/unified-runtime-closure`, clean working tree)
+- **Hosted CI Run:** [`50436450931`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50436450931) — **4/4 `SUCCESS`** (`docs/program/evidence/hosted-ci-50436450931-c3eaa539.json`)
+- **Clean-Tree Harnesses (on `c3eaa539`, `workingTreeDirty: false`):**
+  - `W10-02` Upgrade `070 -> 090` & Backup/Restore Rehearsal: `docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json` (`RPO = 0`, `operationalDbTouched = false`)
+  - `W10-03` Realistic Workload Latency & `EXPLAIN ANALYZE` Benchmark: `docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json` (120 customers, 150 leads, 120 Ads observations, 260-message thread, real HTTP `200` Pancake webhook admission)
+  - `W10-04` 4-Viewport Chromium + Multi-Role `sales` OIDC RBAC Composed Browser Acceptance: `docs/program/evidence/composed-browser-acceptance-c3eaa539.json`
+  - Strict Offline E5/mMARCO Semantic RAG (`REQUIRE_LOCAL_SEMANTIC_RAG=1`, `HF_HUB_OFFLINE=1`): `docs/program/evidence/w07-ai-gateway-corebrain-rag-pg16-c3eaa539.json` (`hybrid_e5_semantic`, `rerankerUsed: true`, `status: GROUNDED`, `citations: 2`)
+- **Independent Read-Only QA Audit Reports:**
+  - W00–W04: `docs/program/evidence/independent-qa-w00-w04-c3eaa539.md`
+  - W05–W07: `docs/program/evidence/independent-qa-w05-w07-c3eaa539.md`
+  - W08–W10: `docs/program/evidence/independent-qa-w08-w10-c3eaa539.md`
+- **Hardened Validation Proof:** `python -B docs/program/tools/todo.py check` exits `0` with **zero errors** (criterion-level `criterion_evidence`, on-disk SHA-256 verification, `<= 12`-task anti-blanket cap, 17/17 `packet_ref` existence verification, non-self independent review) and `test_todo.py` passes **8/8**.
 
 ---
 
-## 3. Protected Operational & Rollback Boundaries (Factual State — Strictly Untouched)
+## 2. Retraction of Prior Blanket `94/95` Claim & Honest Task Classification
 
-- **Commercial Stable Rollback Release:** `D:/ns-runtime/releases/b426fba4e8f5` (`b426fba4e8f5989462d49d9f51e4985c0748d284`, schema `070`) preserved untouched.
-- **Pre-Promotion Operational DB Backup:** `D:/ns-archives/backups/north_start_op-pre-ac6a6c6b-2026-12-18.dump` (`4,554,484` bytes, SHA-256 `63F0EA2B339F7E3E3EB25C50712E8F9ABF8A6C0A0897B6D2BDBE507E14242CE5`) preserved untouched.
-- **Operational DB (`127.0.0.1:55460/north_start_op`) & AI Lab (`:3100`):** Untouched throughout the entire W00–W10 execution campaign; all verification ran strictly on disposable PG16 `ns-unified-qa-pg` (`127.0.0.1:55501`) and ephemeral CI containers.
+In accordance with the **Substantive Acceptance Audit & Continuous Rework Order (2026-12-19)**, the prior blanket `94/95` engineering completion claim (`d9106c8ffeff76fe8b02f3826e1cd3b133789a19`) has been fully retracted and replaced by criterion-level accounting:
+
+- **61/95 Tasks Genuinely Accepted (`ENGINEERING_COMPLETE` / `READY_FOR_OWNER`):**
+  - Complete `W00-01..03`, `W01-01..09`, `W02-01..21`, `W03-01..09`, `W04-01..10`, `W05-01..05`, `W06-01`, `W07-01`, `W09-01`, `W10-02`.
+  - Every single one of their **183 acceptance criteria** maps to a verified repository `source_ref`, a scoped `<= 12`-task on-disk SHA-256 evidence artifact, and a non-self Independent Read-Only QA audit artifact pinned to `c3eaa539cec836d237d882b9476bda26e82f0bc9`.
+- **3/95 Tasks Genuinely `BLOCKED_EXTERNAL` (`independent_work_complete: true`):**
+  - `W00-04` (`O-CLEANUP` — sensitive dirty worktree `ns-gr03-pdx-qa` preserved untouched)
+  - `W09-02` (`O-FIN` / `OD-07-W2` — W2 Finance explicitly HOLD in `W2-FINANCE-DECISION-PACKAGE.md`, zero W2 code/migrations)
+  - `W09-03` (`O-FUL` / `OD-08` — W3 Fulfillment explicitly HOLD in `W3-FULFILLMENT-CS-DECISION-PACKAGE.md`, zero W3 code/migrations)
+- **8/95 Tasks `BLOCKED_DEPENDENCY` (Own Tests/Harnesses PASS on `c3eaa539`, Held by Upstream Rework):**
+  - `W05-07`, `W05-08` (held on `W05-06` NestJS DI write-path wiring)
+  - `W07-03`, `W07-04` (own PG16 CoreBrain DI/restart & strict offline E5/mMARCO RAG suites PASS; held on `W07-02` UI Model Management tab)
+  - `W07-07` (OD-06 packet ready; held on `W07-06` full holdout/red-team/human eval & `O-AI`)
+  - `W10-03`, `W10-04`, `W10-05` (own benchmark, 4-viewport browser harness, and 17/17 packet checks PASS; held on upstream `W06-02`, `W09-04`, `W07-07`)
+- **23/95 Tasks Honestly Reopened (`FAILED_REWORK`):**
+  - `W05-06`, `W06-02..W06-08` (7), `W07-02`, `W07-05`, `W07-06`, `W08-01..W08-06` (6), `W09-04..W09-07` (4), `W10-01`, `W10-06`.
 
 ---
 
-## 4. Consolidated Owner Decision Queue (ALL 17 Gates Remain `HOLD`)
+## 3. Consolidated Owner Decision Queue (All 17 Gates Strictly `HOLD`)
 
-No gate is auto-approved or implicitly widened. Recommended post-approval execution order once the Owner explicitly approves individual packets:
+Every gate in `docs/program/OWNER_DECISION_QUEUE.json` remains strictly **`HOLD`** with `decision_ref: null` and a verified on-disk `packet_ref`:
 
-1. **`O-CRED` (`CRED-2026-12-17-MCP-01`):** Rotate/revoke exposed MCP credentials at issuers; confirm closure before any affected MCP route is used.
-2. **`O-PAN` (`OD-04 Packet 1 — Pancake Metadata/History`):** Approve smallest read-only calibration (`<=3` GETs via `executeServerPancakeCalibrationProbe` on a `>30, !=60` msg thread) + bounded 1-Page history (Dec 4–17 2026 ICT, `<=40` GETs, `<=25` convs, `<=300` msgs, `<=10 MB`, `<=4` calls/s, concurrency 1, no binary).
-3. **`O-META` (`OD-04 Packet 3 — Meta Direct Graph API`):** Approve independent System User GET-only read (`11–17 Dec 2026`, `<=30` GETs, `<=15 MB`, `<=100` campaigns, `<=250` daily rows, concurrency 1, no forms/POST/media) + supply matching Ads Manager CSV for `compareNativeCsvAgainstNorthStart`.
-4. **`O-TIK` (`OD-04 Packet 4 — TikTok Direct / MCP`):** Approve compatible direct OAuth token (or post-`O-CRED` MCP route) for `11–17 Dec 2026` advertiser timezone (`<=25` GETs, `<=15 MB`, `<=100` campaigns, `<=200` rows) + supply matching TikTok Ads CSV.
-5. **`O-MEDIA` (`OD-04 Packet 2 — Pancake Media`):** Separately approve after Packet 1 returns qualifying references (`<=5 MB/file`, `<=10` assets, `<=15` GETs, `<=25 MB` total, 24h TTL).
-6. **`O-EXTRA` (Split Per-Stream Sub-Packets):** Never blanket-approve; authorize individually per stream/method (`pancake.statistics`, `pancake.staff_performance`, `pancake.posts_and_comments`, `pancake.call_logs` SIP package ID, `pancake.customer_notes`, POS Shop, legacy CRM import, Meta Page-specific `leadgen_forms`, Meta/TikTok async `POST` reports, TikTok `lead_task_create`, TikTok v2.0 Reporting Subscription).
-7. **`O-REPAIR` (`OD-03` Historical Repair):** Approve refreshed read-only snapshot hash, dependency mapping, exclusions, and reversible apply/rollback window before mutating operational DB.
-8. **`O-AI` (`OD-06` Hosted Model Qualification):** Approve exact hosted model, synthetic-only isolated AI Lab, vendor hard cap, and dedicated credential before any hosted LLM spend.
-9. **`O-SYNC` / `O-ACTIONS` / `O-FIN` / `O-FUL` / `O-CLEANUP` / `O-MAIN` / `O-PROMOTE` / `O-PILOT` / `O-PROD`:** All independently held (`HOLD`) and backed by exact prepared evidence and runbooks on SHA `7a6a755195df0b4694ed7abcb3c8bffdfffaf505`.
+| Gate Group | Decision IDs | Status | Dedicated Decision Packet |
+|---|---|---|---|
+| **Connected Data Live Qualification (`OD-04`)** | `O-PAN`, `O-META`, `O-TIK`, `O-MEDIA`, `O-EXTRA` | `HOLD` | `docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md` (pinned to `c3eaa539` / CI `50436450931`) |
+| **Hosted AI Qualification (`OD-06`)** | `O-AI` | `HOLD` | `docs/reports/od06-benchmark/OD-06-BOUNDED-BENCHMARK-PACKET.md` |
+| **Commercial Expansion (`OD-07-W2`, `OD-08`)** | `O-FIN`, `O-FUL` | `HOLD` | `W2-FINANCE-DECISION-PACKAGE.md` · `W3-FULFILLMENT-CS-DECISION-PACKAGE.md` |
+| **Historical Data Repair (`OD-03`)** | `O-REPAIR` | `HOLD` | `docs/reports/connected-platform-review-2026-12-18/HISTORICAL-LEAD-AMPLIFICATION-IMPACT-AND-REPAIR-PROPOSAL.md` (referenced via dossier) |
+| **Security, Ops, Actions, Release** | `O-CRED`, `O-CLEANUP`, `O-SYNC`, `O-ACTIONS`, `O-PILOT`, `O-PROMOTE`, `O-MAIN`, `O-PROD` | `HOLD` | See `docs/program/OWNER_DECISION_QUEUE.md` (all `packet_ref` paths verified on disk) |
+
+**Recommended Owner Action Now (Optional & Scoped):**
+- Engineering rework on the 23 reopened `FAILED_REWORK` items (`W05-06`, `W10-01`, `W07-02`, `W06-02..08`, `W07-05..06`, `W08-01..06`, `W09-04..07`, `W10-06`) can continue autonomously without opening any Owner Gate.
+- Separately, because `W01–W04` (all 49 Connected Data & Adaptive Acquisition tasks) are now 100% engineering-complete and independently verified on exact SHA `c3eaa539cec836d237d882b9476bda26e82f0bc9`, the Owner may optionally review and approve bounded read-only Packet 1 (`O-PAN` / `OD-04-ADAPTIVE-PAN-META`) and/or Packet 3 (`O-META` / `OD-04-ADAPTIVE-META`) whenever ready — both use non-MCP credentials unaffected by `CRED-2026-12-17-MCP-01` and run strictly inside isolated disposable PG16 `north_start_qual_od04`.

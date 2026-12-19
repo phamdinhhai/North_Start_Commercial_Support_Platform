@@ -1,0 +1,128 @@
+{
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hostedCiRunId": 50436450931,
+  "task_id": "W10-05",
+  "all17GatesHold": true,
+  "packetsVerifiedOnDisk": 17,
+  "packets": [
+    {
+      "decision_id": "O-CRED",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-PAN",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "sha256": "b082008ffa4e2b167f5c5f156f1a39e3d05321449b7b09426f6fb8dc523e5ab2"
+    },
+    {
+      "decision_id": "O-META",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "sha256": "b082008ffa4e2b167f5c5f156f1a39e3d05321449b7b09426f6fb8dc523e5ab2"
+    },
+    {
+      "decision_id": "O-TIK",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "sha256": "b082008ffa4e2b167f5c5f156f1a39e3d05321449b7b09426f6fb8dc523e5ab2"
+    },
+    {
+      "decision_id": "O-MEDIA",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "sha256": "b082008ffa4e2b167f5c5f156f1a39e3d05321449b7b09426f6fb8dc523e5ab2"
+    },
+    {
+      "decision_id": "O-EXTRA",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "sha256": "b082008ffa4e2b167f5c5f156f1a39e3d05321449b7b09426f6fb8dc523e5ab2"
+    },
+    {
+      "decision_id": "O-SYNC",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-REPAIR",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-AI",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md",
+      "sha256": "68a7ada828bff9f2d5140e6fb883787ee10f55e807943ac0baa496c167654267"
+    },
+    {
+      "decision_id": "O-ACTIONS",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-FIN",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W2-FINANCE-DECISION-PACKAGE.md",
+      "sha256": "6cf04b5ccb2c5c21b25c29fd381d3402a0ba0ad8f1189e9bf56172d5befb0f47"
+    },
+    {
+      "decision_id": "O-FUL",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W3-FULFILLMENT-CS-DECISION-PACKAGE.md",
+      "sha256": "9d55047f51bae7d9858d0e36a62c8062f4f1acfef8443decf0580cd0adbbdb54"
+    },
+    {
+      "decision_id": "O-CLEANUP",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-MAIN",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-PROMOTE",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-PILOT",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    },
+    {
+      "decision_id": "O-PROD",
+      "status": "HOLD",
+      "decision_ref": null,
+      "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
+      "sha256": "673327a1a6cf491bf579b0922224bc41f5cd829331987785bd8059a33e4818e7"
+    }
+  ]
+}

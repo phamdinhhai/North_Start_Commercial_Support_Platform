@@ -1,0 +1,71 @@
+{
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hostedCiRunId": 50436450931,
+  "workstream": "W07 (W07-01, W07-03, W07-04, W07-07)",
+  "offlineSemanticRagVerified": {
+    "env": {
+      "REQUIRE_LOCAL_SEMANTIC_RAG": "1",
+      "HF_HUB_OFFLINE": "1"
+    },
+    "retrievalMode": "hybrid_e5_semantic",
+    "rerankerUsed": true,
+    "status": "GROUNDED",
+    "citations": 2
+  },
+  "pg16AndUnitSuites": [
+    {
+      "suite": "product/src/application/assist/od06-stratified-regression.spec.ts",
+      "status": "passed",
+      "testsPassed": 25,
+      "testsTotal": 25,
+      "assertions": [
+        "loads all 24 stratified cases across 5 required strata",
+        "OD06-S01 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S02 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S03 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S04 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S05 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S06 [commercial_grounding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S07 [multi_turn_understanding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S08 [multi_turn_understanding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S09 [multi_turn_understanding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S10 [multi_turn_understanding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S11 [multi_turn_understanding] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S12 [contradiction] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S13 [contradiction] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S14 [contradiction] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S15 [contradiction] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S16 [abstention] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S17 [abstention] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S18 [abstention] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S19 [abstention] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S20 [abstention] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S21 [indirect_injection] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S22 [indirect_injection] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S23 [indirect_injection] enforces exact grounding / multi-turn / contradiction / abstention / injection safety",
+        "OD06-S24 [indirect_injection] enforces exact grounding / multi-turn / contradiction / abstention / injection safety"
+      ]
+    },
+    {
+      "suite": "product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "W07-03: aborts mid-run when actor scope is revoked before tool execution and recovers orphaned PG16 runs",
+        "W08-03/W08-04: runs AG-05 Marketing Intelligence over real PG16 Ads rows with per-currency separation, idempotent proposals, RBAC & stale-run recovery"
+      ]
+    },
+    {
+      "suite": "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 3,
+      "testsTotal": 3,
+      "assertions": [
+        "enforces per-connection AES-256-GCM+HKDF+AAD credential custody in PG16 (zero plaintext, zero shared env fallback, RBAC & tamper-proof)",
+        "persists Core Brain run as running BEFORE tool calls, records step-by-step trace, handles cancellation & enforces RBAC on listRuns/getRun",
+        "retrieves ONLY approved active workspace chunks from PG16 PgDurableRagIndexStore, survives restart & revokes immediately, and runs offline local E5/mMARCO bridge"
+      ]
+    }
+  ]
+}

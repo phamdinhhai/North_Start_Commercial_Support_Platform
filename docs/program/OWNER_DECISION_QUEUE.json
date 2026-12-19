@@ -15,7 +15,7 @@
       "post_approval": "Requalify only affected approved routes; never reuse exposed credential or infer direct API permission.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-PAN",
@@ -33,7 +33,7 @@
       "post_approval": "Calibrate using approved probe; ambiguous remains partial. Reconcile bounded native data; repair any failed engineering criterion. No ongoing sync.",
       "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-META",
@@ -50,7 +50,7 @@
       "post_approval": "Execute bounded approved GET, reconcile eligible subset and UI/PG/CSV; no operational sync.",
       "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-TIK",
@@ -67,7 +67,7 @@
       "post_approval": "Execute only approved route; no automatic switch or expanded scope.",
       "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-MEDIA",
@@ -83,7 +83,7 @@
       "post_approval": "Retrieve and validate authorized assets; verify role access/revoke/cleanup. No indefinite retention.",
       "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-EXTRA",
@@ -111,7 +111,7 @@
       "post_approval": "No blanket approval of O-EXTRA; run each scoped grant and report limitations separately.",
       "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-SYNC",
@@ -130,7 +130,7 @@
       "post_approval": "Activate only approved schedule/receiver; preserve existing n8n/chatbot callbacks; reconcile ongoing freshness and gaps.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-REPAIR",
@@ -145,7 +145,7 @@
       "post_approval": "Revalidate drift before apply; verify all read models; rollback on invariant failure.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-AI",
@@ -160,7 +160,7 @@
       "post_approval": "Run only approved qualification; reconcile usage and fresh independent quality results. Customer data use separate.",
       "packet_ref": "docs/reports/grand-review-03-2026-12-16/OD-06-BOUNDED-BENCHMARK-PACKET.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-ACTIONS",
@@ -174,7 +174,7 @@
       "post_approval": "Apply only authorized payload, maintain audit and stop controls.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-FIN",
@@ -188,7 +188,7 @@
       "post_approval": "Execute approved scope only; reconcile exact financial effects.",
       "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W2-FINANCE-DECISION-PACKAGE.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-FUL",
@@ -202,7 +202,7 @@
       "post_approval": "Execute approved scope only; verify order/stock transitions.",
       "packet_ref": "docs/reports/option-b-owner-experience-2026-12-15/W3-FULFILLMENT-CS-DECISION-PACKAGE.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-CLEANUP",
@@ -216,7 +216,7 @@
       "post_approval": "Never force-delete or export secrets; retain unresolved artifacts.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-MAIN",
@@ -230,7 +230,7 @@
       "post_approval": "Merge only exact approved candidate; verify resulting SHA and CI.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-PROMOTE",
@@ -245,7 +245,7 @@
       "post_approval": "Perform only approved cutover, verify post-cutover, rollback on failure.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-PILOT",
@@ -260,7 +260,7 @@
       "post_approval": "Observe actual operator outcomes and resolve failures before accepting internal beta.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-PROD",
@@ -274,7 +274,10 @@
       "post_approval": "No public deployment unless separately approved.",
       "packet_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505 (Hosted CI 50355437526, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Prepared on verified executable SHA c3eaa539cec836d237d882b9476bda26e82f0bc9 (Hosted CI 50436450931, 4/4 SUCCESS). Strictly HOLD pending explicit Owner authorization."
     }
-  ]
+  ],
+  "updated_at": "2026-12-19T10:30:00+07:00",
+  "pinned_executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hosted_ci_run_id": 50436450931
 }

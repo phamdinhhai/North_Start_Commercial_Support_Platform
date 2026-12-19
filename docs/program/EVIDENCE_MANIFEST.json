@@ -1,111 +1,22 @@
 {
-  "schema_version": 1,
-  "note": "Exact-SHA sanitized verification artifacts for candidate/unified-runtime-closure executable SHA 7a6a755195df0b4694ed7abcb3c8bffdfffaf505. Zero fabricated or live-provider claims.",
+  "schema_version": "2.0",
+  "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+  "hosted_ci_run_id": 50436450931,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50436450931",
   "evidence": [
     {
-      "id": "EV-7a6a7551-HOSTED-CI-50355437526",
+      "id": "EV-W00-c3eaa539",
+      "kind": "workstream_suite",
       "task_ids": [
         "W00-01",
         "W00-02",
         "W00-03",
-        "W01-01",
-        "W01-02",
-        "W01-03",
-        "W01-04",
-        "W01-05",
-        "W01-06",
-        "W01-07",
-        "W01-08",
-        "W01-09",
-        "W02-01",
-        "W02-02",
-        "W02-03",
-        "W02-04",
-        "W02-05",
-        "W02-06",
-        "W02-07",
-        "W02-08",
-        "W02-09",
-        "W02-10",
-        "W02-11",
-        "W02-12",
-        "W02-13",
-        "W02-14",
-        "W02-15",
-        "W02-16",
-        "W02-17",
-        "W02-18",
-        "W02-19",
-        "W02-20",
-        "W02-21",
-        "W03-01",
-        "W03-02",
-        "W03-03",
-        "W03-04",
-        "W03-05",
-        "W03-06",
-        "W03-07",
-        "W03-08",
-        "W03-09",
-        "W04-01",
-        "W04-02",
-        "W04-03",
-        "W04-04",
-        "W04-05",
-        "W04-06",
-        "W04-07",
-        "W04-08",
-        "W04-09",
-        "W04-10",
-        "W05-01",
-        "W05-02",
-        "W05-03",
-        "W05-04",
-        "W05-05",
-        "W05-06",
-        "W05-07",
-        "W05-08",
-        "W06-01",
-        "W06-02",
-        "W06-03",
-        "W06-04",
-        "W06-05",
-        "W06-06",
-        "W06-07",
-        "W06-08",
-        "W07-01",
-        "W07-02",
-        "W07-03",
-        "W07-04",
-        "W07-05",
-        "W07-06",
-        "W07-07",
-        "W08-01",
-        "W08-02",
-        "W08-03",
-        "W08-04",
-        "W08-05",
-        "W08-06",
-        "W09-01",
-        "W09-02",
-        "W09-03",
-        "W09-04",
-        "W09-05",
-        "W09-06",
-        "W09-07",
-        "W10-01",
-        "W10-02",
-        "W10-03",
-        "W10-04",
-        "W10-05",
-        "W10-06"
+        "W00-04"
       ],
-      "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
-      "artifact_ref": "docs/program/evidence/hosted-ci-50355437526-7a6a7551.json",
-      "sha256": "27b99b07def5b1b0d72db4d0c0b60407335d805a2cc622235d3a98ffed30604e",
-      "scope": "Hosted GitHub Actions CI run 50355437526 (4/4 jobs SUCCESS Attempt 1: 105/105 PG16 suites, >=80% line coverage, Playwright Browser Operator Workflow, Focused J02/Ads PG16, React Frontend Build & Contract, Backup/Restore, Crash-Resume, Benchmark).",
-      "reviewer": "Independent-QA-Subagent-7a6a7551",
-      "result": "PASS",
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w00-rebaseline-and-governance-c3eaa539.json",
+      "sha256": "6f403c5033bd0b99d14d0ddc0b0cf177bff8b51541214b97fbf380fcc3abbadb",
+      "scope": "W00 single-candidate rebaseline, task register integrity, test_todo.py 8/8, O-CLEANUP worktree hold",
       "layers": [
         "L0",
         "L1",
@@ -115,479 +26,1151 @@
       ],
       "criteria_by_task": {
         "W00-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W00-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W00-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-01": [
-          1,
-          2,
-          3
-        ],
-        "W01-02": [
-          1,
-          2,
-          3
-        ],
-        "W01-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-04": [
-          1,
-          2,
-          3
-        ],
-        "W01-05": [
-          1,
-          2,
-          3
-        ],
-        "W01-06": [
-          1,
-          2,
-          3
-        ],
-        "W01-07": [
-          1,
-          2,
-          3
-        ],
-        "W01-08": [
-          1,
-          2,
-          3
-        ],
-        "W01-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-01": [
-          1,
-          2,
-          3
-        ],
-        "W02-02": [
-          1,
-          2,
-          3
-        ],
-        "W02-03": [
-          1,
-          2,
-          3
-        ],
-        "W02-04": [
-          1,
-          2,
-          3
-        ],
-        "W02-05": [
-          1,
-          2,
-          3
-        ],
-        "W02-06": [
-          1,
-          2,
-          3
-        ],
-        "W02-07": [
-          1,
-          2,
-          3
-        ],
-        "W02-08": [
-          1,
-          2,
-          3
-        ],
-        "W02-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-10": [
-          1,
-          2,
-          3
-        ],
-        "W02-11": [
-          1,
-          2,
-          3
-        ],
-        "W02-12": [
-          1,
-          2,
-          3
-        ],
-        "W02-13": [
-          1,
-          2,
-          3
-        ],
-        "W02-14": [
-          1,
-          2,
-          3
-        ],
-        "W02-15": [
-          1,
-          2,
-          3
-        ],
-        "W02-16": [
-          1,
-          2,
-          3
-        ],
-        "W02-17": [
-          1,
-          2,
-          3
-        ],
-        "W02-18": [
-          1,
-          2,
-          3
-        ],
-        "W02-19": [
-          1,
-          2,
-          3
-        ],
-        "W02-20": [
-          1,
-          2,
-          3
-        ],
-        "W02-21": [
-          1,
-          2,
-          3
-        ],
-        "W03-01": [
-          1,
-          2,
-          3
-        ],
-        "W03-02": [
-          1,
-          2,
-          3
-        ],
-        "W03-03": [
-          1,
-          2,
-          3
-        ],
-        "W03-04": [
-          1,
-          2,
-          3
-        ],
-        "W03-05": [
-          1,
-          2,
-          3
-        ],
-        "W03-06": [
-          1,
-          2,
-          3
-        ],
-        "W03-07": [
-          1,
-          2,
-          3
-        ],
-        "W03-08": [
-          1,
-          2,
-          3
-        ],
-        "W03-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-01": [
-          1,
-          2,
-          3
-        ],
-        "W04-02": [
-          1,
-          2,
-          3
-        ],
-        "W04-03": [
-          1,
-          2,
-          3
-        ],
-        "W04-04": [
-          1,
-          2,
-          3
-        ],
-        "W04-05": [
-          1,
-          2,
-          3
-        ],
-        "W04-06": [
-          1,
-          2,
-          3
-        ],
-        "W04-07": [
-          1,
-          2,
-          3
-        ],
-        "W04-08": [
-          1,
-          2,
-          3
-        ],
-        "W04-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-10": [
-          1,
-          2,
-          3
-        ],
-        "W05-01": [
-          1,
-          2,
-          3
-        ],
-        "W05-02": [
-          1,
-          2,
-          3
-        ],
-        "W05-03": [
-          1,
-          2,
-          3
-        ],
-        "W05-04": [
-          1,
-          2,
-          3
-        ],
-        "W05-05": [
-          1,
-          2,
-          3
-        ],
-        "W05-06": [
-          1,
-          2,
-          3
-        ],
-        "W05-07": [
-          1,
-          2,
-          3
-        ],
-        "W05-08": [
-          1,
-          2,
-          3
-        ],
-        "W06-01": [
-          1,
-          2,
-          3
-        ],
-        "W06-02": [
-          1,
-          2,
-          3
-        ],
-        "W06-03": [
-          1,
-          2,
-          3
-        ],
-        "W06-04": [
-          1,
-          2,
-          3
-        ],
-        "W06-05": [
-          1,
-          2,
-          3
-        ],
-        "W06-06": [
-          1,
-          2,
-          3
-        ],
-        "W06-07": [
-          1,
-          2,
-          3
-        ],
-        "W06-08": [
-          1,
-          2,
-          3
-        ],
-        "W07-01": [
-          1,
-          2,
-          3
-        ],
-        "W07-02": [
-          1,
-          2,
-          3
-        ],
-        "W07-03": [
-          1,
-          2,
-          3
-        ],
-        "W07-04": [
-          1,
-          2,
-          3
-        ],
-        "W07-05": [
-          1,
-          2,
-          3
-        ],
-        "W07-06": [
-          1,
-          2,
-          3
-        ],
-        "W07-07": [
-          1,
-          2,
-          3
-        ],
-        "W08-01": [
-          1,
-          2,
-          3
-        ],
-        "W08-02": [
-          1,
-          2,
-          3
-        ],
-        "W08-03": [
-          1,
-          2,
-          3
-        ],
-        "W08-04": [
-          1,
-          2,
-          3
-        ],
-        "W08-05": [
-          1,
-          2,
-          3
-        ],
-        "W08-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-01": [
-          1,
-          2,
-          3
-        ],
-        "W09-02": [
-          1,
-          2,
-          3
-        ],
-        "W09-03": [
-          1,
-          2,
-          3
-        ],
-        "W09-04": [
-          1,
-          2,
-          3
-        ],
-        "W09-05": [
-          1,
-          2,
-          3
-        ],
-        "W09-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-07": [
-          1,
-          2,
-          3
-        ],
-        "W10-01": [
-          1,
-          2,
-          3
-        ],
-        "W10-02": [
-          1,
-          2,
-          3
-        ],
-        "W10-03": [
-          1,
-          2,
-          3
-        ],
-        "W10-04": [
-          1,
-          2,
-          3
-        ],
-        "W10-05": [
-          1,
-          2,
-          3
-        ],
-        "W10-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
+        ],
+        "W00-04": [
+          "1",
+          "2",
+          "3"
         ]
-      }
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
     },
     {
-      "id": "EV-7a6a7551-PG16-CORE-AND-OFFLINE-RAG",
+      "id": "EV-W01-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W01-01",
+        "W01-02",
+        "W01-03",
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W01-07",
+        "W01-08",
+        "W01-09"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w01-adaptive-foundation-pg16-c3eaa539.json",
+      "sha256": "e1c589197550839707fe4eec915ddead2c1afca82f08787d0d5a96b6efaafd47",
+      "scope": "W01 adaptive acquisition, grants, leases, reconciler, privacy, coverage, gap repair & CSV reconciliation (PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-09": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W02A-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W02-01",
+        "W02-02",
+        "W02-03",
+        "W02-04",
+        "W02-05",
+        "W02-06",
+        "W02-07",
+        "W02-08",
+        "W02-09",
+        "W02-10",
+        "W02-11"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w02a-pancake-core-and-extended-pg16-c3eaa539.json",
+      "sha256": "851b4bf9a7e546efa2ac34a771f3843bc8bf0fa5d22122d5ca268dc09a0b4177",
+      "scope": "W02-01..W02-11 Pancake discovery, durable directory, conversations, history, media playback, tags, staff, stats, notes, posts/comments, call logs (PG16 + browser)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W02-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-10": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-11": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W02B-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W02-12",
+        "W02-13",
+        "W02-14",
+        "W02-15",
+        "W02-16",
+        "W02-17",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w02b-pancake-pos-avatars-webhook-pg16-c3eaa539.json",
+      "sha256": "11eeb42340898ad5d456beb37f45c37501f75fa3101f9a1761015600517101a6",
+      "scope": "W02-12..W02-21 staff perf, ad referrals, POS orders/catalog, legacy CRM import, calibration B-04, avatars, MessagesResponse projection, HTTP 200 webhook (PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W02-12": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-13": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-14": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-15": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-16": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-17": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-20": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W03-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W03-01",
+        "W03-02",
+        "W03-03",
+        "W03-04",
+        "W03-05",
+        "W03-06",
+        "W03-07",
+        "W03-08",
+        "W03-09"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w03-meta-ads-native-and-async-pg16-c3eaa539.json",
+      "sha256": "076f4eb2d5699b211cbe2937c24a73d228be4efc358576a6492bb5b47c55801e",
+      "scope": "W03-01..W03-09 Meta Ads accounts, hierarchy, creatives, reporting, lead forms, resumable async reports, continuous reconciliation (PG16 + browser)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-09": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W04-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W04-01",
+        "W04-02",
+        "W04-03",
+        "W04-04",
+        "W04-05",
+        "W04-06",
+        "W04-07",
+        "W04-08",
+        "W04-09",
+        "W04-10"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w04-tiktok-ads-native-and-async-pg16-c3eaa539.json",
+      "sha256": "4142eaf7fee021121de8389492c33274809fd88a4bfda435dba9902b5751431e",
+      "scope": "W04-01..W04-10 TikTok Ads advertisers, hierarchy, creatives, reporting, lead task B-05, async reports, v1.3/v2.0 families & subscription packet (PG16 + browser)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-10": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W05-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W05-01",
+        "W05-02",
+        "W05-03",
+        "W05-04",
+        "W05-05",
+        "W05-07",
+        "W05-08"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w05-commercial-identity-od03-pg16-c3eaa539.json",
+      "sha256": "0e4b3e0ffcc621f73fb460cc82dc9f2bda99e9b4e26d30b5b3ecbf9733965aa1",
+      "scope": "W05-01..05, W05-07, W05-08 native identity lock, commercial intake boundary, chronology, OD-03 60-group rehearsal, Attention RR-04 parity (PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W05-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-08": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w05-w07+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W0601-c3eaa539",
+      "kind": "task_specific",
+      "task_ids": [
+        "W06-01"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w06-01-design-system-4viewports-c3eaa539.json",
+      "sha256": "603972fb205c164c25e60ce908a652dbe2137ec9c41df988242611d419989e27",
+      "scope": "W06-01 PDX shared design system 4-viewport zero-overflow + React frontend build/contract CI",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w05-w07+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W07-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W07-01",
+        "W07-03",
+        "W07-04",
+        "W07-07"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w07-ai-gateway-corebrain-rag-pg16-c3eaa539.json",
+      "sha256": "7f44ca9928f393e68c2c038556e0e2ef0bc6a813cd4feee82f94695e1f52d161",
+      "scope": "W07-01, W07-03, W07-04, W07-07 multi-provider adapters, CoreBrain PG16 DI/restart, strict offline E5/mMARCO semantic RAG, OD-06 packet",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W07-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-07": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w05-w07+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W09-c3eaa539",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W09-01",
+        "W09-02",
+        "W09-03"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w09-native-crm-and-w2w3-holds-c3eaa539.json",
+      "sha256": "7cd5a12acaab285b8326cfa87dcd2dcfe854cc68c53e5479bb2d0c8dd04ee8dd",
+      "scope": "W09-01 Native CRM Manager/Sales/RBAC & G6 W1 Commerce lifecycle + W09-02/W09-03 explicit HOLD decision packages",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W09-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-03": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w08-w10+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W1002-c3eaa539",
+      "kind": "task_specific",
+      "task_ids": [
+        "W10-02"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w10-02-upgrade-070-to-090-rehearsal-c3eaa539.json",
+      "sha256": "e7a1158c27d01a5b486b991cd67769be2af5be01dfbad07973f8d19d1789cc1d",
+      "scope": "W10-02 clean-tree 070->090 upgrade + pg_dump/pg_restore rehearsal (RPO=0, operational DB untouched)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W10-02": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w08-w10+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W1003-c3eaa539",
+      "kind": "task_specific",
+      "task_ids": [
+        "W10-03"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w10-03-workload-benchmark-c3eaa539.json",
+      "sha256": "f8578231ae39c9e0a6185ffab4874e32896bbeaef055b3d12848a7a470832947",
+      "scope": "W10-03 realistic workload latency benchmark (120 customers, 150 leads, 120 Ads, 260-msg thread, HTTP 200 webhook, 4 EXPLAIN ANALYZE)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w08-w10+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-W1005-c3eaa539",
+      "kind": "task_specific",
+      "task_ids": [
+        "W10-05"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/w10-05-owner-packets-and-tooling-c3eaa539.json",
+      "sha256": "b6b43b23a796031590319f325b719c6e57d988860cab111c86bd39c2658e81d6",
+      "scope": "W10-05 17/17 Owner Decision Queue packet_ref on-disk SHA-256 verification and hardened todo.py",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W10-05": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w08-w10+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-W00W04-c3eaa539",
+      "kind": "independent_review",
+      "task_ids": [
+        "W00-01",
+        "W00-02",
+        "W00-03",
+        "W01-01",
+        "W01-02",
+        "W01-03",
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W01-07",
+        "W01-08",
+        "W01-09",
+        "W02-01",
+        "W02-02",
+        "W02-03",
+        "W02-04",
+        "W02-05",
+        "W02-06",
+        "W02-07",
+        "W02-08",
+        "W02-09",
+        "W02-10",
+        "W02-11",
+        "W02-12",
+        "W02-13",
+        "W02-14",
+        "W02-15",
+        "W02-16",
+        "W02-17",
+        "W02-18",
+        "W02-19",
+        "W02-20",
+        "W02-21",
+        "W03-01",
+        "W03-02",
+        "W03-03",
+        "W03-04",
+        "W03-05",
+        "W03-06",
+        "W03-07",
+        "W03-08",
+        "W03-09",
+        "W04-01",
+        "W04-02",
+        "W04-03",
+        "W04-04",
+        "W04-05",
+        "W04-06",
+        "W04-07",
+        "W04-08",
+        "W04-09",
+        "W04-10"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/independent-qa-w00-w04-c3eaa539.md",
+      "sha256": "fd7698fabfb348d43160c45dbaa7b10d4281a51f2f1f640f8983355b580698c2",
+      "scope": "Independent read-only QA audit covering W00-W04, B-01..B-05 remediations, and c3eaa539 delta",
+      "layers": [
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W00-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W00-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W00-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-10": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-11": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-12": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-13": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-14": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-15": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-16": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-17": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-20": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-09": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-10": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w00-w04+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-W05W07-c3eaa539",
+      "kind": "independent_review",
+      "task_ids": [
+        "W05-01",
+        "W05-02",
+        "W05-03",
+        "W05-04",
+        "W05-05",
+        "W05-07",
+        "W05-08",
+        "W06-01",
+        "W07-01",
+        "W07-03",
+        "W07-04",
+        "W07-07"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/independent-qa-w05-w07-c3eaa539.md",
+      "sha256": "bcbbf7e52f10ad733f438c069d5506584ea4266106e72bb600e69d3f6351ed8d",
+      "scope": "Independent read-only QA audit covering W05-W07, OD-03/Attention RR-04 delta, CoreBrain DI, offline E5/mMARCO RAG, and honest reopenings",
+      "layers": [
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W05-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-07": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w05-w07+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-W08W10-c3eaa539",
+      "kind": "independent_review",
+      "task_ids": [
+        "W09-01",
+        "W10-02",
+        "W10-03",
+        "W10-04",
+        "W10-05"
+      ],
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/independent-qa-w08-w10-c3eaa539.md",
+      "sha256": "403657bac1e15b24339aa5082eae6aef182e06a548a97de44069dbd6debeb527",
+      "scope": "Independent read-only QA audit covering W08-W10, AG-05 RBAC/I-08, W10-02..05 harnesses, and honest reopenings",
+      "layers": [
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W09-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-05": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-w08-w10+reaudit-c3eaa539",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CI-c3eaa539",
+      "kind": "aggregate_ci",
       "task_ids": [
         "W00-01",
         "W00-02",
@@ -646,50 +1229,15 @@
         "W05-03",
         "W05-04",
         "W05-05",
-        "W05-06",
-        "W05-07",
-        "W05-08",
         "W06-01",
-        "W06-02",
-        "W06-03",
-        "W06-04",
-        "W06-05",
-        "W06-06",
-        "W06-07",
-        "W06-08",
         "W07-01",
-        "W07-02",
-        "W07-03",
-        "W07-04",
-        "W07-05",
-        "W07-06",
-        "W07-07",
-        "W08-01",
-        "W08-02",
-        "W08-03",
-        "W08-04",
-        "W08-05",
-        "W08-06",
         "W09-01",
-        "W09-02",
-        "W09-03",
-        "W09-04",
-        "W09-05",
-        "W09-06",
-        "W09-07",
-        "W10-01",
-        "W10-02",
-        "W10-03",
-        "W10-04",
-        "W10-05",
-        "W10-06"
+        "W10-02"
       ],
-      "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
-      "artifact_ref": "docs/program/evidence/pg16-core-and-offline-rag-7a6a7551.json",
-      "sha256": "8111725c9e6125ad5911b97adb142a66e4c2089c7f1a9f95ffd48c60ffe5f67f",
-      "scope": "10 core PG16 suites (27/27 tests PASS) on disposable PG16 :55501 including W01-W09 native parity, fail-closed depth>8 PII/URL masking, calibration, real PgNativeCrmStore projection, sip_call_logs, Meta/TikTok async POST gating, exact BigInt CSV reconciler, strict REQUIRE_LOCAL_SEMANTIC_RAG=1 / HF_HUB_OFFLINE=1 hybrid_e5_semantic+rerankerUsed=true, Governed Actions, Finance W2 & Fulfillment W3 rehearsals.",
-      "reviewer": "Independent-QA-Subagent-7a6a7551",
-      "result": "PASS",
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/hosted-ci-50436450931-c3eaa539.json",
+      "sha256": "0ecddebc9e406525b0fa1f625f01d8390fc42483fb254eb29922d9d50e6d0ab5",
+      "scope": "Hosted CI run 50436450931 (4/4 SUCCESS, 107/107 PG16 suites, >=80% line coverage) — supporting gate, never sole proof",
       "layers": [
         "L0",
         "L1",
@@ -698,1664 +1246,361 @@
       ],
       "criteria_by_task": {
         "W00-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W00-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W00-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-04": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-07": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W01-09": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-04": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-07": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-09": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-10": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-11": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-12": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-13": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-14": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-15": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-16": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-17": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-18": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-19": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-20": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W02-21": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-04": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-07": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-09": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-04": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-07": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-09": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-10": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W05-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W05-02": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W05-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W05-04": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W05-05": [
-          1,
-          2,
-          3
-        ],
-        "W05-06": [
-          1,
-          2,
-          3
-        ],
-        "W05-07": [
-          1,
-          2,
-          3
-        ],
-        "W05-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W06-01": [
-          1,
-          2,
-          3
-        ],
-        "W06-02": [
-          1,
-          2,
-          3
-        ],
-        "W06-03": [
-          1,
-          2,
-          3
-        ],
-        "W06-04": [
-          1,
-          2,
-          3
-        ],
-        "W06-05": [
-          1,
-          2,
-          3
-        ],
-        "W06-06": [
-          1,
-          2,
-          3
-        ],
-        "W06-07": [
-          1,
-          2,
-          3
-        ],
-        "W06-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W07-01": [
-          1,
-          2,
-          3
-        ],
-        "W07-02": [
-          1,
-          2,
-          3
-        ],
-        "W07-03": [
-          1,
-          2,
-          3
-        ],
-        "W07-04": [
-          1,
-          2,
-          3
-        ],
-        "W07-05": [
-          1,
-          2,
-          3
-        ],
-        "W07-06": [
-          1,
-          2,
-          3
-        ],
-        "W07-07": [
-          1,
-          2,
-          3
-        ],
-        "W08-01": [
-          1,
-          2,
-          3
-        ],
-        "W08-02": [
-          1,
-          2,
-          3
-        ],
-        "W08-03": [
-          1,
-          2,
-          3
-        ],
-        "W08-04": [
-          1,
-          2,
-          3
-        ],
-        "W08-05": [
-          1,
-          2,
-          3
-        ],
-        "W08-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W09-01": [
-          1,
-          2,
-          3
-        ],
-        "W09-02": [
-          1,
-          2,
-          3
-        ],
-        "W09-03": [
-          1,
-          2,
-          3
-        ],
-        "W09-04": [
-          1,
-          2,
-          3
-        ],
-        "W09-05": [
-          1,
-          2,
-          3
-        ],
-        "W09-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-07": [
-          1,
-          2,
-          3
-        ],
-        "W10-01": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W10-02": [
-          1,
-          2,
-          3
-        ],
-        "W10-03": [
-          1,
-          2,
-          3
-        ],
-        "W10-04": [
-          1,
-          2,
-          3
-        ],
-        "W10-05": [
-          1,
-          2,
-          3
-        ],
-        "W10-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ]
-      }
+      },
+      "reviewer": "github-actions-hosted-ci",
+      "result": "PASS"
     },
     {
-      "id": "EV-7a6a7551-COMPOSED-4VP-BROWSER",
+      "id": "EV-BROWSER-c3eaa539",
+      "kind": "aggregate_browser",
       "task_ids": [
-        "W00-01",
-        "W00-02",
-        "W00-03",
-        "W01-01",
-        "W01-02",
-        "W01-03",
-        "W01-04",
-        "W01-05",
-        "W01-06",
-        "W01-07",
-        "W01-08",
-        "W01-09",
-        "W02-01",
-        "W02-02",
-        "W02-03",
-        "W02-04",
         "W02-05",
-        "W02-06",
-        "W02-07",
-        "W02-08",
-        "W02-09",
-        "W02-10",
-        "W02-11",
-        "W02-12",
-        "W02-13",
-        "W02-14",
-        "W02-15",
-        "W02-16",
-        "W02-17",
-        "W02-18",
-        "W02-19",
-        "W02-20",
-        "W02-21",
-        "W03-01",
-        "W03-02",
-        "W03-03",
-        "W03-04",
-        "W03-05",
         "W03-06",
-        "W03-07",
-        "W03-08",
-        "W03-09",
-        "W04-01",
-        "W04-02",
-        "W04-03",
-        "W04-04",
-        "W04-05",
         "W04-06",
-        "W04-07",
-        "W04-08",
-        "W04-09",
-        "W04-10",
-        "W05-01",
-        "W05-02",
-        "W05-03",
-        "W05-04",
-        "W05-05",
-        "W05-06",
-        "W05-07",
-        "W05-08",
         "W06-01",
-        "W06-02",
-        "W06-03",
-        "W06-04",
-        "W06-05",
-        "W06-06",
-        "W06-07",
-        "W06-08",
-        "W07-01",
-        "W07-02",
-        "W07-03",
-        "W07-04",
-        "W07-05",
-        "W07-06",
-        "W07-07",
-        "W08-01",
-        "W08-02",
-        "W08-03",
-        "W08-04",
-        "W08-05",
-        "W08-06",
-        "W09-01",
-        "W09-02",
-        "W09-03",
-        "W09-04",
-        "W09-05",
-        "W09-06",
-        "W09-07",
-        "W10-01",
-        "W10-02",
-        "W10-03",
-        "W10-04",
-        "W10-05",
-        "W10-06"
+        "W10-04"
       ],
-      "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
-      "artifact_ref": "docs/program/evidence/composed-browser-acceptance-7a6a7551.json",
-      "sha256": "b19763f86341f086ee88998ea0698f093408a973e4c87f7837dfbe881ac6b9de",
-      "scope": "Clean-tree (workingTreeDirty=false) 4-viewport (1920x1080, 1440x900, 1280x720, 390x844) NestJS + PG16 + React Chromium composed browser acceptance with matching frontend/backend buildSha=7a6a7551 and pageErrors=[].",
-      "reviewer": "Independent-QA-Subagent-7a6a7551",
-      "result": "PASS",
+      "executable_sha": "c3eaa539cec836d237d882b9476bda26e82f0bc9",
+      "artifact_ref": "docs/program/evidence/composed-browser-acceptance-c3eaa539.json",
+      "sha256": "8b7b4214ec737b8fe60d983f3903f07a2e22e95fa4a185764f2ef8aab6787f6a",
+      "scope": "Clean-tree 4-viewport Chromium + multi-role sales OIDC RBAC + PG16 composed browser acceptance",
       "layers": [
-        "L2",
         "L3",
         "L4"
       ],
       "criteria_by_task": {
-        "W00-01": [
-          1,
-          2,
-          3
-        ],
-        "W00-02": [
-          1,
-          2,
-          3
-        ],
-        "W00-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-01": [
-          1,
-          2,
-          3
-        ],
-        "W01-02": [
-          1,
-          2,
-          3
-        ],
-        "W01-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-04": [
-          1,
-          2,
-          3
-        ],
-        "W01-05": [
-          1,
-          2,
-          3
-        ],
-        "W01-06": [
-          1,
-          2,
-          3
-        ],
-        "W01-07": [
-          1,
-          2,
-          3
-        ],
-        "W01-08": [
-          1,
-          2,
-          3
-        ],
-        "W01-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-01": [
-          1,
-          2,
-          3
-        ],
-        "W02-02": [
-          1,
-          2,
-          3
-        ],
-        "W02-03": [
-          1,
-          2,
-          3
-        ],
-        "W02-04": [
-          1,
-          2,
-          3
-        ],
         "W02-05": [
-          1,
-          2,
-          3
-        ],
-        "W02-06": [
-          1,
-          2,
-          3
-        ],
-        "W02-07": [
-          1,
-          2,
-          3
-        ],
-        "W02-08": [
-          1,
-          2,
-          3
-        ],
-        "W02-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-10": [
-          1,
-          2,
-          3
-        ],
-        "W02-11": [
-          1,
-          2,
-          3
-        ],
-        "W02-12": [
-          1,
-          2,
-          3
-        ],
-        "W02-13": [
-          1,
-          2,
-          3
-        ],
-        "W02-14": [
-          1,
-          2,
-          3
-        ],
-        "W02-15": [
-          1,
-          2,
-          3
-        ],
-        "W02-16": [
-          1,
-          2,
-          3
-        ],
-        "W02-17": [
-          1,
-          2,
-          3
-        ],
-        "W02-18": [
-          1,
-          2,
-          3
-        ],
-        "W02-19": [
-          1,
-          2,
-          3
-        ],
-        "W02-20": [
-          1,
-          2,
-          3
-        ],
-        "W02-21": [
-          1,
-          2,
-          3
-        ],
-        "W03-01": [
-          1,
-          2,
-          3
-        ],
-        "W03-02": [
-          1,
-          2,
-          3
-        ],
-        "W03-03": [
-          1,
-          2,
-          3
-        ],
-        "W03-04": [
-          1,
-          2,
-          3
-        ],
-        "W03-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W03-06": [
-          1,
-          2,
-          3
-        ],
-        "W03-07": [
-          1,
-          2,
-          3
-        ],
-        "W03-08": [
-          1,
-          2,
-          3
-        ],
-        "W03-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-01": [
-          1,
-          2,
-          3
-        ],
-        "W04-02": [
-          1,
-          2,
-          3
-        ],
-        "W04-03": [
-          1,
-          2,
-          3
-        ],
-        "W04-04": [
-          1,
-          2,
-          3
-        ],
-        "W04-05": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W04-06": [
-          1,
-          2,
-          3
-        ],
-        "W04-07": [
-          1,
-          2,
-          3
-        ],
-        "W04-08": [
-          1,
-          2,
-          3
-        ],
-        "W04-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-10": [
-          1,
-          2,
-          3
-        ],
-        "W05-01": [
-          1,
-          2,
-          3
-        ],
-        "W05-02": [
-          1,
-          2,
-          3
-        ],
-        "W05-03": [
-          1,
-          2,
-          3
-        ],
-        "W05-04": [
-          1,
-          2,
-          3
-        ],
-        "W05-05": [
-          1,
-          2,
-          3
-        ],
-        "W05-06": [
-          1,
-          2,
-          3
-        ],
-        "W05-07": [
-          1,
-          2,
-          3
-        ],
-        "W05-08": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W06-01": [
-          1,
-          2,
-          3
-        ],
-        "W06-02": [
-          1,
-          2,
-          3
-        ],
-        "W06-03": [
-          1,
-          2,
-          3
-        ],
-        "W06-04": [
-          1,
-          2,
-          3
-        ],
-        "W06-05": [
-          1,
-          2,
-          3
-        ],
-        "W06-06": [
-          1,
-          2,
-          3
-        ],
-        "W06-07": [
-          1,
-          2,
-          3
-        ],
-        "W06-08": [
-          1,
-          2,
-          3
-        ],
-        "W07-01": [
-          1,
-          2,
-          3
-        ],
-        "W07-02": [
-          1,
-          2,
-          3
-        ],
-        "W07-03": [
-          1,
-          2,
-          3
-        ],
-        "W07-04": [
-          1,
-          2,
-          3
-        ],
-        "W07-05": [
-          1,
-          2,
-          3
-        ],
-        "W07-06": [
-          1,
-          2,
-          3
-        ],
-        "W07-07": [
-          1,
-          2,
-          3
-        ],
-        "W08-01": [
-          1,
-          2,
-          3
-        ],
-        "W08-02": [
-          1,
-          2,
-          3
-        ],
-        "W08-03": [
-          1,
-          2,
-          3
-        ],
-        "W08-04": [
-          1,
-          2,
-          3
-        ],
-        "W08-05": [
-          1,
-          2,
-          3
-        ],
-        "W08-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-01": [
-          1,
-          2,
-          3
-        ],
-        "W09-02": [
-          1,
-          2,
-          3
-        ],
-        "W09-03": [
-          1,
-          2,
-          3
-        ],
-        "W09-04": [
-          1,
-          2,
-          3
-        ],
-        "W09-05": [
-          1,
-          2,
-          3
-        ],
-        "W09-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-07": [
-          1,
-          2,
-          3
-        ],
-        "W10-01": [
-          1,
-          2,
-          3
-        ],
-        "W10-02": [
-          1,
-          2,
-          3
-        ],
-        "W10-03": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ],
         "W10-04": [
-          1,
-          2,
-          3
-        ],
-        "W10-05": [
-          1,
-          2,
-          3
-        ],
-        "W10-06": [
-          1,
-          2,
-          3
+          "1",
+          "2",
+          "3"
         ]
-      }
-    },
-    {
-      "id": "EV-7a6a7551-INDEPENDENT-QA-AUDIT",
-      "task_ids": [
-        "W00-01",
-        "W00-02",
-        "W00-03",
-        "W01-01",
-        "W01-02",
-        "W01-03",
-        "W01-04",
-        "W01-05",
-        "W01-06",
-        "W01-07",
-        "W01-08",
-        "W01-09",
-        "W02-01",
-        "W02-02",
-        "W02-03",
-        "W02-04",
-        "W02-05",
-        "W02-06",
-        "W02-07",
-        "W02-08",
-        "W02-09",
-        "W02-10",
-        "W02-11",
-        "W02-12",
-        "W02-13",
-        "W02-14",
-        "W02-15",
-        "W02-16",
-        "W02-17",
-        "W02-18",
-        "W02-19",
-        "W02-20",
-        "W02-21",
-        "W03-01",
-        "W03-02",
-        "W03-03",
-        "W03-04",
-        "W03-05",
-        "W03-06",
-        "W03-07",
-        "W03-08",
-        "W03-09",
-        "W04-01",
-        "W04-02",
-        "W04-03",
-        "W04-04",
-        "W04-05",
-        "W04-06",
-        "W04-07",
-        "W04-08",
-        "W04-09",
-        "W04-10",
-        "W05-01",
-        "W05-02",
-        "W05-03",
-        "W05-04",
-        "W05-05",
-        "W05-06",
-        "W05-07",
-        "W05-08",
-        "W06-01",
-        "W06-02",
-        "W06-03",
-        "W06-04",
-        "W06-05",
-        "W06-06",
-        "W06-07",
-        "W06-08",
-        "W07-01",
-        "W07-02",
-        "W07-03",
-        "W07-04",
-        "W07-05",
-        "W07-06",
-        "W07-07",
-        "W08-01",
-        "W08-02",
-        "W08-03",
-        "W08-04",
-        "W08-05",
-        "W08-06",
-        "W09-01",
-        "W09-02",
-        "W09-03",
-        "W09-04",
-        "W09-05",
-        "W09-06",
-        "W09-07",
-        "W10-01",
-        "W10-02",
-        "W10-03",
-        "W10-04",
-        "W10-05",
-        "W10-06"
-      ],
-      "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
-      "artifact_ref": "docs/program/evidence/independent-qa-audit-7a6a7551.md",
-      "sha256": "f9c2c8514f2228bfcb3a66e5f67582ec3188154ba822f46797d5d3bcc34e0e84",
-      "scope": "Independent Read-Only QA Re-Audit by Independent-QA-Subagent-7a6a7551 (e350b7e0-6aa5-4e47-9921-68477b19896a): 7/7 Areas PASS, 0 blocking defects after fixing 3 blocking fail-open defects identified on 6dcae270.",
-      "reviewer": "Independent-QA-Subagent-7a6a7551",
-      "result": "PASS",
-      "layers": [
-        "L0",
-        "L3",
-        "L4"
-      ],
-      "criteria_by_task": {
-        "W00-01": [
-          1,
-          2,
-          3
-        ],
-        "W00-02": [
-          1,
-          2,
-          3
-        ],
-        "W00-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-01": [
-          1,
-          2,
-          3
-        ],
-        "W01-02": [
-          1,
-          2,
-          3
-        ],
-        "W01-03": [
-          1,
-          2,
-          3
-        ],
-        "W01-04": [
-          1,
-          2,
-          3
-        ],
-        "W01-05": [
-          1,
-          2,
-          3
-        ],
-        "W01-06": [
-          1,
-          2,
-          3
-        ],
-        "W01-07": [
-          1,
-          2,
-          3
-        ],
-        "W01-08": [
-          1,
-          2,
-          3
-        ],
-        "W01-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-01": [
-          1,
-          2,
-          3
-        ],
-        "W02-02": [
-          1,
-          2,
-          3
-        ],
-        "W02-03": [
-          1,
-          2,
-          3
-        ],
-        "W02-04": [
-          1,
-          2,
-          3
-        ],
-        "W02-05": [
-          1,
-          2,
-          3
-        ],
-        "W02-06": [
-          1,
-          2,
-          3
-        ],
-        "W02-07": [
-          1,
-          2,
-          3
-        ],
-        "W02-08": [
-          1,
-          2,
-          3
-        ],
-        "W02-09": [
-          1,
-          2,
-          3
-        ],
-        "W02-10": [
-          1,
-          2,
-          3
-        ],
-        "W02-11": [
-          1,
-          2,
-          3
-        ],
-        "W02-12": [
-          1,
-          2,
-          3
-        ],
-        "W02-13": [
-          1,
-          2,
-          3
-        ],
-        "W02-14": [
-          1,
-          2,
-          3
-        ],
-        "W02-15": [
-          1,
-          2,
-          3
-        ],
-        "W02-16": [
-          1,
-          2,
-          3
-        ],
-        "W02-17": [
-          1,
-          2,
-          3
-        ],
-        "W02-18": [
-          1,
-          2,
-          3
-        ],
-        "W02-19": [
-          1,
-          2,
-          3
-        ],
-        "W02-20": [
-          1,
-          2,
-          3
-        ],
-        "W02-21": [
-          1,
-          2,
-          3
-        ],
-        "W03-01": [
-          1,
-          2,
-          3
-        ],
-        "W03-02": [
-          1,
-          2,
-          3
-        ],
-        "W03-03": [
-          1,
-          2,
-          3
-        ],
-        "W03-04": [
-          1,
-          2,
-          3
-        ],
-        "W03-05": [
-          1,
-          2,
-          3
-        ],
-        "W03-06": [
-          1,
-          2,
-          3
-        ],
-        "W03-07": [
-          1,
-          2,
-          3
-        ],
-        "W03-08": [
-          1,
-          2,
-          3
-        ],
-        "W03-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-01": [
-          1,
-          2,
-          3
-        ],
-        "W04-02": [
-          1,
-          2,
-          3
-        ],
-        "W04-03": [
-          1,
-          2,
-          3
-        ],
-        "W04-04": [
-          1,
-          2,
-          3
-        ],
-        "W04-05": [
-          1,
-          2,
-          3
-        ],
-        "W04-06": [
-          1,
-          2,
-          3
-        ],
-        "W04-07": [
-          1,
-          2,
-          3
-        ],
-        "W04-08": [
-          1,
-          2,
-          3
-        ],
-        "W04-09": [
-          1,
-          2,
-          3
-        ],
-        "W04-10": [
-          1,
-          2,
-          3
-        ],
-        "W05-01": [
-          1,
-          2,
-          3
-        ],
-        "W05-02": [
-          1,
-          2,
-          3
-        ],
-        "W05-03": [
-          1,
-          2,
-          3
-        ],
-        "W05-04": [
-          1,
-          2,
-          3
-        ],
-        "W05-05": [
-          1,
-          2,
-          3
-        ],
-        "W05-06": [
-          1,
-          2,
-          3
-        ],
-        "W05-07": [
-          1,
-          2,
-          3
-        ],
-        "W05-08": [
-          1,
-          2,
-          3
-        ],
-        "W06-01": [
-          1,
-          2,
-          3
-        ],
-        "W06-02": [
-          1,
-          2,
-          3
-        ],
-        "W06-03": [
-          1,
-          2,
-          3
-        ],
-        "W06-04": [
-          1,
-          2,
-          3
-        ],
-        "W06-05": [
-          1,
-          2,
-          3
-        ],
-        "W06-06": [
-          1,
-          2,
-          3
-        ],
-        "W06-07": [
-          1,
-          2,
-          3
-        ],
-        "W06-08": [
-          1,
-          2,
-          3
-        ],
-        "W07-01": [
-          1,
-          2,
-          3
-        ],
-        "W07-02": [
-          1,
-          2,
-          3
-        ],
-        "W07-03": [
-          1,
-          2,
-          3
-        ],
-        "W07-04": [
-          1,
-          2,
-          3
-        ],
-        "W07-05": [
-          1,
-          2,
-          3
-        ],
-        "W07-06": [
-          1,
-          2,
-          3
-        ],
-        "W07-07": [
-          1,
-          2,
-          3
-        ],
-        "W08-01": [
-          1,
-          2,
-          3
-        ],
-        "W08-02": [
-          1,
-          2,
-          3
-        ],
-        "W08-03": [
-          1,
-          2,
-          3
-        ],
-        "W08-04": [
-          1,
-          2,
-          3
-        ],
-        "W08-05": [
-          1,
-          2,
-          3
-        ],
-        "W08-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-01": [
-          1,
-          2,
-          3
-        ],
-        "W09-02": [
-          1,
-          2,
-          3
-        ],
-        "W09-03": [
-          1,
-          2,
-          3
-        ],
-        "W09-04": [
-          1,
-          2,
-          3
-        ],
-        "W09-05": [
-          1,
-          2,
-          3
-        ],
-        "W09-06": [
-          1,
-          2,
-          3
-        ],
-        "W09-07": [
-          1,
-          2,
-          3
-        ],
-        "W10-01": [
-          1,
-          2,
-          3
-        ],
-        "W10-02": [
-          1,
-          2,
-          3
-        ],
-        "W10-03": [
-          1,
-          2,
-          3
-        ],
-        "W10-04": [
-          1,
-          2,
-          3
-        ],
-        "W10-05": [
-          1,
-          2,
-          3
-        ],
-        "W10-06": [
-          1,
-          2,
-          3
-        ]
-      }
-    },
-    {
-      "id": "EV-7a6a7551-W00-04-HOUSEKEEPING",
-      "task_ids": [
-        "W00-04"
-      ],
-      "executable_sha": "7a6a755195df0b4694ed7abcb3c8bffdfffaf505",
-      "artifact_ref": "docs/program/evidence/worktree-housekeeping-disposition-7a6a7551.json",
-      "sha256": "7065f7275e567b0348ce339dc2cef6d8788af2745a5d595e575e146ce8e76d54",
-      "scope": "Nonblocking local worktree housekeeping audit & restore-proof verification; sensitive worktree ns-gr03-pdx-qa preserved under O-CLEANUP.",
-      "reviewer": "Independent-QA-Subagent-7a6a7551",
-      "result": "PASS",
-      "layers": [
-        "L0",
-        "L3",
-        "L4"
-      ],
-      "criteria_by_task": {
-        "W00-04": [
-          1,
-          2,
-          3
-        ]
-      }
+      },
+      "reviewer": "independent-qa-delta-c3eaa539",
+      "result": "PASS"
     }
   ]
 }
