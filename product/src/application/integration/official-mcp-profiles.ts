@@ -74,6 +74,7 @@ export const TIKTOK_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 
 /** Unified read-only Pancake Chat MCP tool allowlist (all mutations strictly blocked). */
 export const PANCAKE_CHAT_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  'auth_status',
   'list_pages', 'get_pages', 'get_page', 'list_conversations', 'get_conversations', 'get_conversation', 'search_conversations',
   'get_messages', 'list_messages', 'list_customers', 'get_customers', 'get_page_customers', 'get_customer',
   'list_tags', 'get_tags', 'list_users', 'get_users', 'list_posts', 'get_posts', 'get_post',

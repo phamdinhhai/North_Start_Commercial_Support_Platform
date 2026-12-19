@@ -18,7 +18,7 @@ const PANCAKE_MESSAGES_PAGE_SIZE = 30;
 const MAX_DISCOVERED_PAGES = 200;
 const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_MAX_PANCAKE_PAGINATION_PAGES = 5;
-export const MAX_PANCAKE_PAGINATION_PAGES = 10;
+export const MAX_PANCAKE_PAGINATION_PAGES = 30;
 
 export type PancakeTokenHint = 'page-token' | 'account-jwt';
 
@@ -221,7 +221,7 @@ export async function fetchPancakeConversations(
       newlySeen += 1;
       collected.push(item);
       if (collected.length >= limit) {
-        if (rawConversations.length > newlySeen) truncated = true;
+        if (rawConversations.length > newlySeen || rawConversations.length >= 20) truncated = true;
         break;
       }
     }
@@ -279,6 +279,60 @@ export async function fetchPancakeConversations(
     ? (resolvedStrategy === 'page-token-v2' ? lastFetchedConvId : `offset:${offset}`)
     : null;
   return { conversationCount: bounded.length, pagesProcessed, truncated, hasMore: truncated, continuationCursor, messages, conversationContexts };
+}
+
+/**
+ * Fetches Pancake Page Customers directory via official
+ * `GET /api/public_api/v1/pages/{page_id}/page_customers` (openapi.yaml L1815).
+ * Gracefully returns an empty array if the endpoint is unavailable or unsupported by the token/mock.
+ */
+export async function fetchPancakePageCustomers(
+  fetcher: PancakeHttpFetcher,
+  baseUrl: string,
+  pageId: string,
+  token: string,
+  options: { readonly sinceDate?: string; readonly untilDate?: string; readonly maxPages?: number; readonly pageSize?: number } = {},
+): Promise<readonly Record<string, unknown>[]> {
+  const dateQuery = dateRangeToUnixBounds(options.sinceDate, options.untilDate);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const untilSec = dateQuery.untilSec ?? nowSec;
+  const sinceSec = dateQuery.sinceSec ?? Math.max(1, untilSec - 90 * 86_400);
+  const pageSize = Math.max(1, Math.min(100, Math.trunc(options.pageSize ?? 100)));
+  const maxPages = Math.max(1, Math.min(20, Math.trunc(options.maxPages ?? 10)));
+  const strategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token-v1';
+  const path = strategy === 'account-jwt'
+    ? `/api/v1/pages/${encodeURIComponent(pageId)}/page_customers`
+    : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`;
+  const collected: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+
+  for (let pageNumber = 1; pageNumber <= maxPages; pageNumber += 1) {
+    try {
+      const url = new URL(path, baseUrl);
+      url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
+      url.searchParams.set('since', String(sinceSec));
+      url.searchParams.set('until', String(untilSec));
+      url.searchParams.set('page_number', String(pageNumber));
+      url.searchParams.set('page_size', String(pageSize));
+      const payload = await executeBoundedGet(fetcher, url.toString(), token);
+      if (!isRecord(payload) || payload.success === false) break;
+      const items = Array.isArray(payload.customers) ? payload.customers : Array.isArray(payload.data) ? payload.data : null;
+      if (!items || items.length === 0) break;
+      let added = 0;
+      for (const raw of items) {
+        if (!isRecord(raw)) continue;
+        const key = extractSafeId(raw.id ?? raw.page_customer_id ?? raw.fb_id ?? raw.psid ?? raw.customer_id);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        collected.push(raw);
+        added += 1;
+      }
+      if (added === 0 || items.length < pageSize) break;
+    } catch {
+      break;
+    }
+  }
+  return collected;
 }
 
 async function fetchExactConversationMessages(

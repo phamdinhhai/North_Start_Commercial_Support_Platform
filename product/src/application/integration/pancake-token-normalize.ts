@@ -372,7 +372,13 @@ export const PANCAKE_BROKER_ERROR_MAP: Readonly<Record<string, [PancakeTokenConn
 export function resolveEnforcedPancakeSyncBounds(
   bounds: ScopedPilotResourceBounds | null,
   pageId: string,
-  requested: { readonly limit?: number; readonly conversationId?: string; readonly maxMessages?: number },
+  requested: {
+    readonly limit?: number;
+    readonly conversationId?: string;
+    readonly maxMessages?: number;
+    readonly syncWindowDays?: number;
+    readonly sinceDate?: string;
+  },
 ): { readonly limit: number; readonly conversationId?: string; readonly maxMessages: number } {
   if (bounds?.allowedPageIds && !bounds.allowedPageIds.includes(pageId)) {
     throw new PancakeTokenConnectorError('FORBIDDEN', 403, 'Page is not permitted by the workspace scoped pilot allowlist');
@@ -398,13 +404,16 @@ export function resolveEnforcedPancakeSyncBounds(
   if (bounds?.maxMessages != null && requested.maxMessages !== undefined && requested.maxMessages > bounds.maxMessages) {
     throw new PancakeTokenConnectorError('FORBIDDEN', 403, 'Requested maxMessages exceeds workspace scoped pilot bound');
   }
-  const defaultLimit = conversationId !== undefined ? 1 : 20;
+  const hasExplicitWindow = requested.syncWindowDays !== undefined || requested.sinceDate !== undefined;
+  const windowDays = requested.syncWindowDays ?? 30;
+  const defaultLimit = conversationId !== undefined ? 1 : hasExplicitWindow ? (windowDays >= 90 ? 150 : 100) : 20;
+  const defaultMaxMessages = hasExplicitWindow ? 100 : 20;
   const limit = bounds?.maxConversations != null
     ? Math.min(requested.limit ?? defaultLimit, bounds.maxConversations)
     : (requested.limit ?? defaultLimit);
   const maxMessages = bounds?.maxMessages != null
-    ? Math.min(requested.maxMessages ?? 20, bounds.maxMessages)
-    : (requested.maxMessages ?? 20);
+    ? Math.min(requested.maxMessages ?? defaultMaxMessages, bounds.maxMessages)
+    : (requested.maxMessages ?? defaultMaxMessages);
   return { limit, conversationId, maxMessages };
 }
 
@@ -419,7 +428,39 @@ export function buildPancakeSourceObservation(input: {
   const { connectorId, pageId, route, executionMode, observedAt, msg } = input;
   const isRemoved = msg.isRemoved === true || msg.lifecycle === 'deletion-labelled';
   const revision = msg.revision ?? null;
-  return {
+  const safeDisplayName = sanitizeText(msg.displayName || `Pancake ${msg.conversationId}`, 128) || `Pancake ${msg.conversationId.slice(0, 64)}`;
+  const original: Record<string, unknown> = {
+    connector: connectorId,
+    authStrategy: 'page-access-token',
+    executionMode,
+    conversationId: msg.conversationId,
+    messageId: msg.messageId,
+    ...(revision ? { revision } : {}),
+    ...(isRemoved ? { isRemoved: true, excludeFromAiRetrieval: true, removedBy: msg.removedBy ?? null } : { excludeFromAiRetrieval: false }),
+    ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
+    ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
+    ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
+    ...(msg.contentType ? { contentType: msg.contentType } : {}),
+    ...(msg.attachments && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
+    ...(msg.hadHtml ? { hadHtml: true } : {}),
+    ...(msg.channel ? { channel: msg.channel } : {}),
+    ...(msg.threadType ? { threadType: msg.threadType } : {}),
+    ...(msg.pagePlatform ? { pagePlatform: msg.pagePlatform } : {}),
+    ...(msg.tags && msg.tags.length > 0 ? { tags: msg.tags } : {}),
+    ...(msg.tagsDetailed && msg.tagsDetailed.length > 0 ? { tagsDetailed: msg.tagsDetailed } : {}),
+    ...(msg.customerAvatarUrl ? { customerAvatarUrl: msg.customerAvatarUrl } : {}),
+    ...(msg.referral ? { referral: msg.referral } : {}),
+    ...(msg.replyToMessageId ? { replyToMessageId: msg.replyToMessageId } : {}),
+    ...(msg.senderId ? { senderId: msg.senderId } : {}),
+    ...(msg.senderName ? { senderName: msg.senderName } : {}),
+    ...(msg.adminId ? { adminId: msg.adminId } : {}),
+    ...(msg.adminName ? { adminName: msg.adminName } : {}),
+    ...(msg.isAutomated ? { isAutomated: true } : {}),
+    ...(msg.aiGenerated ? { aiGenerated: true } : {}),
+    ...(msg.conversationSummary ? { ...msg.conversationSummary } : {}),
+  };
+
+  const buildObs = (): SourceObservation => ({
     schemaVersion: 1,
     provider: 'pancake',
     route,
@@ -440,40 +481,27 @@ export function buildPancakeSourceObservation(input: {
     observedAt,
     occurredAt: msg.occurredAt,
     lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
-    displayName: msg.displayName,
+    displayName: safeDisplayName,
     rawPayload: {
       utterance: isRemoved ? '' : msg.utterance,
       speaker: msg.speaker,
-      original: {
-        connector: connectorId,
-        authStrategy: 'page-access-token',
-        executionMode,
-        conversationId: msg.conversationId,
-        messageId: msg.messageId,
-        ...(revision ? { revision } : {}),
-        ...(isRemoved ? { isRemoved: true, excludeFromAiRetrieval: true, removedBy: msg.removedBy ?? null } : { excludeFromAiRetrieval: false }),
-        ...(msg.fieldAuthority ? { fieldAuthority: msg.fieldAuthority } : {}),
-        ...(msg.protectedEvidencePayload ? { protectedEvidencePayload: msg.protectedEvidencePayload } : {}),
-        ...(msg.fieldLossAccounting ? { fieldLossAccounting: msg.fieldLossAccounting } : {}),
-        ...(msg.contentType ? { contentType: msg.contentType } : {}),
-        ...(msg.attachments && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
-        ...(msg.hadHtml ? { hadHtml: true } : {}),
-        ...(msg.channel ? { channel: msg.channel } : {}),
-        ...(msg.threadType ? { threadType: msg.threadType } : {}),
-        ...(msg.pagePlatform ? { pagePlatform: msg.pagePlatform } : {}),
-        ...(msg.tags && msg.tags.length > 0 ? { tags: msg.tags } : {}),
-        ...(msg.tagsDetailed && msg.tagsDetailed.length > 0 ? { tagsDetailed: msg.tagsDetailed } : {}),
-        ...(msg.customerAvatarUrl ? { customerAvatarUrl: msg.customerAvatarUrl } : {}),
-        ...(msg.referral ? { referral: msg.referral } : {}),
-        ...(msg.replyToMessageId ? { replyToMessageId: msg.replyToMessageId } : {}),
-        ...(msg.senderId ? { senderId: msg.senderId } : {}),
-        ...(msg.senderName ? { senderName: msg.senderName } : {}),
-        ...(msg.adminId ? { adminId: msg.adminId } : {}),
-        ...(msg.adminName ? { adminName: msg.adminName } : {}),
-        ...(msg.isAutomated ? { isAutomated: true } : {}),
-        ...(msg.aiGenerated ? { aiGenerated: true } : {}),
-        ...(msg.conversationSummary ? { ...msg.conversationSummary } : {}),
-      },
+      original,
     },
-  };
+  });
+
+  // Guard against SourceObservation 64KB validation ceiling on rich live Pancake payloads
+  let obs = buildObs();
+  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000) {
+    delete original.protectedEvidencePayload;
+    obs = buildObs();
+  }
+  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000) {
+    delete original.customerProfileSummary;
+    obs = buildObs();
+  }
+  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000 && Array.isArray(original.attachments)) {
+    original.attachments = (original.attachments as unknown[]).slice(0, 5);
+    obs = buildObs();
+  }
+  return obs;
 }

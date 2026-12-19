@@ -275,7 +275,33 @@ export class PancakeMcpConnectorService {
     const allRawConversations = extractMcpRows(result, 'conversations');
     const rawConversations = allRawConversations.slice(0, limit);
     const hasExplicitMore = result.has_more === true || allRawConversations.length > limit;
-    const normalized = normalizeConversations(rawConversations, connection.pageId);
+    // Hydrate threads via get_messages when list_conversations returns conversation headers without inline messages
+    const hydratedConversations: unknown[] = [];
+    for (const rawConv of rawConversations) {
+      if (isRecord(rawConv) && (!Array.isArray(rawConv.messages) || rawConv.messages.length === 0)) {
+        const convId = safeId(rawConv.id ?? rawConv.conversation_id);
+        if (convId) {
+          try {
+            const msgRes = await this.jsonRpcCall(
+              mcpServerUrl,
+              lease.token,
+              'tools/call',
+              { name: 'get_messages', arguments: { page_id: connection.pageId, conversation_id: convId } },
+              headerMode,
+            );
+            if (msgRes.isError !== true) {
+              const threadMsgs = extractMcpRows(msgRes, 'messages');
+              hydratedConversations.push({ ...rawConv, messages: threadMsgs });
+              continue;
+            }
+          } catch {
+            /* keep conversation header as-is if get_messages is unavailable on synthetic mock */
+          }
+        }
+      }
+      hydratedConversations.push(rawConv);
+    }
+    const normalized = normalizeConversations(hydratedConversations, connection.pageId);
     const truncated = hasExplicitMore || normalized.truncated;
     const lastConv = rawConversations.at(-1);
     const continuationCursor = truncated && isRecord(lastConv) ? safeId(lastConv.id ?? lastConv.conversation_id) : null;
@@ -371,8 +397,8 @@ export class PancakeMcpConnectorService {
   private validateAuthHeaderMode(mode: unknown, executionMode: Exclude<ProviderExecutionMode, 'disabled'>): PancakeMcpAuthHeaderMode {
     if (executionMode === 'live') {
       if (mode === undefined || mode === 'x-pancake-page-access-token') return 'x-pancake-page-access-token';
-      if (mode === 'x-pancake-user-access-token') return mode;
-      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'Pancake Chat requires a Page or User Access Token');
+      if (mode === 'x-pancake-user-access-token' || mode === 'authorization-bearer') return mode;
+      throw new PancakeMcpConnectorError('INPUT_INVALID', 400, 'Pancake Chat requires a Page Access Token, User Access Token, or OAuth Bearer token');
     }
     if (mode === undefined || mode === 'authorization-bearer') return 'authorization-bearer';
     if (mode === 'x-api-key' || mode === 'x-pancake-page-access-token' || mode === 'x-pancake-user-access-token') return mode;

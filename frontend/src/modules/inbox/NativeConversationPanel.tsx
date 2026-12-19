@@ -4,6 +4,7 @@ import {
   Info,
   LockKeyhole,
   MessageSquareText,
+  RefreshCw,
   Search,
   UserCheck,
   UserRound,
@@ -27,7 +28,7 @@ import {
   type QueuePageOption,
   type ThreadTypeFilter,
 } from './InboxConversationQueue';
-import { fetchOlderConversationMessages } from './conversation-history-loader';
+import { fetchOlderConversationMessages, syncActivePancakeConnections } from './conversation-history-loader';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
 import { InboxCustomer360Pane } from './InboxCustomer360Pane';
@@ -43,12 +44,14 @@ import {
 } from './inbox-display-helpers';
 
 export function NativeConversationPanel() {
-  const { generation } = useSession();
+  const { generation, session } = useSession();
   const [searchParams] = useSearchParams();
   const deepLinkConvId = searchParams.get('conversationId')?.trim() || '';
 
   const [items, setItems] = useState<ProtectedConversationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncingLive, setSyncingLive] = useState(false);
+  const [syncBanner, setSyncBanner] = useState('');
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -99,7 +102,7 @@ export function NativeConversationPanel() {
     setError('');
     if (!next) resetProtectedContext();
     try {
-      const q = new URLSearchParams({ limit: '50' });
+      const q = new URLSearchParams({ limit: '100' });
       if (next) q.set('cursor', next);
       const page = await northStart.request<{ items: ProtectedConversationItem[]; nextCursor: string | null }>(
         '/v1/source-integrations/conversations?' + q,
@@ -317,21 +320,51 @@ export function NativeConversationPanel() {
     }
   }
 
+  const isAdmin = session.context?.role === 'admin' && !session.syntheticOnly;
+
+  async function syncPancakeConnectionsNow() {
+    if (syncingLive || !isAdmin) return;
+    setSyncingLive(true);
+    setSyncBanner('');
+    try {
+      const result = await syncActivePancakeConnections();
+      if (result.total === 0) {
+        setSyncBanner('Chưa có kết nối Pancake đang hoạt động để đồng bộ.');
+        return;
+      }
+      setSyncBanner(`Đã đồng bộ ${result.synced}/${result.total} trang Pancake (${result.newlyAdmitted} tin nhắn mới).`);
+      await load();
+    } catch {
+      setSyncBanner('Không thể kích hoạt đồng bộ Pancake lúc này.');
+    } finally {
+      setSyncingLive(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-2.5 lg:h-[calc(100svh-12.5rem)] lg:min-h-[560px]" data-testid="inbox-three-pane-workbench">
       {error && <p role="alert" className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-sm text-rose-800">{error}</p>}
+      {syncBanner && <p role="status" className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">{syncBanner}</p>}
 
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 shadow-xs" role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
-        <button type="button" aria-pressed={channelFilter === 'all'} onClick={() => { setChannelFilter('all'); resetProtectedContext(); }}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === 'all' ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
-          Tất cả kênh
-        </button>
-        {platforms.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={channelFilter === key} onClick={() => { setChannelFilter(key); resetProtectedContext(); }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === key ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
-            <NativePlatformBadge pagePlatform={key} size="xs" /><span>{label}</span>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-1.5 shadow-xs" role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" aria-pressed={channelFilter === 'all'} onClick={() => { setChannelFilter('all'); resetProtectedContext(); }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === 'all' ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+            Tất cả kênh
           </button>
-        ))}
+          {platforms.map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={channelFilter === key} onClick={() => { setChannelFilter(key); resetProtectedContext(); }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === key ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+              <NativePlatformBadge pagePlatform={key} size="xs" /><span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {isAdmin && (
+          <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={syncingLive} onClick={() => void syncPancakeConnectionsNow()} data-testid="inbox-sync-pancake-now-btn">
+            <RefreshCw className={`size-3.5 ${syncingLive ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {syncingLive ? 'Đang đồng bộ Pancake…' : 'Đồng bộ Pancake'}
+          </Button>
+        )}
       </div>
 
       <div className="flex shrink-0 gap-1.5 lg:hidden" role="tablist" aria-label="Chuyển khung Hộp thư trên di động">

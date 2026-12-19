@@ -316,6 +316,9 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
       useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeMcpConnectorService(
         s, b, undefined, undefined, undefined,
         {
+          'authorization-bearer': createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, {
+            authHeaderMode: 'authorization-bearer', fixedHeaders: PANCAKE_CHAT_MCP_HEADERS,
+          }),
           'x-pancake-page-access-token': createGovernedMcpReader(PANCAKE_MCP_ORIGINS, ALLOWED_PANCAKE_MCP_READ_ONLY_TOOLS, {
             authHeaderMode: 'x-pancake-page-access-token', fixedHeaders: PANCAKE_CHAT_MCP_HEADERS,
           }),

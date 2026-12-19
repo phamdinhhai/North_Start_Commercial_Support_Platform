@@ -165,7 +165,31 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       const serialized=canonicalizePayload(stableForDigest);
       const prior=(await tx.query<ReceiptRow>('SELECT * FROM source_receipt WHERE workspace_id=$1 AND connection_id=$2 AND receipt_id=$3',[ctx.workspaceId,c.id,o.receiptId])).rows[0];
       if(prior) {
-        if(contentDigester().matches(ctx.workspaceId,'receipt',serialized,prior.receipt_digest)!==true)return fail('RECEIPT_COLLISION');
+        if(contentDigester().matches(ctx.workspaceId,'receipt',serialized,prior.receipt_digest)!==true) {
+          // Allow idempotent re-sync of Pancake receipts when immutable message facts are identical
+          // and only mutable conversation-level enrichment inside rawPayload.original/displayName evolved.
+          let immutableMatch = false;
+          if (o.provider === 'pancake' && prior.envelope_id) {
+            const priorEnvRow = (await tx.query<EnvelopeDbRow>('SELECT * FROM commercial_envelope WHERE id=$1 AND workspace_id=$2', [prior.envelope_id, ctx.workspaceId])).rows[0];
+            if (priorEnvRow) {
+              const priorRaw = toEnvelope(priorEnvRow).rawPayload as Record<string, unknown>;
+              const priorObs = prior.observation as Record<string, unknown>;
+              const coreOf = (obs: Record<string, unknown>, raw: Record<string, unknown>) =>
+                canonicalizePayload([
+                  obs.provider ?? null,
+                  obs.route ?? null,
+                  obs.accountId ?? null,
+                  obs.native ?? null,
+                  obs.lifecycle ?? null,
+                  obs.occurredAt ?? null,
+                  raw.utterance ?? null,
+                  raw.speaker ?? null,
+                ]);
+              immutableMatch = coreOf(priorObs, priorRaw) === coreOf(o as unknown as Record<string, unknown>, o.rawPayload as unknown as Record<string, unknown>);
+            }
+          }
+          if (!immutableMatch) return fail('RECEIPT_COLLISION');
+        }
         return receipt(prior,true);
       }
       const n=o.native;
@@ -485,10 +509,95 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       for (const group of visible) { group.associatedLeads = []; group.associationState = 'none'; group.historicalLeadAmplificationCount = 0; }
       for (const row of associations.rows) { const group = visible[row.group_index]; group.associatedLeads!.push({ leadId: row.lead_id, displayName: row.display_name, status: row.status }); group.associationState = 'known'; }
       for (const group of visible) { if ((group.associatedLeads?.length ?? 0) > 1) group.historicalLeadAmplificationCount = (group.associatedLeads?.length ?? 0) - 1; }
+
+      // Batch-resolve projected Pancake crm_customer profiles once per visible conversation (O(1) query vs per-message lateral)
+      const allNativeKeys = new Set<string>();
+      const allPsidPairs = new Set<string>();
+      for (const group of visible) {
+        if (group.provider !== 'pancake' || !group.pageId) continue;
+        for (const k of group._pancakeNativeKeys ?? []) {
+          allNativeKeys.add(k);
+          const psidPrefix = `pancake:${group.pageId}:psid:`;
+          if (k.startsWith(psidPrefix)) allPsidPairs.add(`${group.pageId}::${k.slice(psidPrefix.length)}`);
+        }
+      }
+      if (allNativeKeys.size > 0 || allPsidPairs.size > 0) {
+        const crmRows = await this.db.query<{
+          id: string;
+          native_key: string | null;
+          page_id: string | null;
+          psid: string | null;
+          custom_fields: Record<string, unknown>;
+          masked_contacts: Array<{ kind: string; maskedValue: string }>;
+        }>(
+          `SELECT cc.id::text AS id,
+                  cc.custom_fields->>'pancakeNativeKey' AS native_key,
+                  cc.custom_fields->>'pancakePageId' AS page_id,
+                  cc.custom_fields->>'pancakePsid' AS psid,
+                  cc.custom_fields,
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object('kind', cp.kind, 'maskedValue', cp.masked_value) ORDER BY cp.is_primary DESC, cp.created_at ASC)
+                              FROM crm_contact_point cp WHERE cp.workspace_id=cc.workspace_id AND cp.customer_id=cc.id), '[]'::jsonb) AS masked_contacts
+             FROM crm_customer cc
+            WHERE cc.workspace_id = $1
+              AND (cc.custom_fields->>'pancakeNativeKey' = ANY($2::text[])
+                OR ((cc.custom_fields->>'pancakePageId') || '::' || COALESCE(cc.custom_fields->>'pancakePsid','')) = ANY($3::text[]))`,
+          [workspaceId, [...allNativeKeys], [...allPsidPairs]],
+        );
+        const byNativeKey = new Map<string, (typeof crmRows.rows)[number]>();
+        const byPagePsid = new Map<string, (typeof crmRows.rows)[number]>();
+        for (const cr of crmRows.rows) {
+          if (cr.native_key) byNativeKey.set(cr.native_key, cr);
+          if (cr.page_id && cr.psid) byPagePsid.set(`${cr.page_id}::${cr.psid}`, cr);
+        }
+        for (const group of visible) {
+          if (group.provider !== 'pancake' || !group.pageId) continue;
+          let matched: (typeof crmRows.rows)[number] | undefined;
+          for (const k of group._pancakeNativeKeys ?? []) {
+            matched = byNativeKey.get(k);
+            if (!matched && k.startsWith(`pancake:${group.pageId}:psid:`)) {
+              matched = byPagePsid.get(`${group.pageId}::${k.slice(`pancake:${group.pageId}:psid:`.length)}`);
+            }
+            if (matched) break;
+          }
+          if (!matched) continue;
+          if (!group.crmCustomerId) group.crmCustomerId = matched.id;
+          const cf = matched.custom_fields ?? {};
+          const phones = (matched.masked_contacts ?? []).filter((c) => c.kind === 'phone').map((c) => c.maskedValue);
+          const emails = (matched.masked_contacts ?? []).filter((c) => c.kind === 'email').map((c) => c.maskedValue);
+          const fromCrm: Record<string, unknown> = {
+            ...(typeof cf.pancakePsid === 'string' && cf.pancakePsid ? { psid: cf.pancakePsid } : {}),
+            ...(typeof cf.pancakeGlobalCustomerId === 'string' && cf.pancakeGlobalCustomerId ? { globalCustomerId: cf.pancakeGlobalCustomerId } : {}),
+            ...(typeof cf.gender === 'string' && cf.gender ? { gender: cf.gender } : {}),
+            ...(typeof cf.birthday === 'string' && cf.birthday ? { birthday: cf.birthday } : {}),
+            ...(typeof cf.livesIn === 'string' && cf.livesIn ? { livesIn: cf.livesIn } : {}),
+            ...(typeof cf.canInbox === 'boolean' ? { canInbox: cf.canInbox } : {}),
+            ...(typeof cf.isBanned === 'boolean' ? { isBanned: cf.isBanned } : {}),
+            ...(typeof cf.levelName === 'string' && cf.levelName ? { levelName: cf.levelName } : {}),
+            ...(typeof cf.orderCount === 'number' ? { orderCount: cf.orderCount } : {}),
+            ...(typeof cf.purchasedAmount === 'number' ? { purchasedAmount: cf.purchasedAmount } : {}),
+            ...(Array.isArray(cf.recentOrdersSummary) && cf.recentOrdersSummary.length > 0 ? { recentOrders: cf.recentOrdersSummary } : {}),
+            ...(Array.isArray(cf.adClicks) && cf.adClicks.length > 0 ? { adClicks: cf.adClicks } : {}),
+            ...(Array.isArray(cf.notes) && cf.notes.length > 0 ? { notes: cf.notes } : {}),
+            ...(phones.length > 0 ? { phoneNumbers: phones } : {}),
+            ...(emails.length > 0 ? { emails } : {}),
+          };
+          if (Object.keys(fromCrm).length > 0) {
+            group.customerProfile = group.customerProfile ? { ...fromCrm, ...group.customerProfile } : fromCrm;
+          }
+          if (!group.customerAvatarUrl && typeof cf.avatarUrl === 'string' && cf.avatarUrl) {
+            group.customerAvatarUrl = cf.avatarUrl;
+          }
+          if (Array.isArray(cf.tags)) {
+            for (const t of cf.tags) {
+              if (typeof t === 'string' && t.trim() && !group.tags.includes(t.trim())) group.tags.push(t.trim());
+            }
+          }
+        }
+      }
     }
     return {
       items: visible.map((group) => {
-        const { _sortTime, _sortId, _messageHistoryTruncated, ...publicGroup } = group;
+        const { _sortTime, _sortId, _messageHistoryTruncated, _pancakeNativeKeys, ...publicGroup } = group;
         return { ...publicGroup, referral: publicGroup.referral as SourceConversationPage['items'][number]['referral'], messageHistoryLimit, messageHistoryTruncated: Boolean(_messageHistoryTruncated), completeness: 'UNKNOWN', verification: 'UNVERIFIED' };
       }),
       nextCursor: groups.length > limit && cursorGroup ? Buffer.from(JSON.stringify({ scope: cursorScope, time: cursorGroup._sortTime, id: cursorGroup._sortId })).toString('base64url') : null,

@@ -298,8 +298,8 @@ function splitWebhookMessage(fixture: unknown): { fixture: unknown; metadata: Pa
 @Controller('hybrid/pancake')
 export class PancakeWebhookController {
   constructor(
-    @Inject(IntegrationIntake) private readonly intake: IntegrationIntake,
-    @Inject(SOURCE_FIXTURE_DECODER) private readonly decoder: SourceFixtureDecoder,
+    @Optional() @Inject(IntegrationIntake) private readonly intake?: IntegrationIntake,
+    @Optional() @Inject(SOURCE_FIXTURE_DECODER) private readonly decoder?: SourceFixtureDecoder,
     @Optional() @Inject(PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE) private readonly nativeStore?: PancakeChatWebhookAdmissionStore,
   ) {}
 
@@ -342,6 +342,7 @@ export class PancakeWebhookController {
   async reconcile(@Headers('authorization') authorization: unknown) {
     try {
       assertFixtureEnabled();
+      if (!this.intake) throw new IntegrationError('HYBRID_DISABLED', 404);
       return await this.intake.reconcilePancakeMessageHistory(authorization);
     } catch (error) {
       if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
@@ -354,7 +355,7 @@ export class PancakeWebhookController {
   async reconcileTechnical(@Headers('authorization') authorization: unknown) {
     try {
       assertFixtureEnabled();
-      if (process.env.PANCAKE_TECHNICAL_HISTORY_ENABLED !== 'true') throw new IntegrationError('HYBRID_DISABLED', 404);
+      if (process.env.PANCAKE_TECHNICAL_HISTORY_ENABLED !== 'true' || !this.intake) throw new IntegrationError('HYBRID_DISABLED', 404);
       return await this.intake.reconcilePancakeMessageHistory(authorization, true);
     } catch (error) {
       if (error instanceof IntegrationError) throw new HttpException({ code: error.code }, error.status);
@@ -369,6 +370,7 @@ export class PancakeWebhookController {
   async receive(@Headers('authorization') authorization: unknown, @Headers('x-pancake-signature') sig: unknown, @Body() input: unknown) {
     try {
       const secret = fixtureSecret();
+      if (!this.intake || !this.decoder) throw new IntegrationError('HYBRID_DISABLED', 404);
       if (!isObject(input) || Object.keys(input).sort().join() !== 'captureId,enrollmentId,payloadBase64,sequence' ||
           typeof input.captureId !== 'string' || typeof input.enrollmentId !== 'string' ||
           !Number.isSafeInteger(input.sequence) || (input.sequence as number) < 1 || typeof input.payloadBase64 !== 'string' ||

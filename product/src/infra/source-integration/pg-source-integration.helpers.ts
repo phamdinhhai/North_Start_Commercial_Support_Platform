@@ -24,6 +24,7 @@ export interface GroupedConversationRow {
   customerAvatarUrl: string | null;
   customerProfile: Readonly<Record<string, unknown>> | null;
   crmCustomerId: string | null;
+  _pancakeNativeKeys?: string[];
   referral: unknown;
   lastActivityAt: string | null;
   lastActivityTimeSource: SourceActivityTimeSource;
@@ -108,6 +109,23 @@ export function mergeConversationMetadataFromRow(
   if (!group.crmCustomerId) group.crmCustomerId = optStr(row.resolved_crm_customer_id);
   if (!orig) return;
 
+  if (group.pageId) {
+    const keys = group._pancakeNativeKeys ?? (group._pancakeNativeKeys = []);
+    const addKey = (kind: string, idVal: unknown) => {
+      const s = optStr(idVal);
+      if (!s) return;
+      const k = `pancake:${group.pageId}:${kind}:${s}`;
+      if (!keys.includes(k)) keys.push(k);
+    };
+    addKey('page_customer_id', orig.pageCustomerId);
+    addKey('psid', orig.fromPsid);
+    addKey('global_customer_id', orig.globalCustomerId);
+    const evidence = isObj(orig.protectedEvidencePayload) ? orig.protectedEvidencePayload : null;
+    const fromObj = evidence && isObj(evidence.from) ? evidence.from : null;
+    const fromId = optStr(fromObj?.id);
+    if (fromId && fromId !== group.pageId) addKey('psid', fromId);
+  }
+
   if (!group.threadType) group.threadType = optStr(orig.threadType);
   if (!group.pagePlatform) group.pagePlatform = optStr(orig.pagePlatform);
   if (!group.channel) group.channel = optStr(orig.pagePlatform) ?? optStr(orig.channel);
@@ -116,7 +134,11 @@ export function mergeConversationMetadataFromRow(
   if (group.hasPhone === null && typeof orig.hasPhone === 'boolean') group.hasPhone = orig.hasPhone;
   if (!group.customerAvatarUrl) group.customerAvatarUrl = optStr(orig.customerAvatarUrl);
   if (!group.referral && isObj(orig.referral)) group.referral = orig.referral;
-  if (!group.customerProfile && isObj(orig.customerProfileSummary)) group.customerProfile = orig.customerProfileSummary;
+  if (isObj(orig.customerProfileSummary)) {
+    group.customerProfile = group.customerProfile
+      ? { ...group.customerProfile, ...orig.customerProfileSummary }
+      : orig.customerProfileSummary;
+  }
   if (!group.crmCustomerId) group.crmCustomerId = optStr(orig.crmCustomerId);
   if (group.currentAssignUsers.length === 0 && Array.isArray(orig.currentAssignUsers)) {
     group.currentAssignUsers = orig.currentAssignUsers.filter(isObj);

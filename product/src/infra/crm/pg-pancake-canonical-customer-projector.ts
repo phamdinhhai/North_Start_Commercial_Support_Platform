@@ -16,12 +16,14 @@ export interface ProjectablePancakeCustomerRecord {
   readonly birthday?: string | null;
   readonly livesIn?: string | null;
   readonly canInbox?: boolean | null;
+  readonly isBanned?: boolean | null;
   readonly avatarUrl?: string | null;
   readonly orderCount?: number | null;
   readonly purchasedAmount?: number | null;
   readonly levelName?: string | null;
   readonly recentOrdersSummary?: readonly Readonly<Record<string, unknown>>[];
   readonly adClicks?: readonly Readonly<Record<string, unknown>>[];
+  readonly notes?: readonly Readonly<Record<string, unknown>>[];
   readonly phoneNumbers: readonly string[];
   readonly emails: readonly string[];
   readonly tags: readonly string[];
@@ -85,12 +87,15 @@ export function createPgPancakeCanonicalCustomerProjector(
         ...(record.birthday !== undefined && record.birthday !== null ? { birthday: record.birthday } : {}),
         ...(record.livesIn !== undefined && record.livesIn !== null ? { livesIn: record.livesIn } : {}),
         ...(record.canInbox !== undefined && record.canInbox !== null ? { canInbox: record.canInbox } : {}),
+        ...(record.isBanned !== undefined && record.isBanned !== null ? { isBanned: record.isBanned } : {}),
         ...(record.avatarUrl !== undefined && record.avatarUrl !== null ? { avatarUrl: record.avatarUrl } : {}),
         ...(record.orderCount !== undefined && record.orderCount !== null ? { orderCount: record.orderCount } : {}),
         ...(record.purchasedAmount !== undefined && record.purchasedAmount !== null ? { purchasedAmount: record.purchasedAmount } : {}),
         ...(record.levelName !== undefined && record.levelName !== null ? { levelName: record.levelName } : {}),
         ...(record.recentOrdersSummary && record.recentOrdersSummary.length > 0 ? { recentOrdersSummary: record.recentOrdersSummary.slice(0, 20) } : {}),
         ...(record.adClicks && record.adClicks.length > 0 ? { adClicks: record.adClicks.slice(0, 30) } : {}),
+        ...(record.notes && record.notes.length > 0 ? { notes: record.notes.slice(0, 20) } : {}),
+        ...(record.tags.length > 0 ? { tags: [...record.tags] } : {}),
       };
       if (existing.rows[0]) {
         if (Object.keys(richFields).length > 0) {

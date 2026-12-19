@@ -91,3 +91,36 @@ export async function fetchOlderConversationMessages(
     nextBeforeTime: res.nextBeforeTime ?? null,
   };
 }
+
+/** Triggers a manual read-only sync across all active live Pancake connections in the current workspace. */
+export async function syncActivePancakeConnections(): Promise<{
+  readonly total: number;
+  readonly synced: number;
+  readonly newlyAdmitted: number;
+}> {
+  const res = await northStart.request<{
+    readonly items?: readonly { readonly id: string; readonly provider: string; readonly route: string; readonly status: string }[];
+  }>('/v1/source-integrations/connections', { redirectOnForbidden: false });
+  const activePancake = (res.items ?? []).filter(
+    (c) => c.provider === 'pancake' && c.route === 'pancake-page-api' && c.status === 'active',
+  );
+  let synced = 0;
+  let newlyAdmitted = 0;
+  for (const conn of activePancake) {
+    try {
+      const outcome = await northStart.request<{ readonly counts?: { readonly newlyAdmitted?: number | null } }>(
+        `/v1/integrations/connections/${encodeURIComponent(conn.id)}/sync`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ mode: 'manual', syncWindowDays: 30, selectedDatasets: ['conversations', 'customers'] }),
+          redirectOnForbidden: false,
+        },
+      );
+      synced += 1;
+      newlyAdmitted += Number(outcome.counts?.newlyAdmitted ?? 0);
+    } catch {
+      /* continue syncing remaining active pages */
+    }
+  }
+  return { total: activePancake.length, synced, newlyAdmitted };
+}

@@ -162,8 +162,47 @@ export function extractPancakeConversationSummary(
   if (purchasedAmount !== null) profileSummary.purchasedAmount = purchasedAmount;
   if (levelName) profileSummary.levelName = levelName;
   if (avatarUrl) profileSummary.avatarUrl = avatarUrl;
-  if (Array.isArray(r.notes) && r.notes.length > 0) profileSummary.notesCount = r.notes.length;
-  if (Array.isArray(r.recent_orders) && r.recent_orders.length > 0) profileSummary.recentOrdersCount = r.recent_orders.length;
+  if (fromPsid) profileSummary.psid = fromPsid;
+  if (globalCustomerId) profileSummary.globalCustomerId = globalCustomerId;
+  if (Array.isArray(r.notes) && r.notes.length > 0) {
+    profileSummary.notesCount = r.notes.length;
+    const notesList = r.notes
+      .filter(isRec)
+      .slice(0, 10)
+      .map((n) => ({
+        ...(safeId(n.id) ? { id: safeId(n.id) } : {}),
+        message: safeStr(n.message ?? n.content, 400) ?? '',
+        ...(safeStr(isRec(n.created_by) ? n.created_by.fb_name ?? n.created_by.name : n.created_by, 100)
+          ? { createdBy: safeStr(isRec(n.created_by) ? n.created_by.fb_name ?? n.created_by.name : n.created_by, 100) }
+          : {}),
+        ...(normalizeTs(n.created_at ?? n.updated_at) ? { createdAt: normalizeTs(n.created_at ?? n.updated_at) } : {}),
+      }))
+      .filter((n) => n.message.length > 0);
+    if (notesList.length > 0) profileSummary.notes = notesList;
+  }
+  if (Array.isArray(r.recent_orders) && r.recent_orders.length > 0) {
+    profileSummary.recentOrdersCount = r.recent_orders.length;
+    const ordersList = r.recent_orders
+      .filter(isRec)
+      .slice(0, 10)
+      .map((o) => ({
+        ...(safeId(o.id ?? o.order_id) ? { id: safeId(o.id ?? o.order_id) } : {}),
+        ...(safeStr(o.status_name ?? o.status, 64) ? { status: safeStr(o.status_name ?? o.status, 64) } : {}),
+        ...(typeof o.total_price === 'number' ? { total: o.total_price } : typeof o.cod === 'number' ? { total: o.cod } : {}),
+      }));
+    if (ordersList.length > 0) profileSummary.recentOrders = ordersList;
+  }
+  if (Array.isArray(r.ad_clicks) && r.ad_clicks.length > 0) {
+    const clicksList = r.ad_clicks
+      .filter(isRec)
+      .slice(0, 10)
+      .map((ac) => ({
+        ...(safeId(ac.ad_id) ? { adId: safeId(ac.ad_id) } : {}),
+        ...(safeId(ac.post_id) ? { postId: safeId(ac.post_id) } : {}),
+        ...(normalizeTs(ac.inserted_at ?? ac.created_at) ? { insertedAt: normalizeTs(ac.inserted_at ?? ac.created_at) } : {}),
+      }));
+    if (clicksList.length > 0) profileSummary.adClicks = clicksList;
+  }
 
   return {
     conversationInsertedAt: normalizeTs(c.inserted_at),

@@ -18,8 +18,9 @@ import {
 import { resolveScopedConnectorExecutionMode, resolveScopedPilotResourceBounds, type ScopedPilotReadOperation } from './provider-scoped-activation';
 import {
   DEFAULT_MAX_PANCAKE_PAGINATION_PAGES, defaultPancakeFetcher, discoverPancakePages, fetchPancakeConversations,
-  generatePancakePageAccessTokenDetailed, MAX_PANCAKE_PAGINATION_PAGES, PancakeTokenConnectorError,
-  probePancakeEndpoint, resolveAllowedPancakeBaseUrl, type DiscoveredPancakePage, type PancakeHttpFetcher, type PancakeTokenHint,
+  fetchPancakePageCustomers, generatePancakePageAccessTokenDetailed, MAX_PANCAKE_PAGINATION_PAGES,
+  PancakeTokenConnectorError, probePancakeEndpoint, resolveAllowedPancakeBaseUrl,
+  type DiscoveredPancakePage, type PancakeHttpFetcher, type PancakeTokenHint,
 } from './pancake-token-http';
 import { buildPancakeSourceObservation, PANCAKE_BROKER_ERROR_MAP, PANCAKE_SOURCE_ERROR_MAP, resolveEnforcedPancakeSyncBounds } from './pancake-token-normalize';
 
@@ -37,7 +38,7 @@ const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PAGE_ID_RE = /^[A-Za-z0-9._:@=-]{1,128}$/;
 const TOKEN_MIN_LENGTH = 8;
 const TOKEN_MAX_LENGTH = 4096;
-const MAX_CONVERSATIONS_PER_SYNC = 100;
+const MAX_CONVERSATIONS_PER_SYNC = 1000;
 
 export interface DiscoverPancakePagesInput { readonly accessToken: string; readonly baseUrl?: string; }
 export interface PancakePageDiscoveryResult { readonly pages: readonly DiscoveredPancakePage[]; }
@@ -312,7 +313,8 @@ export class PancakeTokenConnectorService {
     const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
 
-    const maxPages = input.maxPages ?? DEFAULT_MAX_PANCAKE_PAGINATION_PAGES;
+    const hasExplicitWindow = input.syncWindowDays !== undefined || input.sinceDate !== undefined;
+    const maxPages = input.maxPages ?? (hasExplicitWindow ? 25 : DEFAULT_MAX_PANCAKE_PAGINATION_PAGES);
     if (input.limit !== undefined && (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > MAX_CONVERSATIONS_PER_SYNC)) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CONVERSATIONS_PER_SYNC}`);
     }
@@ -360,19 +362,38 @@ export class PancakeTokenConnectorService {
       const observation = buildPancakeSourceObservation({
         connectorId: CONNECTOR_ID, pageId: connection.pageId, route, executionMode, observedAt, msg,
       });
-      const receipt = await this.callSource(() =>
-        this.source.intake(actor, connection.id, observation, { claimResponsibility: false }),
-      );
-      receipts.push(receipt);
-      if (receipt.disposition === 'receipt_duplicate') duplicateReceipts += 1;
+      try {
+        const receipt = await this.callSource(() =>
+          this.source.intake(actor, connection.id, observation, { claimResponsibility: false }),
+        );
+        receipts.push(receipt);
+        if (receipt.disposition === 'receipt_duplicate') duplicateReceipts += 1;
+      } catch (err) {
+        // Isolate individual malformed/oversized provider records in live batch sync instead of aborting the whole page
+        if (err instanceof PancakeTokenConnectorError && err.code === 'INPUT_INVALID' && executionMode === 'live' && messages.length > 1) {
+          continue;
+        }
+        throw err;
+      }
     }
+
+    const includeCustomers = !input.selectedDatasets || input.selectedDatasets.includes('customers');
+    const pageCustomers = includeCustomers && !conversationId && this.projectCanonicalCustomer && executionMode === 'live'
+      ? await fetchPancakePageCustomers(this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, {
+          sinceDate: effectiveSince,
+          untilDate: effectiveUntil,
+          maxPages: 10,
+          pageSize: 100,
+        })
+      : [];
 
     await projectPancakeSyncArtifacts({
       actor,
       pageId: connection.pageId,
       messages,
       conversationContexts,
-      includeCustomers: !input.selectedDatasets || input.selectedDatasets.includes('customers'),
+      pageCustomers,
+      includeCustomers,
       projectCanonicalCustomer: this.projectCanonicalCustomer,
       registerMediaReference: this.registerMediaReference,
     });

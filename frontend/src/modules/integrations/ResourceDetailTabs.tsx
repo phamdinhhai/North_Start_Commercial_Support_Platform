@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  Activity, AlertTriangle, Database, ExternalLink, KeyRound, Pause, Play,
-  RefreshCw, ShieldAlert, ShieldCheck, Trash2, Webhook, Wrench,
+  Activity, AlertTriangle, Check, Copy, Database, ExternalLink, KeyRound, Pause, Play,
+  RefreshCw, RotateCw, ShieldAlert, ShieldCheck, Trash2, Webhook, Wrench,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -86,6 +86,14 @@ export function ResourceDetailTabs({
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookNotice, setWebhookNotice] = useState('');
   const [webhookError, setWebhookError] = useState('');
+  const [webhookBinding, setWebhookBinding] = useState<{
+    readonly status: 'active' | 'paused' | 'revoked';
+    readonly allowedSourceIps: readonly string[];
+    readonly subscribedEvents: readonly string[];
+    readonly updatedAt?: string;
+  } | null>(null);
+  const [generatedCallbackUrl, setGeneratedCallbackUrl] = useState<string | null>(null);
+  const [copiedCallback, setCopiedCallback] = useState(false);
 
   const origin = resolveConnectionDataOrigin(connection);
   const displayName = resolveConnectionDisplayName(connection);
@@ -97,9 +105,34 @@ export function ResourceDetailTabs({
   const isPancake = isPancakeProvider(connection.provider);
   const quarantined = connection.delivery?.quarantineCount ?? stream?.quarantineCount ?? 0;
 
-  async function mutatePancakeWebhook(action: 'register' | 'pause') {
+  useEffect(() => {
+    if (tab !== 'webhooks' || !isPancake) return;
+    let alive = true;
+    const controller = new AbortController();
+    northStart
+      .request<{
+        readonly items?: readonly {
+          readonly connectionId: string;
+          readonly status: 'active' | 'paused' | 'revoked';
+          readonly allowedSourceIps: readonly string[];
+          readonly subscribedEvents: readonly string[];
+          readonly updatedAt?: string;
+        }[];
+      }>('/v1/integrations/pancake/webhooks', { signal: controller.signal, redirectOnForbidden: false })
+      .then((res) => {
+        if (!alive) return;
+        const found = (res.items ?? []).find((item) => item.connectionId === connection.id) ?? null;
+        setWebhookBinding(found);
+      })
+      .catch(() => {
+        if (alive) setWebhookBinding(null);
+      });
+    return () => { alive = false; controller.abort(); };
+  }, [tab, isPancake, connection.id, revision]);
+
+  async function mutatePancakeWebhook(action: 'register' | 'pause' | 'rotate') {
     if (webhookBusy || connection.status !== 'active') return;
-    if (action === 'register' && !webhookConfirmSafe) {
+    if ((action === 'register' || action === 'rotate') && !webhookConfirmSafe) {
       setWebhookError('Vui lòng xác nhận đã kiểm tra và không ghi đè callback n8n/chatbot hiện có trước khi đăng ký.');
       return;
     }
@@ -107,17 +140,43 @@ export function ResourceDetailTabs({
     setWebhookBusy(true);
     setWebhookError('');
     setWebhookNotice('');
+    setCopiedCallback(false);
     try {
-      await northStart.request(`/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/register`, {
+      const endpoint = action === 'pause'
+        ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/pause`
+        : action === 'rotate'
+          ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/rotate`
+          : `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/register`;
+      const body = action === 'pause'
+        ? '{}'
+        : JSON.stringify({ pageId: connection.pageId, confirmNoOverwrite: webhookConfirmSafe });
+      const res = await northStart.request<{
+        readonly binding?: {
+          readonly status: 'active' | 'paused' | 'revoked';
+          readonly allowedSourceIps: readonly string[];
+          readonly subscribedEvents: readonly string[];
+          readonly updatedAt?: string;
+        };
+        readonly callbackPath?: string;
+      }>(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ action, confirmNoOverwrite: webhookConfirmSafe }),
+        body,
         redirectOnForbidden: false,
       });
       if (ticket === northStart.generation) {
+        if (res.binding) setWebhookBinding(res.binding);
+        if (res.callbackPath) {
+          const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${res.callbackPath}` : res.callbackPath;
+          setGeneratedCallbackUrl(fullUrl);
+        } else if (action === 'pause') {
+          setGeneratedCallbackUrl(null);
+        }
         setWebhookNotice(
-          action === 'register'
-            ? 'Đã gửi yêu cầu đăng ký Webhook Pancake với đường dẫn bí mật riêng (không hiển thị lại secret).'
-            : 'Đã tạm dừng nhận sự kiện Webhook Pancake cho kết nối này.',
+          action === 'pause'
+            ? 'Đã tạm dừng nhận sự kiện Webhook Pancake cho kết nối này.'
+            : action === 'rotate'
+              ? 'Đã xoay vòng đường dẫn bí mật Webhook Pancake mới. Hãy dán URL mới vào cài đặt Trang trên Pancake (chỉ hiển thị 1 lần).'
+              : 'Đã đăng ký Webhook Pancake với đường dẫn bí mật riêng. Hãy sao chép và dán URL bên dưới vào Pancake (chỉ hiển thị 1 lần).',
         );
         onUpdated();
       }
@@ -306,11 +365,29 @@ export function ResourceDetailTabs({
               </p>
             </div>
             <div className="rounded-lg border bg-background p-3.5 space-y-2" data-testid="pancake-webhook-checklist">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground"><Webhook className="size-4 text-primary" aria-hidden="true" />Danh sách kiểm tra Webhook Pancake Chat</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 font-semibold text-foreground"><Webhook className="size-4 text-primary" aria-hidden="true" />Danh sách kiểm tra Webhook Pancake Chat</p>
+                <StatusChip
+                  label={
+                    webhookBinding?.status === 'active'
+                      ? 'Webhook đang bật'
+                      : webhookBinding?.status === 'paused'
+                        ? 'Webhook đang tạm dừng'
+                        : 'Chưa đăng ký Webhook'
+                  }
+                  tone={webhookBinding?.status === 'active' ? 'success' : webhookBinding?.status === 'paused' ? 'warning' : 'neutral'}
+                />
+              </div>
+              {webhookBinding && (
+                <p className="text-[11px] text-muted-foreground">
+                  Sự kiện đăng ký: <strong>{webhookBinding.subscribedEvents.join(', ')}</strong> · IP cho phép:{' '}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{webhookBinding.allowedSourceIps.join(', ')}</code>
+                </p>
+              )}
               <ul className="list-disc space-y-1.5 pl-4 text-muted-foreground">
                 <li><strong>Điểm cuối HTTPS công khai:</strong> Tên miền triển khai North Start phải truy cập được công khai qua HTTPS hợp lệ.</li>
                 <li><strong>IP nguồn cố định của Pancake:</strong> Chỉ tiếp nhận yêu cầu đến từ IP chính thức <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">203.171.22.6</code>.</li>
-                <li><strong>Cơ chế xác thực (không có HMAC):</strong> Pancake Chat không gửi chữ ký HMAC; North Start bảo vệ bằng <strong>đường dẫn bí mật riêng theo từng kết nối (per-connection path secret)</strong> và không hiển thị lại secret sau khi tạo.</li>
+                <li><strong>Cơ chế xác thực (không có HMAC):</strong> Pancake Chat không gửi chữ ký HMAC; North Start bảo vệ bằng <strong>đường dẫn bí mật riêng theo từng kết nối (per-connection path secret)</strong> và chỉ hiển thị 1 lần ngay khi tạo/xoay secret.</li>
                 <li><strong>Giới hạn slot:</strong> Tối đa <strong>1 slot bổ sung/Trang</strong> — chỉ bật cho các Trang cần đồng bộ thời gian thực.</li>
               </ul>
               <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-border/80 bg-muted/20 p-2.5">
@@ -321,10 +398,35 @@ export function ResourceDetailTabs({
                 <Button type="button" size="sm" disabled={webhookBusy || connection.status !== 'active'} onClick={() => void mutatePancakeWebhook('register')} data-testid="pancake-webhook-register-btn">
                   <Play className="mr-1.5 size-3.5" aria-hidden="true" />{webhookBusy ? 'Đang gửi…' : 'Đăng ký Webhook Pancake'}
                 </Button>
-                <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active'} onClick={() => void mutatePancakeWebhook('pause')} data-testid="pancake-webhook-pause-btn">
+                {webhookBinding?.status === 'active' && (
+                  <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active'} onClick={() => void mutatePancakeWebhook('rotate')} data-testid="pancake-webhook-rotate-btn">
+                    <RotateCw className="mr-1.5 size-3.5" aria-hidden="true" />Xoay URL bí mật
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active' || !webhookBinding || webhookBinding.status === 'paused'} onClick={() => void mutatePancakeWebhook('pause')} data-testid="pancake-webhook-pause-btn">
                   <Pause className="mr-1.5 size-3.5" aria-hidden="true" />Tạm dừng Webhook
                 </Button>
               </div>
+              {generatedCallbackUrl && (
+                <div className="space-y-1.5 rounded-md border border-emerald-300 bg-emerald-50/70 p-2.5" data-testid="pancake-webhook-callback-box">
+                  <p className="font-semibold text-emerald-950">Callback URL (chỉ hiển thị 1 lần — dán vào Cài đặt → Công cụ → Webhook trên Pancake):</p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 overflow-x-auto rounded border border-emerald-200 bg-white px-2 py-1 font-mono text-[11px] text-foreground">{generatedCallbackUrl}</code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(generatedCallbackUrl);
+                        setCopiedCallback(true);
+                      }}
+                    >
+                      {copiedCallback ? <Check className="mr-1 size-3.5 text-emerald-700" /> : <Copy className="mr-1 size-3.5" />}
+                      {copiedCallback ? 'Đã chép' : 'Sao chép'}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {webhookNotice && <p role="status" className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-900">{webhookNotice}</p>}
               {webhookError && <p role="alert" className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-rose-800">{webhookError}</p>}
             </div>

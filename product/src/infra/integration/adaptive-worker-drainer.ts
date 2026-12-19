@@ -109,12 +109,13 @@ export function createPgAdaptiveQueuedJobDrainer(
           isDemo: false,
         };
         try {
+          const connection = await sourceConnections.connection(actor, row.connection_id);
+          const isSynthetic = connection.route.includes('synthetic');
           const leased = await acquisition.claimLease(actor, row.job_id, workerId, {
             ttlSeconds: 120,
-            executionMode: 'offline_fixture',
+            executionMode: isSynthetic ? 'offline_fixture' : 'live_authorized',
           });
           try {
-            const connection = await sourceConnections.connection(actor, row.connection_id);
             if (connection.status !== 'active') {
               await acquisition.advanceCheckpoint(actor, {
                 jobId: leased.jobId,
@@ -128,7 +129,7 @@ export function createPgAdaptiveQueuedJobDrainer(
             }
             const outcome = await dispatcher.dispatch(actor, connection, {
               mode: 'scheduled',
-              executionMode: connection.route.includes('synthetic') ? 'synthetic' : 'live',
+              executionMode: isSynthetic ? 'synthetic' : 'live',
               sinceDate: row.partition_start ?? undefined,
               untilDate: row.partition_end ?? undefined,
               continuationCursor: row.checkpoint_cursor ?? undefined,
