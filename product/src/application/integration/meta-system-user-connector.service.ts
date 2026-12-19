@@ -1,24 +1,14 @@
 import type { AuthContext } from '../../ports/auth';
-import {
-  CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
-  type ResolvedCredentialLease, type SystemUserTokenBundle,
-} from '../../ports/connector-credential-bundle';
-import {
-  IntegrationSyncError, type ConnectorSyncDispatchOutcome,
-  type ConnectorSyncHandler, type ConnectorSyncOutcome, type IntegrationSyncCompleteness,
-} from '../../ports/integration-sync';
+import { CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort, type ResolvedCredentialLease, type SystemUserTokenBundle } from '../../ports/connector-credential-bundle';
+import { IntegrationSyncError, type ConnectorSyncDispatchOutcome, type ConnectorSyncDispatchRequest, type ConnectorSyncHandler, type ConnectorSyncOutcome, type IntegrationSyncCompleteness } from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import { AdsConnectorDestinationBridge, formatAdsSyncNextAction, type AdsBridgePersistResult } from './ads-connector-destination.bridge';
 import { META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion } from './ads-protocol-helpers';
-import {
-  AdsCursorLoopError, AdsReadTransportError, assertCalendarDay, classifyMetaGraphError,
-  META_HIERARCHY_FIELDS, paginateMetaCursorEdge,
-  type MetaCompleteness, type MetaEffectiveAttributionSemantics, type MetaHierarchyEdge,
-  type MetaOperationGrant, type MetaResumableEdgeInput, type MetaResumablePageResult,
-} from './ads-read-contract';
+import { subtractIsoDays } from './connector-checkpoint-window';
+import { AdsCursorLoopError, AdsReadTransportError, assertCalendarDay, classifyMetaGraphError, META_HIERARCHY_FIELDS, paginateMetaCursorEdge, type MetaCompleteness, type MetaEffectiveAttributionSemantics, type MetaHierarchyEdge, type MetaOperationGrant, type MetaResumableEdgeInput, type MetaResumablePageResult } from './ads-read-contract';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import { discoverMetaGraphAdAccounts, type MetaGraphNormalizedAccount } from './meta-graph-hybrid';
 import { DEFAULT_META_INSIGHTS_MAX_PAGES, enrichMetaInsightsWithCampaigns, indexMetaCampaignMetadata } from './meta-insights-enrichment';
@@ -69,6 +59,8 @@ export interface SyncMetaInsightsInput {
   readonly limit?: number; readonly pageSize?: number; readonly maxPages?: number; readonly cursor?: string | null;
   readonly level?: 'account' | 'campaign' | 'adset' | 'ad'; readonly actionReportTime?: 'conversion' | 'impression' | 'mixed';
   readonly useUnifiedAttributionSetting?: boolean;
+  readonly syncWindowDays?: number;
+  readonly timeRange?: { readonly since: string; readonly until: string };
 }
 export interface CreateMetaAsyncReportTaskInput {
   readonly grantedOperations?: readonly MetaOperationGrant[]; readonly level: 'account' | 'campaign' | 'adset' | 'ad';
@@ -302,7 +294,16 @@ export class MetaSystemUserConnectorService {
     const maxPages = this.validateIntRange(input.maxPages ?? DEFAULT_META_INSIGHTS_MAX_PAGES, 1, MAX_RESUMABLE_PAGES, 'maxPages');
     const { connection, lease, baseUrl } = await this.prepareLease(actor, connectionId, 'sync', executionMode);
     const semantics = buildSemantics(input);
-    const insightsUrl = this.buildEdgeUrl(baseUrl, connection.pageId, { edge: 'insights', level: input.level ?? 'campaign', actionReportTime: input.actionReportTime, useUnifiedAttributionSetting: input.useUnifiedAttributionSetting }, pageSize, semantics.apiVersion);
+    const effectiveTimeRange = input.timeRange ?? (input.syncWindowDays !== undefined
+      ? (() => {
+          const until = subtractIsoDays(this.now().toISOString().slice(0, 10), 1);
+          return { since: subtractIsoDays(until, Math.max(1, Math.min(365, Math.trunc(input.syncWindowDays))) - 1), until };
+        })()
+      : undefined);
+    const insightsUrl = this.buildEdgeUrl(baseUrl, connection.pageId, {
+      edge: 'insights', level: input.level ?? 'campaign', actionReportTime: input.actionReportTime,
+      useUnifiedAttributionSetting: input.useUnifiedAttributionSetting, ...(effectiveTimeRange ? { timeRange: effectiveTimeRange } : {}),
+    }, pageSize, semantics.apiVersion);
     const insightsResult = await this.runPaginatedEdge(baseUrl, insightsUrl, lease.bundle.systemUserToken, 'insights', maxPages, input.cursor ?? null, semantics);
 
     let rows: unknown[] = insightsResult.rows as unknown[];
@@ -447,9 +448,7 @@ export class MetaSystemUserConnectorService {
     if (typeof businessId !== 'string' || !BUSINESS_ID_RE.test(businessId.trim())) throw new MetaSystemUserConnectorError('INPUT_INVALID', 400, 'businessId must be a valid identifier');
     return businessId.trim();
   }
-  private validateConnectionId(connectionId: unknown): void {
-    if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new MetaSystemUserConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID');
-  }
+  private validateConnectionId(connectionId: unknown): void { if (typeof connectionId !== 'string' || !UUID_RE.test(connectionId)) throw new MetaSystemUserConnectorError('INPUT_INVALID', 400, 'connectionId must be a valid UUID'); }
   private async callSource<T>(fn: () => Promise<T>): Promise<T> {
     try { return await fn(); } catch (error) {
       const mapped = error instanceof SourceIntegrationError ? SOURCE_ERROR_MAP[error.code] : undefined;
@@ -457,10 +456,7 @@ export class MetaSystemUserConnectorService {
       throw new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 503);
     }
   }
-  private mapBrokerError(error: unknown): MetaSystemUserConnectorError {
-    const mapped = error instanceof CredentialBrokerError ? BROKER_ERROR_MAP[error.code] : undefined;
-    return mapped ? new MetaSystemUserConnectorError(mapped[0], mapped[1]) : new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 503);
-  }
+  private mapBrokerError(error: unknown): MetaSystemUserConnectorError { const mapped = error instanceof CredentialBrokerError ? BROKER_ERROR_MAP[error.code] : undefined; return mapped ? new MetaSystemUserConnectorError(mapped[0], mapped[1]) : new MetaSystemUserConnectorError('PROVIDER_UNAVAILABLE', 503); }
   private connectionResult(connectionId: string, adAccountId: string, accountName: string | null, currency: string | null, credentialVersion: number, status: 'active' | 'revoked', executionMode: Exclude<ProviderExecutionMode, 'disabled'>, liveBindingRecorded: boolean, validatedAt: string): MetaSystemUserConnectionResult {
     return { connectionId, provider: 'meta-ads', connectorId: META_SYSTEM_USER_CONNECTOR_ID, authStrategy: 'system-user-token', adAccountId, accountName, currency, credentialVersion, status, executionMode, liveBindingRecorded, validatedAt };
   }
@@ -474,18 +470,23 @@ export class MetaSystemUserSyncHandler implements ConnectorSyncHandler {
     const meta = await this.broker.inspect(ctx, connection.id);
     return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'system-user-token';
   }
-  async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
+  async execute(ctx: AuthContext, connection: SourceConnection, request?: ConnectorSyncDispatchRequest): Promise<ConnectorSyncDispatchOutcome> {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
-      const synced = await this.connector.syncInsights(ctx, connection.id);
+      const timeRange = request?.sinceDate && request?.untilDate ? { since: request.sinceDate, until: request.untilDate } : undefined;
+      const synced = await this.connector.syncInsights(ctx, connection.id, {
+        ...(request?.syncWindowDays !== undefined ? { syncWindowDays: request.syncWindowDays } : {}),
+        ...(timeRange ? { timeRange } : {}), ...(request?.continuationCursor ? { cursor: request.continuationCursor } : {}),
+      });
       const p = synced.persistence;
-      const state = p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED' : p.syncOutcome === 'partial_persistence' || synced.hasMore ? 'PARTIAL' : 'COMPLETED';
-      const mappedCompleteness: IntegrationSyncCompleteness = synced.completeness === 'PARTIAL_RESUMABLE' ? 'PARTIAL' : synced.completeness;
+      const isPartial = p.syncOutcome === 'partial_persistence' || synced.hasMore || synced.completeness === 'PARTIAL_RESUMABLE';
+      const state = p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED' : isPartial ? 'PARTIAL' : 'COMPLETED';
+      const mappedCompleteness: IntegrationSyncCompleteness = isPartial ? 'PARTIAL' : synced.completeness;
       return {
-        connectorId: this.connectorId, state, recordsAcquired: synced.insightsCount,
+        connectorId: this.connectorId, state, recordsAcquired: synced.insightsCount, truncated: isPartial,
         counts: { pagesProcessed: synced.pagesProcessed, recordsAcquired: synced.insightsCount, recordsPersisted: p.recordsPersisted, newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords },
-        completeness: mappedCompleteness, credentialVersion: meta?.credentialVersion ?? null,
-        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark, nextAction: formatAdsSyncNextAction('Meta Ads System User', p),
+        completeness: mappedCompleteness, credentialVersion: meta?.credentialVersion ?? null, syncOutcome: synced.syncOutcome,
+        cursorWatermark: synced.cursorWatermark, continuationCursor: synced.nextCursor, nextAction: formatAdsSyncNextAction('Meta Ads System User', p),
       };
     } catch (error) {
       const mapped = error instanceof MetaSystemUserConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;

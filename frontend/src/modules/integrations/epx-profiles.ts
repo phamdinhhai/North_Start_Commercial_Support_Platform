@@ -23,11 +23,13 @@ export type ConnectionHealthState =
   | 'needs_setup'
   | 'authenticating'
   | 'needs_authorization'
+  | 'authenticated'
   | 'not_synced'
   | 'local_config'
   | 'connected'
   | 'syncing'
   | 'paused'
+  | 'pending_approval'
   | 'needs_reauthorization'
   | 'partial_sync'
   | 'incomplete_data'
@@ -85,13 +87,15 @@ export const CONNECTION_HEALTH_LABELS: Readonly<Record<ConnectionHealthState, st
   needs_setup: 'Cần thiết lập',
   authenticating: 'Đang xác thực',
   needs_authorization: 'Cần cấp quyền',
-  not_synced: 'Chưa đồng bộ',
-  local_config: 'Cấu hình cục bộ',
-  connected: 'Đang hoạt động',
-  syncing: 'Đang đồng bộ',
+  authenticated: 'Đã xác thực',
+  not_synced: 'Đã xác thực · Chưa đồng bộ',
+  local_config: 'Dữ liệu mẫu (Synthetic)',
+  connected: 'Hoàn tất',
+  syncing: 'Đang chạy',
   paused: 'Tạm dừng',
-  needs_reauthorization: 'Cần xác thực lại',
-  partial_sync: 'Đồng bộ một phần',
+  pending_approval: 'Chờ phê duyệt',
+  needs_reauthorization: 'Cần kết nối lại',
+  partial_sync: 'Đồng bộ một phần · Có thể tiếp tục (PARTIAL)',
   incomplete_data: 'Dữ liệu chưa đầy đủ',
   connection_failed: 'Không thể kết nối',
   disconnected: 'Đã ngắt kết nối',
@@ -196,19 +200,19 @@ export const EPX_PROVIDER_CAPABILITIES: Readonly<Record<string, readonly EpxBusi
 };
 
 export const EPX_METHOD_BUSINESS_LABELS: Readonly<Record<string, { readonly label: string; readonly badge: string; readonly summary: string }>> = {
-  'pancake-page-token-api': { label: 'Tài khoản Pancake (User Access Token)', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập mã tài khoản Pancake để tự động khám phá và chọn nhiều Trang cần đồng bộ.' },
-  'pancake-remote-mcp': { label: 'Dịch vụ Pancake Chat chính thức', badge: 'Dịch vụ chính thức', summary: 'Kết nối dịch vụ Pancake Chat chính thức với quyền đọc hội thoại.' },
-  'pancake-pos-api': { label: 'API Key cửa hàng Pancake POS', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập API Key để khám phá và đồng bộ đơn hàng cửa hàng Pancake POS.' },
-  'pancake-pos-mcp': { label: 'Dịch vụ Pancake POS chính thức', badge: 'Dịch vụ chính thức', summary: 'Đọc dữ liệu đơn hàng qua dịch vụ chính thức của Pancake POS.' },
-  'meta-ads-oauth': { label: 'Đăng nhập tài khoản Meta (OAuth)', badge: 'Ứng dụng OAuth doanh nghiệp', summary: 'Cấp quyền qua Meta App doanh nghiệp và chọn nhiều tài khoản quảng cáo cần đồng bộ.' },
-  'meta-system-user-token': { label: 'System User Token (Graph API trực tiếp)', badge: 'Không cần tạo App OAuth', summary: 'Dùng mã truy cập System User từ Meta Business Manager để tự động khám phá và đồng bộ.' },
+  'pancake-page-token-api': { label: 'Pancake Page REST API — pages.fm', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Kết nối trực tiếp Pancake Page REST API tại pages.fm bằng User/Page Access Token để khám phá và đồng bộ nhiều Trang cùng lúc.' },
+  'pancake-remote-mcp': { label: 'Pancake Remote MCP — mcp.pancake.biz', badge: 'MCP chính thức · Không hỗ trợ DCR', summary: 'Kết nối Pancake Remote MCP tại mcp.pancake.biz (OAuth cấu hình sẵn hoặc mã truy cập chỉ đọc) để đọc hội thoại Fanpage.' },
+  'pancake-pos-api': { label: 'Pancake POS REST API (API Key)', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Nhập API Key cửa hàng để khám phá và đồng bộ quan sát đơn hàng Pancake POS.' },
+  'pancake-pos-mcp': { label: 'Pancake POS Remote MCP — mcp-pos.pancake.biz', badge: 'MCP chính thức', summary: 'Đọc dữ liệu đơn hàng qua giao thức Pancake POS Remote MCP chính thức.' },
+  'meta-ads-oauth': { label: 'Meta Ads OAuth (Ứng dụng doanh nghiệp)', badge: 'Ứng dụng OAuth doanh nghiệp', summary: 'Cấp quyền qua Meta App doanh nghiệp và chọn nhiều tài khoản quảng cáo cần đồng bộ.' },
+  'meta-system-user-token': { label: 'Meta Graph API trực tiếp — System User Token', badge: 'Khuyến nghị · System User Graph trực tiếp', summary: 'Dùng System User Token từ Meta Business Manager để gọi trực tiếp Meta Graph API, tự động khám phá và đồng bộ Tài khoản quảng cáo.' },
   'meta-lead-ads-oauth': { label: 'Đăng nhập Meta (Lead Forms)', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc biểu mẫu Lead Ads để đưa khách tiềm năng vào CRM.' },
-  'meta-ads-mcp': { label: 'Meta Business (System User Token)', badge: 'Khuyến nghị · Chỉ đọc', summary: 'Kết nối bằng System User Token chỉ đọc để tự động khám phá và chọn nhiều Tài khoản quảng cáo.' },
+  'meta-ads-mcp': { label: 'Meta Ads MCP chính thức — qua mcp.facebook.com/ads', badge: 'MCP chính thức · Chỉ đọc', summary: 'Kết nối qua Meta Ads MCP chính thức tại mcp.facebook.com/ads (không phải Graph API trực tiếp bằng System User Token).' },
   'google-ads-oauth': { label: 'Đăng nhập tài khoản Google Ads', badge: 'Khuyến nghị · Không cần Developer Token', summary: 'Cấp quyền đọc tài khoản Google Ads và khám phá danh sách tài khoản trực thuộc.' },
   'google-ads-service-account': { label: 'Kết nối tài khoản dịch vụ (Service Account)', badge: 'Không cần App OAuth', summary: 'Sử dụng Service Account GCP được cấp quyền trên Google Ads Manager.' },
   'google-ads-mcp': { label: 'Dịch vụ Google Ads tự triển khai', badge: 'Tự triển khai (Quản trị viên)', summary: 'Kết nối dịch vụ Google Ads do tổ chức tự triển khai qua HTTPS nội bộ được phê duyệt.' },
-  'tiktok-ads-mcp': { label: 'Đăng nhập nhanh TikTok for Business', badge: 'Khuyến nghị · 1 chạm', summary: 'Đăng nhập 1 chạm để tự động khám phá và chọn nhiều tài khoản nhà quảng cáo TikTok.' },
-  'tiktok-ads-oauth': { label: 'Đăng nhập tài khoản TikTok Business (OAuth App)', badge: 'Ứng dụng doanh nghiệp', summary: 'Dùng ứng dụng TikTok Marketing API của doanh nghiệp để ủy quyền tài khoản nhà quảng cáo.' },
+  'tiktok-ads-mcp': { label: 'TikTok Ads MCP (Official Remote MCP OAuth)', badge: 'Khuyến nghị · OAuth 1 chạm', summary: 'Kết nối qua TikTok Official Remote MCP OAuth để tự động khám phá và chọn nhiều tài khoản Advertiser.' },
+  'tiktok-ads-oauth': { label: 'TikTok Business API v1.3 (OAuth App)', badge: 'Business API v1.3', summary: 'Ủy quyền qua ứng dụng TikTok Business API v1.3 của doanh nghiệp (Client ID & Client Secret) để đọc báo cáo Advertiser.' },
   'zalo-oa-oauth': { label: 'Đăng nhập Zalo Official Account', badge: 'Khuyến nghị', summary: 'Cấp quyền đọc hội thoại và sự kiện từ Zalo OA doanh nghiệp.' },
   'zalo-personal-companion': { label: 'Ghép nối ứng dụng cục bộ trên máy trạm', badge: 'Giới hạn chính sách', summary: 'Chạy trên máy trạm được phê duyệt riêng; không thu thập mật khẩu cá nhân.' },
   'hubspot-private-app': { label: 'Sử dụng Private App Token', badge: 'Tùy chọn · Hoãn', summary: 'Kết nối một chiều để đối chiếu hoặc di trú dữ liệu từ HubSpot.' },

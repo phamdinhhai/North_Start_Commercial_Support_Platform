@@ -226,7 +226,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     expect(calls[2]).toContain('/api/v1/pages/page-fallback-1/conversations');
   });
 
-  it('caps thread message fetches to top 10 conversations in a batch', async () => {
+  it('fetches thread messages for all 15 conversations in a batch without silently dropping #11..15', async () => {
     const { service: source } = makeSource();
     let threadCalls = 0;
     let convCalls = 0;
@@ -267,8 +267,7 @@ describe('PancakeTokenConnectorService page discovery, dual-token, and bounded t
     });
     const synced = await connector.syncConversations(adminCtx, CONNECTION_ID, { limit: 15 });
     expect(synced.fetchedConversations).toBe(15);
-    expect(threadCalls).toBe(10);
-    // PAN01: only threads whose dedicated /messages history was actually fetched produce canonical receipts (no fabricated snippet fallbacks).
-    expect(synced.acquiredReceipts).toBe(10);
+    expect(threadCalls).toBe(15);
+    expect(synced.acquiredReceipts).toBe(15);
   });
 });

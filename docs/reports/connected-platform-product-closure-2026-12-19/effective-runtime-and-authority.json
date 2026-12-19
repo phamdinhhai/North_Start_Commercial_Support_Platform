@@ -1,0 +1,162 @@
+{
+  "schemaVersion": "1.0",
+  "capturedAt": "2026-12-19T11:51:01Z",
+  "purpose": "CP-UAT-00 sanitized reconciliation of effective Owner UAT runtime, provenance, credential metadata, and Owner Gate authority",
+  "redactionStatement": "Zero secrets, zero JWTs, zero ciphertexts, zero raw PII, zero customer conversation bodies, and zero raw external credentials included.",
+  "gitAndBuildIdentity": {
+    "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
+    "branch": "candidate/unified-runtime-closure",
+    "remoteHeadSha": "5aff936559a17a2db9b9789343ef0bae8a71f3da",
+    "effectiveBackendBuildSha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+    "effectiveFrontendBuildSha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+    "frontendIndexHtmlSha256": "42634ddf3df299865f2bebb65281ba03d9d36d7dcaec7f832266d7a4b96055bc",
+    "migrationsCount": 77,
+    "migrationHead": "095_proposal_integrity_and_dispatch",
+    "migrationsManifestSha256": "4222cb3210eb804e0cb252b8b24d3b958cde7bbc0b5edb5007011d68bc16c95e",
+    "hostedCiRunId": 50455472634,
+    "hostedCiResult": "4/4 SUCCESS",
+    "workingTreeStatus": "clean tracked tree; single untracked owner archive docs/program.zip"
+  },
+  "effectiveRuntimeProcess": {
+    "taskId": "d5e9c2c4-d884-4460-9910-ea92db41379e/task-14396",
+    "launcherScript": "C:/Users/admin/AppData/Local/NorthStart/start-local-full-live.mjs",
+    "launcherProvenance": "Started on 2026-12-19T09:00:33Z in direct response to Owner instruction #79 requesting all local modules/feature groups unlocked on :3500; superseded the prior synthetic-only start-owner-uat-env.mjs process while reusing isolated DB north_start_owner_uat.",
+    "listeners": {
+      "appOrigin": "http://127.0.0.1:3500",
+      "appEntry": "http://127.0.0.1:3500/v1/app/",
+      "localOidcIdp": "http://127.0.0.1:3501 (loopback-only 5-role picker; NOT exposed externally)"
+    },
+    "effectiveModes": {
+      "DEPLOYMENT_MODE": "local",
+      "NODE_ENV": "development",
+      "PILOT_STORE_MODE": "postgres",
+      "AUTH_MODE": "oidc",
+      "AUTH_DEV_UNSIGNED_TOKENS": false,
+      "NORTH_START_CAPABILITY_PROFILE": "full (all 7 capability groups enabled)",
+      "PROVIDER_EXECUTION_MODE": "live",
+      "MODEL_PROVIDER_MODE": "disabled (unset; external hosted AI remains disabled, $0 spend)",
+      "KNOWLEDGE_ENABLED": true,
+      "KNOWLEDGE_ALLOW_REAL_DOCUMENTS": true,
+      "DISTRIBUTION_ENABLED": true,
+      "ATTENTION_ENABLED": true,
+      "WORKFLOW_AUTOMATION_WORKER_ENABLED": true,
+      "ASSERTION_DELIVERY_ENABLED": true,
+      "SOURCE_INTEGRATION_SYNTHETIC_ENABLED": false,
+      "EXTERNAL_OAUTH_FIXTURE_ENABLED": false
+    },
+    "databaseIdentity": {
+      "container": "ns-unified-qa-pg",
+      "host": "127.0.0.1",
+      "port": 55501,
+      "database": "north_start_owner_uat",
+      "workspaceId": "owner-uat-unified",
+      "schemaHead": "095_proposal_integrity_and_dispatch",
+      "isolatedFromOperationalDb": true
+    },
+    "tenantAndRoleMapping": [
+      { "subject": "uat-admin", "workspaceId": "owner-uat-unified", "role": "admin" },
+      { "subject": "uat-manager", "workspaceId": "owner-uat-unified", "role": "manager" },
+      { "subject": "uat-marketing", "workspaceId": "owner-uat-unified", "role": "manager" },
+      { "subject": "uat-sales", "workspaceId": "owner-uat-unified", "role": "sales" },
+      { "subject": "uat-customer-service", "workspaceId": "owner-uat-unified", "role": "sales" }
+    ],
+    "workersSchedulesAndOutbox": {
+      "standaloneSyncWorkerRunning": false,
+      "integrationSyncScheduleRows": 0,
+      "adaptiveAcquisitionJobRows": 0,
+      "adaptiveKillSwitchRows": 0,
+      "workflowAutomationWorkerInProcess": true
+    }
+  },
+  "credentialCustodyMetadata": {
+    "custodyKeyLocation": "C:/Users/admin/AppData/Local/NorthStart/local-full-live-keys.json (outside git repository, AES-256-GCM)",
+    "activeConnectorCredentialsSummary": [
+      {
+        "connectorId": "pancake-page-token-api",
+        "authStrategy": "page-access-token",
+        "state": "active",
+        "credentialVersion": 1,
+        "count": 3,
+        "allowedCapabilities": ["read", "validate", "sync"],
+        "allowedExecutionModes": ["live"],
+        "hasExpiry": false
+      },
+      {
+        "connectorId": "meta-ads-mcp",
+        "authStrategy": "mcp-token",
+        "state": "active",
+        "credentialVersion": 1,
+        "count": 7,
+        "allowedCapabilities": ["read", "validate", "sync"],
+        "allowedExecutionModes": ["live"],
+        "hasExpiry": false
+      },
+      {
+        "connectorId": "tiktok-ads-mcp",
+        "authStrategy": "mcp-token",
+        "state": "active",
+        "credentialVersion": 1,
+        "count": 8,
+        "allowedCapabilities": ["read", "validate", "sync"],
+        "allowedExecutionModes": ["live"],
+        "hasExpiry": false
+      }
+    ],
+    "oauthExchangedGrantsSummary": [
+      { "connectorId": "pancake-page-token-api", "grantKind": "mcp-oauth", "executionMode": "live", "status": "pending", "version": 1, "hasTokenExpiry": false },
+      { "connectorId": "meta-ads-mcp", "grantKind": "mcp-oauth", "executionMode": "live", "status": "pending", "version": 1, "hasTokenExpiry": false },
+      { "connectorId": "tiktok-ads-mcp", "grantKind": "mcp-oauth", "executionMode": "live", "status": "pending", "version": 4, "hasTokenExpiry": true },
+      { "connectorId": "tiktok-ads-mcp", "grantKind": "mcp-oauth", "executionMode": "live", "status": "pending", "version": 3, "hasTokenExpiry": true }
+    ]
+  },
+  "driftAndGovernanceReconciliation": {
+    "comparedAgainst": [
+      "docs/program/OWNER_UAT_GUIDE.md",
+      "docs/program/CURRENT_CHECKPOINT.md",
+      "docs/program/OWNER_DECISION_QUEUE.json"
+    ],
+    "confirmedRuntimeDrift": [
+      {
+        "id": "DRIFT-01",
+        "severity": "HIGH",
+        "summary": "OWNER_UAT_GUIDE.md documented synthetic-only mode (PROVIDER_EXECUTION_MODE=disabled); Owner request #79 later requested enabling live local modules on :3500 without separating north_start_owner_uat from prior synthetic seed rows.",
+        "impact": "Live data from 18 owner-connected external resources (3 Pancake pages, 7 Meta Ads accounts, 8 TikTok Ads accounts) now coexists in north_start_owner_uat with synthetic seed rows (1 pancake-synthetic connection, 117 synthetic receipts, 4 synthetic ads_reporting_observation rows, 3 synthetic crm_customers)."
+      },
+      {
+        "id": "DRIFT-02",
+        "severity": "HIGH",
+        "summary": "Real credentials and live synced business data currently reside behind a loopback-only local 5-role picker IdP (:3501) rather than a dedicated Keycloak/separately authenticated qualification workspace.",
+        "mitigation": "Listener remains strictly bound to 127.0.0.1; zero recurring sync schedules (0 rows) and zero external writes are active; no data is sent to hosted AI (MODEL_PROVIDER_MODE disabled). Qualification of live data must move to a separately authenticated workspace/runtime once Owner gates are decided; existing DB data and credentials are preserved untouched."
+      },
+      {
+        "id": "DRIFT-03",
+        "severity": "HIGH",
+        "summary": "Zero adaptive_acquisition_grant rows exist for the 18 live connections because UI onboarding invoked AccountFirstIntegrationService -> legacy IntegrationSyncService -> CompositeConnectorSyncDispatcher, bypassing AdaptiveConnectorDispatcherService and grant enforcement.",
+        "mitigation": "No automated retries or recurring schedules exist (integration_sync_schedule = 0, adaptive_acquisition_job = 0). Wave B unifies execution authority and enforces data-origin separation and explicit scope boundaries."
+      }
+    ],
+    "ownerDecisionGatesPreserved": {
+      "totalGates": 17,
+      "allStatus": "HOLD",
+      "decisionRef": null,
+      "incidentCred20261217Mcp01": "OPEN/HOLD (O-CRED) — issuer-side revocation/rotation tracked independently; new OAuth login does NOT prove old token revoked.",
+      "protectedBaselinesUntouched": {
+        "commercialStable3000": "b426fba4e8f5989462d49d9f51e4985c0748d284 (schema 070) — untouched",
+        "operationalPostgres55460": "127.0.0.1:55460/north_start_op — untouched",
+        "aiLab3100": "untouched",
+        "protectedBranchMain": "untouched"
+      }
+    }
+  },
+  "networkCallLedgerSummary": {
+    "source": "daemon task-14396 live telemetry (sanitized counts only)",
+    "totalLiveSyncJobsExecuted": 18,
+    "byProvider": {
+      "pancake": { "jobs": 3, "state": "COMPLETED", "completeness": "UNKNOWN", "pagesProcessed": 3, "recordsAcquiredReported": 60, "recordsPersisted": 477 },
+      "meta-ads": { "jobs": 7, "state": "COMPLETED", "completeness": "UNKNOWN", "pagesProcessed": 8, "recordsAcquired": 54, "recordsPersisted": 54 },
+      "tiktok-ads": { "jobs": 8, "state": "COMPLETED", "completeness": "UNKNOWN", "pagesProcessed": 34, "recordsAcquired": 2080, "recordsPersisted": 2080 }
+    },
+    "externalWritesExecuted": 0,
+    "hostedLlmCallsExecuted": 0
+  }
+}

@@ -10,7 +10,7 @@
  */
 
 import { isDeepStrictEqual } from 'node:util';
-import type { AdsReportingProvider, AdsReportingStore } from '../../ports/ads-reporting';
+import type { AdsEntityMetadataInput, AdsMetadataEntityLevel, AdsReportingProvider, AdsReportingStore } from '../../ports/ads-reporting';
 import type {
   ConnectorCheckpointKey,
   ConnectorCheckpointLease,
@@ -196,6 +196,45 @@ export class AdsConnectorDestinationBridge {
     let failedRecords = 0;
     let reauthRequired = false;
     let maxPeriodEnd: string | null = null;
+    const metadataEntries = new Map<string, AdsEntityMetadataInput>();
+
+    const collectMeta = (parsed: ParsedReportingRow) => {
+      const p = parsed.provenance;
+      const d = parsed.input.dimensions;
+      const rawLevel = String(d.entityLevel ?? 'campaign').toLowerCase();
+      const entityLevel: AdsMetadataEntityLevel = rawLevel === 'ad_set' || rawLevel === 'adset' ? 'ad_set'
+        : rawLevel === 'adgroup' || rawLevel === 'ad_group' ? 'adgroup'
+          : rawLevel === 'ad' ? 'ad' : rawLevel === 'account' ? 'account' : 'campaign';
+      const entityId = parsed.input.nativeResourceId.split('/').pop() || parsed.input.nativeResourceId;
+      const entityName = entityLevel === 'ad_set' || entityLevel === 'adgroup'
+        ? (typeof p.adsetName === 'string' ? p.adsetName : null)
+        : entityLevel === 'ad'
+          ? (typeof p.adName === 'string' ? p.adName : null)
+          : (typeof p.campaignName === 'string' ? p.campaignName : null);
+      const status = typeof p.campaignStatus === 'string' ? p.campaignStatus : null;
+      const objective = typeof p.objective === 'string' ? p.objective : null;
+      const campaignType = typeof p.campaignType === 'string' ? p.campaignType : null;
+      const parentEntityId = typeof d.parentEntityId === 'string' ? d.parentEntityId : (typeof p.parentEntityId === 'string' ? p.parentEntityId : null);
+      if (!entityName && !status && !objective && !campaignType && !parentEntityId) return;
+      const key = `${parsed.input.provider}:${parsed.input.advertiserScope}:${entityLevel}:${entityId}`;
+      metadataEntries.set(key, {
+        workspaceId: parsed.input.workspaceId,
+        provider: parsed.input.provider,
+        advertiserScope: parsed.input.advertiserScope,
+        entityLevel,
+        entityId,
+        nativeResourceId: parsed.input.nativeResourceId,
+        parentEntityId,
+        campaignId: entityLevel === 'campaign' ? entityId : parentEntityId,
+        entityName,
+        status,
+        objective,
+        campaignType,
+        currency: parsed.input.currency,
+        accountTimezone: parsed.input.accountTimezone,
+        sourceUpdatedAt: ctx.syncedAt,
+      });
+    };
 
     for (const parsed of parsedRows) {
       try {
@@ -207,6 +246,7 @@ export class AdsConnectorDestinationBridge {
           if (admission.revised) revisedObservations += 1;
           if (admission.contextConflict) contextConflicts += 1;
           if (maxPeriodEnd === null || parsed.input.periodEnd > maxPeriodEnd) maxPeriodEnd = parsed.input.periodEnd;
+          collectMeta(parsed);
           continue;
         }
         const observation = await this.store.record(parsed.input);
@@ -225,9 +265,18 @@ export class AdsConnectorDestinationBridge {
           newlyAdmitted += 1;
         }
         if (maxPeriodEnd === null || parsed.input.periodEnd > maxPeriodEnd) maxPeriodEnd = parsed.input.periodEnd;
+        collectMeta(parsed);
       } catch (error) {
         failedRecords += 1;
         if (isAuthFenceError(error)) reauthRequired = true;
+      }
+    }
+
+    if (metadataEntries.size > 0 && typeof this.store.upsertEntityMetadata === 'function') {
+      try {
+        await this.store.upsertEntityMetadata([...metadataEntries.values()]);
+      } catch {
+        // Metadata cache upsert is best-effort and must not invalidate persisted canonical observations.
       }
     }
 

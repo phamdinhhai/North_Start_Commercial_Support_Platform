@@ -5,7 +5,7 @@ import type {
   AdaptiveConnectorDispatchResult, AdaptiveGovernanceStorePort, CrossRouteReconcilerPort,
 } from '../../ports/adaptive-runtime-ports';
 import type {
-  ApiKeyBundle, CredentialBrokerPort, OAuth2CredentialBundle, PageAccessTokenBundle, SystemUserTokenBundle,
+  ApiKeyBundle, CredentialBrokerPort, McpTokenBundle, OAuth2CredentialBundle, PageAccessTokenBundle, SystemUserTokenBundle,
 } from '../../ports/connector-credential-bundle';
 import type { SourceIntegrationStore } from '../../ports/source-observation';
 import type { AdsReportingStore } from '../../ports/ads-reporting';
@@ -153,21 +153,23 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
       throw new DurableAdaptiveError('LIVE_CREDENTIAL_REQUIRED', 403, 'Server-side credential broker is required for live_authorized dispatch');
     }
     const candidatesByProvider: Record<'pancake' | 'meta-ads' | 'tiktok-ads', readonly string[]> = {
-      pancake: ['pancake-page-token-api'], 'meta-ads': ['meta-system-user-token', 'meta-ads-oauth'], 'tiktok-ads': ['tiktok-ads-oauth'],
+      pancake: ['pancake-page-token-api', 'pancake-remote-mcp'],
+      'meta-ads': ['meta-system-user-token', 'meta-ads-oauth', 'meta-ads-mcp'],
+      'tiktok-ads': ['tiktok-ads-oauth', 'tiktok-ads-mcp'],
     };
     for (const connectorId of candidatesByProvider[route.provider as 'pancake' | 'meta-ads' | 'tiktok-ads'] ?? []) {
       try {
-        const { bundle } = await this.credentialBroker.resolve<PageAccessTokenBundle | ApiKeyBundle | SystemUserTokenBundle | OAuth2CredentialBundle>({
+        const { bundle } = await this.credentialBroker.resolve<PageAccessTokenBundle | ApiKeyBundle | McpTokenBundle | SystemUserTokenBundle | OAuth2CredentialBundle>({
           workspaceId, connectionId, connectorId, resourceId: route.accountOrResource, capability: 'sync', executionMode: 'live', connectionStatus: 'active',
         });
         if (route.provider === 'pancake') {
-          const tok = bundle.strategy === 'page-access-token' ? bundle.pageAccessToken : bundle.strategy === 'api-key' ? bundle.apiKey : undefined;
+          const tok = bundle.strategy === 'page-access-token' ? bundle.pageAccessToken : bundle.strategy === 'mcp-token' ? bundle.mcpToken : bundle.strategy === 'api-key' ? bundle.apiKey : undefined;
           if (tok) return { pancakePageAccessToken: tok };
         } else if (route.provider === 'meta-ads') {
-          const tok = bundle.strategy === 'system-user-token' ? bundle.systemUserToken : bundle.strategy === 'oauth2-bundle' ? bundle.accessToken : undefined;
+          const tok = bundle.strategy === 'system-user-token' ? bundle.systemUserToken : bundle.strategy === 'oauth2-bundle' ? bundle.accessToken : bundle.strategy === 'mcp-token' ? bundle.mcpToken : undefined;
           if (tok) return { metaAccessToken: tok };
         } else if (route.provider === 'tiktok-ads') {
-          const tok = bundle.strategy === 'oauth2-bundle' ? bundle.accessToken : bundle.strategy === 'api-key' ? bundle.apiKey : undefined;
+          const tok = bundle.strategy === 'oauth2-bundle' ? bundle.accessToken : bundle.strategy === 'mcp-token' ? bundle.mcpToken : bundle.strategy === 'api-key' ? bundle.apiKey : undefined;
           if (tok) return { tiktokAccessToken: tok };
         }
       } catch { continue; }
@@ -383,7 +385,7 @@ export class AdaptiveConnectorDispatcherService implements AdaptiveConnectorDisp
 
     return dispatchNativeAdsAcquisition({
       actor, route, connectionId: input.connectionId, workerId: input.workerId,
-      baseOrigin, executionMode: input.executionMode,
+      baseOrigin, executionMode: input.executionMode, metaApiVersion: 'v25.0',
       accessToken: route.provider === 'meta-ads' ? liveCred.metaAccessToken : liveCred.tiktokAccessToken,
       partitionStart: effectivePartitionStart, partitionEnd: effectivePartitionEnd,
       includeHierarchyEdges: requestedEdges.length > 0 ? requestedEdges : undefined,

@@ -12,11 +12,17 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import type { PostgresService } from '../postgres/postgres.service';
-import type {
-  PancakeChatWebhookAdmissionStore,
-  PancakeChatWebhookAtomicResult,
-  PancakeChatWebhookBinding,
-  PancakeChatWebhookDurableRecord,
+import {
+  PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+  PANCAKE_CHAT_WEBHOOK_EVENTS,
+  PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
+  type PancakeChatWebhookAdmissionStore,
+  type PancakeChatWebhookAtomicResult,
+  type PancakeChatWebhookBinding,
+  type PancakeChatWebhookBindingStatus,
+  type PancakeChatWebhookBindingSummary,
+  type PancakeChatWebhookDurableRecord,
+  type PancakeChatWebhookEventType,
 } from '../../ports/pancake-webhook';
 
 export interface WebhookSuspensionHealth {
@@ -27,50 +33,227 @@ export interface WebhookSuspensionHealth {
   readonly suspensionRisk: 'healthy' | 'elevated' | 'critical_auto_suspend_imminent';
 }
 
+export function hashWebhookCallbackSecret(secret: string): string {
+  return createHash('sha256').update(secret, 'utf8').digest('hex');
+}
+
+interface BindingDbRow {
+  readonly workspace_id: string;
+  readonly connection_id: string;
+  readonly page_id: string;
+  readonly callback_secret_hash: string;
+  readonly allowed_source_ips: readonly string[] | null;
+  readonly subscribed_events: readonly string[] | null;
+  readonly status: PancakeChatWebhookBindingStatus;
+  readonly created_by: string | null;
+  readonly created_at: Date | string;
+  readonly updated_at: Date | string;
+  readonly revoked_at: Date | string | null;
+}
+
+function rowToBinding(r: BindingDbRow): PancakeChatWebhookBinding {
+  const allowedIps = Array.isArray(r.allowed_source_ips) && r.allowed_source_ips.length > 0
+    ? [...r.allowed_source_ips]
+    : [PANCAKE_CHAT_OFFICIAL_SOURCE_IP];
+  const events = Array.isArray(r.subscribed_events) && r.subscribed_events.length > 0
+    ? (r.subscribed_events as PancakeChatWebhookEventType[])
+    : [...PANCAKE_CHAT_WEBHOOK_EVENTS];
+  return Object.freeze({
+    workspaceId: r.workspace_id,
+    connectionId: r.connection_id,
+    boundPageId: r.page_id,
+    callbackSecretHash: r.callback_secret_hash,
+    status: r.status,
+    enforceSourceIpAllowlist: allowedIps.length > 0,
+    allowedSourceIps: Object.freeze(allowedIps),
+    subscribedEvents: Object.freeze(events),
+    createdBy: r.created_by,
+    createdAt: new Date(r.created_at).toISOString(),
+    updatedAt: new Date(r.updated_at).toISOString(),
+    revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
+  });
+}
+
+function rowToSummary(r: BindingDbRow): PancakeChatWebhookBindingSummary {
+  const allowedIps = Array.isArray(r.allowed_source_ips) && r.allowed_source_ips.length > 0
+    ? [...r.allowed_source_ips]
+    : [PANCAKE_CHAT_OFFICIAL_SOURCE_IP];
+  const events = Array.isArray(r.subscribed_events) && r.subscribed_events.length > 0
+    ? (r.subscribed_events as PancakeChatWebhookEventType[])
+    : [...PANCAKE_CHAT_WEBHOOK_EVENTS];
+  return Object.freeze({
+    connectionId: r.connection_id,
+    workspaceId: r.workspace_id,
+    pageId: r.page_id,
+    status: r.status,
+    allowedSourceIps: Object.freeze(allowedIps),
+    subscribedEvents: Object.freeze(events),
+    createdBy: r.created_by,
+    createdAt: new Date(r.created_at).toISOString(),
+    updatedAt: new Date(r.updated_at).toISOString(),
+    revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
+    singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
+  });
+}
+
 export class PgPancakeWebhookAdmissionStore implements PancakeChatWebhookAdmissionStore {
-  private readonly bindings = new Map<string, PancakeChatWebhookBinding>();
+  private readonly fallbackBindings = new Map<string, PancakeChatWebhookBinding>();
   private readonly healthEvents = new Map<string, Array<{ readonly tsMs: number; readonly ok: boolean }>>();
 
   constructor(
-    private readonly db: PostgresService,
+    private readonly db: PostgresService | null,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
   registerBinding(binding: PancakeChatWebhookBinding): void {
-    this.bindings.set(binding.connectionId, Object.freeze({ ...binding }));
+    const normalized: PancakeChatWebhookBinding = {
+      ...binding,
+      ...(binding.callbackPathSecret && !binding.callbackSecretHash
+        ? { callbackSecretHash: hashWebhookCallbackSecret(binding.callbackPathSecret) }
+        : {}),
+    };
+    this.fallbackBindings.set(binding.connectionId, Object.freeze(normalized));
+  }
+
+  async upsertDurableBinding(input: {
+    readonly workspaceId: string;
+    readonly connectionId: string;
+    readonly pageId: string;
+    readonly callbackPathSecret: string;
+    readonly allowedSourceIps?: readonly string[];
+    readonly subscribedEvents?: readonly PancakeChatWebhookEventType[];
+    readonly status?: PancakeChatWebhookBindingStatus;
+    readonly createdBy: string;
+  }): Promise<PancakeChatWebhookBindingSummary> {
+    const secretHash = hashWebhookCallbackSecret(input.callbackPathSecret);
+    const allowedIps = input.allowedSourceIps && input.allowedSourceIps.length > 0
+      ? [...input.allowedSourceIps]
+      : [PANCAKE_CHAT_OFFICIAL_SOURCE_IP];
+    const subscribedEvents = input.subscribedEvents && input.subscribedEvents.length > 0
+      ? [...input.subscribedEvents]
+      : [...PANCAKE_CHAT_WEBHOOK_EVENTS];
+    const status: PancakeChatWebhookBindingStatus = input.status ?? 'active';
+    const nowIso = this.now().toISOString();
+    const revokedAt = status === 'revoked' ? nowIso : null;
+
+    if (!this.db) {
+      this.fallbackBindings.set(input.connectionId, Object.freeze({
+        workspaceId: input.workspaceId, connectionId: input.connectionId, boundPageId: input.pageId,
+        callbackSecretHash: secretHash, status, enforceSourceIpAllowlist: allowedIps.length > 0,
+        allowedSourceIps: Object.freeze(allowedIps), subscribedEvents: Object.freeze(subscribedEvents),
+        createdBy: input.createdBy, createdAt: nowIso, updatedAt: nowIso, revokedAt,
+      }));
+      return Object.freeze({
+        connectionId: input.connectionId, workspaceId: input.workspaceId, pageId: input.pageId, status,
+        allowedSourceIps: Object.freeze(allowedIps), subscribedEvents: Object.freeze(subscribedEvents),
+        createdBy: input.createdBy, createdAt: nowIso, updatedAt: nowIso, revokedAt,
+        singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
+      });
+    }
+
+    const row = (await this.db.query<BindingDbRow>(
+      `INSERT INTO pancake_webhook_binding (
+         workspace_id, connection_id, page_id, callback_secret_hash, allowed_source_ips,
+         subscribed_events, status, created_by, created_at, updated_at, revoked_at
+       ) VALUES ($1,$2::uuid,$3,$4,$5::text[],$6::text[],$7,$8,$9::timestamptz,$9::timestamptz,$10::timestamptz)
+       ON CONFLICT (workspace_id, connection_id) DO UPDATE SET
+         page_id = EXCLUDED.page_id,
+         callback_secret_hash = EXCLUDED.callback_secret_hash,
+         allowed_source_ips = EXCLUDED.allowed_source_ips,
+         subscribed_events = EXCLUDED.subscribed_events,
+         status = EXCLUDED.status,
+         updated_at = EXCLUDED.updated_at,
+         revoked_at = EXCLUDED.revoked_at
+       RETURNING workspace_id, connection_id::text AS connection_id, page_id, callback_secret_hash,
+                 allowed_source_ips, subscribed_events, status, created_by, created_at, updated_at, revoked_at`,
+      [input.workspaceId, input.connectionId, input.pageId, secretHash, allowedIps, subscribedEvents, status, input.createdBy, nowIso, revokedAt],
+    )).rows[0]!;
+    return rowToSummary(row);
+  }
+
+  async listWorkspaceBindings(workspaceId: string): Promise<readonly PancakeChatWebhookBindingSummary[]> {
+    if (!this.db) {
+      return Object.freeze(
+        [...this.fallbackBindings.values()]
+          .filter((b) => b.workspaceId === workspaceId)
+          .map((b) => Object.freeze({
+            connectionId: b.connectionId, workspaceId: b.workspaceId, pageId: b.boundPageId, status: b.status,
+            allowedSourceIps: b.allowedSourceIps ?? [PANCAKE_CHAT_OFFICIAL_SOURCE_IP],
+            subscribedEvents: b.subscribedEvents ?? PANCAKE_CHAT_WEBHOOK_EVENTS,
+            createdBy: b.createdBy ?? null, createdAt: b.createdAt ?? this.now().toISOString(),
+            updatedAt: b.updatedAt ?? this.now().toISOString(), revokedAt: b.revokedAt ?? null,
+            singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
+          })),
+      );
+    }
+    const res = await this.db.query<BindingDbRow>(
+      `SELECT workspace_id, connection_id::text AS connection_id, page_id, callback_secret_hash,
+              allowed_source_ips, subscribed_events, status, created_by, created_at, updated_at, revoked_at
+         FROM pancake_webhook_binding
+        WHERE workspace_id = $1
+        ORDER BY updated_at DESC`,
+      [workspaceId],
+    );
+    return Object.freeze(res.rows.map(rowToSummary));
+  }
+
+  async updateBindingStatus(workspaceId: string, connectionId: string, status: PancakeChatWebhookBindingStatus): Promise<PancakeChatWebhookBindingSummary | null> {
+    const nowIso = this.now().toISOString();
+    const revokedAt = status === 'revoked' ? nowIso : null;
+    if (!this.db) {
+      const existing = this.fallbackBindings.get(connectionId);
+      if (!existing || existing.workspaceId !== workspaceId) return null;
+      const next: PancakeChatWebhookBinding = Object.freeze({ ...existing, status, updatedAt: nowIso, revokedAt });
+      this.fallbackBindings.set(connectionId, next);
+      return Object.freeze({
+        connectionId: next.connectionId, workspaceId: next.workspaceId, pageId: next.boundPageId, status: next.status,
+        allowedSourceIps: next.allowedSourceIps ?? [PANCAKE_CHAT_OFFICIAL_SOURCE_IP],
+        subscribedEvents: next.subscribedEvents ?? PANCAKE_CHAT_WEBHOOK_EVENTS,
+        createdBy: next.createdBy ?? null, createdAt: next.createdAt ?? nowIso, updatedAt: nowIso, revokedAt,
+        singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE,
+      });
+    }
+    const res = await this.db.query<BindingDbRow>(
+      `UPDATE pancake_webhook_binding
+          SET status = $3, updated_at = $4::timestamptz, revoked_at = $5::timestamptz
+        WHERE workspace_id = $1 AND connection_id = $2::uuid
+        RETURNING workspace_id, connection_id::text AS connection_id, page_id, callback_secret_hash,
+                  allowed_source_ips, subscribed_events, status, created_by, created_at, updated_at, revoked_at`,
+      [workspaceId, connectionId, status, nowIso, revokedAt],
+    );
+    return res.rows[0] ? rowToSummary(res.rows[0]) : null;
   }
 
   async getBinding(connectionId: string): Promise<PancakeChatWebhookBinding | null> {
-    const local = this.bindings.get(connectionId);
-    if (local) return local;
-    const row = (await this.db.query<{
-      workspace_id: string; id: string; page_id: string; status: string;
-    }>(
-      `SELECT workspace_id, id::text AS id, page_id, status FROM source_connection WHERE id::text = $1 LIMIT 1`,
+    if (!this.db) return this.fallbackBindings.get(connectionId) ?? null;
+    const row = (await this.db.query<BindingDbRow>(
+      `SELECT workspace_id, connection_id::text AS connection_id, page_id, callback_secret_hash,
+              allowed_source_ips, subscribed_events, status, created_by, created_at, updated_at, revoked_at
+         FROM pancake_webhook_binding
+        WHERE connection_id::text = $1
+        LIMIT 1`,
       [connectionId],
     )).rows[0];
-    if (!row) return null;
-    // DB-only connection without registered per-connection callback secret remains fail-closed.
-    return null;
+    if (row) return rowToBinding(row);
+    // Fallback to in-memory test-registered binding only if not present in DB.
+    return this.fallbackBindings.get(connectionId) ?? null;
   }
 
   async hasRequestId(workspaceId: string, connectionId: string, requestId: string): Promise<boolean> {
+    if (!this.db) return false;
     const key = `pk-wh-req:${connectionId}:${requestId}`;
     const r = await this.db.query<{ found: boolean }>(
-      `SELECT EXISTS(
-         SELECT 1 FROM adaptive_route_receipt
-          WHERE workspace_id=$1 AND canonical_key=$2
-       ) AS found`,
+      `SELECT EXISTS(SELECT 1 FROM adaptive_route_receipt WHERE workspace_id=$1 AND canonical_key=$2) AS found`,
       [workspaceId, key],
     );
     return r.rows[0]?.found === true;
   }
 
   async getConversationVersion(workspaceId: string, connectionId: string, conversationId: string): Promise<number | null> {
+    if (!this.db) return null;
     const key = `pk-wh-conv:${connectionId}:${conversationId}`;
     const r = await this.db.query<{ latest_source_version: string | null }>(
-      `SELECT latest_source_version FROM adaptive_reconciled_record
-        WHERE workspace_id=$1 AND canonical_key=$2`,
+      `SELECT latest_source_version FROM adaptive_reconciled_record WHERE workspace_id=$1 AND canonical_key=$2`,
       [workspaceId, key],
     );
     const raw = r.rows[0]?.latest_source_version;
@@ -84,6 +267,7 @@ export class PgPancakeWebhookAdmissionStore implements PancakeChatWebhookAdmissi
   }
 
   async admitAtomic(record: PancakeChatWebhookDurableRecord): Promise<PancakeChatWebhookAtomicResult> {
+    if (!this.db) return { disposition: 'admitted', queuedJobId: null };
     const routeId = `pk-webhook:${record.connectionId}`;
     const reqCanonicalKey = record.requestId
       ? `pk-wh-req:${record.connectionId}:${record.requestId}`

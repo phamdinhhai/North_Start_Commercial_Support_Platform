@@ -156,6 +156,7 @@ export function toConnectionSummariesFromEligibility(
     route: c.route,
     pageId: c.resourceId,
     status: c.status,
+    dataOrigin: c.isSynthetic ? 'synthetic' : 'live',
     delivery: { receiptCount: c.receiptCount, quarantineCount: 0, lastReceiptAt: c.lastReceiptAt },
   }));
 }

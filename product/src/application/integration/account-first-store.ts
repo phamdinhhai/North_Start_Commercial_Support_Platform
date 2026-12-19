@@ -441,4 +441,24 @@ export class AccountFirstRepository {
       );
     });
   }
+
+  async updateSourceConnectionMetadata(
+    workspaceId: string,
+    connectionId: string,
+    meta: { readonly pageName?: string | null; readonly pagePlatform?: string | null; readonly pageAvatarUrl?: string | null },
+  ): Promise<void> {
+    if (!this.db) return;
+    const pageName = typeof meta.pageName === 'string' && meta.pageName.trim() ? meta.pageName.trim().slice(0, 256) : null;
+    const pagePlatform = typeof meta.pagePlatform === 'string' && meta.pagePlatform.trim() ? meta.pagePlatform.trim().slice(0, 64) : null;
+    const pageAvatarUrl = typeof meta.pageAvatarUrl === 'string' && meta.pageAvatarUrl.trim() ? meta.pageAvatarUrl.trim().slice(0, 1024) : null;
+    if (!pageName && !pagePlatform && !pageAvatarUrl) return;
+    await this.db.query(
+      `UPDATE source_connection
+          SET page_name = COALESCE($3, page_name),
+              page_platform = COALESCE($4, page_platform),
+              page_avatar_url = COALESCE($5, page_avatar_url)
+        WHERE workspace_id = $1 AND id = $2::uuid`,
+      [workspaceId, connectionId, pageName, pagePlatform, pageAvatarUrl],
+    );
+  }
 }

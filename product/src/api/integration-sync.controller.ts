@@ -13,7 +13,9 @@ import {
 } from '../ports/integration-sync';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 
-const ALLOWED_KEYS = new Set(['idempotencyKey', 'mode', 'syncWindowDays', 'historyMode', 'sinceDate', 'untilDate']);
+const ALLOWED_KEYS = new Set([
+  'idempotencyKey', 'mode', 'syncWindowDays', 'historyMode', 'sinceDate', 'untilDate', 'selectedDatasets', 'continuationCursor',
+]);
 
 @Controller('integrations')
 export class IntegrationSyncController {
@@ -126,6 +128,12 @@ export class IntegrationSyncController {
     if (record.untilDate !== undefined && typeof record.untilDate !== 'string') {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'untilDate must be a YYYY-MM-DD string');
     }
+    if (record.selectedDatasets !== undefined && (!Array.isArray(record.selectedDatasets) || record.selectedDatasets.some((d) => typeof d !== 'string'))) {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'selectedDatasets must be an array of strings');
+    }
+    if (record.continuationCursor !== undefined && record.continuationCursor !== null && typeof record.continuationCursor !== 'string') {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'continuationCursor must be a string');
+    }
     return {
       ...(record.idempotencyKey !== undefined ? { idempotencyKey: record.idempotencyKey } : {}),
       ...(record.mode !== undefined ? { mode: record.mode } : {}),
@@ -133,6 +141,8 @@ export class IntegrationSyncController {
       ...(record.historyMode !== undefined ? { historyMode: record.historyMode as IntegrationHistoryMode } : {}),
       ...(record.sinceDate !== undefined ? { sinceDate: record.sinceDate } : {}),
       ...(record.untilDate !== undefined ? { untilDate: record.untilDate } : {}),
+      ...(record.selectedDatasets !== undefined ? { selectedDatasets: record.selectedDatasets as readonly string[] } : {}),
+      ...(record.continuationCursor !== undefined ? { continuationCursor: record.continuationCursor } : {}),
     };
   }
 

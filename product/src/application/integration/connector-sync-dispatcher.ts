@@ -4,10 +4,9 @@ import {
   IntegrationSyncError,
   type ConnectorSyncDispatcherPort,
   type ConnectorSyncDispatchOutcome,
+  type ConnectorSyncDispatchRequest,
   type ConnectorSyncHandler,
-  type IntegrationSyncExecutionMode,
   type IntegrationSyncJobCounts,
-  type IntegrationSyncMode,
 } from '../../ports/integration-sync';
 import { classifySourceConnection, type SourceConnection } from '../../ports/source-observation';
 import {
@@ -49,10 +48,18 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
   async execute(
     ctx: AuthContext,
     connection: SourceConnection,
+    request?: ConnectorSyncDispatchRequest,
   ): Promise<ConnectorSyncDispatchOutcome> {
     try {
       const metadata = await this.broker.inspect(ctx, connection.id);
-      const synced = await this.connector.syncConversations(ctx, connection.id);
+      const synced = await this.connector.syncConversations(ctx, connection.id, {
+        ...(request?.syncWindowDays !== undefined ? { syncWindowDays: request.syncWindowDays } : {}),
+        ...(request?.historyMode !== undefined ? { historyMode: request.historyMode } : {}),
+        ...(request?.sinceDate !== undefined ? { sinceDate: request.sinceDate } : {}),
+        ...(request?.untilDate !== undefined ? { untilDate: request.untilDate } : {}),
+        ...(request?.selectedDatasets !== undefined ? { selectedDatasets: request.selectedDatasets } : {}),
+        ...(request?.continuationCursor !== undefined ? { continuationCursor: request.continuationCursor } : {}),
+      });
       const counts: IntegrationSyncJobCounts = {
         pagesProcessed: synced.pagesProcessed ?? 1,
         recordsAcquired: synced.fetchedConversations,
@@ -61,18 +68,24 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
         duplicates: synced.duplicateReceipts,
         failedRecords: 0,
       };
+      const isPartial = synced.truncated === true || synced.hasMore === true;
       return {
         connectorId: this.connectorId,
-        state: 'COMPLETED',
+        state: isPartial ? 'PARTIAL' : 'COMPLETED',
         recordsAcquired: synced.fetchedConversations,
         counts,
-        completeness: synced.completeness,
+        completeness: isPartial ? 'PARTIAL' : synced.completeness,
         credentialVersion: metadata?.credentialVersion ?? null,
-        nextAction: synced.acquiredReceipts > 0
-          ? `Đã đồng bộ ${synced.acquiredReceipts} bản ghi hội thoại mới (${synced.duplicateReceipts} bản ghi trùng) từ Pancake; mở Hộp thư đa kênh để kiểm tra.`
-          : synced.duplicateReceipts > 0
-            ? `Không có bản ghi mới (${synced.duplicateReceipts} bản ghi trùng đã được đối chiếu); độ đầy đủ vẫn là UNKNOWN.`
-            : 'Đã hoàn tất truy vấn Pancake nhưng chưa có bản ghi hội thoại mới; độ đầy đủ vẫn là UNKNOWN.',
+        truncated: isPartial,
+        ...(synced.continuationCursor !== undefined ? { continuationCursor: synced.continuationCursor, cursorWatermark: synced.continuationCursor } : {}),
+        ...(synced.dateCoverage !== undefined ? { dateCoverage: synced.dateCoverage } : {}),
+        nextAction: isPartial
+          ? `Đã đồng bộ một phần (${synced.acquiredReceipts} bản ghi mới, ${synced.duplicateReceipts} trùng) từ Pancake; còn thêm lịch sử để tiếp tục bằng continuationCursor.`
+          : synced.acquiredReceipts > 0
+            ? `Đã đồng bộ ${synced.acquiredReceipts} bản ghi hội thoại mới (${synced.duplicateReceipts} bản ghi trùng) từ Pancake; mở Hộp thư đa kênh để kiểm tra.`
+            : synced.duplicateReceipts > 0
+              ? `Không có bản ghi mới (${synced.duplicateReceipts} bản ghi trùng đã được đối chiếu); độ đầy đủ vẫn là UNKNOWN.`
+              : 'Đã hoàn tất truy vấn Pancake nhưng chưa có bản ghi hội thoại mới; độ đầy đủ vẫn là UNKNOWN.',
       };
     } catch (error) {
       if (error instanceof PancakeTokenConnectorError) {
@@ -128,12 +141,7 @@ export class CompositeConnectorSyncDispatcher implements ConnectorSyncDispatcher
   async dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: {
-      readonly mode: IntegrationSyncMode;
-      readonly executionMode: IntegrationSyncExecutionMode;
-      readonly expectedConnectorId?: string;
-      readonly syncWindowDays?: number;
-    },
+    request: ConnectorSyncDispatchRequest,
   ): Promise<ConnectorSyncDispatchOutcome | null> {
     if (!classifySourceConnection(connection.provider, connection.route)) return null;
     if (request.expectedConnectorId) {

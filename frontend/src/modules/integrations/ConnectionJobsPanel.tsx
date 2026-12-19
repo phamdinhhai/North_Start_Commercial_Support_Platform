@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CalendarClock, ExternalLink, History, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarClock, ExternalLink, History, Pause, Play, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Badge } from '@/components/ui/badge';
@@ -14,48 +14,32 @@ import type {
   IntegrationSyncResponse,
   IntegrationSyncTriggerMode,
 } from '@/api/types';
+import { ConnectionBackfillBar, type BackfillTriggerPayload } from './ConnectionBackfillBar';
+import {
+  resolveConnectionDataOrigin,
+  resolveConnectionDisplayName,
+  type ConnectionJobsSummary,
+  type ConnectorRuntimeLocation,
+} from './integration-overview-helpers';
 
-export type ConnectorRuntimeLocation = 'server' | 'local-companion';
+export type { ConnectionJobsSummary, ConnectorRuntimeLocation };
 
 export interface ConnectionScheduleRecord {
-  readonly enabled?: boolean;
-  readonly paused?: boolean;
-  readonly state?: string;
-  readonly intervalMinutes?: number | null;
-  readonly intervalSeconds?: number | null;
-  readonly lastRunAt?: string | null;
-  readonly nextRunAt?: string | null;
-  readonly consecutiveFailures?: number;
-  readonly pauseReason?: string | null;
-}
-
-export interface ConnectionJobsSummary {
-  readonly id: string;
-  readonly provider: string;
-  readonly route: string;
-  readonly pageId: string;
-  readonly status: 'active' | 'revoked';
-  readonly runtimeLocation?: ConnectorRuntimeLocation;
-  readonly delivery?: {
-    readonly receiptCount: number;
-    readonly quarantineCount: number;
-    readonly lastReceiptAt: string | null;
-  };
+  readonly enabled?: boolean; readonly paused?: boolean; readonly state?: string;
+  readonly intervalMinutes?: number | null; readonly intervalSeconds?: number | null;
+  readonly lastRunAt?: string | null; readonly nextRunAt?: string | null;
+  readonly consecutiveFailures?: number; readonly pauseReason?: string | null;
 }
 
 const SCHEDULE_PRESETS = [
-  { label: '5 phút', minutes: 5 },
-  { label: '15 phút', minutes: 15 },
-  { label: '60 phút', minutes: 60 },
-  { label: '6 giờ', minutes: 360 },
+  { label: '5 phút', minutes: 5 }, { label: '15 phút', minutes: 15 },
+  { label: '60 phút', minutes: 60 }, { label: '6 giờ', minutes: 360 },
 ] as const;
 
 type ScheduleStatus = 'enabled' | 'paused' | 'unscheduled';
 
 const SCHEDULE_STATUS_LABELS: Readonly<Record<ScheduleStatus, string>> = {
-  enabled: 'Đang bật',
-  paused: 'Đang tạm dừng',
-  unscheduled: 'Chưa lên lịch',
+  enabled: 'Đang bật', paused: 'Đang tạm dừng', unscheduled: 'Chưa lên lịch',
 };
 
 function resolveScheduleStatus(schedule: ConnectionScheduleRecord | null): ScheduleStatus {
@@ -72,15 +56,10 @@ function resolveScheduleIntervalMinutes(schedule: ConnectionScheduleRecord | nul
 }
 
 export const SYNC_JOB_STATE_LABELS: Readonly<Record<IntegrationSyncJobState, string>> = {
-  REQUESTED: 'Đã yêu cầu',
-  QUEUED: 'Đã xếp hàng',
-  RUNNING: 'Đang đồng bộ',
-  PARTIAL: 'Hoàn tất một phần',
-  COMPLETED: 'Hoàn tất',
-  FAILED: 'Thất bại',
-  RETRY_SCHEDULED: 'Chờ thử lại',
-  REAUTHORIZATION_REQUIRED: 'Cần cấp quyền lại',
-  PAUSED: 'Tạm dừng',
+  REQUESTED: 'Đã yêu cầu', QUEUED: 'Đã xếp hàng', RUNNING: 'Đang chạy',
+  PARTIAL: 'Đồng bộ một phần · Có thể tiếp tục (PARTIAL)', COMPLETED: 'Hoàn tất',
+  FAILED: 'Thất bại', RETRY_SCHEDULED: 'Chờ thử lại',
+  REAUTHORIZATION_REQUIRED: 'Cần kết nối lại', PAUSED: 'Tạm dừng',
 };
 
 const RETRYABLE_STATES: ReadonlySet<IntegrationSyncJobState> = new Set([
@@ -113,15 +92,20 @@ export function formatSyncJobError(cause: unknown): string {
 }
 
 function JobCountsSummary({ job }: { readonly job: IntegrationSyncJobRecord }) {
+  const cursor = job.continuationCursor ?? job.checkpointCursor;
   return (
-    <p className="mt-1 text-xs text-muted-foreground">
-      Trang: <strong>{job.counts.pagesProcessed}</strong>
-      {' · '}Thu thập: <strong>{job.counts.recordsAcquired ?? 'UNKNOWN'}</strong>
-      {' · '}Mới tiếp nhận: <strong>{job.counts.newlyAdmitted ?? 'UNKNOWN'}</strong>
-      {' · '}Trùng lặp: <strong>{job.counts.duplicates ?? 'UNKNOWN'}</strong>
-      {' · '}Lỗi bản ghi: <strong>{job.counts.failedRecords}</strong>
-      {' · '}Độ đầy đủ: <strong>{job.completeness}</strong>
-    </p>
+    <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+      <p>
+        Trang đã quét: <strong>{job.counts.pagesProcessed}</strong>
+        {' · '}Thu thập: <strong>{job.counts.recordsAcquired ?? 'UNKNOWN'}</strong>
+        {' · '}Đã lưu: <strong>{job.counts.recordsPersisted ?? 'UNKNOWN'}</strong>
+        {' · '}Mới tiếp nhận: <strong>{job.counts.newlyAdmitted ?? 'UNKNOWN'}</strong>
+        {' · '}Trùng lặp: <strong>{job.counts.duplicates ?? 'UNKNOWN'}</strong>
+        {' · '}Lỗi bản ghi: <strong>{job.counts.failedRecords}</strong>
+        {' · '}Độ đầy đủ: <strong>{job.completeness}</strong>
+      </p>
+      {cursor && <p className="font-mono text-[11px]">Con trỏ tiếp tục: {cursor}</p>}
+    </div>
   );
 }
 
@@ -260,6 +244,7 @@ export function ConnectionJobsPanel({
   const [lastTriggered, setLastTriggered] = useState<IntegrationSyncResponse | null>(null);
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   const jobs = useRemote<IntegrationSyncJobListResponse>(
     `/v1/integrations/connections/${encodeURIComponent(connection.id)}/jobs?limit=10`,
@@ -273,21 +258,33 @@ export function ConnectionJobsPanel({
   const destination = destinationForProvider(connection.provider);
   const isInitial = !jobs.loading && items.length === 0;
   const canRetryLatest = latestJob !== null && RETRYABLE_STATES.has(latestJob.state);
+  const canResumeLatest = latestJob !== null && (latestJob.state === 'PARTIAL' || latestJob.state === 'PAUSED');
+  const origin = resolveConnectionDataOrigin(connection);
+  const displayName = resolveConnectionDisplayName(connection);
 
-  async function runSync(mode: IntegrationSyncTriggerMode) {
+  async function runSync(mode: IntegrationSyncTriggerMode, backfill?: BackfillTriggerPayload) {
     if (pendingMode !== null || connection.status !== 'active') return;
     const ticket = northStart.generation;
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
     setPendingMode(mode);
     setError('');
     try {
+      const payload: Record<string, unknown> = { idempotencyKey: crypto.randomUUID(), mode };
+      if (backfill) {
+        payload.historyMode = backfill.historyMode;
+        payload.syncWindowDays = backfill.syncWindowDays;
+        if (backfill.historyMode === 'custom_range' && backfill.sinceDate && backfill.untilDate) {
+          payload.sinceDate = backfill.sinceDate;
+          payload.untilDate = backfill.untilDate;
+        }
+      }
       const response = await northStart.request<IntegrationSyncResponse>(
         `/v1/integrations/connections/${encodeURIComponent(connection.id)}/sync`,
         {
           method: 'POST',
-          body: JSON.stringify({
-            idempotencyKey: crypto.randomUUID(),
-            mode,
-          }),
+          body: JSON.stringify(payload),
+          signal: controller.signal,
           redirectOnForbidden: false,
         },
       );
@@ -297,28 +294,36 @@ export function ConnectionJobsPanel({
         onSynced();
       }
     } catch (cause) {
-      if (ticket === northStart.generation) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') {
+        if (ticket === northStart.generation) setError('Đã hủy yêu cầu đồng bộ đang gửi.');
+      } else if (ticket === northStart.generation) {
         setError(formatSyncJobError(cause));
         setLocalRevision((value) => value + 1);
       }
     } finally {
-      if (ticket === northStart.generation) {
-        setPendingMode(null);
-      }
+      syncAbortRef.current = null;
+      if (ticket === northStart.generation) setPendingMode(null);
     }
+  }
+
+  function cancelActiveRequest() {
+    syncAbortRef.current?.abort();
   }
 
   return (
     <div className="mb-3 rounded-lg border p-3" data-testid="connection-sync-jobs">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-semibold">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
             <PlatformLogo platform={connection.provider} size="sm" />
-            <span>{connection.provider} · {connection.pageId}</span>
+            <span className="truncate">{displayName}</span>
+            <Badge variant={origin === 'live' ? 'secondary' : 'outline'}>
+              {origin === 'live' ? 'Dữ liệu thật (Live)' : 'Dữ liệu mẫu (Synthetic)'}
+            </Badge>
           </p>
           <p className="text-xs text-muted-foreground">
-            Mã kết nối {connection.id.slice(0, 8)}… · Bản ghi đã nhận:{' '}
-            {connection.delivery?.receiptCount ?? 'UNKNOWN'}
+            Số biên nhận: <strong>{connection.delivery?.receiptCount ?? 'UNKNOWN'}</strong>
+            {' · '}Tuyến: {connection.route}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -330,7 +335,7 @@ export function ConnectionJobsPanel({
               {SYNC_JOB_STATE_LABELS[latestJob.state]} ({latestJob.state})
             </Badge>
           ) : (
-            <Badge variant="outline">Chưa đồng bộ</Badge>
+            <Badge variant="outline">Đã xác thực · Chưa đồng bộ</Badge>
           )}
         </div>
       </div>
@@ -342,7 +347,13 @@ export function ConnectionJobsPanel({
             {pendingMode === 'initial' ? 'Đang đồng bộ ban đầu…' : 'Đồng bộ ban đầu'}
           </Button>
         )}
-        {connection.status === 'active' && canRetryLatest && (
+        {connection.status === 'active' && canResumeLatest && (
+          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual')} data-testid="resume-sync-btn">
+            <Play className="mr-1.5 size-3.5" aria-hidden="true" />
+            Tiếp tục (Resume)
+          </Button>
+        )}
+        {connection.status === 'active' && canRetryLatest && !canResumeLatest && (
           <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual')}>
             <RotateCcw className="mr-1.5 size-3.5" aria-hidden="true" />
             {pendingMode === 'manual' ? 'Đang thử lại…' : 'Thử lại đồng bộ'}
@@ -354,6 +365,12 @@ export function ConnectionJobsPanel({
             {pendingMode === 'manual' ? 'Đang gửi…' : 'Đồng bộ ngay'}
           </Button>
         )}
+        {pendingMode !== null && (
+          <Button type="button" variant="destructive" size="sm" onClick={cancelActiveRequest} data-testid="cancel-sync-btn">
+            <X className="mr-1 size-3.5" aria-hidden="true" />
+            Hủy
+          </Button>
+        )}
         <Button type="button" variant="outline" size="sm" disabled={jobs.loading} onClick={() => setLocalRevision((value) => value + 1)}>
           <History className="mr-1.5 size-3.5" aria-hidden="true" />
           Làm mới lịch sử
@@ -363,6 +380,13 @@ export function ConnectionJobsPanel({
           {destination.label}
         </Link>
       </div>
+
+      {connection.status === 'active' && (
+        <ConnectionBackfillBar
+          disabled={pendingMode !== null}
+          onTriggerBackfill={(bf) => runSync('manual', bf)}
+        />
+      )}
 
       <dl className="mt-2.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
         <div>
@@ -403,17 +427,8 @@ export function ConnectionJobsPanel({
         </p>
       )}
 
-      {error && (
-        <div className="mt-2">
-          <ErrorNotice message={error} />
-        </div>
-      )}
-
-      {jobs.error && (
-        <div className="mt-2">
-          <ErrorNotice message={jobs.error} />
-        </div>
-      )}
+      {error && <div className="mt-2"><ErrorNotice message={error} /></div>}
+      {jobs.error && <div className="mt-2"><ErrorNotice message={jobs.error} /></div>}
 
       <ConnectionScheduleSection
         connectionId={connection.id}
@@ -423,30 +438,19 @@ export function ConnectionJobsPanel({
       />
 
       {items.length > 0 && (
-        <details
-          className="mt-2.5 rounded-md border bg-background px-2.5 py-1.5 text-xs"
-          onToggle={(event) => setShowHistory(event.currentTarget.open)}
-        >
-          <summary className="cursor-pointer font-medium text-foreground">
-            Lịch sử đồng bộ bền vững ({items.length} phiên gần nhất)
-          </summary>
+        <details className="mt-2.5 rounded-md border bg-background px-2.5 py-1.5 text-xs" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
+          <summary className="cursor-pointer font-medium text-foreground">Lịch sử đồng bộ bền vững ({items.length} phiên gần nhất)</summary>
           {showHistory && (
             <ul className="mt-2 space-y-2">
               {items.map((job) => (
                 <li key={job.syncJobId} className="rounded border p-2">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="font-medium text-foreground">
-                      #{job.syncJobId.slice(0, 8)} · {job.mode} · {job.executionMode}
-                    </span>
-                    <Badge variant={badgeVariantForState(job.state)}>
-                      {SYNC_JOB_STATE_LABELS[job.state]}
-                    </Badge>
+                    <span className="font-medium text-foreground">#{job.syncJobId.slice(0, 8)} · {job.mode} · {job.executionMode}</span>
+                    <Badge variant={badgeVariantForState(job.state)}>{SYNC_JOB_STATE_LABELS[job.state]}</Badge>
                   </div>
                   <JobCountsSummary job={job} />
                   <p className="mt-1 text-muted-foreground">
-                    Yêu cầu: {job.requestedAt}
-                    {job.finishedAt ? ` · Kết thúc: ${job.finishedAt}` : ''}
-                    {job.errorCode ? ` · Lỗi: ${job.errorCode}` : ''}
+                    Yêu cầu: {job.requestedAt}{job.finishedAt ? ` · Kết thúc: ${job.finishedAt}` : ''}{job.errorCode ? ` · Lỗi: ${job.errorCode}` : ''}
                   </p>
                   <p className="mt-1 text-foreground">{job.nextAction}</p>
                 </li>

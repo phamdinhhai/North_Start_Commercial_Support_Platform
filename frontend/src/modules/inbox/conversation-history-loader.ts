@@ -1,5 +1,37 @@
 import { northStart } from '@/providers/north-start';
-import type { ProtectedConversationItem, ProtectedConversationMessage } from './protected-conversation-context';
+import type {
+  ActivityTimeSource,
+  ProtectedConversationAttachment,
+  ProtectedConversationItem,
+  ProtectedConversationMessage,
+} from './protected-conversation-context';
+
+interface RawPaginatedMessage {
+  readonly receiptId: string;
+  readonly messageId?: string | null;
+  readonly conversationId?: string;
+  readonly pageId?: string | null;
+  readonly utterance: string | null;
+  readonly speaker: string;
+  readonly observedAt: string;
+  readonly occurredAt?: string | null;
+  readonly ingestedAt?: string | null;
+  readonly timeSource?: ActivityTimeSource | null;
+  readonly senderId?: string | null;
+  readonly senderName?: string | null;
+  readonly adminId?: string | null;
+  readonly adminName?: string | null;
+  readonly isAutomated?: boolean | null;
+  readonly aiGenerated?: boolean | null;
+  readonly isRemoved?: boolean | null;
+  readonly removedBy?: string | null;
+  readonly replyToMessageId?: string | null;
+  readonly contentType?: string;
+  readonly attachments?: readonly ProtectedConversationAttachment[];
+  readonly hadHtml?: boolean;
+  readonly verification?: string;
+  readonly completeness: string;
+}
 
 /**
  * W06-02 Read-only cursor-paginated conversation history loader (>100 messages).
@@ -20,7 +52,7 @@ export async function fetchOlderConversationMessages(
   else if (options.beforeTime) q.set('beforeTime', options.beforeTime);
 
   const res = await northStart.request<{
-    items?: Array<{ receiptId: string; messageId?: string | null; utterance: string | null; speaker: string; observedAt: string; completeness: string }>;
+    items?: readonly RawPaginatedMessage[];
     hasMoreOlder?: boolean;
     nextBeforeTime?: string | null;
   }>(`/v1/source-integrations/conversations/${encodeURIComponent(conv.conversationId)}/messages?${q.toString()}`, {
@@ -30,10 +62,27 @@ export async function fetchOlderConversationMessages(
   const items: ProtectedConversationMessage[] = (res.items ?? []).map((m) => ({
     receiptId: m.receiptId,
     messageId: m.messageId ?? m.receiptId,
+    conversationId: m.conversationId ?? conv.conversationId,
+    pageId: m.pageId ?? conv.pageId ?? null,
     utterance: m.utterance ?? null,
     speaker: m.speaker,
     observedAt: m.observedAt,
-    verification: 'UNVERIFIED',
+    occurredAt: m.occurredAt ?? null,
+    ingestedAt: m.ingestedAt ?? null,
+    timeSource: m.timeSource ?? null,
+    senderId: m.senderId ?? null,
+    senderName: m.senderName ?? null,
+    adminId: m.adminId ?? null,
+    adminName: m.adminName ?? null,
+    isAutomated: m.isAutomated ?? null,
+    aiGenerated: m.aiGenerated ?? null,
+    isRemoved: m.isRemoved ?? null,
+    removedBy: m.removedBy ?? null,
+    replyToMessageId: m.replyToMessageId ?? null,
+    contentType: m.contentType,
+    attachments: m.attachments,
+    hadHtml: m.hadHtml,
+    verification: m.verification ?? 'UNVERIFIED',
     completeness: m.completeness,
   }));
   return {

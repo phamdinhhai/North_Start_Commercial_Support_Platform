@@ -4,23 +4,41 @@ import { createLead } from '../../domain/lead/lead';
 import { contentDigester } from '../../ports/content-digester-runtime';
 import type { ContentDigest } from '../../ports/content-digester';
 import type { AuthContext } from '../../ports/auth';
-import { classifySourceConnection, isLiveConversationRoute, isSyntheticConversationRoute, SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore, type SourceObservation, type SourceReceipt, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
-import { sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
+import {
+  classifySourceConnection, isLiveConversationRoute, isSyntheticConversationRoute, SourceIntegrationError,
+  type CreateSourceConnectionInput, type PancakeInboxConnector, type SourceConnection, type SourceConnectionMetadataUpdate,
+  type SourceConversationPage, type SourceConversationQuery, type SourceEvidence, type SourceEvidencePageOptions,
+  type SourceIntegrationStore, type SourceObservation, type SourceReceipt,
+} from '../../ports/source-observation';
 import {
   evaluateCommercialIntakePolicy,
   type CommercialInteractionCategory,
 } from '../../ports/commercial-intake-policy';
 import { encodeEvidenceCursor, evidencePageRequest } from './evidence-cursor';
+import {
+  buildConversationMessageFromRow, mergeConversationMetadataFromRow, resolveMessageTimeFields,
+  type GroupedConversationRow,
+} from './pg-source-integration.helpers';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
 import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt-intake-observer';
 
-type ConnectionRow = {id:string;workspace_id:string;provider:SourceConnection['provider'];route:SourceConnection['route'];page_id:string;status:SourceConnection['status']};
+type ConnectionRow = {
+  id: string; workspace_id: string; provider: SourceConnection['provider']; route: SourceConnection['route'];
+  page_id: string; page_name?: string | null; page_platform?: string | null; page_avatar_url?: string | null;
+  status: SourceConnection['status'];
+};
 type ReceiptRow = {id:string;connection_id:string;receipt_id:string;lead_id:string|null;envelope_id:string|null;disposition:Exclude<SourceReceipt['disposition'],'receipt_duplicate'>;quarantine_reason:SourceReceipt['quarantineReason'];observation:Omit<SourceObservation,'rawPayload'>;receipt_digest:ContentDigest;event_id:string|null;revision:string|null};
 function connection(r: ConnectionRow): SourceConnection {
   const health = classifySourceConnection(r.provider, r.route);
   if (!health) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
-  return { id: r.id, workspaceId: r.workspace_id, provider: r.provider, route: r.route, pageId: r.page_id, status: r.status, health };
+  return {
+    id: r.id, workspaceId: r.workspace_id, provider: r.provider, route: r.route, pageId: r.page_id,
+    ...(r.page_name ? { pageName: r.page_name } : {}),
+    ...(r.page_platform ? { pagePlatform: r.page_platform } : {}),
+    ...(r.page_avatar_url ? { pageAvatarUrl: r.page_avatar_url } : {}),
+    status: r.status, health,
+  };
 }
 const receipt = (r:ReceiptRow, duplicate=false):SourceReceipt => ({receiptId:r.receipt_id,connectionId:r.connection_id,leadId:r.lead_id,envelopeId:r.envelope_id,disposition:duplicate?'receipt_duplicate':r.disposition,quarantineReason:r.quarantine_reason,verification:'UNVERIFIED',completeness:'UNKNOWN'});
 const fail = (code:string,status=409):never=>{throw new SourceIntegrationError(code,status);};
@@ -76,15 +94,42 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     const row=(await this.db.query<ConnectionRow>('SELECT * FROM source_connection WHERE workspace_id=$1 AND id=$2::uuid',[workspaceId,id])).rows[0];
     return row?connection(row):null;
   }
-  async createConnection(ctx:AuthContext,input:Pick<SourceConnection,'provider'|'route'|'pageId'>) {
+  async createConnection(ctx: AuthContext, input: CreateSourceConnectionInput) {
     const health = classifySourceConnection(input.provider, input.route);
-    if (!health) return fail('INPUT_INVALID',400);
-    return this.db.withTransaction(async tx=>{
-      const id=randomUUID();
-      const rows=await tx.query<ConnectionRow>(`INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,$3,$4,$5,'active') RETURNING *`,[id,ctx.workspaceId,input.provider,input.route,input.pageId]);
-      await audit(tx,ctx,id,'source.connection.created',{provider:input.provider,route:input.route,health});
+    if (!health) return fail('INPUT_INVALID', 400);
+    const meta = [
+      typeof input.pageName === 'string' && input.pageName.trim() ? input.pageName.trim().slice(0, 256) : null,
+      typeof input.pagePlatform === 'string' && input.pagePlatform.trim() ? input.pagePlatform.trim().slice(0, 64) : null,
+      typeof input.pageAvatarUrl === 'string' && input.pageAvatarUrl.trim() ? input.pageAvatarUrl.trim().slice(0, 1024) : null,
+    ];
+    return this.db.withTransaction(async (tx) => {
+      const id = randomUUID();
+      const hasMeta = meta.some((v) => v !== null);
+      const rows = hasMeta
+        ? await tx.query<ConnectionRow>(
+          `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,page_name,page_platform,page_avatar_url,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'active') RETURNING *`,
+          [id, ctx.workspaceId, input.provider, input.route, input.pageId, ...meta],
+        )
+        : await tx.query<ConnectionRow>(
+          `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status) VALUES($1,$2,$3,$4,$5,'active') RETURNING *`,
+          [id, ctx.workspaceId, input.provider, input.route, input.pageId],
+        );
+      await audit(tx, ctx, id, 'source.connection.created', { provider: input.provider, route: input.route, health });
       return connection(rows.rows[0]);
     });
+  }
+  async updateConnectionMetadata(ctx: AuthContext, id: string, meta: SourceConnectionMetadataUpdate): Promise<SourceConnection | null> {
+    if (!uuid(id)) return null;
+    const rows = await this.db.query<ConnectionRow>(
+      `UPDATE source_connection SET page_name=COALESCE($3,page_name), page_platform=COALESCE($4,page_platform), page_avatar_url=COALESCE($5,page_avatar_url) WHERE workspace_id=$1 AND id=$2::uuid RETURNING *`,
+      [
+        ctx.workspaceId, id,
+        typeof meta.pageName === 'string' && meta.pageName.trim() ? meta.pageName.trim().slice(0, 256) : null,
+        typeof meta.pagePlatform === 'string' && meta.pagePlatform.trim() ? meta.pagePlatform.trim().slice(0, 64) : null,
+        typeof meta.pageAvatarUrl === 'string' && meta.pageAvatarUrl.trim() ? meta.pageAvatarUrl.trim().slice(0, 1024) : null,
+      ],
+    );
+    return rows.rows[0] ? connection(rows.rows[0]) : null;
   }
   async revokeConnection(ctx:AuthContext,id:string) {
     return this.db.withTransaction(async tx=>{
@@ -374,8 +419,38 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     const messageLimitParam=args.length+1;args.push(messageHistoryLimit+1);
     const historicalLifecycleScope = scopedConnectors ? '' : " AND c.status='active'";
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
-    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN commercial_envelope e_auth ON e_auth.id=r.envelope_id AND e_auth.workspace_id=r.workspace_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${effectiveTimeSql} AS effective_time,(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,e.raw_payload->'original' AS raw_original,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ${staffLeadlessClauseRanked} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time ASC,created_at ASC,id ASC`,args);
-    const grouped=new Map<string,any>();for(const row of rows.rows){const id=String(row.conversation_id),connectionId=String(row.connection_id),canonicalId=JSON.stringify([workspaceId,connectionId,row.native_system??null,row.page_id??null,id]);let group=grouped.get(canonicalId);if(!group){group={_sortTime:String(row.sort_time_cursor),_sortId:String(row.sort_id),canonicalId,conversationId:id,connectionId,pageId:row.page_id??null,provider:nativeSystemToProvider(row.native_system),displayName:null,channel:null,tags:[],customerAvatarUrl:null,referral:null,lastActivityAt:null,messages:[],_messageHistoryTruncated:false};grouped.set(canonicalId,group);}if(typeof row.obs_display_name==='string'&&row.obs_display_name.trim()){const cand=row.obs_display_name.trim();if(!group.displayName||group.displayName===`Pancake ${id}`||group.displayName===id)group.displayName=cand;}const orig=row.raw_original&&typeof row.raw_original==='object'&&!Array.isArray(row.raw_original)?row.raw_original:null;if(orig){if(!group.channel&&typeof orig.channel==='string')group.channel=orig.channel;if(!group.customerAvatarUrl&&typeof orig.customerAvatarUrl==='string')group.customerAvatarUrl=orig.customerAvatarUrl;if(!group.referral&&orig.referral&&typeof orig.referral==='object')group.referral=orig.referral;if(Array.isArray(orig.tags)){for(const t of orig.tags){if(typeof t==='string'&&!group.tags.includes(t))group.tags.push(t);}}}if(Number(row.message_rank)>messageHistoryLimit){group._messageHistoryTruncated=true;}else{const effectiveIso=new Date(row.effective_time??row.created_at).toISOString();const ingestedIso=new Date(row.created_at).toISOString();if(!group.lastActivityAt||effectiveIso>group.lastActivityAt)group.lastActivityAt=effectiveIso;if(orig?.zeroMessageConversation!==true){const sanitized=row.utterance===null?null:sanitizePancakeHtmlContent(row.utterance);group.messages.push({messageId:row.message_id??null,conversationId:id,pageId:row.page_id??null,observedAt:effectiveIso,ingestedAt:ingestedIso,timeSource:row.has_occurred_at?'source_occurred_at':'ingested_at',utterance:sanitized===null?null:sanitized.text,speaker:row.speaker,receiptId:row.receipt_id,...(orig?.contentType?{contentType:orig.contentType}:{}),...(Array.isArray(orig?.attachments)&&orig.attachments.length>0?{attachments:orig.attachments}:{}),...(sanitized?.hadHtml||orig?.hadHtml?{hadHtml:true}:{}),verification:'UNVERIFIED',completeness:'UNKNOWN'});}}}
+    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} LEFT JOIN commercial_envelope e_auth ON e_auth.id=r.envelope_id AND e_auth.workspace_id=r.workspace_id LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl0 WHERE sl0.workspace_id=r.workspace_id AND sl0.connection_id=r.connection_id AND sl0.receipt_id=r.receipt_id ORDER BY sl0.version DESC LIMIT 1) sl ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl.action='link' THEN sl.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${effectiveTimeSql} AS effective_time,(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,COALESCE(c.page_name,rb.display_name) AS resolved_page_name,COALESCE(c.page_platform,rb.metadata_json->>'platform') AS resolved_page_platform,COALESCE(c.page_avatar_url,rb.metadata_json->>'avatarUrl') AS resolved_page_avatar_url,crm_l.customer_id AS resolved_crm_customer_id,e.raw_payload->'original' AS raw_original,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id JOIN source_connection c ON c.workspace_id=k.workspace_id AND c.id=k.connection_id LEFT JOIN LATERAL (SELECT irb.display_name,idr.metadata_json FROM integration_resource_binding irb LEFT JOIN integration_discovered_resource idr ON idr.workspace_id=irb.workspace_id AND idr.parent_account_id=irb.parent_account_id AND idr.resource_id=irb.resource_id WHERE irb.workspace_id=c.workspace_id AND irb.source_connection_id=c.id ORDER BY irb.created_at DESC LIMIT 1) rb ON TRUE LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN LATERAL (SELECT CASE WHEN cll.action='link' THEN cll.customer_id::text ELSE NULL END AS customer_id FROM crm_customer_lead_link cll WHERE cll.workspace_id=r.workspace_id AND cll.lead_id=COALESCE(sl1.effective_lead_id,r.lead_id) ORDER BY cll.recorded_at DESC,cll.id DESC LIMIT 1) crm_l ON TRUE LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ($2 IN ('admin','manager') OR ${staffLeadlessClauseRanked} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external'))))) ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time ASC,created_at ASC,id ASC`,args);
+    const grouped = new Map<string, GroupedConversationRow>();
+    for (const row of rows.rows) {
+      const id = String(row.conversation_id);
+      const connectionId = String(row.connection_id);
+      const canonicalId = JSON.stringify([workspaceId, connectionId, row.native_system ?? null, row.page_id ?? null, id]);
+      let group = grouped.get(canonicalId);
+      if (!group) {
+        group = {
+          _sortTime: String(row.sort_time_cursor), _sortId: String(row.sort_id), canonicalId, conversationId: id, connectionId,
+          pageId: row.page_id ?? null, pageName: null, pagePlatform: null, pageAvatarUrl: null, threadType: null,
+          provider: nativeSystemToProvider(row.native_system), displayName: null, channel: null, seen: null, messageCount: null,
+          hasPhone: null, tags: [], tagsDetailed: [], currentAssignUsers: [], customerAvatarUrl: null, customerProfile: null,
+          crmCustomerId: null, referral: null, lastActivityAt: null, lastActivityTimeSource: 'ingested_at', messages: [], _messageHistoryTruncated: false,
+        };
+        grouped.set(canonicalId, group);
+      }
+      const orig = row.raw_original && typeof row.raw_original === 'object' && !Array.isArray(row.raw_original) ? (row.raw_original as Record<string, unknown>) : null;
+      mergeConversationMetadataFromRow(group, row, orig);
+      if (Number(row.message_rank) > messageHistoryLimit) {
+        group._messageHistoryTruncated = true;
+      } else {
+        const time = resolveMessageTimeFields(row, orig);
+        if (!group.lastActivityAt || time.effectiveIso > group.lastActivityAt) {
+          group.lastActivityAt = time.effectiveIso;
+          group.lastActivityTimeSource = time.timeSource;
+        }
+        if (orig?.zeroMessageConversation !== true) {
+          group.messages.push(buildConversationMessageFromRow(row, id, orig, time));
+        }
+      }
+    }
     const groups=[...grouped.values()],visible=groups.slice(0,limit),cursorGroup=visible.at(-1);
     // Resolve authorized associations for the visible page, including Leads outside the bounded message history.
     if (visible.length > 0) {
@@ -404,25 +479,19 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
             AND ow.status IN ('proposed','accepted','open','awaiting-external')))))
       ORDER BY v.ordinal,l.id,l.display_name`,[
         workspaceId,visible.map(group=>group.connectionId),visible.map(group=>group.conversationId),
-        visible.map(group=>providerToNativeSystem(group.provider)),visible.map(group=>group.pageId),
+        visible.map(group=>providerToNativeSystem(group.provider ?? undefined)),visible.map(group=>group.pageId),
         actorRole,actorId,...(scopedConnectors ? [scopedConnectors] : []),
       ]);
-      for (const group of visible) {
-        group.associatedLeads = [];
-        group.associationState = 'none';
-        group.historicalLeadAmplificationCount = 0;
-      }
-      for (const row of associations.rows) {
-        const group = visible[row.group_index];
-        group.associatedLeads.push({leadId:row.lead_id,displayName:row.display_name,status:row.status});
-        group.associationState = 'known';
-      }
-      for (const group of visible) {
-        if (group.associatedLeads.length > 1) {
-          group.historicalLeadAmplificationCount = group.associatedLeads.length - 1;
-        }
-      }
+      for (const group of visible) { group.associatedLeads = []; group.associationState = 'none'; group.historicalLeadAmplificationCount = 0; }
+      for (const row of associations.rows) { const group = visible[row.group_index]; group.associatedLeads!.push({ leadId: row.lead_id, displayName: row.display_name, status: row.status }); group.associationState = 'known'; }
+      for (const group of visible) { if ((group.associatedLeads?.length ?? 0) > 1) group.historicalLeadAmplificationCount = (group.associatedLeads?.length ?? 0) - 1; }
     }
-    return {items:visible.map(group=>{const {_sortTime,_sortId,_messageHistoryTruncated,...publicGroup}=group;return {...publicGroup,messageHistoryLimit,messageHistoryTruncated:Boolean(_messageHistoryTruncated),completeness:'UNKNOWN',verification:'UNVERIFIED'}}),nextCursor:groups.length>limit&&cursorGroup?Buffer.from(JSON.stringify({scope:cursorScope,time:cursorGroup._sortTime,id:cursorGroup._sortId})).toString('base64url'):null};
+    return {
+      items: visible.map((group) => {
+        const { _sortTime, _sortId, _messageHistoryTruncated, ...publicGroup } = group;
+        return { ...publicGroup, referral: publicGroup.referral as SourceConversationPage['items'][number]['referral'], messageHistoryLimit, messageHistoryTruncated: Boolean(_messageHistoryTruncated), completeness: 'UNKNOWN', verification: 'UNVERIFIED' };
+      }),
+      nextCursor: groups.length > limit && cursorGroup ? Buffer.from(JSON.stringify({ scope: cursorScope, time: cursorGroup._sortTime, id: cursorGroup._sortId })).toString('base64url') : null,
+    };
   }
 }

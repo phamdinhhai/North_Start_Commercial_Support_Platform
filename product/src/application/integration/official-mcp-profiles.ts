@@ -68,12 +68,17 @@ export const META_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
 export const TIKTOK_ADS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'auth_advertiser_get', 'advertiser_info_get', 'advertiser_balance_get', 'bc_get',
   'report_integrated_get', 'creative_report_get', 'report_ad_benchmark_get', 'report_video_performance_get',
-  'ad_get', 'adgroup_get', 'campaign_label_get', 'smart_plus_campaign_get',
+  'campaign_get', 'ad_get', 'adgroup_get', 'campaign_label_get', 'smart_plus_campaign_get',
   'smart_plus_adgroup_get', 'smart_plus_ad_get', 'pixel_list_get', 'user_info_get',
 ]);
 
+/** Unified read-only Pancake Chat MCP tool allowlist (all mutations strictly blocked). */
 export const PANCAKE_CHAT_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  'list_conversations', 'get_conversations', 'list_pages', 'get_messages',
+  'list_pages', 'get_pages', 'get_page', 'list_conversations', 'get_conversations', 'get_conversation', 'search_conversations',
+  'get_messages', 'list_messages', 'list_customers', 'get_customers', 'get_page_customers', 'get_customer',
+  'list_tags', 'get_tags', 'list_users', 'get_users', 'list_posts', 'get_posts', 'get_post',
+  'get_statistics', 'get_customer_statistics', 'get_user_statistics', 'get_page_statistics', 'get_tags_statistics', 'get_engagement_statistics',
+  'list_ads', 'get_ads', 'get_ad_statistics',
 ]);
 
 export const PANCAKE_POS_MCP_READ_ONLY_TOOLS: ReadonlySet<string> = new Set([

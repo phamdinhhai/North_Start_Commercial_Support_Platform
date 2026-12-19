@@ -1,5 +1,10 @@
 import type { AuthContext } from '../../ports/auth';
-import { classifySourceConnection, SourceIntegrationError, type PancakeInboxConnector, type SourceConnection, type SourceIntegrationStore, type SourceEvidencePageOptions, type SourceEvidence, type SourceConversationPage, type SourceConversationQuery } from '../../ports/source-observation';
+import {
+  classifySourceConnection, SourceIntegrationError,
+  type CreateSourceConnectionInput, type PancakeInboxConnector, type SourceConnection,
+  type SourceConnectionMetadataUpdate, type SourceConversationPage, type SourceConversationQuery,
+  type SourceEvidence, type SourceEvidencePageOptions, type SourceIntegrationStore,
+} from '../../ports/source-observation';
 import { validateSourceObservation } from './validation';
 import { assertSourceAdmission, assertSourceNativeIdentity, projectSourceTrust } from '../source-trust/source-trust';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
@@ -92,12 +97,14 @@ export class SourceIntegrationService {
       throw new SourceIntegrationError('CONNECTION_NOT_FOUND', 404);
     }
   }
-  async createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>) {
+  async createConnection(ctx: AuthContext, input: CreateSourceConnectionInput) {
     this.admin(ctx, 'validate');
     const health = classifySourceConnection(input?.provider, input?.route);
-    if (!input || Object.keys(input).sort().join() !== 'pageId,provider,route' ||
-      !health ||
-      typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
+    const allowedKeys = new Set(['provider', 'route', 'pageId', 'pageName', 'pagePlatform', 'pageAvatarUrl']);
+    const keys = input && typeof input === 'object' ? Object.keys(input) : [];
+    if (!input || !keys.includes('provider') || !keys.includes('route') || !keys.includes('pageId')
+      || keys.some((k) => !allowedKeys.has(k)) || !health
+      || typeof input.pageId !== 'string' || !input.pageId || input.pageId.length > 256 || /[\x00-\x1f\x7f]/.test(input.pageId))
       throw new SourceIntegrationError('INPUT_INVALID', 400);
     if (health === 'LIVE_READ_ONLY') {
       const liveAllowed = this.allowedModes.live
@@ -106,6 +113,11 @@ export class SourceIntegrationService {
     }
     if (health === 'SYNTHETIC_ONLY' && !this.allowedModes.synthetic) throw new SourceIntegrationError('SOURCE_SCOPE_MISMATCH', 403);
     return this.store.createConnection(ctx, input);
+  }
+  async updateConnectionMetadata(ctx: AuthContext, id: string, meta: SourceConnectionMetadataUpdate): Promise<SourceConnection | null> {
+    this.admin(ctx, 'validate');
+    if (!this.store.updateConnectionMetadata) return null;
+    return this.store.updateConnectionMetadata(ctx, id, meta);
   }
   async revokeConnection(ctx: AuthContext, id: string, revokeCredential?: (connection: SourceConnection) => Promise<unknown>) {
     if (!ctx?.workspaceId || !ctx.userId) throw new SourceIntegrationError('UNAUTHORIZED', 401);

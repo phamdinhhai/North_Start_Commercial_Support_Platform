@@ -12,6 +12,16 @@ export interface ProjectablePancakeCustomerRecord {
     readonly globalCustomerScopeVerification: 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' | 'NOT_PRESENT';
   };
   readonly name: string | null;
+  readonly gender?: string | null;
+  readonly birthday?: string | null;
+  readonly livesIn?: string | null;
+  readonly canInbox?: boolean | null;
+  readonly avatarUrl?: string | null;
+  readonly orderCount?: number | null;
+  readonly purchasedAmount?: number | null;
+  readonly levelName?: string | null;
+  readonly recentOrdersSummary?: readonly Readonly<Record<string, unknown>>[];
+  readonly adClicks?: readonly Readonly<Record<string, unknown>>[];
   readonly phoneNumbers: readonly string[];
   readonly emails: readonly string[];
   readonly tags: readonly string[];
@@ -70,7 +80,28 @@ export function createPgPancakeCanonicalCustomerProjector(
           LIMIT 1`,
         [actor.workspaceId, pancakeNativeKey],
       );
+      const richFields: Record<string, unknown> = {
+        ...(record.gender !== undefined && record.gender !== null ? { gender: record.gender } : {}),
+        ...(record.birthday !== undefined && record.birthday !== null ? { birthday: record.birthday } : {}),
+        ...(record.livesIn !== undefined && record.livesIn !== null ? { livesIn: record.livesIn } : {}),
+        ...(record.canInbox !== undefined && record.canInbox !== null ? { canInbox: record.canInbox } : {}),
+        ...(record.avatarUrl !== undefined && record.avatarUrl !== null ? { avatarUrl: record.avatarUrl } : {}),
+        ...(record.orderCount !== undefined && record.orderCount !== null ? { orderCount: record.orderCount } : {}),
+        ...(record.purchasedAmount !== undefined && record.purchasedAmount !== null ? { purchasedAmount: record.purchasedAmount } : {}),
+        ...(record.levelName !== undefined && record.levelName !== null ? { levelName: record.levelName } : {}),
+        ...(record.recentOrdersSummary && record.recentOrdersSummary.length > 0 ? { recentOrdersSummary: record.recentOrdersSummary.slice(0, 20) } : {}),
+        ...(record.adClicks && record.adClicks.length > 0 ? { adClicks: record.adClicks.slice(0, 30) } : {}),
+      };
       if (existing.rows[0]) {
+        if (Object.keys(richFields).length > 0) {
+          await tx.query(
+            `UPDATE crm_customer
+                SET custom_fields = COALESCE(custom_fields, '{}'::jsonb) || $3::jsonb,
+                    updated_at = now()
+              WHERE workspace_id = $1 AND id = $2::uuid`,
+            [actor.workspaceId, existing.rows[0].id, JSON.stringify(richFields)],
+          );
+        }
         return Object.freeze({ customerId: existing.rows[0].id, created: false });
       }
 
@@ -125,6 +156,7 @@ export function createPgPancakeCanonicalCustomerProjector(
           aiTrainingAuthorized: false,
           allowUseDataForTrainingAi: record.allowUseDataForTrainingAi,
           tags: [...record.tags],
+          ...richFields,
         },
         contactPoints,
       });

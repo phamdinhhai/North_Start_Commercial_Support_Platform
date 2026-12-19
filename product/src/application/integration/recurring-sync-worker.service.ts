@@ -41,6 +41,16 @@ export interface WorkspaceScheduleListResponse {
   readonly workspaceId: string;
   readonly items: readonly IntegrationSyncScheduleRecord[];
 }
+export interface RecurringSyncBindingScope {
+  readonly syncWindowDays?: number;
+  readonly selectedDatasets?: readonly string[];
+}
+export interface RecurringSyncBindingReader {
+  getBindingForConnection(workspaceId: string, connectionId: string): Promise<RecurringSyncBindingScope | null>;
+}
+export interface AdaptiveQueuedJobDrainer {
+  drainQueuedJobs(workerId: string, batchLimit: number): Promise<number>;
+}
 export interface WorkerTickSummary {
   readonly workerId: string;
   readonly tickedAt: string;
@@ -50,6 +60,7 @@ export interface WorkerTickSummary {
   readonly failed: number;
   readonly pausedForReauth: number;
   readonly skipped: number;
+  readonly adaptiveJobsDrained?: number;
 }
 
 const fingerprintScheduledSync = (input: {
@@ -111,6 +122,8 @@ export class RecurringSyncWorkerService {
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'> = () => resolveRuntimeClassification(),
     private readonly now: () => Date = () => new Date(),
     private readonly leaseTtlMs: number = DEFAULT_LEASE_TTL_MS,
+    private readonly bindingReader: RecurringSyncBindingReader | null = null,
+    private readonly adaptiveJobDrainer: AdaptiveQueuedJobDrainer | null = null,
   ) {}
 
   async getSchedule(ctx: AuthContext | null, connectionId: string): Promise<IntegrationSyncScheduleRecord> {
@@ -201,7 +214,15 @@ export class RecurringSyncWorkerService {
       }
       summary[await this.executeSchedule(workerId, schedule, effectiveMode)] += 1;
     }
-    return Object.freeze(summary);
+    let adaptiveJobsDrained = 0;
+    if (this.adaptiveJobDrainer) {
+      try {
+        adaptiveJobsDrained = await this.adaptiveJobDrainer.drainQueuedJobs(workerId, batchLimit);
+      } catch {
+        adaptiveJobsDrained = 0;
+      }
+    }
+    return Object.freeze({ ...summary, ...(this.adaptiveJobDrainer ? { adaptiveJobsDrained } : {}) });
   }
 
   private async executeSchedule(
@@ -286,8 +307,13 @@ export class RecurringSyncWorkerService {
         return 'skipped';
       }
       if (Date.parse(lease.leaseUntil) <= this.now().getTime()) return 'skipped';
+      const bindingScope = this.bindingReader
+        ? await this.bindingReader.getBindingForConnection(schedule.workspaceId, connection.id).catch(() => null)
+        : null;
       const dispatched = await this.dispatcher!.dispatch(dispatchCtx, connection, {
         mode: 'scheduled', executionMode, expectedConnectorId: schedule.connectorId,
+        ...(bindingScope?.syncWindowDays !== undefined ? { syncWindowDays: bindingScope.syncWindowDays } : {}),
+        ...(bindingScope?.selectedDatasets?.length ? { selectedDatasets: bindingScope.selectedDatasets } : {}),
       });
       if (!dispatched) {
         await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, { state: 'FAILED', errorCode: 'SYNC_NOT_SUPPORTED', nextAction: 'Scheduled sync connector is not supported.' });

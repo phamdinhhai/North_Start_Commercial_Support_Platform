@@ -75,6 +75,7 @@ export async function runBatchedActivationAndSync(input: {
   readonly historyMode: EpxHistoryMode;
   readonly sinceDate?: string;
   readonly untilDate?: string;
+  readonly selectedDatasets?: readonly string[];
   readonly isActive: () => boolean;
   readonly onProgress: (p: BatchSyncProgress) => void;
 }): Promise<BatchedActivationRunResult | null> {
@@ -130,6 +131,7 @@ export async function runBatchedActivationAndSync(input: {
             syncWindowDays: input.syncWindowDays,
             historyMode: input.historyMode,
             ...(input.historyMode === 'custom_range' && input.sinceDate && input.untilDate ? { sinceDate: input.sinceDate, untilDate: input.untilDate } : {}),
+            ...(input.selectedDatasets?.length ? { selectedDatasets: input.selectedDatasets } : {}),
             mode: 'initial',
           }),
           redirectOnForbidden: false,

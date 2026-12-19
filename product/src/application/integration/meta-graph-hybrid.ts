@@ -44,6 +44,8 @@ export interface MetaGraphInsightsFallbackResult {
   readonly rows: readonly Record<string, unknown>[];
   readonly pages: number;
   readonly queryShape: 'meta_ads.graph_v27.insights.daily';
+  readonly truncated: boolean;
+  readonly syncStatus: 'COMPLETE' | 'PARTIAL';
 }
 
 const cleanText = (raw: unknown, maxLen = 128): string | null =>
@@ -67,6 +69,15 @@ export function mapMetaAccountStatus(raw: unknown): string {
 }
 
 function parseMetricNumeric(raw: unknown): number | null {
+  if (Array.isArray(raw)) {
+    let total = 0;
+    let found = false;
+    for (const item of raw) {
+      const n = parseMetricNumeric(item);
+      if (n !== null) { total += n; found = true; }
+    }
+    return found ? total : null;
+  }
   const val = isRecord(raw) && 'value' in raw ? raw.value : raw;
   if (val === null || val === undefined || val === '') return null;
   const num = typeof val === 'number' ? val : typeof val === 'string' ? Number(val) : NaN;
@@ -189,10 +200,11 @@ export async function fetchMetaGraphInsightsFallback(
   const clampedDays = Math.min(365, Math.max(1, Math.trunc(syncWindowDays || 30)));
   const endDate = subtractIsoDays(nowDate.toISOString().slice(0, 10), 1);
   const startDate = subtractIsoDays(endDate, clampedDays - 1);
-  const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 12);
+  const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 13);
 
   const rows: Record<string, unknown>[] = [];
   let pages = 0;
+  let truncated = chunks.length > 0 && chunks[0].startDate > startDate;
 
   for (const chunk of chunks) {
     let fields = META_INSIGHTS_FIELDS;
@@ -230,6 +242,24 @@ export async function fetchMetaGraphInsightsFallback(
         const impressions = parseMetricNumeric(rawRow.impressions);
         const clicks = parseMetricNumeric(rawRow.clicks);
         const reach = parseMetricNumeric(rawRow.reach);
+        const inlineLinkClicks = parseMetricNumeric(rawRow.inline_link_clicks);
+        const outboundClicks = parseMetricNumeric(rawRow.outbound_clicks);
+        const frequency = parseMetricNumeric(rawRow.frequency);
+        const cpc = parseMetricNumeric(rawRow.cpc);
+        const cpm = parseMetricNumeric(rawRow.cpm);
+        const ctr = parseMetricNumeric(rawRow.ctr);
+        const metrics: Record<string, number | null> = {
+          spend,
+          impressions,
+          clicks,
+          reach,
+          ...(inlineLinkClicks !== null ? { inline_link_clicks: inlineLinkClicks } : {}),
+          ...(outboundClicks !== null ? { outbound_clicks: outboundClicks } : {}),
+          ...(frequency !== null ? { frequency } : {}),
+          ...(cpc !== null ? { cpc } : {}),
+          ...(cpm !== null ? { cpm } : {}),
+          ...(ctr !== null ? { ctr } : {}),
+        };
         rows.push({
           ...rawRow,
           campaign_id: String(rawRow.campaign_id ?? rawRow.id ?? ''),
@@ -238,12 +268,31 @@ export async function fetchMetaGraphInsightsFallback(
           date_stop: typeof rawRow.date_stop === 'string' ? rawRow.date_stop : chunk.endDate,
           account_currency: typeof rawRow.account_currency === 'string' ? rawRow.account_currency : (options.accountCurrency ?? null),
           account_timezone: options.accountTimezone ?? null,
-          spend, impressions, clicks, reach, metrics: { spend, impressions, clicks, reach },
+          spend,
+          impressions,
+          clicks,
+          reach,
+          ...(inlineLinkClicks !== null ? { inline_link_clicks: inlineLinkClicks } : {}),
+          ...(outboundClicks !== null ? { outbound_clicks: outboundClicks } : {}),
+          ...(frequency !== null ? { frequency } : {}),
+          ...(cpc !== null ? { cpc } : {}),
+          ...(cpm !== null ? { cpm } : {}),
+          ...(ctr !== null ? { ctr } : {}),
+          metrics,
         });
       }
       afterCursor = nextCursorFromPaging(parsed, seenCursors, parsed.data.length);
       if (!afterCursor) break;
+      if (page === MAX_INSIGHT_PAGES_PER_CHUNK - 1) {
+        truncated = true;
+      }
     }
   }
-  return Object.freeze({ rows: Object.freeze(rows), pages, queryShape: 'meta_ads.graph_v27.insights.daily' as const });
+  return Object.freeze({
+    rows: Object.freeze(rows),
+    pages,
+    queryShape: 'meta_ads.graph_v27.insights.daily' as const,
+    truncated,
+    syncStatus: truncated ? 'PARTIAL' : 'COMPLETE',
+  });
 }

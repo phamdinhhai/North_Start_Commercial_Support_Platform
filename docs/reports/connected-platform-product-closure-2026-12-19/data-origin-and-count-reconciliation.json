@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "1.0",
+  "capturedAt": "2026-12-19T11:51:01Z",
+  "database": "127.0.0.1:55501/north_start_owner_uat",
+  "workspaceId": "owner-uat-unified",
+  "redactionStatement": "Aggregated counts and pseudonymized hashes only. Zero PII, zero raw message text, zero credentials.",
+  "connectionsReconciliation": {
+    "totalSourceConnections": 19,
+    "syntheticSeedConnections": 1,
+    "liveOwnerUatConnections": 18,
+    "breakdown": {
+      "pancakeSynthetic": { "count": 1, "route": "pancake-synthetic", "note": "Seeded by start-owner-uat-env.mjs at 2026-12-19T06:42:54Z" },
+      "pancakeLive": { "count": 3, "route": "pancake-page-api", "discoveredTotal": 29, "eligibleActive": 3, "inactivatedInPancake": 26, "inactivatedChannels": { "facebook": 24, "personal_zalo": 1, "tiktok_business_messaging": 1 } },
+      "metaAdsLive": { "count": 7, "route": "meta-ads-live", "discoveredTotal": 8, "selectedAndBound": 7, "accountsWithNonZeroRows": 1 },
+      "tiktokAdsLive": { "count": 8, "route": "tiktok-ads-live", "discoveredTotal": 8, "selectedAndBound": 8, "accountsWithNonZeroRows": 5 }
+    }
+  },
+  "omnichannelReceiptsAndEnvelopesReconciliation": {
+    "commercialEnvelopesTotal": 594,
+    "sourceReceiptsTotal": 594,
+    "sourceNativeMessagesTotal": 0,
+    "mediaAssetRecordsTotal": 0,
+    "crmCustomersTotal": 3,
+    "leadsTotal": 2,
+    "byOrigin": {
+      "syntheticSeed": {
+        "commercialEnvelopes": 117,
+        "sourceReceipts": 117,
+        "distinctConversations": 3,
+        "distinctMessages": 117,
+        "isSyntheticColumn": true,
+        "crmCustomersSeeded": 3,
+        "leadsSeeded": 2
+      },
+      "liveOwnerUatPancake": {
+        "commercialEnvelopes": 477,
+        "sourceReceipts": 477,
+        "distinctConversations": 30,
+        "distinctMessages": 477,
+        "isSyntheticColumn": false,
+        "crmCustomersProjected": 0,
+        "perPageBreakdown": [
+          { "pageHash": "07775009", "channel": "tiktok_business_messaging", "receipts": 146, "distinctConversations": 10, "distinctMessages": 146, "distinctObservedAtBatchTimestamps": 1, "syncJobReportedAcquired": 20, "syncJobReportedPersisted": 146, "syncJobState": "COMPLETED", "syncJobCompleteness": "UNKNOWN", "missingReason": "Bounded to MAX_THREAD_MESSAGE_FETCHES=10 conversations & maxMessages=20/thread with current_count=0; provider total conversation/message denominator UNKNOWN." },
+          { "pageHash": "559ec296", "channel": "tiktok_business_messaging", "receipts": 184, "distinctConversations": 10, "distinctMessages": 184, "distinctObservedAtBatchTimestamps": 1, "syncJobReportedAcquired": 20, "syncJobReportedPersisted": 184, "syncJobState": "COMPLETED", "syncJobCompleteness": "UNKNOWN", "missingReason": "Same bounded legacy PancakeTokenSyncHandler limit (10 threads x <=20 msgs)." },
+          { "pageHash": "bf38ee28", "channel": "tiktok_business_messaging", "receipts": 147, "distinctConversations": 10, "distinctMessages": 147, "distinctObservedAtBatchTimestamps": 1, "syncJobReportedAcquired": 20, "syncJobReportedPersisted": 147, "syncJobState": "COMPLETED", "syncJobCompleteness": "UNKNOWN", "missingReason": "Same bounded legacy PancakeTokenSyncHandler limit (10 threads x <=20 msgs)." }
+        ],
+        "occurredAtDistinctCount": 436,
+        "occurredAtRange": { "min": "2026-06-22T09:57:58.000Z", "max": "2026-12-19T09:12:29.365Z" },
+        "fieldPresenceInsideRawPayloadOriginal": {
+          "customerAvatarUrl": 477,
+          "referral": 454,
+          "attachments": 165,
+          "tags": 19,
+          "replyToMessageId": 6,
+          "speakerStaff": 391,
+          "speakerCustomer": 86
+        }
+      }
+    }
+  },
+  "adsReportingObservationsReconciliation": {
+    "totalObservationsInDb": 2138,
+    "uiFirstPageLoadedRows": 100,
+    "uiLoadedCoveragePercent": 4.68,
+    "uiClientGroupedCampaignsFromPage1Only": 83,
+    "syntheticContaminationConfirmed": true,
+    "byOriginAndScope": [
+      { "origin": "synthetic_seed", "provider": "meta-ads", "connectionRoute": "pancake-synthetic", "currency": "VND", "queryShape": "campaign", "entityLevel": "campaign", "rows": 1, "dateRange": "2026-12-15..2026-12-15", "sumSpend": 4500000, "missingCampaignNameRows": 0, "note": "Matches exact synthetic seed value 4,500,000 VND in start-owner-uat-env.mjs" },
+      { "origin": "synthetic_seed", "provider": "meta-ads", "connectionRoute": "pancake-synthetic", "currency": "VND", "queryShape": "ad_set", "entityLevel": "ad_set", "rows": 1, "dateRange": "2026-12-15..2026-12-15", "sumSpend": 2700000, "missingCampaignNameRows": 1, "note": "Matches exact synthetic seed value 2,700,000 VND (child ad_set subset of campaign!)" },
+      { "origin": "synthetic_seed", "provider": "tiktok-ads", "connectionRoute": "pancake-synthetic", "currency": "USD", "queryShape": "campaign", "entityLevel": "campaign", "rows": 1, "dateRange": "2026-12-15..2026-12-15", "sumSpend": 320, "missingCampaignNameRows": 0, "note": "Matches exact synthetic seed value 320 USD in start-owner-uat-env.mjs" },
+      { "origin": "synthetic_seed", "provider": "tiktok-ads", "connectionRoute": "pancake-synthetic", "currency": "USD", "queryShape": "ad_set", "entityLevel": "ad_set", "rows": 1, "dateRange": "2026-12-15..2026-12-15", "sumSpend": 180, "missingCampaignNameRows": 1, "note": "Matches exact synthetic seed value 180 USD (child ad_set subset of campaign!)" },
+      { "origin": "live_owner_uat", "provider": "meta-ads", "connectionRoute": "meta-ads-live", "accountHash": "3e3b4657", "currency": "VND", "timezone": "Asia/Ho_Chi_Minh", "queryShape": "meta_ads.campaign.daily", "rows": 54, "dateRange": "2026-11-18..2026-12-18", "sumSpend": 8904931, "missingCampaignNameInDimensions": 54, "missingReason": "Date clamped from 365d to 30d by subtractIsoDays; campaignName stored only in ads_reporting_delivery.provenance which listPage never joins." },
+      { "origin": "live_owner_uat", "provider": "tiktok-ads", "connectionRoute": "tiktok-ads-live", "accountHash": "acee19f5", "currency": "VND", "timezone": "Asia/Bangkok", "queryShape": "tiktok_ads.mcp.campaign.daily", "rows": 2, "dateRange": "2026-11-18..2026-11-25", "sumSpend": 26641, "missingCampaignNameInDimensions": 2, "missingReason": "Date clamped to 30d; tiktok-ads-mcp-report omits campaign_name and /campaign/get/ enrichment." },
+      { "origin": "live_owner_uat", "provider": "tiktok-ads", "connectionRoute": "tiktok-ads-live", "accountHash": "bd0eb3d0", "currency": "VND", "timezone": "Asia/Bangkok", "queryShape": "tiktok_ads.mcp.campaign.daily", "rows": 462, "dateRange": "2026-11-18..2026-12-18", "sumSpend": 99849517, "missingCampaignNameInDimensions": 462 },
+      { "origin": "live_owner_uat", "provider": "tiktok-ads", "connectionRoute": "tiktok-ads-live", "accountHash": "e2df4de0", "currency": "VND", "timezone": "Asia/Ho_Chi_Minh", "queryShape": "tiktok_ads.mcp.campaign.daily", "rows": 504, "dateRange": "2026-11-18..2026-12-18", "sumSpend": 41337528, "missingCampaignNameInDimensions": 504 },
+      { "origin": "live_owner_uat", "provider": "tiktok-ads", "connectionRoute": "tiktok-ads-live", "accountHash": "3449912d", "currency": "VND", "timezone": "Asia/Ho_Chi_Minh", "queryShape": "tiktok_ads.mcp.campaign.daily", "rows": 384, "dateRange": "2026-11-18..2026-12-18", "sumSpend": 26942544, "missingCampaignNameInDimensions": 384 },
+      { "origin": "live_owner_uat", "provider": "tiktok-ads", "connectionRoute": "tiktok-ads-live", "accountHash": "4291c534", "currency": "VND", "timezone": "Asia/Ho_Chi_Minh", "queryShape": "tiktok_ads.mcp.campaign.daily", "rows": 728, "dateRange": "2026-11-18..2026-12-18", "sumSpend": 83229959, "missingCampaignNameInDimensions": 728 }
+    ],
+    "exactSumVerification": "4 (synthetic) + 54 (live Meta) + 2,080 (live TikTok: 2+462+504+384+728) = 2,138 (100% accounted for)."
+  },
+  "adaptiveControlPlaneReconciliation": {
+    "adaptiveAcquisitionRoutes": 3,
+    "adaptiveAcquisitionJobs": 0,
+    "adaptiveReconciledRecords": 2,
+    "adaptiveAcquisitionGrants": 0,
+    "syncStreams": 0,
+    "syncPageCommits": 0,
+    "note": "All 3 adaptive routes and 2 reconciled records are from synthetic UAT seed; zero live runs executed through Adaptive Acquisition."
+  }
+}

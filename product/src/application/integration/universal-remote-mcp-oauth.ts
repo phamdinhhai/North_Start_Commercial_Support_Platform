@@ -301,7 +301,7 @@ export async function defaultStreamableHttpMcpCall(
 export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   constructor(
     readonly connectorId: OfficialMcpConnectorId,
-    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string, options?: { readonly syncWindowDays?: number }): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number; readonly syncStatus?: 'COMPLETE' | 'PARTIAL'; readonly truncated?: boolean; readonly continuationCursor?: string | null } }> },
+    private readonly service: { syncConnection(ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string, options?: { readonly syncWindowDays?: number; readonly sinceDate?: string; readonly untilDate?: string }): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: { readonly pages: number; readonly persistence: AdsBridgePersistResult; readonly credentialVersion: number; readonly syncStatus?: 'COMPLETE' | 'PARTIAL'; readonly truncated?: boolean; readonly continuationCursor?: string | null; readonly dateCoverage?: ConnectorSyncDispatchOutcome['dateCoverage'] } }> },
     private readonly broker: Pick<CredentialBrokerPort, 'inspect'>,
   ) {}
 
@@ -315,14 +315,16 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
   async execute(
     ctx: AuthContext,
     connection: SourceConnection,
-    request?: { readonly syncWindowDays?: number },
+    request?: { readonly syncWindowDays?: number; readonly sinceDate?: string; readonly untilDate?: string },
   ): Promise<ConnectorSyncDispatchOutcome> {
     try {
       const synced = await this.service.syncConnection(ctx, this.connectorId, connection.id, {
         ...(request?.syncWindowDays !== undefined ? { syncWindowDays: request.syncWindowDays } : {}),
+        ...(request?.sinceDate !== undefined ? { sinceDate: request.sinceDate } : {}),
+        ...(request?.untilDate !== undefined ? { untilDate: request.untilDate } : {}),
       });
       if (synced.report) {
-        const { pages, persistence: p, credentialVersion, truncated, syncStatus } = synced.report;
+        const { pages, persistence: p, credentialVersion, truncated, syncStatus, continuationCursor, dateCoverage } = synced.report;
         const isPartial = truncated === true || syncStatus === 'PARTIAL' || p.syncOutcome === 'partial_persistence';
         const state = p.syncOutcome === 'reauthorization_required' ? 'REAUTHORIZATION_REQUIRED'
           : isPartial ? 'PARTIAL'
@@ -334,7 +336,11 @@ export class UniversalMcpSyncHandler implements ConnectorSyncHandler {
             pagesProcessed: pages, recordsAcquired: synced.recordsAcquired, recordsPersisted: p.recordsPersisted,
             newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords + p.invalidReportingRows,
           },
-          completeness: 'UNKNOWN', syncOutcome: p.syncOutcome, cursorWatermark: p.cursorWatermark,
+          completeness: isPartial ? 'PARTIAL' : 'UNKNOWN', syncOutcome: p.syncOutcome,
+          cursorWatermark: continuationCursor ?? p.cursorWatermark,
+          ...(continuationCursor !== undefined ? { continuationCursor } : {}),
+          ...(isPartial ? { truncated: true } : {}),
+          ...(dateCoverage ? { dateCoverage } : {}),
           nextAction: formatAdsSyncNextAction(OFFICIAL_MCP_PROFILES[this.connectorId].displayName, p),
         };
       }

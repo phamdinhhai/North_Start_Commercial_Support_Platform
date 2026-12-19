@@ -1,10 +1,18 @@
-import type { ReportingProvider } from './ads-reporting-helpers';
+import type { AdsDataOrigin, ReportingProvider } from './ads-reporting-helpers';
 
 const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   'google-ads': 'Google Ads',
   'meta-ads': 'Meta Ads',
   'tiktok-ads': 'TikTok Ads',
 };
+
+function labelForEntityLevel(level?: string | null): string {
+  const key = (level ?? '').trim().toLowerCase();
+  if (key === 'campaign') return 'Chiến dịch';
+  if (key === 'ad_set' || key === 'adset' || key === 'adgroup' || key === 'ad_group') return 'Nhóm quảng cáo';
+  if (key === 'ad') return 'Quảng cáo';
+  return level?.trim() || 'Không rõ cấp';
+}
 
 export type AdsMetricValue = number | 'UNKNOWN';
 
@@ -16,9 +24,16 @@ export interface AdsMetricBucket {
   readonly queryShape: string;
   readonly units: string;
   readonly level: string;
+  readonly dataOrigin?: AdsDataOrigin;
+  readonly rows?: number;
+  readonly distinctEntities?: number;
   readonly spend: AdsMetricValue;
   readonly impressions: AdsMetricValue;
   readonly clicks: AdsMetricValue;
+  readonly leads?: AdsMetricValue;
+  readonly conversions?: AdsMetricValue;
+  readonly conversionValue?: AdsMetricValue;
+  readonly ambiguousRows?: number;
 }
 
 export interface AdsDailyBucket extends AdsMetricBucket {
@@ -47,8 +62,24 @@ export interface AdsTrendChartPlan {
 
 const SERIES_PALETTE = ['#2457D6', '#0D9488', '#D97706', '#7C3AED', '#E11D48', '#0284C7'] as const;
 
-export function buildBucketScopeId(b: Pick<AdsMetricBucket, 'provider' | 'currency' | 'timezone' | 'queryShape' | 'level' | 'period' | 'units'>): string {
-  return [b.provider, b.currency, b.timezone, b.queryShape, b.level, b.period, b.units].join('|');
+export function buildBucketScopeId(
+  b: Pick<AdsMetricBucket, 'provider' | 'currency' | 'timezone' | 'queryShape' | 'level' | 'period' | 'units' | 'dataOrigin'>,
+): string {
+  const parts = [b.provider, b.currency, b.timezone, b.queryShape, b.level, b.period, b.units];
+  if (b.dataOrigin) parts.push(b.dataOrigin);
+  return parts.join('|');
+}
+
+export function formatBucketSeriesLabel(
+  b: Pick<AdsMetricBucket, 'provider' | 'currency' | 'level' | 'dataOrigin' | 'timezone' | 'queryShape'>,
+  includeDisambiguator = false,
+): string {
+  const prov = PROVIDER_LABELS[b.provider] ?? b.provider;
+  const levelLabel = labelForEntityLevel(b.level);
+  const originLabel = b.dataOrigin === 'live' ? 'Live' : b.dataOrigin === 'synthetic' ? 'Synthetic' : null;
+  const parts = [b.currency, levelLabel, ...(originLabel ? [originLabel] : [])];
+  if (includeDisambiguator) parts.push(b.timezone, b.queryShape);
+  return `${prov} (${parts.join(' · ')})`;
 }
 
 export function computeBucketDerivedMetrics(b: Pick<AdsMetricBucket, 'spend' | 'impressions' | 'clicks'> | undefined): {
@@ -65,6 +96,13 @@ export function computeBucketDerivedMetrics(b: Pick<AdsMetricBucket, 'spend' | '
     cpc: spend !== null && clicks !== null && clicks > 0 ? spend / clicks : null,
     cpm: spend !== null && impressions !== null && impressions > 0 ? (spend / impressions) * 1000 : null,
   };
+}
+
+export function computeBucketCpl(b: Pick<AdsMetricBucket, 'spend' | 'leads'> | undefined): number | null {
+  if (!b) return null;
+  const spend = typeof b.spend === 'number' && Number.isFinite(b.spend) ? b.spend : null;
+  const leads = typeof b.leads === 'number' && Number.isFinite(b.leads) ? b.leads : null;
+  return spend !== null && leads !== null && leads > 0 ? spend / leads : null;
 }
 
 /**
@@ -101,7 +139,7 @@ export function buildDailyTrendPlan(
             series: numeric
               ? [{
                   key: scopeId!,
-                  label: `${PROVIDER_LABELS[activeBucket.provider] ?? activeBucket.provider} (${activeBucket.currency})`,
+                  label: formatBucketSeriesLabel(activeBucket),
                   color: SERIES_PALETTE[0],
                   values: matched.map((d) => Number(d.spend)),
                 }]
@@ -126,6 +164,11 @@ export function buildDailyTrendPlan(
     const groupDaily = dailyBuckets.filter((d) => scopeSet.has(buildBucketScopeId(d)));
     const labels = [...new Set(groupDaily.map((d) => d.date))].sort((a, b) => a.localeCompare(b));
     const series: AdsTrendChartPanel['series'][number][] = [];
+    const baseLabelCounts = new Map<string, number>();
+    for (const b of groupBuckets) {
+      const base = formatBucketSeriesLabel(b, false);
+      baseLabelCounts.set(base, (baseLabelCounts.get(base) ?? 0) + 1);
+    }
     groupBuckets.forEach((b, idx) => {
       const sid = buildBucketScopeId(b);
       const byDate = new Map<string, number>();
@@ -136,9 +179,11 @@ export function buildDailyTrendPlan(
         byDate.set(d.date, d.spend);
       }
       if (allNumeric && byDate.size > 0) {
+        const base = formatBucketSeriesLabel(b, false);
+        const label = (baseLabelCounts.get(base) ?? 0) > 1 ? formatBucketSeriesLabel(b, true) : base;
         series.push({
           key: sid,
-          label: `${PROVIDER_LABELS[b.provider] ?? b.provider} (${b.currency})`,
+          label,
           color: SERIES_PALETTE[idx % SERIES_PALETTE.length]!,
           values: labels.map((day) => byDate.get(day) ?? 0),
         });

@@ -49,10 +49,13 @@ function fingerprintSyncRequest(input: {
   readonly mode: IntegrationSyncTriggerMode;
   readonly executionMode: 'synthetic' | 'live';
   readonly syncWindowDays?: number;
+  readonly historyMode?: string;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
+  readonly selectedDatasets?: readonly string[];
+  readonly continuationCursor?: string | null;
 }): string {
-  return createHash('sha256')
-    .update(JSON.stringify(input))
-    .digest('hex');
+  return createHash('sha256').update(JSON.stringify(input)).digest('hex');
 }
 
 function normalizeDispatchCounts(outcome: ConnectorSyncDispatchOutcome): IntegrationSyncJobCounts {
@@ -73,6 +76,7 @@ function jobRecordToResponse(
   extras?: {
     readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome'];
     readonly cursorWatermark?: string | null;
+    readonly continuationCursor?: string | null;
     readonly dateCoverage?: IntegrationSyncDateCoverage;
   },
 ): IntegrationSyncResponse {
@@ -97,6 +101,7 @@ function jobRecordToResponse(
     errorCode: job.errorCode,
     ...(extras?.syncOutcome !== undefined ? { syncOutcome: extras.syncOutcome } : {}),
     ...(extras?.cursorWatermark !== undefined ? { cursorWatermark: extras.cursorWatermark } : {}),
+    ...(extras?.continuationCursor !== undefined ? { continuationCursor: extras.continuationCursor } : {}),
     ...(extras?.dateCoverage !== undefined ? { dateCoverage: extras.dateCoverage } : {}),
   };
 }
@@ -147,6 +152,12 @@ export class IntegrationSyncService {
 
     const resolvedHistory = resolveSyncHistoryWindow(request, this.now());
     const syncWindowDays = resolvedHistory.syncWindowDays;
+    const selectedDatasets = Array.isArray(request.selectedDatasets)
+      ? request.selectedDatasets.filter((d): d is string => typeof d === 'string' && d.trim().length > 0).map((d) => d.trim())
+      : undefined;
+    const continuationCursor = typeof request.continuationCursor === 'string' && request.continuationCursor.trim()
+      ? request.continuationCursor.trim().slice(0, 2048)
+      : undefined;
 
     let runtime: Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
     try {
@@ -230,6 +241,11 @@ export class IntegrationSyncService {
       mode,
       executionMode: effectiveExecutionMode,
       ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
+      ...(request.historyMode !== undefined ? { historyMode: request.historyMode } : {}),
+      ...(request.sinceDate !== undefined ? { sinceDate: request.sinceDate.trim() } : {}),
+      ...(request.untilDate !== undefined ? { untilDate: request.untilDate.trim() } : {}),
+      ...(selectedDatasets && selectedDatasets.length > 0 ? { selectedDatasets: [...selectedDatasets].sort() } : {}),
+      ...(continuationCursor ? { continuationCursor } : {}),
     });
 
     const created = await this.jobStore.createOrReplayJob({
@@ -265,70 +281,47 @@ export class IntegrationSyncService {
         executionMode: effectiveExecutionMode,
         ...(resolvedConnectorId ? { expectedConnectorId: resolvedConnectorId } : {}),
         ...(syncWindowDays !== undefined ? { syncWindowDays } : {}),
+        historyMode: resolvedHistory.historyMode,
+        sinceDate: resolvedHistory.dateCoverage.effectiveSince,
+        untilDate: resolvedHistory.dateCoverage.effectiveUntil,
+        ...(selectedDatasets && selectedDatasets.length > 0 ? { selectedDatasets } : {}),
+        ...(continuationCursor ? { continuationCursor } : {}),
       });
 
       if (!dispatched) {
+        const msg = `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`;
         await this.safeFailJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
-          state: 'FAILED',
-          connectorId: resolvedConnectorId,
-          errorCode: 'SYNC_NOT_SUPPORTED',
-          nextAction: `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
+          state: 'FAILED', connectorId: resolvedConnectorId, errorCode: 'SYNC_NOT_SUPPORTED', nextAction: msg,
         });
-        throw new IntegrationSyncError(
-          'SYNC_NOT_SUPPORTED',
-          501,
-          `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`,
-        );
+        throw new IntegrationSyncError('SYNC_NOT_SUPPORTED', 501, msg);
       }
 
       const counts = normalizeDispatchCounts(dispatched);
 
       if (dispatched.state === 'COMPLETED' || dispatched.state === 'PARTIAL') {
-        const finished = await this.jobStore.completeJob(
-          actor.workspaceId,
-          lease.job.syncJobId,
-          lease.leaseToken,
-          {
-            state: dispatched.state,
-            connectorId: dispatched.connectorId,
-            credentialVersion: dispatched.credentialVersion ?? null,
-            counts,
-            completeness: dispatched.completeness ?? 'UNKNOWN',
-            errorCode: dispatched.errorCode ?? null,
-            nextAction: dispatched.nextAction,
-          },
-        );
+        const effectiveState = dispatched.truncated === true ? 'PARTIAL' : dispatched.state;
+        const effectiveCompleteness = effectiveState === 'PARTIAL' && dispatched.completeness === 'COMPLETE'
+          ? 'PARTIAL'
+          : (dispatched.completeness ?? (effectiveState === 'PARTIAL' ? 'PARTIAL' : 'UNKNOWN'));
+        const finished = await this.jobStore.completeJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
+          state: effectiveState, connectorId: dispatched.connectorId, credentialVersion: dispatched.credentialVersion ?? null,
+          counts, completeness: effectiveCompleteness, errorCode: dispatched.errorCode ?? null, nextAction: dispatched.nextAction,
+        });
         return jobRecordToResponse(finished, false, {
           syncOutcome: dispatched.syncOutcome,
-          cursorWatermark: dispatched.cursorWatermark,
-          dateCoverage: resolvedHistory.dateCoverage,
+          cursorWatermark: dispatched.cursorWatermark ?? dispatched.continuationCursor,
+          ...(dispatched.continuationCursor !== undefined ? { continuationCursor: dispatched.continuationCursor } : {}),
+          dateCoverage: dispatched.dateCoverage ?? resolvedHistory.dateCoverage,
         });
       }
 
-      if (
-        dispatched.state === 'FAILED' ||
-        dispatched.state === 'RETRY_SCHEDULED' ||
-        dispatched.state === 'REAUTHORIZATION_REQUIRED'
-      ) {
-        const failed = await this.jobStore.failJob(
-          actor.workspaceId,
-          lease.job.syncJobId,
-          lease.leaseToken,
-          {
-            state: dispatched.state,
-            connectorId: dispatched.connectorId,
-            credentialVersion: dispatched.credentialVersion ?? null,
-            counts,
-            completeness: dispatched.completeness ?? 'UNKNOWN',
-            errorCode: dispatched.errorCode ?? dispatched.state,
-            nextRetryAt: dispatched.nextRetryAt ?? null,
-            nextAction: dispatched.nextAction,
-          },
-        );
-        return jobRecordToResponse(failed, false, {
-          syncOutcome: dispatched.syncOutcome,
-          cursorWatermark: dispatched.cursorWatermark,
+      if (dispatched.state === 'FAILED' || dispatched.state === 'RETRY_SCHEDULED' || dispatched.state === 'REAUTHORIZATION_REQUIRED') {
+        const failed = await this.jobStore.failJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
+          state: dispatched.state, connectorId: dispatched.connectorId, credentialVersion: dispatched.credentialVersion ?? null,
+          counts, completeness: dispatched.completeness ?? 'UNKNOWN', errorCode: dispatched.errorCode ?? dispatched.state,
+          nextRetryAt: dispatched.nextRetryAt ?? null, nextAction: dispatched.nextAction,
         });
+        return jobRecordToResponse(failed, false, { syncOutcome: dispatched.syncOutcome, cursorWatermark: dispatched.cursorWatermark });
       }
 
       // Async RUNNING connector: lease stays held until worker completes or expires.

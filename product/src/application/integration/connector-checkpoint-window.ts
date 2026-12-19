@@ -17,6 +17,7 @@ import type {
 export const DEFAULT_CHECKPOINT_LEASE_TTL_MS = 60_000;
 export const DEFAULT_REPORTING_LOOKBACK_DAYS = 2;
 export const MAX_REPORTING_LOOKBACK_DAYS = 30;
+export const MAX_SYNC_WINDOW_DAYS = 365;
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const SAFE_OWNER_RE = /^[^\x00-\x1f\x7f]{1,128}$/u;
@@ -73,7 +74,7 @@ export function parseReportingWatermarkDay(watermark: string | null | undefined)
 
 export function subtractIsoDays(isoDay: string, days: number): string {
   const baseMs = Date.parse(`${isoDay}T00:00:00.000Z`);
-  const safeDays = Math.max(0, Math.min(MAX_REPORTING_LOOKBACK_DAYS, Math.trunc(days)));
+  const safeDays = Math.max(0, Math.min(MAX_SYNC_WINDOW_DAYS, Math.trunc(days)));
   return new Date(baseMs - safeDays * 86_400_000).toISOString().slice(0, 10);
 }
 

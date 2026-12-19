@@ -207,6 +207,17 @@ export function hasReportingIntent(provider: AdsReportingProvider, rawRow: Recor
   return hasAnyDefinedKey(rawRow, TIKTOK_INTENT_KEYS);
 }
 
+function normalizeParsedEntityLevel(raw: unknown): 'account' | 'campaign' | 'ad_set' | 'adgroup' | 'ad' | null {
+  if (typeof raw !== 'string') return null;
+  const v = raw.trim().toLowerCase();
+  if (v === 'account') return 'account';
+  if (v === 'campaign') return 'campaign';
+  if (v === 'ad_set' || v === 'adset') return 'ad_set';
+  if (v === 'adgroup' || v === 'ad_group') return 'adgroup';
+  if (v === 'ad') return 'ad';
+  return null;
+}
+
 export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): ClassifiedAdsRow {
   if (!isRecord(rawRow)) {
     return { kind: 'malformed_reporting', reason: 'row_not_object' };
@@ -216,6 +227,8 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
   }
 
   let nativeResourceId: string | null = null;
+  let entityLevel: 'account' | 'campaign' | 'ad_set' | 'adgroup' | 'ad' = 'campaign';
+  let parentEntityId: string | null = null;
   let periodStart: string | null = null;
   let periodEnd: string | null = null;
   let currency: string | null = null;
@@ -234,7 +247,28 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
 
   if (ctx.provider === 'meta-ads') {
     const campaignId = validId(rawRow.campaign_id);
-    if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+    adsetId = validId(rawRow.adset_id);
+    adId = validId(rawRow.ad_id);
+    const explicitLevel = normalizeParsedEntityLevel(rawRow.entityLevel ?? rawRow.entity_level);
+    entityLevel = explicitLevel ?? 'campaign';
+    const explicitParent = validId(rawRow.parentEntityId ?? rawRow.parent_entity_id);
+    if (entityLevel === 'ad') {
+      if (!adId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      nativeResourceId = `${ctx.advertiserScope}/ads/${adId}`;
+      parentEntityId = explicitParent ?? adsetId ?? campaignId;
+    } else if (entityLevel === 'ad_set' || entityLevel === 'adgroup') {
+      if (!adsetId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      entityLevel = 'ad_set';
+      nativeResourceId = `${ctx.advertiserScope}/adsets/${adsetId}`;
+      parentEntityId = explicitParent ?? campaignId;
+    } else if (entityLevel === 'account') {
+      nativeResourceId = ctx.advertiserScope;
+      parentEntityId = explicitParent;
+    } else {
+      if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      nativeResourceId = `${ctx.advertiserScope}/campaigns/${campaignId}`;
+      parentEntityId = explicitParent;
+    }
     periodStart = validIsoDay(rawRow.date_start);
     periodEnd = validIsoDay(rawRow.date_stop ?? rawRow.date_start);
     currency = validCurrency(rawRow.account_currency ?? rawRow.currency ?? ctx.accountCurrency);
@@ -255,14 +289,11 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
       if (conversionValue !== null && metrics.conversion_value === undefined) metrics.conversion_value = conversionValue;
     }
     rowTimezone = rawRow.account_timezone ?? rawRow.timezone;
-    nativeResourceId = `${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'meta-standard';
     campaignName = safeDisplayText(rawRow.campaign_name, 128);
     campaignStatus = safeDisplayText(rawRow.campaign_status ?? rawRow.effective_status, 32);
     objective = safeDisplayText(rawRow.objective, 64);
-    adsetId = validId(rawRow.adset_id);
     adsetName = safeDisplayText(rawRow.adset_name, 128);
-    adId = validId(rawRow.ad_id);
     adName = safeDisplayText(rawRow.ad_name, 128);
     creativeId = validId(rawRow.creative_id ?? (isRecord(rawRow.creative) ? rawRow.creative.id : undefined));
   } else if (ctx.provider === 'google-ads') {
@@ -273,6 +304,8 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     const campaignId = validId(campaign?.id ?? rawRow.campaignId);
     if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
     if (!rawMetrics) return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
+    entityLevel = normalizeParsedEntityLevel(rawRow.entityLevel ?? rawRow.entity_level) ?? 'campaign';
+    parentEntityId = validId(rawRow.parentEntityId ?? rawRow.parent_entity_id);
     const segDate = validIsoDay(segments?.date ?? rawRow.date);
     periodStart = validIsoDay(rawRow.periodStart) ?? segDate;
     periodEnd = validIsoDay(rawRow.periodEnd) ?? segDate;
@@ -293,22 +326,37 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     const metricCurrency = isRecord(rawRow.metrics) ? rawRow.metrics.currency : undefined;
     const numericMetricObj = isRecord(rawRow.metrics) ? stripTikTokMetricMetadata(rawRow.metrics) : rawRow;
     const campaignId = validId(dimObj.campaign_id ?? rawRow.campaign_id);
-    if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+    adsetId = validId(dimObj.adgroup_id ?? rawRow.adgroup_id);
+    adId = validId(dimObj.ad_id ?? rawRow.ad_id);
+    const explicitLevel = normalizeParsedEntityLevel(dimObj.entityLevel ?? rawRow.entityLevel ?? rawRow.entity_level);
+    entityLevel = explicitLevel ?? 'campaign';
+    const explicitParent = validId(dimObj.parentEntityId ?? rawRow.parentEntityId ?? rawRow.parent_entity_id);
+    if (entityLevel === 'ad') {
+      if (!adId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      nativeResourceId = `advertisers/${ctx.advertiserScope}/ads/${adId}`;
+      parentEntityId = explicitParent ?? adsetId ?? campaignId;
+    } else if (entityLevel === 'adgroup' || entityLevel === 'ad_set') {
+      if (!adsetId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      entityLevel = 'adgroup';
+      nativeResourceId = `advertisers/${ctx.advertiserScope}/adgroups/${adsetId}`;
+      parentEntityId = explicitParent ?? campaignId;
+    } else {
+      if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
+      nativeResourceId = `advertisers/${ctx.advertiserScope}/campaigns/${campaignId}`;
+      parentEntityId = explicitParent;
+    }
     const statDay = validIsoDay(dimObj.stat_time_day ?? rawRow.stat_time_day);
     periodStart = validIsoDay(rawRow.periodStart ?? rawRow.start_date) ?? statDay;
     periodEnd = validIsoDay(rawRow.periodEnd ?? rawRow.end_date) ?? statDay;
     currency = validCurrency(rawRow.currency ?? dimObj.currency ?? metricCurrency ?? ctx.accountCurrency);
     metrics = extractStrictMetrics(numericMetricObj, TIKTOK_METRIC_KEYS, isRecord(rawRow.metrics));
     rowTimezone = rawRow.account_timezone ?? rawRow.timezone ?? dimObj.timezone;
-    nativeResourceId = `advertisers/${ctx.advertiserScope}/campaigns/${campaignId}`;
     units = 'tiktok-standard';
     campaignName = safeDisplayText(dimObj.campaign_name ?? metricCampaignName ?? rawRow.campaign_name, 128);
     campaignStatus = safeDisplayText(dimObj.campaign_status ?? rawRow.campaign_status, 32);
     objective = safeDisplayText(dimObj.objective ?? dimObj.objective_type ?? rawRow.objective ?? rawRow.objective_type, 64);
     campaignType = safeDisplayText(dimObj.campaign_type ?? rawRow.campaign_type, 64);
-    adsetId = validId(dimObj.adgroup_id ?? rawRow.adgroup_id);
     adsetName = safeDisplayText(dimObj.adgroup_name ?? rawRow.adgroup_name, 128);
-    adId = validId(dimObj.ad_id ?? rawRow.ad_id);
     adName = safeDisplayText(dimObj.ad_name ?? rawRow.ad_name, 128);
   }
 
@@ -321,7 +369,11 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
   const accountTimezone = resolveTimezone(rowTimezone, ctx.accountTimezone);
   const attributionContext = resolveAttributionContext(rawRow, ctx.attributionContext);
   // Keep dimensions strictly stable for campaign-rename deduplication (§5); mutable display/hierarchy metadata belongs in provenance.
-  const dimensions: Record<string, unknown> = { entityLevel: 'campaign', nativeResourceId };
+  const dimensions: Record<string, unknown> = {
+    entityLevel,
+    nativeResourceId,
+    ...(parentEntityId ? { parentEntityId } : {}),
+  };
   const contextDigest: Record<string, unknown> = {
     connectorId: ctx.connectorId,
     executionMode: ctx.executionMode,
@@ -349,6 +401,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     metrics,
     contextDigest,
     completeness: 'unknown',
+    dataOrigin: ctx.executionMode === 'live' ? 'live' : 'synthetic',
   };
 
   const provenance: Record<string, unknown> = {
@@ -356,6 +409,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     connectorId: ctx.connectorId,
     executionMode: ctx.executionMode,
     attributionState: 'UNKNOWN',
+    ...(parentEntityId ? { parentEntityId } : {}),
     ...(campaignName ? { campaignName } : {}),
     ...(campaignStatus ? { campaignStatus } : {}),
     ...(objective ? { objective } : {}),

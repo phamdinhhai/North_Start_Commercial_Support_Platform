@@ -22,6 +22,7 @@ import {
 } from '../../domain/revenue/revenue.types';
 import type { RevenueIntelligenceStoreQuery } from '../../ports/revenue-continuity';
 import type { SqlExecutor } from '../postgres/postgres.service';
+import { effectiveDataOriginSql } from '../postgres/pg-ads-reporting-entities.helper';
 import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 import {
   assembleOrderWithRevenue,
@@ -58,6 +59,7 @@ interface AdsSpendDbRow {
   readonly currency: string;
   readonly completeness: 'complete' | 'partial' | 'unknown';
   readonly metrics: Record<string, unknown> | null;
+  readonly effective_data_origin?: string;
 }
 
 interface WorkspaceProfilePipelinesRow {
@@ -326,22 +328,19 @@ export async function queryRevenueIntelligence(
     [query.workspaceId, cutoffIso],
   );
 
-  // 5. Observed ad spend from ads_reporting_observation (latest revision metrics)
+  // 5. Observed ad spend from ads_reporting_observation (campaign-level only, zero cross-level double-counting, latest revision)
+  const originSql = effectiveDataOriginSql('o', 'sc');
   const adsSpendRes = await db.query<AdsSpendDbRow>(
-    `SELECT o.provider,
-            o.currency,
-            o.completeness,
-            COALESCE(r.metrics, o.metrics) AS metrics
-       FROM ads_reporting_observation o
-       LEFT JOIN LATERAL (
-         SELECT mr.metrics
-           FROM ads_reporting_metric_revision mr
-          WHERE mr.observation_id = o.id
-          ORDER BY mr.revision DESC
-          LIMIT 1
-       ) r ON true
-      WHERE o.workspace_id = $1
-        AND ($2::date IS NULL OR o.period_end >= $2::date)`,
+    `SELECT provider, currency, completeness, metrics, effective_data_origin FROM (
+       SELECT o.provider, o.currency, o.completeness, COALESCE(r.metrics, o.metrics) AS metrics, (${originSql}) AS effective_data_origin,
+              ROW_NUMBER() OVER (PARTITION BY o.provider, o.advertiser_scope, o.native_resource_id, o.period_start, o.period_end, o.currency, o.account_timezone ORDER BY o.observed_at DESC, o.id DESC) AS rn
+         FROM ads_reporting_observation o
+         LEFT JOIN source_connection sc ON sc.workspace_id = o.workspace_id AND sc.id = o.connection_id
+         LEFT JOIN LATERAL (SELECT mr.metrics FROM ads_reporting_metric_revision mr WHERE mr.observation_id = o.id ORDER BY mr.revision DESC LIMIT 1) r ON true
+        WHERE o.workspace_id = $1
+          AND COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'campaign') = 'campaign'
+          AND ($2::date IS NULL OR o.period_end >= $2::date)
+     ) dedup WHERE rn = 1`,
     [query.workspaceId, cutoffDate],
   );
 
@@ -398,7 +397,9 @@ export async function queryRevenueIntelligence(
 
   let hasObservedAdSpend = false;
   let hasIncompleteAdSpend = false;
-  for (const row of adsSpendRes.rows) {
+  const hasLiveAdsRows = adsSpendRes.rows.some((r) => r.effective_data_origin === 'live');
+  const scopedAdsRows = hasLiveAdsRows ? adsSpendRes.rows.filter((r) => r.effective_data_origin === 'live') : adsSpendRes.rows;
+  for (const row of scopedAdsRows) {
     const channel = mapAdsProviderToChannel(row.provider);
     const acc = ensureChannel(channel);
     const spendMinor = parseAdSpendToMinor(row.metrics, row.currency);

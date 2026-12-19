@@ -11,20 +11,25 @@ import { ErrorNotice } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { CrmIntakeResponse } from '@/api/crm-types';
 import type { ProtectedConversationItem } from './protected-conversation-context';
+import {
+  hasResolvedDisplayName,
+  inferIntakeSourceChannel,
+  maskShortId,
+  nativePlatformLabel,
+  resolveConversationDisplayTitle,
+} from './inbox-display-helpers';
 
-function inferSourceChannel(provider: string | null): string {
-  if (provider === 'zalo-personal') return 'zalo';
-  if (provider === 'pancake' || provider === 'meta-page') return 'facebook_messenger';
-  return 'other';
+function initialDisplayName(conversation: ProtectedConversationItem): string {
+  return hasResolvedDisplayName(conversation) ? resolveConversationDisplayTitle(conversation) : '';
 }
 
 function latestCustomerUtterance(conversation: ProtectedConversationItem): string {
-  const customerMsgs = conversation.messages.filter(m => m.speaker === 'customer' && m.utterance?.trim());
+  const customerMsgs = conversation.messages.filter(m => m.speaker === 'customer' && !m.isRemoved && m.utterance?.trim());
   if (customerMsgs.length > 0) {
-    return customerMsgs[customerMsgs.length - 1].utterance!.trim();
+    return customerMsgs[customerMsgs.length - 1]!.utterance!.trim();
   }
-  const anyMsgs = conversation.messages.filter(m => m.utterance?.trim());
-  return anyMsgs.length > 0 ? anyMsgs[anyMsgs.length - 1].utterance!.trim() : '';
+  const anyMsgs = conversation.messages.filter(m => !m.isRemoved && m.utterance?.trim());
+  return anyMsgs.length > 0 ? anyMsgs[anyMsgs.length - 1]!.utterance!.trim() : '';
 }
 
 function latestReceiptId(conversation: ProtectedConversationItem): string {
@@ -43,10 +48,12 @@ export function InboxLeadIntakeDrawer({
   const canIntake = NorthStartPermissionProvider.canIntake(session);
 
   const [open, setOpen] = useState(false);
-  const [displayName, setDisplayName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [sourceChannel, setSourceChannel] = useState(() => inferSourceChannel(conversation.provider));
+  const [displayName, setDisplayName] = useState(() => initialDisplayName(conversation));
+  const [phone, setPhone] = useState(() => conversation.customerProfile?.phoneNumbers?.[0] ?? '');
+  const [email, setEmail] = useState(() => conversation.customerProfile?.emails?.[0] ?? '');
+  const [sourceChannel, setSourceChannel] = useState(() =>
+    inferIntakeSourceChannel(conversation.pagePlatform, conversation.provider),
+  );
   const [utterance, setUtterance] = useState(() => latestCustomerUtterance(conversation));
   const [currentLevel, setCurrentLevel] = useState('');
   const [targetCourse, setTargetCourse] = useState('');
@@ -62,10 +69,10 @@ export function InboxLeadIntakeDrawer({
   useEffect(() => {
     epochRef.current += 1;
     setOpen(false);
-    setDisplayName('');
-    setPhone('');
-    setEmail('');
-    setSourceChannel(inferSourceChannel(conversation.provider));
+    setDisplayName(initialDisplayName(conversation));
+    setPhone(conversation.customerProfile?.phoneNumbers?.[0] ?? '');
+    setEmail(conversation.customerProfile?.emails?.[0] ?? '');
+    setSourceChannel(inferIntakeSourceChannel(conversation.pagePlatform, conversation.provider));
     setUtterance(latestCustomerUtterance(conversation));
     setCurrentLevel('');
     setTargetCourse('');
@@ -75,11 +82,12 @@ export function InboxLeadIntakeDrawer({
     setPending(false);
     setError('');
     setResult(null);
-  }, [conversation.canonicalId, generation]);
+  }, [conversation.canonicalId, conversation.displayName, conversation.pagePlatform, generation]);
 
   if (!canIntake) return null;
 
   const externalRecordId = latestReceiptId(conversation);
+  const platformLabel = nativePlatformLabel(conversation.pagePlatform, conversation.provider);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -133,11 +141,11 @@ export function InboxLeadIntakeDrawer({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-3" data-testid="inbox-intake-bar">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2.5" data-testid="inbox-intake-bar">
       <div className="text-xs">
         <p className="font-semibold text-foreground">Chuyển đổi hội thoại thành Lead CRM</p>
         <p className="text-muted-foreground">
-          Giữ nguyên bằng chứng nguồn ({conversation.provider ?? 'UNKNOWN'} · {conversation.conversationId}) — không gửi tin nhắn ra ngoài.
+          Giữ nguyên bằng chứng nguồn ({platformLabel} · {conversation.pageName?.trim() || maskShortId(conversation.pageId)}) — không gửi tin nhắn ra ngoài.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -216,9 +224,9 @@ export function InboxLeadIntakeDrawer({
               <form className="space-y-3" onSubmit={event => void submit(event)}>
                 <ErrorNotice message={error} />
                 <div className="flex flex-wrap gap-1.5 rounded-md border bg-muted/30 p-2.5 text-[11px] text-muted-foreground">
-                  <Badge variant="outline">Connection: {conversation.connectionId.slice(0, 8)}…</Badge>
-                  <Badge variant="outline">Conversation: {conversation.conversationId}</Badge>
-                  <Badge variant="outline">Record: {externalRecordId}</Badge>
+                  <Badge variant="outline">Nền tảng: {platformLabel}</Badge>
+                  <Badge variant="outline">Trang: {conversation.pageName?.trim() || maskShortId(conversation.pageId)}</Badge>
+                  <Badge variant="outline" className="font-mono">Ref: {maskShortId(externalRecordId, 8)}</Badge>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -229,8 +237,11 @@ export function InboxLeadIntakeDrawer({
                   <div className="grid gap-1.5">
                     <Label htmlFor="inbox-intake-channel">Kênh nguồn</Label>
                     <select id="inbox-intake-channel" value={sourceChannel} onChange={e => setSourceChannel(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                      <option value="facebook_messenger">Facebook / Pancake Messenger</option>
-                      <option value="zalo">Zalo</option>
+                      <option value="facebook_messenger">Facebook Messenger</option>
+                      <option value="tiktok">TikTok</option>
+                      <option value="instagram">Instagram</option>
+                      <option value="zalo">Zalo / Zalo OA</option>
+                      <option value="whatsapp">WhatsApp</option>
                       <option value="phone_inbound">Điện thoại</option>
                       <option value="other">Kênh khác</option>
                     </select>

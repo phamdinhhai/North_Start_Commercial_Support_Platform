@@ -1,0 +1,90 @@
+{
+  "schemaVersion": "1.0",
+  "capturedAt": "2026-12-19T11:51:01Z",
+  "workspaceId": "owner-uat-unified",
+  "pseudonymizationRule": "All external resource IDs, parent account IDs, and connection IDs are truncated 8-char MD5 hashes + non-identifying type/prefix indicators only. Zero tokens, zero names, zero PII.",
+  "parentAccounts": [
+    {
+      "accountHash": "ef78e16d",
+      "providerFamily": "pancake",
+      "connectorId": "pancake-page-token-api",
+      "authStrategy": "page-access-token",
+      "executionMode": "live",
+      "lifecycleState": "ACTIVE",
+      "discoveredResourcesTotal": 29,
+      "eligibleResourcesTotal": 3,
+      "ineligibleResourcesTotal": 26,
+      "boundResourcesTotal": 3,
+      "lastDiscoveredAt": "2026-12-19T09:10:28.983Z",
+      "lastSyncedAt": "2026-12-19T09:11:04.134Z",
+      "discoveredBreakdownByChannelAndEligibility": [
+        { "channel": "tiktok_business_messaging", "queryable": true, "count": 3, "reason": null },
+        { "channel": "tiktok_business_messaging", "queryable": false, "count": 1, "reason": "Page is inactivated in Pancake; activate it in Pancake before syncing." },
+        { "channel": "facebook", "queryable": false, "count": 24, "reason": "Page is inactivated in Pancake; activate it in Pancake before syncing." },
+        { "channel": "personal_zalo", "queryable": false, "count": 1, "reason": "Page is inactivated in Pancake; activate it in Pancake before syncing." }
+      ]
+    },
+    {
+      "accountHash": "0d463804",
+      "providerFamily": "meta",
+      "connectorId": "meta-ads-mcp",
+      "authStrategy": "mcp-token",
+      "executionMode": "live",
+      "lifecycleState": "ACTIVE",
+      "discoveredResourcesTotal": 8,
+      "eligibleResourcesTotal": 8,
+      "ineligibleResourcesTotal": 0,
+      "boundResourcesTotal": 7,
+      "lastDiscoveredAt": "2026-12-19T09:12:17.499Z",
+      "lastSyncedAt": "2026-12-19T09:13:10.072Z",
+      "labelingDefectNote": "UI mislabeled meta-ads-mcp as 'Meta Business (System User Token)'; actual route calls Meta Ads MCP with hidden fallback to Graph v27."
+    },
+    {
+      "accountHash": "0169c6d4",
+      "providerFamily": "tiktok",
+      "connectorId": "tiktok-ads-mcp",
+      "authStrategy": "mcp-oauth2",
+      "executionMode": "live",
+      "lifecycleState": "ACTIVE",
+      "discoveredResourcesTotal": 8,
+      "eligibleResourcesTotal": 8,
+      "ineligibleResourcesTotal": 0,
+      "boundResourcesTotal": 8,
+      "lastDiscoveredAt": "2026-12-19T09:15:21.123Z",
+      "lastSyncedAt": "2026-12-19T09:16:05.852Z"
+    }
+  ],
+  "sourceConnectionsTotal": 19,
+  "sourceConnections": [
+    { "provider": "pancake", "route": "pancake-synthetic", "resourceHash": "69294707", "idPrefix": "pg-uat", "originClass": "synthetic_seed", "status": "active", "createdAt": "2026-12-19T06:42:54.744Z", "adaptiveGrantRef": null, "note": "Synthetic seed connection also erroneously reused as connection_id for 4 synthetic Ads observations." },
+    { "provider": "pancake", "route": "pancake-page-api", "resourceHash": "07775009", "idPrefix": "ttm_-0", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["conversations", "customers"], "syncWindowDaysRequested": 365, "actualSyncBehavior": "1 page, 10 convs, 146 msgs (maxMessages=20, current_count=0)", "adaptiveGrantRef": null },
+    { "provider": "pancake", "route": "pancake-page-api", "resourceHash": "559ec296", "idPrefix": "ttm_-0", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["conversations", "customers"], "syncWindowDaysRequested": 365, "actualSyncBehavior": "1 page, 10 convs, 184 msgs (maxMessages=20, current_count=0)", "adaptiveGrantRef": null },
+    { "provider": "pancake", "route": "pancake-page-api", "resourceHash": "bf38ee28", "idPrefix": "ttm_-0", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["conversations", "customers"], "syncWindowDaysRequested": 365, "actualSyncBehavior": "1 page, 10 convs, 147 msgs (maxMessages=20, current_count=0)", "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "a51127c5", "idPrefix": "act_14", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "76cd31d3", "idPrefix": "act_36", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "6173bada", "idPrefix": "act_12", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "3e3b4657", "idPrefix": "act_16", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 54, "actualDateWindow": "2026-11-18..2026-12-18 (clamped to 30d!)", "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "501e7d57", "idPrefix": "act_12", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "327fba45", "idPrefix": "act_79", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "meta-ads", "route": "meta-ads-live", "resourceHash": "1dc49cf4", "idPrefix": "act_15", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "c3330a1d", "idPrefix": "755719", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "3449912d", "idPrefix": "676655", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 384, "actualDateWindow": "2026-11-18..2026-12-18 (clamped to 30d!)", "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "e2df4de0", "idPrefix": "752281", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 504, "actualDateWindow": "2026-11-18..2026-12-18 (clamped to 30d!)", "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "acee19f5", "idPrefix": "755866", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 2, "actualDateWindow": "2026-11-18..2026-11-25", "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "bd0eb3d0", "idPrefix": "754132", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 462, "actualDateWindow": "2026-11-18..2026-12-18 (clamped to 30d!)", "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "4291c534", "idPrefix": "753344", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 728, "actualDateWindow": "2026-11-18..2026-12-18 (clamped to 30d!)", "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "29babf4c", "idPrefix": "753498", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null },
+    { "provider": "tiktok-ads", "route": "tiktok-ads-live", "resourceHash": "82fdc6f2", "idPrefix": "758999", "originClass": "live_owner_uat", "status": "active", "selectedDatasets": ["campaigns", "daily_insights"], "syncWindowDaysRequested": 365, "actualRowsPersisted": 0, "adaptiveGrantRef": null }
+  ],
+  "adaptiveAcquisitionRoutes": [
+    { "provider": "pancake", "objectType": "conversation_message", "routeFamily": "official_rest_sdk_mcp", "qualificationState": "QUALIFIED_OFFLINE", "authorizationGrantRef": null, "origin": "synthetic_seed (uat-pancake-edu-rt)", "jobsExecuted": 0 },
+    { "provider": "meta-ads", "objectType": "ads_reporting_observation", "routeFamily": "official_rest_sdk_mcp", "qualificationState": "QUALIFIED_OFFLINE", "authorizationGrantRef": null, "origin": "synthetic_seed (uat-meta-ads-rt)", "jobsExecuted": 0 },
+    { "provider": "tiktok-ads", "objectType": "ads_reporting_observation", "routeFamily": "official_rest_sdk_mcp", "qualificationState": "QUALIFIED_OFFLINE", "authorizationGrantRef": null, "origin": "synthetic_seed (uat-tiktok-ads-rt)", "jobsExecuted": 0 }
+  ],
+  "multiRouteArchitectureGaps": [
+    "Binding live resources in AccountFirstIntegrationService creates source_connection + integration_resource_binding + connector_credential, but NEVER registers complementary adaptive_acquisition_route bindings.",
+    "Pancake Chat webhook bindings in PgPancakeWebhookAdmissionStore are stored only in process memory (Map), failing closed with 404 after restart, and no worker drains webhook-enqueued adaptive_acquisition_job rows.",
+    "Pancake MCP allowlist in official-mcp-profiles.ts:75-77 exposes only 4 tools vs 29 documented read-only tools in pancake-mcp-connector.service.ts:31-37; TikTok MCP allowlist omits campaign_get.",
+    "No UI workflow exists to attach/toggle multiple complementary routes (e.g., REST backfill + Webhook + MCP + Export) under one logical Page or Ad Account."
+  ]
+}

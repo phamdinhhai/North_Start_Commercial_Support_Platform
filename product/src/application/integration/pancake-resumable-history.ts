@@ -1,5 +1,6 @@
 import { extractPancakeConversationMetadata } from '../../ports/pancake-content-sanitizer';
-import { normalizeTimestamp, type PancakeFieldAuthority } from './pancake-token-normalize';
+import { extractDisplayName, normalizeTimestamp, type PancakeFieldAuthority } from './pancake-token-normalize';
+import { extractPancakeConversationSummary } from './pancake-token-normalize.helpers';
 import {
   buildPancakeFieldCoverage,
   buildPancakeRichMessageRecord,
@@ -187,7 +188,7 @@ export async function runPancakeResumableHistoryBatch(input: {
     const profile = customerId && input.source.fetchCustomerProfile
       ? await callWithRateAndRetry(input.pageId, () => input.source.fetchCustomerProfile!(customerId), callOpts)
       : null;
-    const customerName = str(profile?.name ?? firstCust?.name ?? rawConv.customer_name);
+    const customerName = str(extractDisplayName(rawConv, convId, null, profile));
     const customerAvatarUrl = str(profile?.avatar ?? profile?.avatar_url, 1024) ?? meta.customerAvatarUrl;
     if (profile || firstCust) seenFields.customerProfile = true;
     if (customerAvatarUrl) seenFields.customerAvatar = true;
@@ -396,9 +397,15 @@ export async function runPancakeResumableHistoryBatch(input: {
       }
     }
 
+    const resolvedCustomerName = lastRawMessagesResponse
+      ? str(extractDisplayName(rawConv, convId, lastRawMessagesResponse, profile))
+      : customerName;
+    const convSummary = extractPancakeConversationSummary(rawConv, lastRawMessagesResponse, normalizeTimestamp);
     conversations.push({
       conversationId: convId, pageId: input.pageId, pageAvatarUrl: input.pageAvatarUrl ?? null,
-      customerId, customerName, customerAvatarUrl, channel: meta.channel, tags: meta.tags,
+      customerId, customerName: resolvedCustomerName, customerAvatarUrl, channel: meta.channel,
+      threadType: meta.threadType, pagePlatform: meta.pagePlatform, tags: meta.tags, tagsDetailed: meta.tagsDetailed,
+      conversationSummary: convSummary,
       assigneeStaffId: assigneeId, assigneeStaffName: assigneeName, referral: meta.referral,
       lifecycleStatus, messages: collectedMsgs, historyCompleteForConversation: convDone && !convUnresolvedGap,
       latestActivityAt: latestActivityMs !== null ? new Date(latestActivityMs).toISOString() : null,

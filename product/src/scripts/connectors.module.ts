@@ -148,6 +148,7 @@ import { PgMediaAssetStore } from '../infra/media/pg-media-asset.store';
 import { PgLeadFormIntakeStore } from '../infra/integration/pg-lead-form-intake.store';
 import { PgPancakeWebhookAdmissionStore } from '../infra/integration/pg-pancake-webhook-admission.store';
 import { PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE } from '../api/pancake-webhook.controller';
+import { PancakeWebhookAdminController } from '../api/pancake-webhook-admin.controller';
 
 const VALIDATED_CONNECTOR_COMPOSITION = Symbol('VALIDATED_CONNECTOR_COMPOSITION');
 
@@ -173,7 +174,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     MetaSystemUserConnectorController, MetaAdsOAuthConnectorController, MetaLeadAdsConnectorController,
     TikTokAdsConnectorController, ZaloPersonalCompanionConnectorController, ZaloOaConnectorController,
     GoogleAdsOAuthConnectorController, GoogleAdsMcpConnectorController, GoogleAdsServiceAccountConnectorController,
-    AdaptiveAcquisitionController, MediaAssetController,
+    AdaptiveAcquisitionController, MediaAssetController, PancakeWebhookAdminController,
   ],
   providers: [
     {
@@ -245,7 +246,12 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: resolveAttentionWorkspaceGate(), attentionStore, digester: () => contentDigester() });
         return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db), new PgSyncCheckpointStore(db, admitSyncObservation, async () => { throw new SourceIntegrationError('WORKER_NOT_CONFIGURED', 403); }, receiptObserver), enabled);
       } },
-    { provide: PANCAKE_TOKEN_CONNECTOR_SERVICE, inject: [SourceIntegrationService, CREDENTIAL_BROKER], useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort) => new PancakeTokenConnectorService(s, b) },
+    {
+      provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, PostgresService],
+      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, db: PostgresService) =>
+        new PancakeTokenConnectorService(s, b, undefined, undefined, undefined, process.env, resolvePilotStoreMode() === 'postgres' ? createPgPancakeCanonicalCustomerProjector(db) : null),
+    },
     {
       provide: UNIVERSAL_REMOTE_MCP_SERVICE,
       inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, EXCHANGED_OAUTH_GRANT_STORE, LIVE_ADS_AUTHORITY, ADS_CONNECTOR_DESTINATION_BRIDGE],
@@ -275,6 +281,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         PANCAKE_POS_CONNECTOR_SERVICE,
         INTEGRATION_SYNC_SERVICE,
         SourceIntegrationService,
+        ADAPTIVE_ACQUISITION_STORE,
       ],
       useFactory: (
         db: PostgresService,
@@ -287,6 +294,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         pancakePos: PancakePosConnectorService,
         syncService: IntegrationSyncService,
         sourceConnections: SourceIntegrationService,
+        adaptiveRegistry: PgAdaptiveAcquisitionStore,
       ) => new AccountFirstIntegrationService(
         resolvePilotStoreMode() === 'postgres' ? db : null,
         grantStore,
@@ -294,7 +302,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         oauthFlow,
         broker,
         undefined,
-        { metaSystemUser, pancakeToken, pancakePos, syncService, sourceConnections },
+        { metaSystemUser, pancakeToken, pancakePos, syncService, sourceConnections, adaptiveRegistry: resolvePilotStoreMode() === 'postgres' ? adaptiveRegistry : null },
       ),
     },
     {
@@ -367,9 +375,17 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     { provide: INTEGRATION_SYNC_SCHEDULE_STORE, inject: [PostgresService], useFactory: (db: PostgresService): IntegrationSyncScheduleStorePort => createIntegrationSyncScheduleStore(db, process.env) },
     { provide: INTEGRATION_SYNC_SERVICE, inject: [SourceIntegrationService, OperatorSyncHealthQuery, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE],
       useFactory: (s: SourceIntegrationService, h: OperatorSyncHealthQuery, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort) => new IntegrationSyncService(s, h, undefined, undefined, d, j) },
-    { provide: RECURRING_SYNC_WORKER_SERVICE, inject: [SourceIntegrationService, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE, CREDENTIAL_BROKER],
-      useFactory: (s: SourceIntegrationService, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort, sch: IntegrationSyncScheduleStorePort, b: CredentialBrokerPort) =>
-        new RecurringSyncWorkerService(s, d, j, sch, b) },
+    { provide: RECURRING_SYNC_WORKER_SERVICE, inject: [SourceIntegrationService, CONNECTOR_SYNC_DISPATCHER, INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE, CREDENTIAL_BROKER, PostgresService],
+      useFactory: (s: SourceIntegrationService, d: ConnectorSyncDispatcherPort, j: IntegrationSyncJobStorePort, sch: IntegrationSyncScheduleStorePort, b: CredentialBrokerPort, db: PostgresService) =>
+        new RecurringSyncWorkerService(s, d, j, sch, b, undefined, undefined, undefined, resolvePilotStoreMode() === 'postgres' ? {
+          getBindingForConnection: async (workspaceId: string, connectionId: string) => {
+            const r = (await db.query<{ sync_window_days: number; selected_datasets_json: unknown }>(`SELECT sync_window_days, selected_datasets_json FROM integration_resource_binding WHERE workspace_id=$1 AND source_connection_id=$2::uuid AND status='active' ORDER BY created_at DESC LIMIT 1`, [workspaceId, connectionId])).rows[0];
+            if (!r) return null;
+            const raw = r.selected_datasets_json;
+            const selectedDatasets = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
+            return { syncWindowDays: Number(r.sync_window_days) || 30, selectedDatasets };
+          },
+        } : null) },
     { provide: INTEGRATION_CATALOG_SERVICE, inject: [PostgresService, VALIDATED_CONNECTOR_COMPOSITION],
       useFactory: (db: PostgresService, composition: ValidatedConnectorComposition) => {
         let runtime;

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
+import type { DurableObjectType, DurableRouteProvider } from '../../ports/adaptive-acquisition';
+import type { AdaptiveAcquisitionStorePort } from '../../ports/adaptive-runtime-ports';
 import {
   bindDirectTokenResource,
   normalizeMcpResourcesForAccountFirst,
@@ -61,7 +63,75 @@ type BindingInsert = {
   displayName: string;
   selectedDatasets: readonly string[];
   syncWindowDays: number;
+  pagePlatform?: string | null;
+  pageAvatarUrl?: string | null;
+  capabilities?: readonly string[];
 };
+
+export interface SourceConnectionMetadataUpdater {
+  updateConnectionMetadata?(
+    ctx: AuthContext,
+    connectionId: string,
+    meta: { readonly pageName?: string | null; readonly pagePlatform?: string | null; readonly pageAvatarUrl?: string | null },
+  ): Promise<unknown>;
+}
+
+function resolveAdaptiveProviderAndObject(connectorId: string): { provider: DurableRouteProvider; objectType: DurableObjectType } | null {
+  if (connectorId.startsWith('pancake-pos')) return { provider: 'pancake', objectType: 'pos_order' };
+  if (connectorId.startsWith('pancake')) return { provider: 'pancake', objectType: 'conversation_message' };
+  if (connectorId.startsWith('meta-lead')) return { provider: 'meta-ads', objectType: 'lead_form_submission' };
+  if (connectorId.startsWith('meta')) return { provider: 'meta-ads', objectType: 'ads_reporting_observation' };
+  if (connectorId.startsWith('tiktok')) return { provider: 'tiktok-ads', objectType: 'ads_reporting_observation' };
+  if (connectorId.startsWith('google-ads')) return { provider: 'google-ads', objectType: 'ads_reporting_observation' };
+  return null;
+}
+
+async function applyPostBindSideEffects(input: {
+  readonly repo: AccountFirstRepository;
+  readonly sourceConnections?: SourceConnectionMetadataUpdater | null;
+  readonly adaptiveRegistry?: Pick<AdaptiveAcquisitionStorePort, 'upsertRoute'> | null;
+  readonly actor: AuthContext;
+  readonly connectorId: string;
+  readonly executionMode: 'synthetic' | 'live';
+  readonly grantId: string;
+  readonly bindings: readonly BindingInsert[];
+}): Promise<void> {
+  const mapped = resolveAdaptiveProviderAndObject(input.connectorId);
+  for (const b of input.bindings) {
+    const meta = { pageName: b.displayName, pagePlatform: b.pagePlatform ?? null, pageAvatarUrl: b.pageAvatarUrl ?? null };
+    if (input.sourceConnections?.updateConnectionMetadata) {
+      await input.sourceConnections.updateConnectionMetadata(input.actor, b.sourceConnectionId, meta).catch(() => undefined);
+    } else {
+      await input.repo.updateSourceConnectionMetadata(input.actor.workspaceId, b.sourceConnectionId, meta).catch(() => undefined);
+    }
+    if (input.adaptiveRegistry && mapped) {
+      await input.adaptiveRegistry.upsertRoute(input.actor, {
+        routeId: `${input.connectorId}:${b.sourceConnectionId}`,
+        connectionId: b.sourceConnectionId,
+        provider: mapped.provider,
+        accountOrResource: b.resourceId,
+        objectType: mapped.objectType,
+        routeFamily: 'official_rest_sdk_mcp',
+        acquisitionModes: ['backfill', 'ongoing_events', 'reconciliation'],
+        fieldCoverage: b.selectedDatasets,
+        allowedScope: b.capabilities?.length ? b.capabilities : ['read', 'sync'],
+        authorizationGrantRef: input.grantId || null,
+        credentialId: b.sourceConnectionId,
+        qualificationState: input.executionMode === 'live' ? 'QUALIFIED_LIVE' : 'QUALIFIED_OFFLINE',
+        freshnessTargetMinutes: 15,
+        retentionPolicy: '30d_raw_protected',
+        costEstimate: 'zero_native',
+        rateLimitBehavior: 'bounded_backoff',
+        replaySupport: 'cursor_resumable',
+        authorityPrecedence: 100,
+        contentPrivacyBoundary: 'metadata_only_adr009',
+        lastSuccessAt: null,
+        lastFailureReason: null,
+        unavailableReason: null,
+      }).catch(() => undefined);
+    }
+  }
+}
 
 export function dedupBulkTargets(items: readonly BulkActivationResourceItem[]): BulkActivationResourceItem[] {
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ACCOUNT_ACTIVATION_RESOURCES) {
@@ -89,6 +159,8 @@ export function partitionTargetsIntoBatches<T>(items: readonly T[], batchSize = 
 export async function activateDirectTokenGrantBulk(input: {
   readonly repo: AccountFirstRepository;
   readonly directDeps: AccountFirstDirectTokenDeps;
+  readonly adaptiveRegistry?: Pick<AdaptiveAcquisitionStorePort, 'upsertRoute'> | null;
+  readonly sourceConnections?: SourceConnectionMetadataUpdater | null;
   readonly now: () => number;
   readonly actor: AuthContext;
   readonly grantId: string;
@@ -98,7 +170,7 @@ export async function activateDirectTokenGrantBulk(input: {
   readonly targets: readonly BulkActivationResourceItem[];
   readonly existingAccount: StoredParentAccount | null;
 }): Promise<BulkGrantActivationResult> {
-  const { repo, directDeps, now, actor, grantId, connectorId, executionMode, payload, targets, existingAccount } = input;
+  const { repo, directDeps, adaptiveRegistry, sourceConnections, now, actor, grantId, connectorId, executionMode, payload, targets, existingAccount } = input;
   const cfg = payload.providerConfig ?? {};
   const parentAccountId = existingAccount?.id ?? (typeof cfg.parentAccountId === 'string' ? cfg.parentAccountId : randomUUID());
   const resources = (Array.isArray(payload.discoveredResources) ? payload.discoveredResources : []) as unknown as readonly AccountFirstDiscoveredResource[];
@@ -146,6 +218,9 @@ export async function activateDirectTokenGrantBulk(input: {
             sourceConnectionId: conn.connectionId, resourceId: conn.pageId, resourceType: entry?.matched.resourceType ?? 'pancake_page',
             displayName, selectedDatasets: entry?.item.selectedDatasets?.length ? entry.item.selectedDatasets : ['default_readonly'],
             syncWindowDays: Math.min(365, Math.max(1, entry?.item.syncWindowDays ?? 30)),
+            pagePlatform: typeof entry?.matched.metadata?.platform === 'string' ? entry.matched.metadata.platform : null,
+            pageAvatarUrl: typeof entry?.matched.metadata?.avatarUrl === 'string' ? entry.matched.metadata.avatarUrl : null,
+            capabilities: entry?.matched.capabilities,
           });
         }
         for (const fail of pageBatch.failed) {
@@ -178,6 +253,9 @@ export async function activateDirectTokenGrantBulk(input: {
             sourceConnectionId: bound.connectionId, resourceId: bound.resourceId, resourceType: matched.resourceType,
             displayName: bound.displayName, selectedDatasets: item.selectedDatasets?.length ? item.selectedDatasets : ['default_readonly'],
             syncWindowDays: Math.min(365, Math.max(1, item.syncWindowDays ?? 30)),
+            pagePlatform: typeof matched.metadata?.platform === 'string' ? matched.metadata.platform : null,
+            pageAvatarUrl: typeof matched.metadata?.avatarUrl === 'string' ? matched.metadata.avatarUrl : null,
+            capabilities: matched.capabilities,
           });
         } catch (err) {
           failed.push({ resourceId: item.resourceId, code: err instanceof UniversalMcpError ? err.code : 'PROVIDER_UNAVAILABLE', message: err instanceof Error ? err.message : 'Activation failed' });
@@ -203,6 +281,7 @@ export async function activateDirectTokenGrantBulk(input: {
       }
       accountEnsured = true;
       await repo.saveBindings({ workspaceId: actor.workspaceId, parentAccountId, connectorId, createdBy: actor.userId, bindings: newlyBound });
+      await applyPostBindSideEffects({ repo, sourceConnections, adaptiveRegistry, actor, connectorId, executionMode, grantId, bindings: newlyBound });
     }
   }
   return Object.freeze({
@@ -214,6 +293,8 @@ export async function activateDirectTokenGrantBulk(input: {
 export async function activateMcpOAuthGrantBulk(input: {
   readonly repo: AccountFirstRepository;
   readonly universalMcp: UniversalRemoteMcpService;
+  readonly adaptiveRegistry?: Pick<AdaptiveAcquisitionStorePort, 'upsertRoute'> | null;
+  readonly sourceConnections?: SourceConnectionMetadataUpdater | null;
   readonly now: () => number;
   readonly actor: AuthContext;
   readonly grantId: string;
@@ -224,7 +305,7 @@ export async function activateMcpOAuthGrantBulk(input: {
   readonly targets: readonly BulkActivationResourceItem[];
   readonly existingAccount: StoredParentAccount | null;
 }): Promise<BulkGrantActivationResult> {
-  const { repo, universalMcp, now, actor, grantId, connectorId, executionMode, record, payload, targets, existingAccount } = input;
+  const { repo, universalMcp, adaptiveRegistry, sourceConnections, now, actor, grantId, connectorId, executionMode, record, payload, targets, existingAccount } = input;
   const view = extractDurableMcpGrantView(record as never, payload);
   const profile = OFFICIAL_MCP_PROFILES[connectorId];
   const parentAccountId = existingAccount?.id ?? (typeof payload.providerConfig?.parentAccountId === 'string' ? payload.providerConfig.parentAccountId : randomUUID());
@@ -262,6 +343,9 @@ export async function activateMcpOAuthGrantBulk(input: {
           sourceConnectionId: connected.connectionId, resourceId: connected.resourceId, resourceType: matched.resourceType,
           displayName: item.resourceName ?? matched.displayName, selectedDatasets: item.selectedDatasets?.length ? item.selectedDatasets : ['default_readonly'],
           syncWindowDays: Math.min(365, Math.max(1, item.syncWindowDays ?? 30)),
+          pagePlatform: typeof matched.metadata?.platform === 'string' ? matched.metadata.platform : null,
+          pageAvatarUrl: typeof matched.metadata?.avatarUrl === 'string' ? matched.metadata.avatarUrl : null,
+          capabilities: matched.capabilities,
         });
       } catch (err) {
         failed.push({ resourceId: item.resourceId, code: err instanceof UniversalMcpError ? err.code : 'PROVIDER_UNAVAILABLE', message: err instanceof Error ? err.message : 'Activation failed' });
@@ -280,6 +364,7 @@ export async function activateMcpOAuthGrantBulk(input: {
         resources: normalizeMcpResourcesForAccountFirst(view.resources),
       });
       await repo.saveBindings({ workspaceId: actor.workspaceId, parentAccountId, connectorId, createdBy: actor.userId, bindings: newlyBound });
+      await applyPostBindSideEffects({ repo, sourceConnections, adaptiveRegistry, actor, connectorId, executionMode, grantId, bindings: newlyBound });
     }
   }
   return Object.freeze({
@@ -291,6 +376,8 @@ export async function activateMcpOAuthGrantBulk(input: {
 export async function activateNativeGrantBulk(input: {
   readonly repo: AccountFirstRepository;
   readonly oauthFlow: OAuthAuthorizationFlowService;
+  readonly adaptiveRegistry?: Pick<AdaptiveAcquisitionStorePort, 'upsertRoute'> | null;
+  readonly sourceConnections?: SourceConnectionMetadataUpdater | null;
   readonly hasDurableGrantStore: boolean;
   readonly now: () => number;
   readonly actor: AuthContext;
@@ -299,7 +386,7 @@ export async function activateNativeGrantBulk(input: {
   readonly additionalCredentials?: Readonly<Record<string, string>>;
   readonly existingAccount: StoredParentAccount | null;
 }): Promise<BulkGrantActivationResult> {
-  const { repo, oauthFlow, hasDurableGrantStore, now, actor, grantId, targets, additionalCredentials, existingAccount } = input;
+  const { repo, oauthFlow, adaptiveRegistry, sourceConnections, hasDurableGrantStore, now, actor, grantId, targets, additionalCredentials, existingAccount } = input;
   if (!oauthFlow) throw new UniversalMcpError('OAUTH_GRANT_NOT_FOUND', 404, 'OAuth flow service not wired');
   const disc = await oauthFlow.discoverGrantResources(actor, grantId);
   const parentAccountId = existingAccount?.id ?? randomUUID();
@@ -327,6 +414,9 @@ export async function activateNativeGrantBulk(input: {
           sourceConnectionId: res.connectionId, resourceId: res.resourceId, resourceType: matched?.resourceType ?? 'resource',
           displayName, selectedDatasets: item.selectedDatasets?.length ? item.selectedDatasets : ['default_readonly'],
           syncWindowDays: Math.min(365, Math.max(1, item.syncWindowDays ?? 30)),
+          pagePlatform: typeof matched?.metadata?.platform === 'string' ? matched.metadata.platform : null,
+          pageAvatarUrl: typeof matched?.metadata?.avatarUrl === 'string' ? matched.metadata.avatarUrl : null,
+          capabilities: matched?.capabilities,
         });
       } catch (err) {
         failed.push({
@@ -350,6 +440,7 @@ export async function activateNativeGrantBulk(input: {
         resources: normalized,
       });
       await repo.saveBindings({ workspaceId: actor.workspaceId, parentAccountId, connectorId: disc.connectorId, createdBy: actor.userId, bindings: newlyBound });
+      await applyPostBindSideEffects({ repo, sourceConnections, adaptiveRegistry, actor, connectorId: disc.connectorId, executionMode, grantId, bindings: newlyBound });
     }
   }
   return Object.freeze({

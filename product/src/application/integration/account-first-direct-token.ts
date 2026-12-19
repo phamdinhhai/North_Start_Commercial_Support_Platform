@@ -139,6 +139,7 @@ export function normalizePancakePagesForAccountFirst(pages: readonly DiscoveredP
     unavailableReason: p.unavailableReason ?? null, capabilities: p.capabilities?.length ? p.capabilities : PANCAKE_PAGE_CAPABILITIES,
     metadata: Object.freeze({
       platform: p.platform, connected: p.connected, isActivated: p.isActivated, shopId: p.shopId,
+      ...(p.avatarUrl ? { avatarUrl: p.avatarUrl } : {}),
       isQueryable: p.isQueryable !== false, ...(p.unavailableReason ? { unavailableReason: p.unavailableReason } : {}),
     }),
   })));

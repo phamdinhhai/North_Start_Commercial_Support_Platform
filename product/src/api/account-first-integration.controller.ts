@@ -153,7 +153,15 @@ export class AccountFirstIntegrationController {
       const historyMode = typeof r.historyMode === 'string' ? (r.historyMode as IntegrationHistoryMode) : undefined;
       const sinceDate = typeof r.sinceDate === 'string' && r.sinceDate.trim() ? r.sinceDate.trim() : undefined;
       const untilDate = typeof r.untilDate === 'string' && r.untilDate.trim() ? r.untilDate.trim() : undefined;
-      return this.accounts.syncAccount(ctx, accountId, { connectionIds, syncWindowDays, mode, historyMode, sinceDate, untilDate });
+      const selectedDatasets = Array.isArray(r.selectedDatasets)
+        ? r.selectedDatasets.filter((d): d is string => typeof d === 'string' && d.trim().length > 0).map((d) => d.trim())
+        : undefined;
+      const continuationCursor = typeof r.continuationCursor === 'string' && r.continuationCursor.trim()
+        ? r.continuationCursor.trim()
+        : undefined;
+      return this.accounts.syncAccount(ctx, accountId, {
+        connectionIds, syncWindowDays, mode, historyMode, sinceDate, untilDate, selectedDatasets, continuationCursor,
+      });
     });
   }
 

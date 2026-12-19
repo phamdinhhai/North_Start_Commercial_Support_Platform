@@ -170,7 +170,6 @@ test('§24 Permanent Account-First UX Non-Regression Gate: bans legacy stacked f
     /X-Pancake-Page-Access-Token/,
     /X-Pancake-User-Access-Token/,
     /Kết nối máy chủ MCP/i,
-    /Remote MCP/i,
     /Self-hosted MCP Sidecar/i,
     /Account-first/i,
   ];

@@ -54,9 +54,12 @@ export function AdaptiveRepairAndCsvPanel({
   const [error, setError] = useState('');
   const [ksProvider, setKsProvider] = useState('pancake');
   const [ksEnabled, setKsEnabled] = useState(true);
+  const defaultDate = new Date().toISOString().slice(0, 10);
   const [csvProvider, setCsvProvider] = useState('meta-ads');
   const [csvAccount, setCsvAccount] = useState('act_g1');
   const [csvCurrency, setCsvCurrency] = useState('VND');
+  const [partitionStart, setPartitionStart] = useState(defaultDate);
+  const [partitionEnd, setPartitionEnd] = useState(defaultDate);
   const [csvText, setCsvText] = useState('native_key,currency,spend,impressions,clicks\nact_g1/campaigns/c1,VND,2500000,50000,1200');
   const [csvResult, setCsvResult] = useState<CsvReconcileResult | null>(null);
 
@@ -103,17 +106,25 @@ export function AdaptiveRepairAndCsvPanel({
   async function submitCsvReconcile(event: FormEvent) {
     event.preventDefault();
     if (busy || !csvText.trim()) return;
+    const start = partitionStart.trim();
+    const end = partitionEnd.trim();
+    if (!start || !end || start > end) {
+      setError('Vui lòng chọn ngày bắt đầu và ngày kết thúc hợp lệ (Từ ngày phải trước hoặc bằng Đến ngày).');
+      return;
+    }
     setBusy(true);
     setError('');
     setCsvResult(null);
     try {
+      const normalizedCurrency = csvCurrency.trim().toUpperCase();
       const res = await northStart.request<CsvReconcileResult>('/v1/integrations/adaptive/ads/reconcile-csv', {
         method: 'POST',
         body: JSON.stringify({
           provider: csvProvider,
           accountOrResource: csvAccount.trim(),
-          partitionStart: '2026-12-15',
-          partitionEnd: '2026-12-15',
+          ...(normalizedCurrency ? { currency: normalizedCurrency } : {}),
+          partitionStart: start,
+          partitionEnd: end,
           csvText: csvText.trim(),
         }),
         redirectOnForbidden: false,
@@ -230,14 +241,16 @@ export function AdaptiveRepairAndCsvPanel({
         <div className="flex items-center gap-1.5 font-semibold text-[#17233B]">
           <FileSpreadsheet className="size-3.5 text-[#2457D6]" /> Đối soát CSV gốc nền tảng quảng cáo
         </div>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <select value={csvProvider} onChange={(e) => setCsvProvider(e.target.value)} aria-label="Nền tảng CSV" className="h-8 rounded-md border border-input bg-background px-2 text-xs">
             <option value="meta-ads">Meta Ads</option>
             <option value="tiktok-ads">TikTok Ads</option>
             <option value="google-ads">Google Ads</option>
           </select>
           <Input value={csvAccount} onChange={(e) => setCsvAccount(e.target.value)} placeholder="Tài khoản quảng cáo" aria-label="Tài khoản quảng cáo CSV" className="h-8 text-xs" />
-          <Input value={csvCurrency} onChange={(e) => setCsvCurrency(e.target.value)} placeholder="Tiền tệ (VND/USD)" aria-label="Tiền tệ CSV" className="h-8 text-xs" />
+          <Input value={csvCurrency} onChange={(e) => setCsvCurrency(e.target.value)} placeholder="Tiền tệ (VND/USD)" aria-label="Tiền tệ CSV" data-testid="ads-csv-currency-input" className="h-8 text-xs" />
+          <Input type="date" value={partitionStart} onChange={(e) => setPartitionStart(e.target.value)} aria-label="Từ ngày đối soát CSV" data-testid="ads-csv-partition-start" className="h-8 text-xs" />
+          <Input type="date" value={partitionEnd} onChange={(e) => setPartitionEnd(e.target.value)} aria-label="Đến ngày đối soát CSV" data-testid="ads-csv-partition-end" className="h-8 text-xs" />
         </div>
         <textarea
           value={csvText}

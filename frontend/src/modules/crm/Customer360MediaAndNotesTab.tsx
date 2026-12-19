@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { northStart, useSession } from '@/providers/north-start';
 import { InboxMediaAttachmentView } from '@/modules/inbox/InboxMediaAttachmentView';
+import { formatVnFullDateTime, normalizeAssetState } from '@/modules/inbox/inbox-display-helpers';
+import type { ProtectedConversationAttachment } from '@/modules/inbox/protected-conversation-context';
 
 interface CustomerNoteDto {
   readonly id: string;
@@ -26,6 +28,7 @@ interface CustomerMediaDto {
   readonly mimeType: string | null;
   readonly state: string;
   readonly streamUrl: string;
+  readonly sourceObjectRef?: string | null;
 }
 
 interface TimelineResponse {
@@ -33,6 +36,26 @@ interface TimelineResponse {
   readonly notes: readonly CustomerNoteDto[];
   readonly tags: readonly CustomerTagDto[];
   readonly mediaAssets: readonly CustomerMediaDto[];
+}
+
+export function mapCustomerMediaToAttachment(m: CustomerMediaDto): ProtectedConversationAttachment {
+  const kind = m.mimeType?.startsWith('image/')
+    ? 'image'
+    : m.mimeType?.startsWith('audio/')
+      ? 'audio'
+      : m.mimeType?.startsWith('video/')
+        ? 'video'
+        : 'file';
+  return {
+    id: m.assetId,
+    kind,
+    mimeType: m.mimeType,
+    mediaAssetId: m.assetId,
+    streamUrl: m.streamUrl,
+    url: m.streamUrl,
+    fileName: m.sourceObjectRef?.split('/').pop() || undefined,
+    assetState: normalizeAssetState(m.state) ?? m.state,
+  };
 }
 
 /**
@@ -131,19 +154,7 @@ export function Customer360MediaAndNotesTab({
     }
   }
 
-  const mappedMedia = (data?.mediaAssets ?? []).map((m) => ({
-    kind: m.mimeType?.startsWith('image/')
-      ? 'image'
-      : m.mimeType?.startsWith('audio/')
-        ? 'audio'
-        : m.mimeType?.startsWith('video/')
-          ? 'video'
-          : 'file',
-    mimeType: m.mimeType,
-    mediaAssetId: m.assetId,
-    url: m.streamUrl,
-    availability: m.state,
-  }));
+  const mappedMedia = (data?.mediaAssets ?? []).map(mapCustomerMediaToAttachment);
 
   return (
     <div className="space-y-4 pt-2 text-xs" data-testid="c360-notes-tags-media-tab">
@@ -161,7 +172,7 @@ export function Customer360MediaAndNotesTab({
       )}
 
       {/* Tags Section */}
-      <section className="rounded-lg border border-border p-3 space-y-2" data-testid="c360-tags-section">
+      <section className="space-y-2 rounded-lg border border-border p-3" data-testid="c360-tags-section">
         <div className="flex items-center gap-1.5 font-semibold text-[#17233B]">
           <Tag className="size-3.5 text-[#2457D6]" /> Nhãn phân loại ({data?.tags.length ?? 0})
         </div>
@@ -204,7 +215,7 @@ export function Customer360MediaAndNotesTab({
       </section>
 
       {/* Durable Notes Section */}
-      <section className="rounded-lg border border-border p-3 space-y-2.5" data-testid="c360-notes-section">
+      <section className="space-y-2.5 rounded-lg border border-border p-3" data-testid="c360-notes-section">
         <div className="flex items-center gap-1.5 font-semibold text-[#17233B]">
           <FileText className="size-3.5 text-[#2457D6]" /> Ghi chú nội bộ bền vững ({data?.notes.length ?? 0})
         </div>
@@ -231,7 +242,7 @@ export function Customer360MediaAndNotesTab({
               <li key={n.id} className="py-2" data-testid="c360-note-item">
                 <p className="whitespace-pre-wrap text-foreground">{n.body}</p>
                 <p className="mt-1 text-[10px] text-muted-foreground">
-                  Tác giả: {n.authorUserId} · {n.createdAt.slice(0, 16).replace('T', ' ')}
+                  Tác giả: {n.authorUserId} · {formatVnFullDateTime(n.createdAt)}
                 </p>
               </li>
             ))}
@@ -240,7 +251,7 @@ export function Customer360MediaAndNotesTab({
       </section>
 
       {/* Media Gallery Section */}
-      <section className="rounded-lg border border-border p-3 space-y-2" data-testid="c360-media-section">
+      <section className="space-y-2 rounded-lg border border-border p-3" data-testid="c360-media-section">
         <p className="font-semibold text-[#17233B]">Tệp phương tiện hội thoại ({mappedMedia.length})</p>
         {mappedMedia.length === 0 ? (
           <p className="text-muted-foreground">Chưa có hình ảnh, âm thanh hoặc tệp đính kèm nào được liên kết.</p>

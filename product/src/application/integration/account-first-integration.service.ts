@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
+import type { AdaptiveAcquisitionStorePort } from '../../ports/adaptive-runtime-ports';
 import type { CredentialBrokerPort } from '../../ports/connector-credential-bundle';
 import type { ExchangedOAuthGrantStore } from '../../ports/exchanged-oauth-grant';
 import type { RuntimeClassification } from '../../ports/runtime-policy';
@@ -103,7 +104,15 @@ export interface AccountFirstExtraDeps {
   readonly pancakeToken?: Pick<PancakeTokenConnectorService, 'discoverPages' | 'connectAccountPages'> | null;
   readonly pancakePos?: Pick<PancakePosConnectorService, 'validateAndConnect'> | null;
   readonly syncService?: Pick<IntegrationSyncService, 'triggerSync'> | null;
-  readonly sourceConnections?: { revokeConnection(ctx: AuthContext, id: string): Promise<unknown> } | null;
+  readonly sourceConnections?: {
+    revokeConnection(ctx: AuthContext, id: string): Promise<unknown>;
+    updateConnectionMetadata?(
+      ctx: AuthContext,
+      id: string,
+      meta: { readonly pageName?: string | null; readonly pagePlatform?: string | null; readonly pageAvatarUrl?: string | null },
+    ): Promise<unknown>;
+  } | null;
+  readonly adaptiveRegistry?: Pick<AdaptiveAcquisitionStorePort, 'upsertRoute'> | null;
   readonly fetcher?: UniversalHttpFetcher;
   readonly resolveRuntime?: () => Pick<RuntimeClassification, 'deploymentMode' | 'providerExecutionMode' | 'liveProvidersAuthorized'>;
   readonly env?: NodeJS.ProcessEnv;
@@ -336,6 +345,8 @@ export class AccountFirstIntegrationService {
       readonly historyMode?: IntegrationHistoryMode;
       readonly sinceDate?: string;
       readonly untilDate?: string;
+      readonly selectedDatasets?: readonly string[];
+      readonly continuationCursor?: string | null;
     } = {},
   ): Promise<AccountSyncResult> {
     const account = await this.requireAccount(actor, accountId);
@@ -350,12 +361,15 @@ export class AccountFirstIntegrationService {
     const failed: { readonly connectionId: string; readonly resourceId: string; readonly code: string; readonly message: string }[] = [];
     for (const binding of targets) {
       try {
+        const effectiveDatasets = options.selectedDatasets?.length ? options.selectedDatasets : binding.selectedDatasets;
         const res = await this.extra.syncService.triggerSync(actor, binding.sourceConnectionId, {
           mode: options.mode ?? 'manual',
           ...(options.historyMode ? { historyMode: options.historyMode } : {}),
           ...(options.sinceDate ? { sinceDate: options.sinceDate } : {}),
           ...(options.untilDate ? { untilDate: options.untilDate } : {}),
-          ...(options.historyMode !== 'custom_range' && options.historyMode !== 'all_available'
+          ...(effectiveDatasets?.length ? { selectedDatasets: effectiveDatasets } : {}),
+          ...(options.continuationCursor ? { continuationCursor: options.continuationCursor } : {}),
+          ...(options.historyMode !== 'custom_range' && options.historyMode !== 'all_available' && !options.sinceDate && !options.untilDate
             ? { syncWindowDays: options.syncWindowDays ?? binding.syncWindowDays }
             : {}),
         });
@@ -404,20 +418,23 @@ export class AccountFirstIntegrationService {
         const payload = await this.grantStore.openPayload(actor, grantId);
         if (payload.providerConfig?.authMode === 'direct-token') {
           return activateDirectTokenGrantBulk({
-            repo: this.repo, directDeps: this.directDeps, now: this.now, actor, grantId,
+            repo: this.repo, directDeps: this.directDeps, adaptiveRegistry: this.extra.adaptiveRegistry,
+            sourceConnections: this.extra.sourceConnections, now: this.now, actor, grantId,
             connectorId: record.connectorId as AccountCapableDirectTokenConnectorId,
             executionMode: record.executionMode, payload, targets, existingAccount,
           });
         }
         return activateMcpOAuthGrantBulk({
-          repo: this.repo, universalMcp: this.universalMcp, now: this.now, actor, grantId,
+          repo: this.repo, universalMcp: this.universalMcp, adaptiveRegistry: this.extra.adaptiveRegistry,
+          sourceConnections: this.extra.sourceConnections, now: this.now, actor, grantId,
           connectorId: record.connectorId as OfficialMcpConnectorId,
           executionMode: record.executionMode, record, payload, targets, existingAccount,
         });
       }
     }
     return activateNativeGrantBulk({
-      repo: this.repo, oauthFlow: this.oauthFlow, hasDurableGrantStore: Boolean(this.grantStore),
+      repo: this.repo, oauthFlow: this.oauthFlow, adaptiveRegistry: this.extra.adaptiveRegistry,
+      sourceConnections: this.extra.sourceConnections, hasDurableGrantStore: Boolean(this.grantStore),
       now: this.now, actor, grantId, targets, additionalCredentials, existingAccount,
     });
   }

@@ -91,9 +91,21 @@ export function redactWebhookCallbackPath(pathOrUrl: string): string {
   return pathOrUrl.replace(/(\/chat-webhook\/[^/?#]+\/)([^/?#]+)/gi, '$1[REDACTED]');
 }
 
-function assertTimingSafeSecret(provided: unknown, expected: string): void {
+function assertTimingSafeSecret(provided: unknown, binding: Pick<PancakeChatWebhookBinding, 'callbackPathSecret' | 'callbackSecretHash'>): void {
+  if (typeof provided !== 'string' || Buffer.byteLength(provided, 'utf8') < MIN_CALLBACK_SECRET_BYTES) {
+    throw new IntegrationError('INVALID_WEBHOOK_SECRET', 401);
+  }
+  if (typeof binding.callbackSecretHash === 'string' && /^[0-9a-f]{64}$/i.test(binding.callbackSecretHash)) {
+    const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+    const expectedDigest = Buffer.from(binding.callbackSecretHash, 'hex');
+    if (providedDigest.length !== expectedDigest.length || !timingSafeEqual(providedDigest, expectedDigest)) {
+      throw new IntegrationError('INVALID_WEBHOOK_SECRET', 401);
+    }
+    return;
+  }
+  const expected = binding.callbackPathSecret;
   if (
-    typeof provided !== 'string' ||
+    typeof expected !== 'string' ||
     Buffer.byteLength(expected, 'utf8') < MIN_CALLBACK_SECRET_BYTES ||
     Buffer.byteLength(provided, 'utf8') !== Buffer.byteLength(expected, 'utf8') ||
     !timingSafeEqual(Buffer.from(provided, 'utf8'), Buffer.from(expected, 'utf8'))
@@ -139,7 +151,7 @@ export async function admitNativePancakeChatWebhook(input: {
   const deadlineMs = Math.min(PANCAKE_CHAT_WEBHOOK_ACK_DEADLINE_MS, Math.max(50, input.ackDeadlineMs ?? PANCAKE_CHAT_WEBHOOK_ACK_DEADLINE_MS));
   const binding = await input.store.getBinding(input.connectionId);
   if (!binding || binding.status !== 'active') throw new IntegrationError('WEBHOOK_BINDING_NOT_FOUND', 404);
-  assertTimingSafeSecret(input.callbackSecret, binding.callbackPathSecret);
+  assertTimingSafeSecret(input.callbackSecret, binding);
 
   if (binding.enforceSourceIpAllowlist === true) {
     const allowedIps = binding.allowedSourceIps && binding.allowedSourceIps.length > 0

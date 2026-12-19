@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Database, RefreshCw, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { northStart } from '@/providers/north-start';
 import {
@@ -12,7 +12,13 @@ import {
 } from './epx-profiles';
 import { EpxErrorRecoveryCard, extractErrorCode, extractErrorMessage } from './EpxInlineAppConfig';
 import { MultiResourcePicker, type SelectableExternalResource } from './MultiResourcePicker';
-import { defaultSelectedIds, normalizeRawResource, resolveDatasetsForConnector } from './integration-onboarding-helpers';
+import { CapabilityDataPlanPicker } from './CapabilityDataPlanPicker';
+import {
+  defaultSelectedDatasetIds,
+  defaultSelectedIds,
+  normalizeRawResource,
+  resolveDatasetsForConnector,
+} from './integration-onboarding-helpers';
 import { runBatchedActivationAndSync, type BatchSyncProgress, type ExplorerSyncTriggeredItem } from './resource-batching';
 
 export type { ExplorerSyncTriggeredItem };
@@ -56,7 +62,7 @@ export function ResourceExplorerStep({
   const [lifecycleState, setLifecycleState] = useState(initialLifecycleState || 'RESOURCE_SELECTION_REQUIRED');
   const [resources, setResources] = useState<readonly SelectableExternalResource[]>(() => initialResources ?? []);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>(() => defaultSelectedIds(initialResources ?? []));
-  const [selectedDatasets, setSelectedDatasets] = useState<readonly string[]>(() => datasetOptions.map((d) => d.id));
+  const [selectedDatasets, setSelectedDatasets] = useState<readonly string[]>(() => defaultSelectedDatasetIds(datasetOptions));
   const [historyMode, setHistoryMode] = useState<EpxHistoryMode>('preset_30d');
   const [syncWindowDays, setSyncWindowDays] = useState<number>(30);
   const [sinceDate, setSinceDate] = useState<string>('');
@@ -67,7 +73,7 @@ export function ResourceExplorerStep({
   const mountedRef = useRef(true);
 
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
-  useEffect(() => { setSelectedDatasets(datasetOptions.map((d) => d.id)); }, [datasetOptions]);
+  useEffect(() => { setSelectedDatasets(defaultSelectedDatasetIds(datasetOptions)); }, [datasetOptions]);
 
   const loadResources = useCallback(async () => {
     const ticket = northStart.generation;
@@ -158,7 +164,7 @@ export function ResourceExplorerStep({
         extractCode: extractErrorCode,
         extractMessage: extractErrorMessage,
         connectorId, parentAccountId, grantId, items, syncWindowDays: effectiveWindow, historyMode,
-        sinceDate: sinceDate.trim(), untilDate: untilDate.trim(),
+        sinceDate: sinceDate.trim(), untilDate: untilDate.trim(), selectedDatasets,
         isActive: () => mountedRef.current && ticket === northStart.generation,
         onProgress: setBatchProgress,
       });
@@ -186,7 +192,7 @@ export function ResourceExplorerStep({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 text-left" data-testid="resource-explorer-step">
+    <div className="mx-auto max-w-4xl space-y-4 text-left" data-testid="resource-explorer-step">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-xs" data-testid="explorer-account-badge">
         <span className="flex items-center gap-2 font-semibold text-emerald-950">
           <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
@@ -217,18 +223,13 @@ export function ResourceExplorerStep({
         onRetryDiscovery={() => void retryDiscovery()} retryingDiscovery={busy === 'retry'}
       />
 
-      <div className="grid gap-3 rounded-lg border border-border/80 bg-muted/15 p-3.5 text-xs sm:grid-cols-2" data-testid="explorer-sync-policy">
-        <div className="space-y-1.5">
-          <p className="flex items-center gap-1.5 font-semibold text-foreground"><Database className="size-3.5 text-primary" aria-hidden="true" />Dữ liệu đồng bộ (chỉ đọc)</p>
-          <div className="space-y-1.5">
-            {datasetOptions.map((ds) => (
-              <label key={ds.id} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
-                <input type="checkbox" checked={selectedDatasets.includes(ds.id)} disabled={busy !== 'idle'} onChange={() => toggleDataset(ds.id)} data-testid={`explorer-dataset-${ds.id}`} className="size-3.5 rounded border-input accent-primary" />
-                <span>{ds.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+      <div className="grid gap-4 rounded-lg border border-border/80 bg-muted/15 p-3.5 text-xs lg:grid-cols-2" data-testid="explorer-sync-policy">
+        <CapabilityDataPlanPicker
+          options={datasetOptions}
+          selectedIds={selectedDatasets}
+          disabled={busy !== 'idle'}
+          onToggle={toggleDataset}
+        />
         <div className="space-y-1.5">
           <p className="font-semibold text-foreground">Khoảng lịch sử đồng bộ ban đầu</p>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Khoảng lịch sử đồng bộ">

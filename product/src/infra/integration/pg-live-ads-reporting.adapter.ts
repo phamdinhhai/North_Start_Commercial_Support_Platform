@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
+  AdsEntityMetadataInput,
   AdsReportingAdmission,
   AdsReportingObservation,
   AdsReportingObservationInput,
@@ -8,14 +9,14 @@ import type {
   AdsReportingStore,
 } from '../../ports/ads-reporting';
 import type { PostgresService, SqlExecutor } from '../postgres/postgres.service';
-
-function reportingDay(value: unknown): string {
-  if (!(value instanceof Date)) return String(value);
-  const year = String(value.getFullYear()).padStart(4, '0');
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-  const day = String(value.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+import {
+  effectiveDataOriginSql,
+  extractEntityMetadataFromObservation,
+  mapAdsReportingProjectionRow,
+  reportingDay,
+  resolveInputDataOrigin,
+  upsertAdsEntityMetadata,
+} from '../postgres/pg-ads-reporting-entities.helper';
 
 /**
  * Live/UIF Ads Reporting Store adapter over the EXISTING canonical
@@ -27,6 +28,10 @@ function reportingDay(value: unknown): string {
  */
 export class PgLiveAdsReportingAdapter implements AdsReportingStore {
   constructor(private readonly db: PostgresService) {}
+
+  async upsertEntityMetadata(entries: readonly AdsEntityMetadataInput[]): Promise<number> {
+    return upsertAdsEntityMetadata(this.db, entries);
+  }
 
   async record(input: AdsReportingObservationInput): Promise<AdsReportingObservation> {
     return this.db.withTransaction(async (tx) => {
@@ -42,6 +47,10 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
       await this.assertLiveBindingAuthority(tx, input);
       const observation = await this.recordObservation(tx, input);
       const { duplicate } = await this.insertDelivery(tx, observation.id, input.workspaceId, nativeDeliveryId, provenance);
+      const meta = extractEntityMetadataFromObservation(input, provenance);
+      if (meta) {
+        await upsertAdsEntityMetadata(tx, [meta]);
+      }
       if (duplicate) return { duplicate, revised: false, contextConflict: false };
       const metricsChanged = !isDeepStrictEqual(observation.metrics, input.metrics);
       if (!metricsChanged && isDeepStrictEqual(observation.contextDigest, input.contextDigest)) {
@@ -54,13 +63,14 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
 
   private async recordObservation(tx: SqlExecutor, input: AdsReportingObservationInput): Promise<AdsReportingObservation> {
     const id = randomUUID();
+    const dataOrigin = resolveInputDataOrigin(input);
     const inserted = await tx.query<Record<string, unknown>>(
       `INSERT INTO ads_reporting_observation
         (id, workspace_id, connection_id, provider, purpose, credential_version,
          native_resource_id, advertiser_scope, period_start, period_end,
          account_timezone, currency, units, query_shape, dimensions, metrics,
-         context_digest, completeness)
-      VALUES ($1, $2, $3::uuid, $4, 'acquisition-reporting', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb, $17)
+         context_digest, completeness, data_origin)
+      VALUES ($1, $2, $3::uuid, $4, 'acquisition-reporting', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb, $17, $18)
       ON CONFLICT (workspace_id, connection_id, provider, purpose, native_resource_id, period_start, period_end, query_shape, dimensions)
       DO NOTHING RETURNING *`,
       [
@@ -68,7 +78,7 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
         input.nativeResourceId, input.advertiserScope, input.periodStart, input.periodEnd,
         input.accountTimezone, input.currency, input.units, input.queryShape,
         JSON.stringify(input.dimensions), JSON.stringify(input.metrics),
-        JSON.stringify(input.contextDigest), input.completeness,
+        JSON.stringify(input.contextDigest), input.completeness, dataOrigin,
       ],
     );
     const row = inserted.rows[0] ?? (await tx.query<Record<string, unknown>>(
@@ -192,24 +202,40 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
     values.push(boundedLimit, boundedOffset);
     const limitIdx = values.length - 1;
     const offsetIdx = values.length;
+    const originExpr = effectiveDataOriginSql('o', 'sc');
     const result = await this.db.query<Record<string, unknown>>(
-      `SELECT o.*, COALESCE(r.metrics, o.metrics) AS latest_metrics, COALESCE(r.revision, 0)::int AS revision
+      `SELECT o.*,
+         (${originExpr}) AS effective_data_origin,
+         COALESCE(r.metrics, o.metrics) AS latest_metrics,
+         COALESCE(r.revision, 0)::int AS revision,
+         d.provenance AS latest_provenance,
+         m.entity_name AS meta_entity_name,
+         m.status AS meta_status,
+         m.objective AS meta_objective,
+         m.campaign_type AS meta_campaign_type,
+         m.parent_entity_id AS meta_parent_entity_id
          FROM ads_reporting_observation o
+         LEFT JOIN source_connection sc ON sc.workspace_id = o.workspace_id AND sc.id = o.connection_id
          LEFT JOIN LATERAL (
            SELECT metrics, revision FROM ads_reporting_metric_revision
             WHERE observation_id = o.id ORDER BY revision DESC LIMIT 1
          ) r ON true
+         LEFT JOIN LATERAL (
+           SELECT provenance FROM ads_reporting_delivery
+            WHERE observation_id = o.id ORDER BY received_at DESC LIMIT 1
+         ) d ON true
+         LEFT JOIN LATERAL (
+           SELECT entity_name, status, objective, campaign_type, parent_entity_id
+             FROM ads_entity_metadata
+            WHERE workspace_id = o.workspace_id AND provider = o.provider AND native_resource_id = o.native_resource_id
+            ORDER BY updated_at DESC LIMIT 1
+         ) m ON true
         WHERE ${filters.join(' AND ')}
         ORDER BY o.period_start DESC, o.observed_at DESC, o.id DESC
         LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       values,
     );
-    return result.rows.map((row) => ({
-      ...this.mapObservation(row),
-      latestMetrics: row.latest_metrics as Record<string, unknown>,
-      revision: Number(row.revision),
-      freshness: 'current' as const,
-    }));
+    return result.rows.map(mapAdsReportingProjectionRow);
   }
 
   private async assertLiveBindingAuthority(tx: SqlExecutor, input: AdsReportingObservationInput): Promise<void> {
@@ -258,6 +284,7 @@ export class PgLiveAdsReportingAdapter implements AdsReportingStore {
       contextDigest: row.context_digest as Record<string, unknown>,
       completeness: row.completeness as AdsReportingObservationInput['completeness'],
       observedAt: new Date(String(row.observed_at)).toISOString(),
+      ...(typeof row.data_origin === 'string' ? { dataOrigin: row.data_origin as AdsReportingObservationInput['dataOrigin'] } : {}),
     };
   }
 }

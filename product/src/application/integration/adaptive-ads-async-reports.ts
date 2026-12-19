@@ -3,6 +3,7 @@ import type { AuthContext } from '../../ports/auth';
 import { DurableAdaptiveError, type DurableAdaptiveRoute } from '../../ports/adaptive-acquisition';
 import type { CrossRouteReconcilerPort } from '../../ports/adaptive-runtime-ports';
 import { assertTikTokVersionCompatibility, type TikTokApiVersion } from './tiktok-native-reporting';
+import { META_INSIGHTS_FIELDS } from './ads-protocol-helpers';
 import { redactPiiRecursive } from './pancake-native-customer-context';
 import { normalizeTimestamp } from './pancake-token-normalize';
 
@@ -77,21 +78,12 @@ export async function executeMetaAsyncInsightsReport(params: {
   const adAccountId = params.route.accountOrResource;
   const maxPolls = Math.max(1, Math.min(20, Math.trunc(params.maxPolls ?? 5)));
   const maxPages = Math.max(1, Math.min(25, Math.trunc(params.maxPages ?? 10)));
-
   let reportRunId = params.existingTaskId?.trim() || null;
   const resumedExistingTask = Boolean(reportRunId);
   if (!reportRunId) {
     const createRes = await params.meteredFetch<{ readonly report_run_id?: string }>({
-      url: `${params.baseOrigin}/${ver}/${encodeURIComponent(adAccountId)}/insights`,
-      method: 'POST',
-      dataCategory: 'ads_insights',
-      operation: 'async_report_task',
-      headers: params.headers,
-      body: {
-        level: apiLevel,
-        time_range: { since: partitionStart, until: partitionEnd },
-        time_increment: 1,
-      },
+      url: `${params.baseOrigin}/${ver}/${encodeURIComponent(adAccountId)}/insights`, method: 'POST', dataCategory: 'ads_insights', operation: 'async_report_task', headers: params.headers,
+      body: { level: apiLevel, fields: META_INSIGHTS_FIELDS, time_range: { since: partitionStart, until: partitionEnd }, time_increment: 1 },
     });
     reportRunId = typeof createRes.report_run_id === 'string' && createRes.report_run_id.trim() ? createRes.report_run_id.trim() : null;
     if (!reportRunId) {
@@ -178,9 +170,13 @@ export async function executeMetaAsyncInsightsReport(params: {
       const impressions = row.impressions != null ? String(row.impressions) : null;
       const clicks = row.clicks != null ? String(row.clicks) : null;
       const conversions = row.conversions != null ? String(row.conversions) : null;
+      const campaignName = typeof row.campaign_name === 'string' && row.campaign_name.trim() ? row.campaign_name.trim() : null;
+      const adsetName = typeof row.adset_name === 'string' && row.adset_name.trim() ? row.adset_name.trim() : null;
+      const adName = typeof row.ad_name === 'string' && row.ad_name.trim() ? row.ad_name.trim() : null;
       const fields = {
         asyncReportRunId: reportRunId, reportGrain: canonicalGrain, accountTimezone: rowTz,
         dateStart, dateEnd, entityId, campaignId, currency: rawCurrency, spend, impressions, clicks, conversions,
+        ...(campaignName ? { campaignName } : {}), ...(adsetName ? { adsetName } : {}), ...(adName ? { adName } : {}),
       };
       await params.reconciler.ingest(params.actor, {
         routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
@@ -348,9 +344,16 @@ export async function executeTikTokAsyncReportTask(params: {
     const impressions = metrics.impressions != null ? String(metrics.impressions) : null;
     const clicks = metrics.clicks != null ? String(metrics.clicks) : null;
     const conversions = metrics.conversion != null ? String(metrics.conversion) : null;
+    const rawCampName = dims.campaign_name ?? metrics.campaign_name ?? row.campaign_name;
+    const rawAdgName = dims.adgroup_name ?? metrics.adgroup_name ?? row.adgroup_name;
+    const rawAdName = dims.ad_name ?? metrics.ad_name ?? row.ad_name;
+    const campaignName = typeof rawCampName === 'string' && rawCampName.trim() ? rawCampName.trim() : null;
+    const adgroupName = typeof rawAdgName === 'string' && rawAdgName.trim() ? rawAdgName.trim() : null;
+    const adName = typeof rawAdName === 'string' && rawAdName.trim() ? rawAdName.trim() : null;
     const fields = {
       asyncTaskId: taskId, reportGrain: canonicalGrain, accountTimezone: rowTz,
       dateStart, dateEnd: dateStart, entityId, campaignId, currency, spend, impressions, clicks, conversions,
+      ...(campaignName ? { campaignName } : {}), ...(adgroupName ? { adgroupName } : {}), ...(adName ? { adName } : {}),
     };
     await params.reconciler.ingest(params.actor, {
       routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,

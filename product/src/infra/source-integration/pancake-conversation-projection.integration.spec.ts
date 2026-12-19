@@ -151,7 +151,7 @@ suite('PgSourceIntegrationStore Pancake PAN-01..04 PostgreSQL verification', () 
     expect(conv.messages).toHaveLength(10);
     expect(conv.messages[0]!.messageId).toBe('m-earlier');
     expect(conv.messages[0]!.observedAt).toBe('2026-12-10T09:00:00.000Z');
-    expect(conv.messages[0]!.timeSource).toBe('source_occurred_at');
+    expect(conv.messages[0]!.timeSource).toBe('source_message_time');
     expect(conv.messages[0]!.utterance).toBe('Tin nhắn đầu tiên');
 
     const lastMsg = conv.messages[9]!;

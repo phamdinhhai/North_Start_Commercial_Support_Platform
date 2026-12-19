@@ -7,14 +7,8 @@ import type {
   AdaptiveRuntimeExtensionsPort,
   CrossRouteReconcilerPort,
 } from '../../ports/adaptive-runtime-ports';
-import type { AdsReportingStore } from '../../ports/ads-reporting';
-import type {
-  ApiKeyBundle,
-  CredentialBrokerPort,
-  OAuth2CredentialBundle,
-  PageAccessTokenBundle,
-  SystemUserTokenBundle,
-} from '../../ports/connector-credential-bundle';
+import type { AdsReportingProvider, AdsReportingStore } from '../../ports/ads-reporting';
+import type { ApiKeyBundle, CredentialBrokerPort, McpTokenBundle, OAuth2CredentialBundle, PageAccessTokenBundle, SystemUserTokenBundle } from '../../ports/connector-credential-bundle';
 import { readBoundedResponseUtf8, scrubSecretText } from './adaptive-grant-scope';
 import {
   assertIsoDate,
@@ -89,19 +83,20 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
   private async resolveLiveToken(actor: AuthContext, connectionId: string, route: DurableAdaptiveRoute): Promise<string> {
     if (!this.opts.credentialBroker) throw new DurableAdaptiveError('LIVE_CREDENTIAL_REQUIRED', 403);
     const connectors: Record<'pancake' | 'meta-ads' | 'tiktok-ads', readonly string[]> = {
-      pancake: ['pancake-page-token-api'],
-      'meta-ads': ['meta-system-user-token', 'meta-ads-oauth'],
-      'tiktok-ads': ['tiktok-ads-oauth'],
+      pancake: ['pancake-page-token-api', 'pancake-remote-mcp'],
+      'meta-ads': ['meta-system-user-token', 'meta-ads-oauth', 'meta-ads-mcp'],
+      'tiktok-ads': ['tiktok-ads-oauth', 'tiktok-ads-mcp'],
     };
     for (const connectorId of connectors[route.provider as 'pancake' | 'meta-ads' | 'tiktok-ads'] ?? []) {
       try {
-        const { bundle } = await this.opts.credentialBroker.resolve<PageAccessTokenBundle | ApiKeyBundle | SystemUserTokenBundle | OAuth2CredentialBundle>({
+        const { bundle } = await this.opts.credentialBroker.resolve<PageAccessTokenBundle | ApiKeyBundle | McpTokenBundle | SystemUserTokenBundle | OAuth2CredentialBundle>({
           workspaceId: actor.workspaceId, connectionId, connectorId, resourceId: route.accountOrResource,
           capability: 'sync', executionMode: 'live', connectionStatus: 'active',
         });
         if (bundle.strategy === 'page-access-token') return bundle.pageAccessToken;
         if (bundle.strategy === 'system-user-token') return bundle.systemUserToken;
         if (bundle.strategy === 'oauth2-bundle') return bundle.accessToken;
+        if (bundle.strategy === 'mcp-token') return bundle.mcpToken;
         if (bundle.strategy === 'api-key') return bundle.apiKey;
       } catch { continue; }
     }
@@ -406,7 +401,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const accountCurrency = typeof input.accountCurrency === 'string' && input.accountCurrency.trim() ? input.accountCurrency.trim().toUpperCase() : null;
     const outcome = route.provider === 'meta-ads'
       ? await executeMetaAsyncInsightsReport({
-          actor, route, reconciler: this.reconciler, baseOrigin, grantedOperations,
+          actor, route, reconciler: this.reconciler, baseOrigin, metaApiVersion: 'v25.0', grantedOperations,
           partitionStart: validatedStart, partitionEnd: validatedEnd,
           accountTimezone: validatedTimezone, accountCurrency,
           level: normalizeMetaAsyncLevel(validatedGrainRaw).apiLevel,
@@ -457,31 +452,41 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     if (!this.reconciler.listCanonical) throw new DurableAdaptiveError('RECONCILER_LIST_UNAVAILABLE', 501);
 
     const records = await this.reconciler.listCanonical(actor, provider);
-    // B-03: Deduplicate across sync + async routes by canonical (date, entityId, currency), keeping highest authority / newest effectiveAt!
     const latestByGrain = new Map<string, { readonly rank: number; readonly effectiveAt: string; readonly row: ComparableAdsMetricRow }>();
+    const upsertGrain = (grainKey: string, rank: number, eff: string, row: ComparableAdsMetricRow) => {
+      const prev = latestByGrain.get(grainKey);
+      if (!prev || rank > prev.rank || (rank === prev.rank && eff >= prev.effectiveAt)) latestByGrain.set(grainKey, { rank, effectiveAt: eff, row });
+    };
     for (const r of records) {
       if (r.objectType !== 'ads_reporting_observation') continue;
       if (r.accountOrResource && r.accountOrResource !== accountOrResource) continue;
       const day = r.partitionDay ?? '';
-      if (partitionStart && day && day < partitionStart) continue;
-      if (partitionEnd && day && day > partitionEnd) continue;
+      if ((partitionStart && day && day < partitionStart) || (partitionEnd && day && day > partitionEnd)) continue;
       const f = r.resolvedFields;
       if (f.syntheticControlPlaneOnly === true) continue;
       const entityId = String(f.entityId ?? f.campaignId ?? '');
       const currency = String(f.currency ?? 'UNKNOWN');
-      const grainKey = `${day}|${entityId}|${currency}`;
-      const row: ComparableAdsMetricRow = {
-        date: day, entityId, currency,
-        spend: f.spend != null ? String(f.spend) : null,
-        impressions: f.impressions != null ? String(f.impressions) : null,
-        clicks: f.clicks != null ? String(f.clicks) : null,
-        conversions: f.conversions != null ? String(f.conversions) : null,
-      };
-      const rank = Number(r.fieldProvenance?.spend?.authorityPrecedence ?? 0);
-      const eff = String(r.latestEffectiveAt ?? '');
-      const prev = latestByGrain.get(grainKey);
-      if (!prev || rank > prev.rank || (rank === prev.rank && eff >= prev.effectiveAt)) {
-        latestByGrain.set(grainKey, { rank, effectiveAt: eff, row });
+      upsertGrain(`${day}|${entityId}|${currency}`, Number(r.fieldProvenance?.spend?.authorityPrecedence ?? 0), String(r.latestEffectiveAt ?? ''), {
+        date: day, entityId, currency, spend: f.spend != null ? String(f.spend) : null, impressions: f.impressions != null ? String(f.impressions) : null,
+        clicks: f.clicks != null ? String(f.clicks) : null, conversions: f.conversions != null ? String(f.conversions) : null,
+      });
+    }
+    if (this.opts.adsReportingStore && (provider === 'meta-ads' || provider === 'tiktok-ads' || provider === 'google-ads')) {
+      const obsRows = await this.opts.adsReportingStore.list(actor.workspaceId, {
+        provider: provider as AdsReportingProvider, advertiserScope: accountOrResource,
+        ...(partitionStart ? { periodStart: partitionStart } : {}), ...(partitionEnd ? { periodEnd: partitionEnd } : {}),
+      });
+      for (const obs of obsRows) {
+        const day = obs.periodStart;
+        if ((partitionStart && day < partitionStart) || (partitionEnd && day > partitionEnd)) continue;
+        const dims = obs.dimensions ?? {};
+        const entityId = String(dims.campaignId ?? dims.campaign_id ?? dims.adId ?? dims.entityId ?? obs.nativeResourceId.split('/').at(-1) ?? '');
+        const m = obs.latestMetrics ?? obs.metrics ?? {};
+        const currency = obs.currency || 'UNKNOWN';
+        upsertGrain(`${day}|${entityId}|${currency}`, 100, obs.observedAt, {
+          date: day, entityId, currency, spend: m.spend != null ? String(m.spend) : null, impressions: m.impressions != null ? String(m.impressions) : null,
+          clicks: m.clicks != null ? String(m.clicks) : null, conversions: m.conversions != null ? String(m.conversions) : null,
+        });
       }
     }
     const nsRows = [...latestByGrain.values()].map((entry) => entry.row);

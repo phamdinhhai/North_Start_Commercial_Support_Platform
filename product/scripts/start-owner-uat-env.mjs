@@ -147,22 +147,27 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
   }
   console.log('[OWNER-UAT] Seeding comprehensive representative synthetic fixtures...');
 
-  // 1. Source Connection + Adaptive Route + Job + Repair Proposal
+  // 1. Source Connections (Pancake + dedicated synthetic Meta Ads & TikTok Ads) + Adaptive Routes + Repair Proposal
   const connId = randomUUID();
+  const metaAdsConnId = randomUUID();
+  const tiktokAdsConnId = randomUUID();
   await db.query(
     `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status)
-     VALUES($1::uuid,$2,'pancake','pancake-synthetic','pg-uat-edu-01','active')`,
-    [connId, WORKSPACE_ID],
+     VALUES
+       ($1::uuid,$4,'pancake','pancake-synthetic','pg-uat-edu-01','active'),
+       ($2::uuid,$4,'meta-ads','meta-ads-synthetic','act_uat_edu_01','active'),
+       ($3::uuid,$4,'tiktok-ads','tiktok-ads-synthetic','77001999','active')`,
+    [connId, metaAdsConnId, tiktokAdsConnId, WORKSPACE_ID],
   );
   await db.query(
     `INSERT INTO adaptive_acquisition_route
        (workspace_id,route_id,provider,account_or_resource,object_type,route_family,acquisition_modes,authority_precedence,field_coverage,allowed_scope,retention_policy,cost_estimate,rate_limit_behavior,replay_support,content_privacy_boundary,qualification_state,freshness_target_minutes,connection_id)
      VALUES
        ($1,'uat-pancake-edu-rt','pancake','pg-uat-edu-01','conversation_message','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['messages','attachments','customer_context'],ARRAY['messages.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',15,$2::uuid),
-       ($1,'uat-meta-ads-rt','meta-ads','act_uat_edu_01','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,NULL),
-       ($1,'uat-tiktok-ads-rt','tiktok-ads','77001999','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,NULL)
+       ($1,'uat-meta-ads-rt','meta-ads','act_uat_edu_01','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,$3::uuid),
+       ($1,'uat-tiktok-ads-rt','tiktok-ads','77001999','ads_reporting_observation','official_rest_sdk_mcp',ARRAY['backfill','reconciliation'],100,ARRAY['spend','impressions','clicks','conversions'],ARRAY['ads.read'],'immutable','low_api_quota','backoff','cursor','full_authorized_content','QUALIFIED_OFFLINE',60,$4::uuid)
      ON CONFLICT (workspace_id, route_id) DO NOTHING`,
-    [WORKSPACE_ID, connId],
+    [WORKSPACE_ID, connId, metaAdsConnId, tiktokAdsConnId],
   );
   const repairPropId = randomUUID();
   await db.query(
@@ -256,16 +261,27 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     [randomUUID(), WORKSPACE_ID, connId, supEnv, JSON.stringify({ occurredAt: '2026-12-18T12:00:00Z', displayName: 'Trần Thu Hà' })],
   );
 
-  // 4. Ads Hierarchy (Meta VND + TikTok USD), Creatives & Page Statistics
+  // 4. Ads Hierarchy (Meta VND + TikTok USD, strictly tagged data_origin = 'synthetic' + ads_entity_metadata)
   await db.query(
     `INSERT INTO ads_reporting_observation
-       (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
+       (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness,data_origin)
      VALUES
-       ($1::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/campaigns/cmp-ielts-q4','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"cmp-ielts-q4","campaignName":"IELTS Intensive Q4 2026"}'::jsonb,'{"spend":4500000,"impressions":82000,"clicks":1950,"conversions":14}'::jsonb,'{}'::jsonb,'complete'),
-       ($2::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/adsets/as-hn-1824','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"cmp-ielts-q4","campaignId":"cmp-ielts-q4","adSetName":"AdSet Hà Nội 18-24"}'::jsonb,'{"spend":2700000,"impressions":49000,"clicks":1200,"conversions":9}'::jsonb,'{}'::jsonb,'complete'),
-       ($3::uuid,$5,$6::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/campaigns/tt-crm-b2b','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"tt-crm-b2b","campaignName":"CRM SaaS B2B Q4"}'::jsonb,'{"spend":320,"impressions":41000,"clicks":860,"conversions":6}'::jsonb,'{}'::jsonb,'complete'),
-       ($4::uuid,$5,$6::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/adgroups/tt-ag-hcm','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"tt-crm-b2b","campaignId":"tt-crm-b2b","adSetName":"AdGroup HCM SME Founders"}'::jsonb,'{"spend":180,"impressions":24000,"clicks":510,"conversions":4}'::jsonb,'{}'::jsonb,'complete')`,
-    [randomUUID(), randomUUID(), randomUUID(), randomUUID(), WORKSPACE_ID, connId],
+       ($1::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/campaigns/cmp-ielts-q4','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"cmp-ielts-q4","campaignName":"IELTS Intensive Q4 2026"}'::jsonb,'{"spend":4500000,"impressions":82000,"clicks":1950,"conversions":14}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
+       ($2::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/adsets/as-hn-1824','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"cmp-ielts-q4","campaignId":"cmp-ielts-q4","adSetName":"AdSet Hà Nội 18-24"}'::jsonb,'{"spend":2700000,"impressions":49000,"clicks":1200,"conversions":9}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
+       ($3::uuid,$5,$7::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/campaigns/tt-crm-b2b','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"tt-crm-b2b","campaignName":"CRM SaaS B2B Q4"}'::jsonb,'{"spend":320,"impressions":41000,"clicks":860,"conversions":6}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
+       ($4::uuid,$5,$7::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/adgroups/tt-ag-hcm','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"tt-crm-b2b","campaignId":"tt-crm-b2b","adSetName":"AdGroup HCM SME Founders"}'::jsonb,'{"spend":180,"impressions":24000,"clicks":510,"conversions":4}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic')`,
+    [randomUUID(), randomUUID(), randomUUID(), randomUUID(), WORKSPACE_ID, metaAdsConnId, tiktokAdsConnId],
+  );
+  await db.query(
+    `INSERT INTO ads_entity_metadata
+       (workspace_id,provider,advertiser_scope,entity_level,entity_id,native_resource_id,parent_entity_id,campaign_id,entity_name,status,objective,currency,account_timezone)
+     VALUES
+       ($1,'meta-ads','act_uat_edu_01','campaign','cmp-ielts-q4','act_uat_edu_01/campaigns/cmp-ielts-q4',NULL,'cmp-ielts-q4','IELTS Intensive Q4 2026','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'meta-ads','act_uat_edu_01','ad_set','as-hn-1824','act_uat_edu_01/adsets/as-hn-1824','cmp-ielts-q4','cmp-ielts-q4','AdSet Hà Nội 18-24','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'tiktok-ads','77001999','campaign','tt-crm-b2b','advertisers/77001999/campaigns/tt-crm-b2b',NULL,'tt-crm-b2b','CRM SaaS B2B Q4','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh'),
+       ($1,'tiktok-ads','77001999','ad_set','tt-ag-hcm','advertisers/77001999/adgroups/tt-ag-hcm','tt-crm-b2b','tt-crm-b2b','AdGroup HCM SME Founders','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh')
+     ON CONFLICT (workspace_id, provider, advertiser_scope, entity_level, entity_id) DO NOTHING`,
+    [WORKSPACE_ID],
   );
   await db.query(
     `INSERT INTO adaptive_reconciled_record
@@ -425,7 +441,7 @@ async function main() {
     idpUrl: ISSUER,
     workspaceId: WORKSPACE_ID,
     executableSha: buildInfo.buildSha || 'unknown',
-    migrationHead: buildInfo.migrationHead || '095_proposal_integrity_and_dispatch',
+    migrationHead: buildInfo.migrationHead || '096_connected_platform_product_closure',
     roles: UAT_ACCOUNTS.map((a) => ({ account: a.subject, role: a.baseRole, email: a.email })),
     guardrails: {
       modelProviderMode: 'disabled',

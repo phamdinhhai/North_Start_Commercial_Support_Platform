@@ -6,6 +6,7 @@ import {
 import {
   IntegrationSyncError, type ConnectorSyncDispatchOutcome,
   type ConnectorSyncHandler, type ConnectorSyncOutcome,
+  type IntegrationSyncExecutionMode, type IntegrationSyncMode,
 } from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection } from '../../ports/source-observation';
@@ -13,7 +14,6 @@ import { resolveRuntimeClassification } from '../runtime/runtime-policy';
 import type { SourceIntegrationService } from '../source-integration/source-integration.service';
 import {
   AdsConnectorDestinationBridge,
-  formatAdsSyncNextAction,
   type AdsBridgePersistResult,
 } from './ads-connector-destination.bridge';
 import {
@@ -22,6 +22,11 @@ import {
 import {
   isMetaAuthErrorCode, isMetaRateLimitErrorCode, META_INSIGHTS_FIELDS, resolveMetaGraphApiVersion,
 } from './ads-protocol-helpers';
+import {
+  buildAdsSyncDispatchOutcome, metaRowsNeedCampaignMetadata, resolveAdsSyncWindow,
+  SHARED_ADS_BROKER_ERROR_MAP, SHARED_ADS_SOURCE_ERROR_MAP, SHARED_ADS_SYNC_ERROR_MAP,
+} from './ads-oauth-window.helper';
+import { enrichMetaInsightsWithCampaigns, indexMetaCampaignMetadata } from './meta-insights-enrichment';
 import { AesGcmCredentialBroker, deriveCustodyKeyFromEnv } from './aes-gcm-credential-broker';
 import type { LiveAdsBindingRecorder, MetaGraphHttpFetcher, MetaGraphHttpResponse } from './meta-system-user-connector.service';
 import { resolveScopedConnectorExecutionMode, type ScopedPilotReadOperation } from './provider-scoped-activation';
@@ -57,6 +62,9 @@ export interface RotateMetaAdsOAuthInput { readonly accessToken: string; readonl
 export interface SyncMetaAdsCampaignsInput {
   readonly limit?: number;
   readonly lookbackDays?: number;
+  readonly syncWindowDays?: number;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
   readonly leaseOwner?: string;
   readonly leaseTtlMs?: number;
 }
@@ -76,6 +84,8 @@ export interface MetaAdsCampaignSyncResult {
   readonly persistence: AdsBridgePersistResult;
   readonly syncOutcome: ConnectorSyncOutcome;
   readonly cursorWatermark: string | null;
+  readonly truncated?: boolean;
+  readonly continuationCursor?: string | null;
 }
 export interface MetaAdsOAuthConnectorSourcePort {
   createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
@@ -88,25 +98,9 @@ interface MetaAdsOAuthStoredBundle extends OAuth2CredentialBundle {
   readonly baseUrl: string;
 }
 
-const BROKER_ERROR_MAP: Readonly<Record<string, [MetaAdsOAuthConnectorErrorCode, number]>> = {
-  CREDENTIAL_REVOKED: ['CREDENTIAL_REVOKED', 403], CREDENTIAL_CONNECTION_INACTIVE: ['CREDENTIAL_REVOKED', 403],
-  CREDENTIAL_VERSION_CONFLICT: ['CREDENTIAL_VERSION_CONFLICT', 409], CREDENTIAL_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404],
-  FORBIDDEN: ['FORBIDDEN', 403], CREDENTIAL_SCOPE_MISMATCH: ['FORBIDDEN', 403],
-  CREDENTIAL_CAPABILITY_DENIED: ['FORBIDDEN', 403], CREDENTIAL_EXECUTION_MODE_DENIED: ['PROVIDER_EXECUTION_DISABLED', 403],
-};
-const SOURCE_ERROR_MAP: Readonly<Record<string, [MetaAdsOAuthConnectorErrorCode, number]>> = {
-  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], CONNECTION_REVOKED: ['CONNECTION_REVOKED', 409],
-  SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404], UNAUTHORIZED: ['UNAUTHORIZED', 401],
-  FORBIDDEN: ['FORBIDDEN', 403], INPUT_INVALID: ['INPUT_INVALID', 400], SOURCE_SCOPE_MISMATCH: ['PROVIDER_EXECUTION_DISABLED', 403],
-};
-const SYNC_ERROR_MAP: Readonly<Record<string, [IntegrationSyncError['code'], number]>> = {
-  CREDENTIAL_REVOKED: ['REAUTHORIZATION_REQUIRED', 409], CONNECTION_REVOKED: ['REAUTHORIZATION_REQUIRED', 409],
-  TOKEN_VALIDATION_FAILED: ['REAUTHORIZATION_REQUIRED', 409], RATE_LIMITED: ['SYNC_UNAVAILABLE', 429],
-  PROVIDER_EXECUTION_DISABLED: ['PROVIDER_EXECUTION_DISABLED', 403],
-  CHECKPOINT_LEASE_CONFLICT: ['SYNC_LEASE_CONFLICT', 409],
-  UNAUTHORIZED: ['UNAUTHORIZED', 401], FORBIDDEN: ['FORBIDDEN', 403],
-  CONNECTION_NOT_FOUND: ['CONNECTION_NOT_FOUND', 404], SOURCE_INTEGRATION_DISABLED: ['SOURCE_INTEGRATION_DISABLED', 404],
-};
+const BROKER_ERROR_MAP = SHARED_ADS_BROKER_ERROR_MAP as Readonly<Record<string, [MetaAdsOAuthConnectorErrorCode, number]>>;
+const SOURCE_ERROR_MAP = SHARED_ADS_SOURCE_ERROR_MAP as Readonly<Record<string, [MetaAdsOAuthConnectorErrorCode, number]>>;
+const SYNC_ERROR_MAP = SHARED_ADS_SYNC_ERROR_MAP;
 
 const defaultFetcher: MetaGraphHttpFetcher = async (url, init) => {
   const res = await fetch(url, init);
@@ -268,12 +262,24 @@ export class MetaAdsOAuthConnectorService {
     try {
       return await this.destinationBridge.withCheckpointLease(cpKey, leaseOwner, leaseTtlMs, async (checkpointLease) => {
         const inc = await this.destinationBridge.readIncrementalWindow(cpKey, { now: syncedAtDate, lookbackDays });
-        const timeRange = inc.reportingSinceDate ? { since: inc.reportingSinceDate, until: inc.reportingUntilDate } : null;
-        const insightRows = await this.fetchCampaignInsights(baseUrl, connection.pageId, lease.bundle.accessToken, limit, timeRange);
-        const rows = insightRows.length > 0
-          ? insightRows
-          : await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.accessToken, limit);
-        const queryShape = insightRows.length > 0 ? 'meta_ads.oauth.insights.daily' : 'meta_ads.oauth.campaigns';
+        let win;
+        try {
+          win = resolveAdsSyncWindow({
+            explicit: { syncWindowDays: input.syncWindowDays, sinceDate: input.sinceDate, untilDate: input.untilDate },
+            incrementalSince: inc.reportingSinceDate, incrementalUntil: inc.reportingUntilDate, nowDate: syncedAtDate,
+          });
+        } catch (err) { throw new MetaAdsOAuthConnectorError('INPUT_INVALID', 400, (err as Error).message); }
+        const fetched = await this.fetchCampaignInsights(baseUrl, connection.pageId, lease.bundle.accessToken, limit, win);
+        let rows: unknown[] = fetched.rows;
+        if (rows.length > 0 && metaRowsNeedCampaignMetadata(rows)) {
+          try {
+            const discovery = await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.accessToken, Math.max(limit, 100));
+            rows = enrichMetaInsightsWithCampaigns(rows as Record<string, unknown>[], indexMetaCampaignMetadata(discovery));
+          } catch { /* non-fatal enrichment */ }
+        } else if (rows.length === 0) {
+          rows = await this.fetchCampaignDiscovery(baseUrl, connection.pageId, lease.bundle.accessToken, limit);
+        }
+        const queryShape = fetched.rows.length > 0 ? 'meta_ads.oauth.insights.daily' : 'meta_ads.oauth.campaigns';
         const persistence = await this.destinationBridge.persistBatch({
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: META_ADS_OAUTH_CONNECTOR_ID,
           provider: 'meta-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
@@ -284,6 +290,7 @@ export class MetaAdsOAuthConnectorService {
           adAccountId: connection.pageId, executionMode, campaignsCount: rows.length,
           attributionState: 'UNKNOWN', adMutationsAttempted: 0, completeness: 'UNKNOWN', syncedAt,
           persistence, syncOutcome: persistence.syncOutcome, cursorWatermark: persistence.cursorWatermark,
+          truncated: fetched.truncated, continuationCursor: fetched.continuationCursor,
         };
       });
     } catch (error) {
@@ -296,33 +303,44 @@ export class MetaAdsOAuthConnectorService {
 
   private async fetchCampaignInsights(
     baseUrl: string, adAccountId: string, token: string, limit: number,
-    timeRange: { readonly since: string; readonly until: string } | null = null,
-  ): Promise<unknown[]> {
+    win: ReturnType<typeof resolveAdsSyncWindow> = null,
+  ): Promise<{ readonly rows: unknown[]; readonly truncated: boolean; readonly continuationCursor: string | null }> {
     const collected: unknown[] = [];
-    const seenCursors = new Set<string>();
-    let afterCursor: string | null = null;
-    for (let page = 0; page < 10 && collected.length < limit; page += 1) {
-      const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
-      url.searchParams.set('level', 'campaign');
-      url.searchParams.set('time_increment', '1');
-      url.searchParams.set('fields', META_INSIGHTS_FIELDS);
-      if (timeRange) url.searchParams.set('time_range', JSON.stringify(timeRange));
-      url.searchParams.set('limit', String(limit));
-      if (afterCursor) url.searchParams.set('after', afterCursor);
-      const payload = await this.executeBoundedGet(url.toString(), token);
-      if (!isRecord(payload) || !Array.isArray(payload.data)) {
-        throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
+    const chunks = win ? win.chunks : [null];
+    let truncated = Boolean(win?.chunkCapReached);
+    let continuationCursor: string | null = truncated && win?.chunks[0] ? `chunk:${win.chunks[0].startDate}` : null;
+    for (let ci = 0; ci < chunks.length && collected.length < limit; ci += 1) {
+      const chunk = chunks[ci];
+      const seenCursors = new Set<string>();
+      let afterCursor: string | null = null;
+      for (let page = 0; page < 10 && collected.length < limit; page += 1) {
+        const url = new URL(`/${resolveMetaGraphApiVersion()}/${encodeURIComponent(adAccountId)}/insights`, baseUrl);
+        url.searchParams.set('level', 'campaign');
+        url.searchParams.set('time_increment', '1');
+        url.searchParams.set('fields', META_INSIGHTS_FIELDS);
+        if (chunk) url.searchParams.set('time_range', JSON.stringify({ since: chunk.startDate, until: chunk.endDate }));
+        url.searchParams.set('limit', String(limit));
+        if (afterCursor) url.searchParams.set('after', afterCursor);
+        const payload = await this.executeBoundedGet(url.toString(), token);
+        if (!isRecord(payload) || !Array.isArray(payload.data)) {
+          throw new MetaAdsOAuthConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Meta insights response missing data array');
+        }
+        collected.push(...payload.data);
+        const paging = isRecord(payload.paging) ? payload.paging : null;
+        const cursors = paging && isRecord(paging.cursors) ? paging.cursors : null;
+        const nextAfter = typeof cursors?.after === 'string' ? cursors.after.trim() : '';
+        const hasNext = typeof paging?.next === 'string' && paging.next.trim().length > 0 && Boolean(nextAfter) && !seenCursors.has(nextAfter) && payload.data.length > 0;
+        if (collected.length > limit || (collected.length >= limit && (hasNext || ci < chunks.length - 1)) || (page === 9 && hasNext)) {
+          truncated = true;
+          continuationCursor = hasNext ? nextAfter : (ci < chunks.length - 1 ? `chunk:${chunks[ci + 1]?.startDate ?? ''}` : `limit:${limit}`);
+          break;
+        }
+        if (!hasNext) break;
+        seenCursors.add(nextAfter);
+        afterCursor = nextAfter;
       }
-      collected.push(...payload.data);
-      const paging = isRecord(payload.paging) ? payload.paging : null;
-      const cursors = paging && isRecord(paging.cursors) ? paging.cursors : null;
-      const nextAfter = typeof cursors?.after === 'string' ? cursors.after.trim() : '';
-      const hasNext = typeof paging?.next === 'string' && paging.next.trim().length > 0;
-      if (!hasNext || !nextAfter || seenCursors.has(nextAfter) || payload.data.length === 0) break;
-      seenCursors.add(nextAfter);
-      afterCursor = nextAfter;
     }
-    return collected.slice(0, limit);
+    return { rows: collected.slice(0, limit), truncated, continuationCursor };
   }
 
   private async fetchCampaignDiscovery(baseUrl: string, adAccountId: string, token: string, limit: number): Promise<unknown[]> {
@@ -455,26 +473,15 @@ export class MetaAdsOAuthSyncHandler implements ConnectorSyncHandler {
     return meta !== null && meta.connectorId === this.connectorId && meta.authStrategy === 'oauth2-bundle';
   }
 
-  async execute(ctx: AuthContext, connection: SourceConnection): Promise<ConnectorSyncDispatchOutcome> {
+  async execute(ctx: AuthContext, connection: SourceConnection, request?: { readonly mode?: IntegrationSyncMode; readonly executionMode?: IntegrationSyncExecutionMode; readonly syncWindowDays?: number; readonly sinceDate?: string; readonly untilDate?: string }): Promise<ConnectorSyncDispatchOutcome> {
     try {
       const meta = await this.broker.inspect(ctx, connection.id);
-      const synced = await this.connector.syncCampaigns(ctx, connection.id);
-      const p = synced.persistence;
-      const state = p.syncOutcome === 'partial_persistence'
-        ? 'PARTIAL'
-        : p.syncOutcome === 'reauthorization_required'
-          ? 'REAUTHORIZATION_REQUIRED'
-          : 'COMPLETED';
-      return {
-        connectorId: this.connectorId, state, recordsAcquired: synced.campaignsCount,
-        counts: {
-          pagesProcessed: 1, recordsAcquired: synced.campaignsCount, recordsPersisted: p.recordsPersisted,
-          newlyAdmitted: p.newlyAdmitted, duplicates: p.duplicates, failedRecords: p.failedRecords + p.invalidReportingRows,
-        },
-        completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null,
-        syncOutcome: synced.syncOutcome, cursorWatermark: synced.cursorWatermark,
-        nextAction: formatAdsSyncNextAction('Meta Ads OAuth', p),
-      };
+      const synced = await this.connector.syncCampaigns(ctx, connection.id, {
+        ...(request?.syncWindowDays !== undefined ? { syncWindowDays: request.syncWindowDays } : {}),
+        ...(request?.sinceDate !== undefined ? { sinceDate: request.sinceDate } : {}),
+        ...(request?.untilDate !== undefined ? { untilDate: request.untilDate } : {}),
+      });
+      return buildAdsSyncDispatchOutcome({ connectorId: this.connectorId, label: 'Meta Ads OAuth', campaignsCount: synced.campaignsCount, completeness: synced.completeness, credentialVersion: meta?.credentialVersion ?? null, persistence: synced.persistence, truncated: synced.truncated, continuationCursor: synced.continuationCursor, cursorWatermark: synced.cursorWatermark });
     } catch (error) {
       const mapped = error instanceof MetaAdsOAuthConnectorError ? SYNC_ERROR_MAP[error.code] : undefined;
       if (mapped) throw new IntegrationSyncError(mapped[0], mapped[1], (error as Error).message);

@@ -21,6 +21,7 @@ import { PgCustomerTimelineStore } from '../crm/pg-customer-timeline.store';
 import { PgDurableMemoryStore } from '../assist/pg-durable-memory.store';
 import { PgWorkforceGovernanceStore } from '../assist/pg-workforce-governance.store';
 import { PgAutomationDraftStore } from '../automation/pg-automation-draft.store';
+import { PgAdsReportingStore } from '../postgres/pg-ads-reporting.store';
 import { ModelManagementService } from '../../application/assist/model-management.service';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 
@@ -419,5 +420,25 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
     }, nowIso);
     expect(await draftStore.list(wsB)).toEqual([]);
     expect(await draftStore.find(wsB, draftA.draftId)).toBeNull();
+
+    // 096: ads_entity_metadata, pancake_webhook_binding
+    const adsStore = new PgAdsReportingStore(db);
+    await adsStore.upsertEntityMetadata([{
+      workspaceId: wsA, provider: 'meta-ads', advertiserScope: 'act_mt_a', entityLevel: 'campaign',
+      entityId: 'cmp_mt_a', nativeResourceId: 'act_mt_a/campaigns/cmp_mt_a', entityName: 'Tenant A Campaign',
+      status: 'ACTIVE', objective: 'OUTCOME_LEADS', currency: 'VND', accountTimezone: 'Asia/Ho_Chi_Minh',
+    }]);
+    const adsMetaB = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM ads_entity_metadata WHERE workspace_id = $1', [wsB]);
+    expect(Number(adsMetaB.rows[0]?.count ?? 0)).toBe(0);
+    expect((await adsStore.listEntitiesPage(wsB, { entityLevel: 'campaign' })).items).toEqual([]);
+
+    const whConnA = randomUUID();
+    await db.query(
+      `INSERT INTO pancake_webhook_binding (workspace_id, connection_id, page_id, callback_secret_hash, created_by)
+       VALUES ($1, $2::uuid, 'pg-mt-a', 'sha256-secret-a', $3)`,
+      [wsA, whConnA, ctxA.userId],
+    );
+    const whB = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM pancake_webhook_binding WHERE workspace_id = $1', [wsB]);
+    expect(Number(whB.rows[0]?.count ?? 0)).toBe(0);
   }, 30_000);
 });

@@ -1,5 +1,5 @@
 import type { ProviderCatalogEntry } from './ProviderCatalog';
-import { EPX_PROVIDER_CAPABILITIES, type EpxBusinessCapability } from './epx-profiles';
+import { EPX_PROVIDER_CAPABILITIES, type EpxBusinessCapability } from './epx-profiles.ts';
 import type { SelectableExternalResource } from './MultiResourcePicker';
 
 export const STRATEGIC_OAUTH_CONNECTOR_IDS: ReadonlySet<string> = new Set([
@@ -23,19 +23,35 @@ export const NATIVE_OAUTH_CTA: Readonly<Record<string, string>> = {
 };
 
 export function resolveTokenCopy(connectorId: string) {
-  if (connectorId === 'meta-ads-mcp' || connectorId === 'meta-system-user-token') {
+  if (connectorId === 'meta-system-user-token') {
     return {
-      subtitle: 'Dán System User Token chỉ đọc từ Meta Business để tự động khám phá danh sách Tài khoản quảng cáo.',
-      label: 'Meta System User Token (chỉ đọc)',
-      placeholder: 'Dán Employee System User Token từ Meta Business',
+      subtitle: 'Dán System User Token từ Meta Business Manager để gọi trực tiếp Meta Graph API và tự động khám phá danh sách Tài khoản quảng cáo.',
+      label: 'Meta System User Token — Graph API trực tiếp (chỉ đọc)',
+      placeholder: 'Dán Employee System User Token từ Meta Business Manager',
       submitLabel: 'Tiếp tục & Khám phá tài khoản',
     };
   }
-  if (connectorId === 'pancake-page-token-api' || connectorId === 'pancake-remote-mcp') {
+  if (connectorId === 'meta-ads-mcp') {
     return {
-      subtitle: 'Dán User Access Token từ tài khoản Pancake để tự động khám phá và chọn nhiều Trang cùng lúc.',
-      label: 'Tài khoản Pancake (User Access Token)',
-      placeholder: 'Dán User Access Token chỉ đọc từ Pancake',
+      subtitle: 'Dán mã truy cập hợp lệ cho Meta Ads MCP chính thức tại mcp.facebook.com/ads (nếu dùng System User Token gọi Graph trực tiếp, hãy chọn Meta Graph API trực tiếp).',
+      label: 'Meta Ads MCP Access Token — mcp.facebook.com/ads (chỉ đọc)',
+      placeholder: 'Dán mã truy cập chỉ đọc cho mcp.facebook.com/ads',
+      submitLabel: 'Tiếp tục & Khám phá tài khoản',
+    };
+  }
+  if (connectorId === 'pancake-page-token-api') {
+    return {
+      subtitle: 'Dán User Access Token từ tài khoản Pancake để gọi Pancake Page REST API (pages.fm), tự động khám phá và chọn nhiều Trang cùng lúc.',
+      label: 'Pancake Page REST API — User Access Token (pages.fm)',
+      placeholder: 'Dán User Access Token chỉ đọc từ Pancake (pages.fm)',
+      submitLabel: 'Tiếp tục & Khám phá Trang',
+    };
+  }
+  if (connectorId === 'pancake-remote-mcp') {
+    return {
+      subtitle: 'Dán mã truy cập chỉ đọc cho Pancake Remote MCP tại mcp.pancake.biz (không hỗ trợ DCR; khác Pancake Page REST API tại pages.fm).',
+      label: 'Pancake Remote MCP Access Token (mcp.pancake.biz)',
+      placeholder: 'Dán mã truy cập chỉ đọc cho mcp.pancake.biz',
       submitLabel: 'Tiếp tục & Khám phá Trang',
     };
   }
@@ -49,9 +65,9 @@ export function resolveTokenCopy(connectorId: string) {
   }
   if (connectorId === 'tiktok-ads-mcp') {
     return {
-      subtitle: 'Dán mã truy cập chỉ đọc TikTok for Business để tự động khám phá danh sách Advertiser.',
-      label: 'Mã truy cập TikTok Ads (chỉ đọc)',
-      placeholder: 'Dán mã truy cập chỉ đọc từ TikTok Ads',
+      subtitle: 'Dán mã truy cập chỉ đọc cho TikTok Ads Official Remote MCP (khác với TikTok Business API v1.3 OAuth App).',
+      label: 'Mã truy cập TikTok Ads MCP (chỉ đọc)',
+      placeholder: 'Dán mã truy cập chỉ đọc từ TikTok Ads MCP',
       submitLabel: 'Tiếp tục & Khám phá tài khoản',
     };
   }
@@ -63,16 +79,66 @@ export function resolveTokenCopy(connectorId: string) {
   };
 }
 
-export interface DatasetOption { readonly id: string; readonly label: string; }
+export type DatasetGateTag = 'pii_gated' | 'extra_credential' | 'binary_gated' | 'approval_required';
+
+export interface DatasetOption {
+  readonly id: string;
+  readonly label: string;
+  readonly group: 'core' | 'extended';
+  readonly defaultSelected: boolean;
+  readonly retentionNote: string;
+  readonly requirementNote?: string;
+  readonly gateTag?: DatasetGateTag;
+}
+
+export const DATASET_GATE_LABELS: Readonly<Record<DatasetGateTag, string>> = {
+  pii_gated: 'Cổng PII',
+  extra_credential: 'Cần quyền riêng',
+  binary_gated: 'Cổng tệp nhị phân (chỉ metadata)',
+  approval_required: 'Cần phê duyệt / Bật riêng',
+};
 
 const PROVIDER_DATASETS: Readonly<Record<string, readonly DatasetOption[]>> = {
-  meta: [{ id: 'campaigns', label: 'Chiến dịch & Nhóm quảng cáo' }, { id: 'daily_insights', label: 'Hiệu suất theo ngày' }],
-  'meta-lead-ads-oauth': [{ id: 'lead_forms', label: 'Biểu mẫu Lead' }, { id: 'leads', label: 'Khách tiềm năng' }],
-  tiktok: [{ id: 'campaigns', label: 'Chiến dịch & Nhóm quảng cáo' }, { id: 'daily_insights', label: 'Hiệu suất theo ngày' }],
-  'google-ads': [{ id: 'campaigns', label: 'Chiến dịch & Nhóm quảng cáo' }, { id: 'daily_insights', label: 'Hiệu suất theo ngày' }],
-  pancake: [{ id: 'conversations', label: 'Hội thoại & Tin nhắn' }, { id: 'customers', label: 'Khách hàng' }],
-  'pancake-pos': [{ id: 'shops', label: 'Cửa hàng' }, { id: 'orders', label: 'Đơn hàng' }, { id: 'customers', label: 'Khách hàng' }],
-  'zalo-oa': [{ id: 'conversations', label: 'Hội thoại & Tin nhắn' }, { id: 'customers', label: 'Khách hàng' }],
+  meta: [
+    { id: 'campaigns', label: 'Chiến dịch, Nhóm & Quảng cáo', group: 'core', defaultSelected: true, retentionNote: 'Lưu siêu dữ liệu cấu trúc chiến dịch theo kỳ đối soát.' },
+    { id: 'daily_insights', label: 'Hiệu suất quảng cáo theo ngày', group: 'core', defaultSelected: true, retentionNote: 'Lưu bền vững theo tiền tệ & múi giờ gốc (tối đa 365 ngày/lượt).' },
+    { id: 'creatives_metadata', label: 'Siêu dữ liệu sáng tạo (Creatives)', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ lưu văn bản & URL tham chiếu; không tự tải/ghi tệp media nhị phân.', requirementNote: 'Mở rộng · không tự sao lưu tệp nhị phân.', gateTag: 'binary_gated' },
+    { id: 'lead_forms', label: 'Biểu mẫu Lead Forms', group: 'extended', defaultSelected: false, retentionNote: 'Lưu hồ sơ qua cổng xác thực Lead & chống trùng lặp.', requirementNote: 'Cần quyền leads_retrieval riêng trên Trang Facebook & phê duyệt.', gateTag: 'pii_gated' },
+  ],
+  'meta-lead-ads-oauth': [
+    { id: 'lead_forms', label: 'Danh sách biểu mẫu Lead', group: 'core', defaultSelected: true, retentionNote: 'Đồng bộ cấu trúc biểu mẫu chỉ đọc theo Trang đã cấp quyền.' },
+    { id: 'leads', label: 'Hồ sơ khách tiềm năng (Lead Ads)', group: 'core', defaultSelected: true, retentionNote: 'Kiểm soát PII, lưu dấu mốc nguồn, tách biệt Khách hàng & Lead (I-01).' },
+    { id: 'lead_attachments', label: 'Tệp đính kèm mở rộng (nếu có)', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ lưu tham chiếu, không tự tải tệp nhị phân.', requirementNote: 'Cần phê duyệt chính sách bảo mật dữ liệu riêng.', gateTag: 'binary_gated' },
+  ],
+  tiktok: [
+    { id: 'campaigns', label: 'Chiến dịch & Nhóm quảng cáo', group: 'core', defaultSelected: true, retentionNote: 'Lưu siêu dữ liệu chiến dịch & adgroup từ Advertiser được chọn.' },
+    { id: 'daily_insights', label: 'Hiệu suất quảng cáo theo ngày', group: 'core', defaultSelected: true, retentionNote: 'Lưu bền vững theo tiền tệ gốc, không cộng gộp Reach/Tần suất nhiều ngày.' },
+    { id: 'creatives_metadata', label: 'Chi tiết quảng cáo & sáng tạo', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ metadata mô tả quảng cáo; không tự tải video nhị phân.', requirementNote: 'Có thể tăng số lượt gọi API trên tài khoản lớn.', gateTag: 'binary_gated' },
+    { id: 'lead_forms', label: 'Biểu mẫu Instant Form / Lead', group: 'extended', defaultSelected: false, retentionNote: 'Qua cổng PII & kiểm duyệt trước khi tạo Lead.', requirementNote: 'Cần quyền Lead Generation riêng trên TikTok Business.', gateTag: 'pii_gated' },
+  ],
+  'google-ads': [
+    { id: 'campaigns', label: 'Chiến dịch & Nhóm quảng cáo', group: 'core', defaultSelected: true, retentionNote: 'Lưu cấu trúc chiến dịch từ tài khoản con (không truy vấn trực tiếp MCC).' },
+    { id: 'daily_insights', label: 'Hiệu suất quảng cáo theo ngày', group: 'core', defaultSelected: true, retentionNote: 'Lưu bền vững theo đơn vị gốc (cost_micros/tiền tệ) và múi giờ tài khoản.' },
+    { id: 'conversion_actions', label: 'Hành động chuyển đổi mở rộng', group: 'extended', defaultSelected: false, retentionNote: 'Đối soát chuyển đổi tách biệt khỏi Doanh thu xác thực CRM.', requirementNote: 'Cần quyền đọc chuyển đổi trên tài khoản Google Ads.', gateTag: 'extra_credential' },
+    { id: 'lead_forms', label: 'Tiện ích biểu mẫu Lead Form', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ giữ dữ liệu đã duyệt qua cổng PII.', requirementNote: 'Cần bật quyền đọc Lead Form Asset riêng.', gateTag: 'pii_gated' },
+  ],
+  pancake: [
+    { id: 'conversations', label: 'Hội thoại & Tin nhắn (chỉ đọc)', group: 'core', defaultSelected: true, retentionNote: 'Lưu dấu mốc thời gian nguồn, chỉ đọc — không tự gửi tin nhắn.' },
+    { id: 'customers', label: 'Khách hàng & Thẻ phân loại Trang', group: 'core', defaultSelected: true, retentionNote: 'Ánh xạ vào Khách hàng 360 tách biệt Lead (I-01).' },
+    { id: 'attachments_metadata', label: 'Siêu dữ liệu ảnh & tệp đính kèm', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ lưu metadata/liên kết nguồn; không tự ghi hay tải hàng loạt tệp nhị phân.', requirementNote: 'Liên kết tệp từ nền tảng có thể hết hạn theo chính sách Pancake.', gateTag: 'binary_gated' },
+    { id: 'realtime_webhook', label: 'Sự kiện Webhook thời gian thực', group: 'extended', defaultSelected: false, retentionNote: 'Đẩy hội thoại mới tức thì (IP nguồn 203.171.22.6).', requirementNote: 'Dùng 1 slot bổ sung/Trang — cần HTTPS công khai & bật riêng trong tab Webhook.', gateTag: 'approval_required' },
+  ],
+  'pancake-pos': [
+    { id: 'shops', label: 'Danh sách cửa hàng POS', group: 'core', defaultSelected: true, retentionNote: 'Lưu định danh cửa hàng và cấu hình tiền tệ gốc.' },
+    { id: 'orders', label: 'Quan sát đơn hàng POS', group: 'core', defaultSelected: true, retentionNote: 'Hiển thị quan sát đơn hàng/thanh toán/hoàn tiền (không tự cộng doanh thu xác thực).' },
+    { id: 'customers', label: 'Khách hàng POS', group: 'core', defaultSelected: true, retentionNote: 'Liên kết tham chiếu Khách hàng 360 không tự gộp trùng.' },
+    { id: 'products_inventory', label: 'Danh mục sản phẩm & biến thể', group: 'extended', defaultSelected: false, retentionNote: 'Tải lớn — chỉ bật khi cần đối chiếu biến thể SKU.', requirementNote: 'Cần quyền đọc sản phẩm trên API Key cửa hàng.', gateTag: 'extra_credential' },
+  ],
+  'zalo-oa': [
+    { id: 'conversations', label: 'Hội thoại & Tin nhắn Zalo OA', group: 'core', defaultSelected: true, retentionNote: 'Đồng bộ chỉ đọc theo giới hạn lưu lịch sử của Zalo OA.' },
+    { id: 'customers', label: 'Khách hàng quan tâm OA', group: 'core', defaultSelected: true, retentionNote: 'Ánh xạ vào Khách hàng 360 tách biệt Lead (I-01).' },
+    { id: 'attachments_metadata', label: 'Siêu dữ liệu tệp đính kèm', group: 'extended', defaultSelected: false, retentionNote: 'Chỉ lưu metadata/URL tham chiếu; không tải tệp nhị phân tự động.', requirementNote: 'Cần phê duyệt phạm vi media trên Zalo OA.', gateTag: 'binary_gated' },
+  ],
 };
 
 export function resolveDatasetsForConnector(connectorId: string, providerFamily: string): readonly DatasetOption[] {
@@ -83,7 +149,77 @@ export function resolveDatasetsForConnector(connectorId: string, providerFamily:
   if (connectorId.startsWith('tiktok')) return PROVIDER_DATASETS.tiktok;
   if (connectorId.startsWith('google')) return PROVIDER_DATASETS['google-ads'];
   if (connectorId.startsWith('pancake')) return PROVIDER_DATASETS.pancake;
-  return [{ id: 'default_readonly', label: 'Dữ liệu chỉ đọc mặc định' }];
+  return [{ id: 'default_readonly', label: 'Dữ liệu chỉ đọc mặc định', group: 'core', defaultSelected: true, retentionNote: 'Đồng bộ chỉ đọc theo chính sách không gian làm việc.' }];
+}
+
+export function defaultSelectedDatasetIds(options: readonly DatasetOption[]): readonly string[] {
+  const defaults = options.filter((d) => d.defaultSelected).map((d) => d.id);
+  return defaults.length > 0 ? defaults : options.slice(0, 1).map((d) => d.id);
+}
+
+const NATIVE_CHANNEL_LABELS: Readonly<Record<string, string>> = {
+  facebook: 'Facebook',
+  fb: 'Facebook',
+  messenger: 'Facebook',
+  instagram: 'Instagram',
+  ig: 'Instagram',
+  zalo_personal: 'Zalo cá nhân',
+  personal_zalo: 'Zalo cá nhân',
+  zalo_ca_nhan: 'Zalo cá nhân',
+  zalo_oa: 'Zalo OA',
+  zalo: 'Zalo OA',
+  tiktok: 'TikTok',
+  tiktok_shop: 'TikTok',
+  shopee: 'Shopee',
+  lazada: 'Lazada',
+  whatsapp: 'WhatsApp',
+  line: 'LINE',
+  webchat: 'Webchat',
+  google_ads: 'Google Ads',
+  meta_ads: 'Meta Ads',
+  tiktok_ads: 'TikTok Ads',
+};
+
+export function formatNativeChannelLabel(raw?: string | null): string {
+  const key = (raw ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!key) return 'Kênh khác';
+  if (NATIVE_CHANNEL_LABELS[key]) return NATIVE_CHANNEL_LABELS[key];
+  if (key.includes('zalo') && (key.includes('personal') || key.includes('ca_nhan') || key.includes('user'))) return 'Zalo cá nhân';
+  if (key.includes('zalo')) return 'Zalo OA';
+  if (key.includes('facebook') || key.startsWith('fb_')) return 'Facebook';
+  if (key.includes('tiktok')) return 'TikTok';
+  if (key.includes('instagram')) return 'Instagram';
+  return raw!.trim();
+}
+
+export interface ResourceEligibilityBreakdown {
+  readonly total: number;
+  readonly eligibleCount: number;
+  readonly unavailableCount: number;
+  readonly unavailableByChannel: readonly { readonly channelLabel: string; readonly count: number }[];
+  readonly summaryText: string;
+}
+
+export function summarizeResourceEligibility(
+  resources: readonly SelectableExternalResource[],
+  unitLabel = 'nguồn',
+): ResourceEligibilityBreakdown {
+  const total = resources.length;
+  const eligibleCount = resources.filter((r) => r.isQueryable !== false).length;
+  const unavailable = resources.filter((r) => r.isQueryable === false);
+  const byChannel = new Map<string, number>();
+  for (const r of unavailable) {
+    const ch = formatNativeChannelLabel(r.nativeChannel ?? r.resourceType);
+    byChannel.set(ch, (byChannel.get(ch) ?? 0) + 1);
+  }
+  const unavailableByChannel = [...byChannel.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'vi'))
+    .map(([channelLabel, count]) => ({ channelLabel, count }));
+  const breakdownStr = unavailableByChannel.map((x) => `${x.count} ${x.channelLabel}`).join(', ');
+  const summaryText = unavailable.length === 0
+    ? `${eligibleCount}/${total} ${unitLabel} khả dụng`
+    : `${eligibleCount}/${total} ${unitLabel} khả dụng · ${unavailable.length} ${unitLabel} chưa kích hoạt / chưa đủ điều kiện${breakdownStr ? `: ${breakdownStr}` : ''}`;
+  return { total, eligibleCount, unavailableCount: unavailable.length, unavailableByChannel, summaryText };
 }
 
 const CAPABILITY_LABELS: Readonly<Record<string, string>> = {
@@ -119,11 +255,17 @@ export function normalizeRawResource(raw: Record<string, unknown>): SelectableEx
     : typeof meta.unavailableReason === 'string'
       ? meta.unavailableReason
       : isManager ? 'Tài khoản quản lý (MCC) không truy vấn trực tiếp; vui lòng chọn tài khoản con bên dưới.' : null;
-  const pickStr = (a: unknown, b: unknown, c?: unknown) => typeof a === 'string' ? a : typeof b === 'string' ? b : typeof c === 'string' ? c : null;
+  const pickStr = (a: unknown, b: unknown, c?: unknown, d?: unknown) =>
+    typeof a === 'string' && a.trim() ? a.trim()
+      : typeof b === 'string' && b.trim() ? b.trim()
+        : typeof c === 'string' && c.trim() ? c.trim()
+          : typeof d === 'string' && d.trim() ? d.trim() : null;
+  const nativeChannel = pickStr(raw.nativeChannel, raw.platform, meta.platform, meta.channel ?? meta.pagePlatform);
   return {
     resourceId: String(raw.resourceId ?? ''),
     displayName: String(raw.displayName ?? raw.resourceName ?? raw.resourceId ?? ''),
     resourceType: typeof raw.resourceType === 'string' ? raw.resourceType : undefined,
+    nativeChannel,
     parentOrgName: pickStr(raw.parentOrgName, meta.parentOrgName, meta.businessName),
     currency: pickStr(raw.currency, meta.currency),
     timezone: pickStr(raw.timezone, meta.timezone, meta.timezoneName),
@@ -144,16 +286,16 @@ export function defaultSelectedIds(list: readonly SelectableExternalResource[]):
 }
 
 export const PLATFORM_COPY: Readonly<Record<string, { readonly name: string; readonly subtitle: string; readonly steps: readonly string[] }>> = {
-  'meta-ads-oauth': { name: 'Meta Ads', subtitle: 'Đồng bộ chiến dịch, chi phí và chuyển đổi từ nhiều Tài khoản quảng cáo Meta.', steps: ['Chuẩn bị tài khoản Meta Business Manager có quyền đọc Tài khoản quảng cáo.', 'Quản trị viên lưu thông tin ứng dụng Meta (App ID & App Secret) nếu chưa cấu hình.', 'Đăng nhập tài khoản Meta, chọn các Tài khoản quảng cáo cần đồng bộ và xác nhận.'] },
+  'meta-ads-oauth': { name: 'Meta Ads', subtitle: 'Đồng bộ chiến dịch, chi phí và chuyển đổi qua Meta OAuth App doanh nghiệp.', steps: ['Chuẩn bị tài khoản Meta Business Manager có quyền đọc Tài khoản quảng cáo.', 'Quản trị viên lưu thông tin ứng dụng Meta (App ID & App Secret) nếu chưa cấu hình.', 'Đăng nhập tài khoản Meta, chọn các Tài khoản quảng cáo cần đồng bộ và xác nhận.'] },
   'meta-lead-ads-oauth': { name: 'Meta Lead Forms', subtitle: 'Tiếp nhận hồ sơ khách tiềm năng từ biểu mẫu Facebook & Instagram.', steps: ['Chuẩn bị quyền quản trị Trang Facebook có chứa biểu mẫu Lead Ads.', 'Quản trị viên lưu thông tin ứng dụng Meta nếu chưa cấu hình.', 'Đăng nhập tài khoản Meta, chọn các Trang mục tiêu và bật đồng bộ chỉ đọc.'] },
-  'meta-system-user-token': { name: 'Meta Ads', subtitle: 'Kết nối trực tiếp bằng System User Token chỉ đọc từ Meta Business Manager.', steps: ['Tạo Employee System User Token có quyền ads_read trong Meta Business Settings.', 'Dán mã truy cập để hệ thống tự động khám phá danh sách Tài khoản quảng cáo.', 'Chọn các Tài khoản quảng cáo cần theo dõi và bắt đầu đồng bộ.'] },
-  'meta-ads-mcp': { name: 'Meta Ads', subtitle: 'Kết nối bằng System User Token chỉ đọc từ Meta Business để tự động khám phá và chọn nhiều Tài khoản quảng cáo.', steps: ['Tạo Employee System User Token có quyền ads_read trong Meta Business Settings.', 'Dán mã truy cập để hệ thống tự động tải toàn bộ Tài khoản quảng cáo được cấp quyền.', 'Chọn một hoặc nhiều Tài khoản quảng cáo và bắt đầu đồng bộ.'] },
-  'tiktok-ads-mcp': { name: 'TikTok Ads', subtitle: 'Theo dõi hiệu suất chiến dịch và nhóm quảng cáo từ TikTok for Business.', steps: ['Chuẩn bị tài khoản TikTok for Business có quyền đọc Advertiser mục tiêu.', 'Nhấn Tiếp tục với TikTok để xác nhận cấp quyền chỉ đọc trong 1 chạm.', 'Chọn các tài khoản Advertiser cần theo dõi và bắt đầu đồng bộ.'] },
-  'tiktok-ads-oauth': { name: 'TikTok Ads', subtitle: 'Kết nối tài khoản quảng cáo TikTok qua ứng dụng doanh nghiệp.', steps: ['Lưu thông tin ứng dụng TikTok Business (Client ID & Client Secret).', 'Đăng nhập tài khoản TikTok for Business và chọn các Advertiser cần đồng bộ.'] },
+  'meta-system-user-token': { name: 'Meta Graph API trực tiếp', subtitle: 'Khuyến nghị cho System User Token: gọi trực tiếp Meta Graph API để khám phá và đồng bộ Tài khoản quảng cáo.', steps: ['Tạo Employee System User Token có quyền ads_read trong Meta Business Settings.', 'Dán System User Token để gọi trực tiếp Meta Graph API và khám phá danh sách Tài khoản quảng cáo.', 'Chọn các Tài khoản quảng cáo, cấu hình gói dữ liệu chỉ đọc và bắt đầu đồng bộ.'] },
+  'meta-ads-mcp': { name: 'Meta Ads MCP chính thức', subtitle: 'Kết nối qua Meta Ads MCP chính thức tại mcp.facebook.com/ads (không phải Graph API trực tiếp bằng System User Token).', steps: ['Chuẩn bị xác thực Meta Ads MCP (OAuth hoặc mã truy cập hợp lệ cho mcp.facebook.com/ads).', 'Xác thực để khám phá toàn bộ Tài khoản quảng cáo được cấp quyền trên mcp.facebook.com/ads.', 'Chọn một hoặc nhiều Tài khoản quảng cáo và bắt đầu đồng bộ chỉ đọc.'] },
+  'tiktok-ads-mcp': { name: 'TikTok Ads MCP', subtitle: 'Official Remote MCP OAuth từ TikTok for Business để khám phá và đọc báo cáo Advertiser.', steps: ['Chuẩn bị tài khoản TikTok for Business có quyền đọc Advertiser mục tiêu.', 'Nhấn Tiếp tục với TikTok (Official Remote MCP OAuth) để cấp quyền chỉ đọc trong 1 chạm.', 'Chọn các tài khoản Advertiser cần theo dõi và bắt đầu đồng bộ.'] },
+  'tiktok-ads-oauth': { name: 'TikTok Business API v1.3', subtitle: 'Kết nối qua ứng dụng TikTok Business API v1.3 OAuth của doanh nghiệp.', steps: ['Lưu thông tin ứng dụng TikTok Business API v1.3 (Client ID & Client Secret).', 'Đăng nhập tài khoản TikTok for Business và chọn các Advertiser cần đồng bộ.'] },
   'google-ads-oauth': { name: 'Google Ads', subtitle: 'Đồng bộ báo cáo hiệu suất tài khoản và chiến dịch Google Ads.', steps: ['Chuẩn bị tài khoản Google Ads hoặc MCC và dự án Google Cloud đã được cấp quyền API.', 'Quản trị viên lưu thông tin ứng dụng Google nếu chưa cấu hình.', 'Đăng nhập tài khoản Google Ads, chọn các tài khoản con cần theo dõi và bắt đầu đồng bộ.'] },
   'google-ads-mcp': { name: 'Google Ads', subtitle: 'Kết nối dịch vụ Google Ads nội bộ do doanh nghiệp tự triển khai.', steps: ['Chuẩn bị địa chỉ HTTPS của dịch vụ Google Ads nội bộ và mã truy cập chỉ đọc.', 'Xác thực để tự động khám phá danh sách tài khoản và chọn tài khoản cần đồng bộ.'] },
-  'pancake-page-token-api': { name: 'Pancake Chat', subtitle: 'Xác thực tài khoản Pancake để tự động khám phá và chọn nhiều Trang đồng bộ vào Hộp thư đa kênh.', steps: ['Lấy User Access Token chỉ đọc từ tài khoản Pancake của bạn.', 'Dán mã truy cập để hệ thống tự động tải danh sách tất cả Trang được cấp quyền.', 'Chọn các Trang cần đồng bộ và bắt đầu thu thập hội thoại chỉ đọc.'] },
-  'pancake-remote-mcp': { name: 'Pancake Chat', subtitle: 'Đồng bộ hội thoại Fanpage và khách hàng qua dịch vụ Pancake Chat chính thức.', steps: ['Lấy mã tài khoản Pancake chỉ đọc từ trang quản trị Pancake.', 'Dán mã truy cập để khám phá danh sách Trang và chọn các Trang cần đồng bộ.'] },
+  'pancake-page-token-api': { name: 'Pancake Page REST API (pages.fm)', subtitle: 'Kết nối trực tiếp Pancake Page REST API tại pages.fm để khám phá và đồng bộ nhiều Trang vào Hộp thư đa kênh.', steps: ['Lấy User Access Token chỉ đọc từ tài khoản Pancake (pages.fm).', 'Dán mã truy cập để hệ thống tự động tải danh sách Trang cùng trạng thái khả dụng theo từng kênh.', 'Chọn các Trang khả dụng, cấu hình gói dữ liệu và bắt đầu thu thập hội thoại chỉ đọc.'] },
+  'pancake-remote-mcp': { name: 'Pancake Remote MCP (mcp.pancake.biz)', subtitle: 'Đồng bộ hội thoại Fanpage qua Pancake Remote MCP tại mcp.pancake.biz (không hỗ trợ DCR; khác REST API pages.fm).', steps: ['Chuẩn bị OAuth cấu hình sẵn hoặc mã truy cập chỉ đọc cho mcp.pancake.biz.', 'Xác thực để khám phá danh sách Trang và chọn các Trang khả dụng cần đồng bộ.'] },
   'pancake-pos-api': { name: 'Pancake POS', subtitle: 'Nhập ngữ cảnh đơn hàng và thanh toán cửa hàng vào Khách hàng 360.', steps: ['Lấy API Key từ trang quản trị Pancake POS.', 'Dán API Key để khám phá danh sách cửa hàng và chọn cửa hàng cần đồng bộ.'] },
   'zalo-oa-oauth': { name: 'Zalo OA', subtitle: 'Đồng bộ hội thoại khách hàng từ Zalo Official Account doanh nghiệp.', steps: ['Chuẩn bị Zalo OA đã xác thực doanh nghiệp và kích hoạt API hội thoại.', 'Lưu thông tin ứng dụng Zalo, đăng nhập và chọn OA cần đồng bộ.'] },
   'zalo-personal-companion': { name: 'Zalo cá nhân', subtitle: 'Thu thập hội thoại cục bộ qua máy trạm được phê duyệt riêng.', steps: ['Đảm bảo đã có phê duyệt ngoại lệ chính sách cho tài khoản cá nhân.', 'Cài đặt ứng dụng cục bộ trên máy trạm được cấp phép; không lưu mật khẩu trên máy chủ.'] },

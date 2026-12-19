@@ -9,6 +9,7 @@ export type PancakeAttachmentKind =
   | 'file'
   | 'sticker'
   | 'template'
+  | 'system_message'
   | 'unknown';
 
 export type PancakeAssetState =
@@ -16,6 +17,12 @@ export type PancakeAssetState =
   | 'unavailable'
   | 'expired'
   | 'unsupported';
+
+export interface PancakeTagDetail {
+  readonly id?: string;
+  readonly text: string;
+  readonly color?: string;
+}
 
 export interface PancakeMessageAttachment {
   readonly id: string | null;
@@ -28,6 +35,10 @@ export interface PancakeMessageAttachment {
   readonly width: number | null;
   readonly height: number | null;
   readonly stickerId: string | null;
+  readonly title?: string | null;
+  readonly message?: string | null;
+  readonly link?: string | null;
+  readonly buttons?: readonly Readonly<Record<string, unknown>>[];
   readonly assetState: PancakeAssetState;
 }
 
@@ -171,6 +182,7 @@ export function sanitizeExternalAssetUrl(raw: unknown): string | null {
 }
 function classifyAttachmentKind(item: Record<string, unknown>, mimeType: string | null): PancakeAttachmentKind {
   const rawType = (safeString(item.type, 64) ?? safeString(item.attachment_type, 64) ?? safeString(item.media_type, 64) ?? '').toLowerCase();
+  if (rawType === 'system_message' || rawType === 'system') return 'system_message';
   if (rawType.includes('sticker') || item.sticker_id !== undefined || item.stickerId !== undefined) return 'sticker';
   if (rawType.includes('image') || rawType === 'photo' || (mimeType?.startsWith('image/') ?? false)) return 'image';
   if (rawType.includes('video') || (mimeType?.startsWith('video/') ?? false)) return 'video';
@@ -185,21 +197,50 @@ function normalizeSingleAttachment(rawItem: unknown): PancakeMessageAttachment |
   const nestedVideo = isRecord(rawItem.video_data) ? rawItem.video_data : null;
   const nestedFile = isRecord(rawItem.file_data) ? rawItem.file_data : null;
   const nestedData = isRecord(rawItem.data) ? rawItem.data : null;
+  const nestedPayload = isRecord(rawItem.payload) ? rawItem.payload : null;
   const mimeType = safeString(rawItem.mime_type, 128) ?? safeString(rawItem.mimeType, 128) ?? safeString(nestedFile?.mime_type, 128) ?? safeString(nestedData?.mime_type, 128);
   const kind = classifyAttachmentKind(rawItem, mimeType);
-  const rawUrl = rawItem.url ?? rawItem.file_url ?? rawItem.href ?? nestedImage?.url ?? nestedVideo?.url ?? nestedFile?.url ?? nestedData?.url;
+  const videoUrl = nestedVideo?.url;
+  const rawUrl = kind === 'video' && videoUrl !== undefined && videoUrl !== null
+    ? videoUrl
+    : (rawItem.url ?? rawItem.file_url ?? rawItem.href ?? nestedImage?.url ?? nestedVideo?.url ?? nestedFile?.url ?? nestedData?.url);
   const url = sanitizeExternalAssetUrl(rawUrl);
-  const previewUrl = sanitizeExternalAssetUrl(rawItem.preview_url ?? rawItem.thumbnail_url ?? nestedImage?.preview_url ?? nestedVideo?.preview_url ?? nestedData?.preview_url);
+  const rawPreview = kind === 'video' && videoUrl !== undefined && videoUrl !== null
+    ? (rawItem.preview_url ?? rawItem.thumbnail_url ?? rawItem.url ?? nestedVideo?.preview_url ?? nestedData?.preview_url)
+    : (rawItem.preview_url ?? rawItem.thumbnail_url ?? nestedImage?.preview_url ?? nestedVideo?.preview_url ?? nestedData?.preview_url);
+  const previewUrl = sanitizeExternalAssetUrl(rawPreview);
   const stickerId = safeString(rawItem.sticker_id ?? rawItem.stickerId ?? nestedData?.sticker_id, 128);
   const fileName = safeString(rawItem.name, 256) ?? safeString(rawItem.file_name, 256) ?? safeString(rawItem.filename, 256) ?? safeString(nestedFile?.name, 256);
   const id = safeString(rawItem.id ?? rawItem.attachment_id, 128);
   const width = safePositiveInt(rawItem.width ?? nestedImage?.width ?? nestedVideo?.width);
   const height = safePositiveInt(rawItem.height ?? nestedImage?.height ?? nestedVideo?.height);
   const sizeBytes = safePositiveInt(rawItem.size ?? rawItem.file_size ?? nestedFile?.size);
+  const title = safeString(rawItem.title ?? nestedPayload?.title ?? nestedData?.title, 256);
+  const message = safeString(rawItem.message ?? rawItem.text ?? nestedPayload?.text ?? nestedPayload?.message ?? nestedData?.message, 1024);
+  const link = sanitizeExternalAssetUrl(rawItem.link ?? nestedPayload?.url ?? nestedPayload?.link ?? nestedData?.link);
+  const rawButtons = Array.isArray(nestedPayload?.buttons) ? nestedPayload.buttons : Array.isArray(rawItem.buttons) ? rawItem.buttons : [];
+  const buttons = rawButtons.filter(isRecord).slice(0, 10).map((b) => Object.freeze({ ...b }));
   const isExpired = rawItem.is_expired === true || rawItem.expired === true || rawItem.status === 'expired';
   const isDeleted = rawItem.is_deleted === true || rawItem.is_removed === true;
-  const assetState: PancakeAssetState = isExpired ? 'expired' : isDeleted ? 'unavailable' : url !== null || previewUrl !== null || stickerId !== null ? 'reference_only' : rawUrl !== undefined && rawUrl !== null ? 'unsupported' : 'unavailable';
-  return { id, kind, url, previewUrl, mimeType, fileName, sizeBytes, width, height, stickerId, assetState };
+  const hasTemplateContent = (kind === 'template' || kind === 'system_message')
+    && (title !== null || message !== null || link !== null || buttons.length > 0);
+  const assetState: PancakeAssetState = isExpired
+    ? 'expired'
+    : isDeleted
+      ? 'unavailable'
+      : url !== null || previewUrl !== null || stickerId !== null || hasTemplateContent
+        ? 'reference_only'
+        : rawUrl !== undefined && rawUrl !== null
+          ? 'unsupported'
+          : 'unavailable';
+  return {
+    id, kind, url, previewUrl, mimeType, fileName, sizeBytes, width, height, stickerId,
+    ...(title !== null ? { title } : {}),
+    ...(message !== null ? { message } : {}),
+    ...(link !== null ? { link } : {}),
+    ...(buttons.length > 0 ? { buttons } : {}),
+    assetState,
+  };
 }
 export function extractPancakeAttachments(rawMsg: Record<string, unknown>): readonly PancakeMessageAttachment[] {
   const candidates: unknown[] = [];
@@ -230,7 +271,8 @@ export function describePancakeAttachmentFallback(attachments: readonly PancakeM
   if (first.kind === 'audio') return `[Âm thanh${suffix}]`;
   if (first.kind === 'sticker') return `[Sticker${suffix}]`;
   if (first.kind === 'file') return first.fileName ? `[Tệp đính kèm: ${first.fileName}${suffix}]` : `[Tệp đính kèm${suffix}]`;
-  if (first.kind === 'template') return `[Thẻ nội dung${suffix}]`;
+  if (first.kind === 'template') return first.title ? `[${first.title}${suffix}]` : `[Thẻ nội dung${suffix}]`;
+  if (first.kind === 'system_message') return first.message ? `[Hệ thống: ${first.message.slice(0, 120)}${suffix}]` : `[Thông báo hệ thống${suffix}]`;
   return `[Đính kèm${suffix}]`;
 }
 export function classifyPancakeContentType(sanitizedText: string, attachments: readonly PancakeMessageAttachment[], isRemoved = false): PancakeMessageContentType {
@@ -244,22 +286,41 @@ export function classifyPancakeContentType(sanitizedText: string, attachments: r
 }
 export function extractPancakeConversationMetadata(conv: Record<string, unknown>, rawMsg?: Record<string, unknown>): {
   readonly channel: string | null;
+  readonly threadType: string | null;
+  readonly pagePlatform: string | null;
   readonly tags: readonly string[];
+  readonly tagsDetailed: readonly PancakeTagDetail[];
   readonly customerAvatarUrl: string | null;
   readonly referral: PancakeConversationReferral | null;
 } {
-  const channel = safeString(conv.type, 64) ?? safeString(rawMsg?.type, 64) ?? safeString(conv.platform, 64) ?? safeString(conv.channel, 64);
+  const threadType = safeString(conv.type, 64) ?? safeString(rawMsg?.type, 64);
+  const pagePlatform = safeString(conv.platform, 64) ?? safeString(conv.page_platform, 64) ?? safeString(conv.channel, 64);
+  const channel = pagePlatform ?? threadType;
   const rawTags = Array.isArray(conv.tags) ? conv.tags : [];
   const tags: string[] = [];
+  const tagsDetailed: PancakeTagDetail[] = [];
   const seenTags = new Set<string>();
   for (const tag of rawTags) {
     if (tags.length >= MAX_TAGS_PER_CONVERSATION) break;
     const label = typeof tag === 'string' ? safeString(tag, 64) : isRecord(tag) ? safeString(tag.text ?? tag.name ?? tag.label ?? tag.id, 64) : null;
-    if (label && !seenTags.has(label)) { seenTags.add(label); tags.push(label); }
+    if (label && !seenTags.has(label)) {
+      seenTags.add(label);
+      tags.push(label);
+      if (isRecord(tag)) {
+        const id = safeString(tag.id, 64);
+        const color = safeString(tag.color ?? tag.lighten_color, 32);
+        tagsDetailed.push({ ...(id ? { id } : {}), text: label, ...(color ? { color } : {}) });
+      } else {
+        tagsDetailed.push({ text: label });
+      }
+    }
   }
+  const pageCust = isRecord(conv.page_customer) ? conv.page_customer : null;
   const firstCustomer = Array.isArray(conv.customers) && conv.customers.length > 0 && isRecord(conv.customers[0]) ? conv.customers[0] : null;
   const convFrom = isRecord(conv.from) ? conv.from : null;
-  const customerAvatarUrl = sanitizeExternalAssetUrl(firstCustomer?.avatar ?? firstCustomer?.avatar_url ?? convFrom?.avatar ?? conv.customer_avatar ?? conv.avatar);
+  const customerAvatarUrl = sanitizeExternalAssetUrl(
+    pageCust?.avatar ?? pageCust?.avatar_url ?? firstCustomer?.avatar ?? firstCustomer?.avatar_url ?? convFrom?.avatar ?? conv.customer_avatar ?? conv.avatar,
+  );
   const rawRef = isRecord(rawMsg?.referral) ? rawMsg!.referral : isRecord(conv.referral) ? conv.referral : null;
   const adId = safeString(rawRef?.ad_id ?? conv.ad_id, 128) ?? (Array.isArray(conv.ad_ids) && conv.ad_ids.length > 0 ? safeString(conv.ad_ids[0], 128) : null);
   const postId = safeString(conv.post_id ?? rawRef?.post_id ?? rawMsg?.post_id, 128);
@@ -267,5 +328,5 @@ export function extractPancakeConversationMetadata(conv: Record<string, unknown>
   const ref = safeString(rawRef?.ref, 128);
   const ctwaClid = safeString(rawRef?.ctwa_clid ?? conv.ctwa_clid, 128);
   const referral = adId || postId || source || ref || ctwaClid ? { adId, postId, source, ref, ctwaClid } : null;
-  return { channel, tags, customerAvatarUrl, referral };
+  return { channel, threadType, pagePlatform, tags, tagsDetailed, customerAvatarUrl, referral };
 }

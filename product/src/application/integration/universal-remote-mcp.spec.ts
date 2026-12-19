@@ -343,7 +343,7 @@ describe('UniversalRemoteMcpService — Loopback Streamable HTTP MCP + OAuth + D
     const profiles = await service.listProfiles(ADMIN);
     expect(profiles.profiles).toHaveLength(5);
     expect(profiles.profiles.find((p) => p.connectorId === 'meta-ads-mcp')).toMatchObject({ configured: true, source: 'workspace', supportsOAuth: true, readOnlyToolCount: 14 });
-    expect(profiles.profiles.find((p) => p.connectorId === 'tiktok-ads-mcp')).toMatchObject({ configured: true, source: 'dcr_automatic', supportsDcr: true, readOnlyToolCount: 16 });
+    expect(profiles.profiles.find((p) => p.connectorId === 'tiktok-ads-mcp')).toMatchObject({ configured: true, source: 'dcr_automatic', supportsDcr: true, readOnlyToolCount: 17 });
 
     const started = await service.startOAuth(ADMIN, 'meta-ads-mcp', { endpointUrl: `${baseUrl}/meta/mcp` });
     expect(started.dcrUsed).toBe(false);

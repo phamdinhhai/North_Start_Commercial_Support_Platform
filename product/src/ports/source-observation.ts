@@ -89,10 +89,26 @@ export interface SourceConnection {
   readonly provider: SourceProvider;
   readonly route: SourceRoute;
   readonly pageId: string;
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
   readonly status: 'active' | 'revoked';
   readonly health: SourceConnectionHealth;
   /** Local persistence receipts only; never a provider cursor or successful sync. */
   readonly delivery?: { readonly receiptCount: number; readonly quarantineCount: number; readonly lastReceiptAt: string | null };
+}
+export interface CreateSourceConnectionInput {
+  readonly provider: SourceProvider;
+  readonly route: SourceRoute;
+  readonly pageId: string;
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
+}
+export interface SourceConnectionMetadataUpdate {
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
 }
 export interface SourceReceipt {
   readonly receiptId: string;
@@ -113,7 +129,7 @@ export interface SourceEvidencePageOptions { readonly limit?: number; readonly c
 export interface SourceEvidencePage { readonly items: readonly SourceEvidence[]; readonly nextCursor: string | null }
 export interface SourceConversationAttachment {
   readonly id: string | null;
-  readonly kind: 'image' | 'video' | 'audio' | 'file' | 'sticker' | 'template' | 'unknown';
+  readonly kind: 'image' | 'video' | 'audio' | 'file' | 'sticker' | 'template' | 'system_message' | 'unknown';
   readonly url: string | null;
   readonly previewUrl: string | null;
   readonly mimeType: string | null;
@@ -122,6 +138,10 @@ export interface SourceConversationAttachment {
   readonly width: number | null;
   readonly height: number | null;
   readonly stickerId: string | null;
+  readonly title?: string | null;
+  readonly message?: string | null;
+  readonly link?: string | null;
+  readonly buttons?: readonly Readonly<Record<string, unknown>>[];
   readonly assetState: 'reference_only' | 'unavailable' | 'expired' | 'unsupported';
 }
 export interface SourceConversationReferral {
@@ -131,16 +151,32 @@ export interface SourceConversationReferral {
   readonly ref: string | null;
   readonly ctwaClid: string | null;
 }
+export interface SourceConversationTagDetail {
+  readonly id?: string;
+  readonly text: string;
+  readonly color?: string;
+}
+export type SourceActivityTimeSource = 'source_message_time' | 'conversation_updated_at' | 'ingested_at';
 export interface SourceConversationMessage {
   readonly messageId: string | null;
   readonly conversationId: string;
   readonly pageId: string | null;
   readonly observedAt: string;
+  readonly occurredAt?: string | null;
   readonly ingestedAt?: string;
-  readonly timeSource?: 'source_occurred_at' | 'ingested_at';
+  readonly timeSource?: SourceActivityTimeSource;
   readonly utterance: string | null;
   readonly speaker: string;
   readonly receiptId: string;
+  readonly senderId?: string | null;
+  readonly senderName?: string | null;
+  readonly adminId?: string | null;
+  readonly adminName?: string | null;
+  readonly isAutomated?: boolean;
+  readonly aiGenerated?: boolean;
+  readonly isRemoved?: boolean;
+  readonly removedBy?: string | null;
+  readonly replyToMessageId?: string | null;
   readonly contentType?: 'text' | 'attachment' | 'mixed' | 'sticker' | 'deleted' | 'empty';
   readonly attachments?: readonly SourceConversationAttachment[];
   readonly hadHtml?: boolean;
@@ -153,13 +189,25 @@ export interface SourceConversation {
   readonly conversationId: string;
   readonly connectionId: string;
   readonly pageId: string | null;
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
+  readonly threadType?: string | null;
   readonly provider: SourceProvider | null;
   readonly displayName?: string | null;
   readonly channel?: string | null;
+  readonly seen?: boolean | null;
+  readonly messageCount?: number | null;
+  readonly hasPhone?: boolean | null;
   readonly tags?: readonly string[];
+  readonly tagsDetailed?: readonly SourceConversationTagDetail[];
+  readonly currentAssignUsers?: readonly Readonly<Record<string, unknown>>[];
   readonly customerAvatarUrl?: string | null;
+  readonly customerProfile?: Readonly<Record<string, unknown>> | null;
+  readonly crmCustomerId?: string | null;
   readonly referral?: SourceConversationReferral | null;
   readonly lastActivityAt?: string | null;
+  readonly lastActivityTimeSource?: SourceActivityTimeSource;
   readonly historicalLeadAmplificationCount?: number;
   readonly messages: readonly SourceConversationMessage[];
   readonly associatedLeads?: readonly SourceConversationLead[];
@@ -186,7 +234,8 @@ export interface SourceIntegrationStore {
   hasScopedPancakeInbox?(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean>;
   hasRetainedPancakeInbox?(workspaceId: string, connectors: readonly PancakeInboxConnector[]): Promise<boolean>;
   recordConversationContextAccess?(ctx: AuthContext, scope: Pick<SourceConversation, 'conversationId' | 'connectionId' | 'pageId' | 'provider'>, count: number): Promise<void>;
-  createConnection(ctx: AuthContext, input: Pick<SourceConnection, 'provider' | 'route' | 'pageId'>): Promise<SourceConnection>;
+  createConnection(ctx: AuthContext, input: CreateSourceConnectionInput): Promise<SourceConnection>;
+  updateConnectionMetadata?(ctx: AuthContext, id: string, meta: SourceConnectionMetadataUpdate): Promise<SourceConnection | null>;
   revokeConnection(ctx: AuthContext, id: string): Promise<SourceConnection>;
   listConnections(workspaceId: string): Promise<readonly SourceConnection[]>;
   intake(ctx: AuthContext, connectionId: string, observation: SourceObservation, options?: { readonly claimResponsibility: boolean; readonly retainWithoutLead?: boolean }): Promise<SourceReceipt>;

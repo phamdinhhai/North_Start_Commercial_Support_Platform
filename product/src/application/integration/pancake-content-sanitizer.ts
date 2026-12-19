@@ -10,5 +10,6 @@ export {
   type PancakeConversationReferral,
   type PancakeMessageAttachment,
   type PancakeMessageContentType,
+  type PancakeTagDetail,
   type SanitizedPancakeContent,
 } from '../../ports/pancake-content-sanitizer';

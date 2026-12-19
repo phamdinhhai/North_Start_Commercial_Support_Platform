@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
-import type { AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
+import type { AdsEntityMetadataInput, AdsMetadataEntityLevel, AdsReportingObservationInput, AdsReportingStore } from '../../ports/ads-reporting';
 import { DurableAdaptiveError, type DurableAdaptiveRoute } from '../../ports/adaptive-acquisition';
 import type { AdaptiveAcquisitionStorePort, AdaptiveConnectorDispatchResult, CrossRouteReconcilerPort } from '../../ports/adaptive-runtime-ports';
 import type { AdsConnectorDestinationBridge, SupportedAdsConnectorId } from './ads-connector-destination.bridge';
@@ -115,6 +115,9 @@ export interface NormalizedInsightRow {
   readonly campaignStatus: string | null;
   readonly campaignFamily: TikTokCampaignFamily | null;
   readonly objective: string | null;
+  readonly adsetName?: string | null;
+  readonly adName?: string | null;
+  readonly parentEntityId?: string | null;
 }
 
 export const SAFE_ID_RE = /^[A-Za-z0-9._:/-]{1,160}$/;
@@ -257,9 +260,11 @@ export function toObservationInput(
   const nativeResourceId = input.route.provider === 'meta-ads'
     ? `${account.id}/${reportGrain}s/${row.entityId}`
     : `advertisers/${account.id}/${reportGrain}s/${row.entityId}`;
+  const normalizedLevel = reportGrain === 'adset' ? 'ad_set' : reportGrain;
   const dimensions: Record<string, unknown> = {
-    entityLevel: reportGrain,
+    entityLevel: normalizedLevel,
     nativeResourceId,
+    ...(row.parentEntityId ? { parentEntityId: row.parentEntityId } : {}),
     ...(breakdowns.length > 0 ? { breakdowns: [...breakdowns] } : {}),
     ...(row.campaignFamily ? { campaignFamily: row.campaignFamily } : {}),
   };
@@ -271,17 +276,21 @@ export function toObservationInput(
     ...(row.conversionValue !== null ? { conversion_value: row.conversionValue } : {}),
   };
   const units = input.route.provider === 'meta-ads' ? 'meta-standard' : 'tiktok-standard';
+  const dataOrigin = input.executionMode === 'live_authorized' ? 'live' as const : 'synthetic' as const;
   const contextDigest: Record<string, unknown> = {
     connectorId: input.connectorId ?? (input.route.provider === 'meta-ads' ? 'meta-system-user-token' : 'tiktok-ads-oauth'),
-    executionMode: input.executionMode === 'live_authorized' ? 'live' : 'synthetic',
-    currency: row.currency, accountTimezone: account.timezone, units, reportGrain,
+    executionMode: dataOrigin,
+    currency: row.currency, accountTimezone: account.timezone, units, reportGrain: normalizedLevel,
     attributionSettings, breakdowns: [...breakdowns], attributionState: 'UNKNOWN',
     nonAdditiveMetrics: ['reach', 'frequency'], allowCrossLevelSummation: false,
   };
   const provenance: Record<string, unknown> = {
     via: 'adaptive-ads-native-dispatcher', routeId: input.route.routeId, executionMode: input.executionMode,
     attributionState: 'UNKNOWN', campaignId: row.campaignId,
+    ...(row.parentEntityId ? { parentEntityId: row.parentEntityId } : {}),
     ...(row.campaignName ? { campaignName: row.campaignName } : {}),
+    ...(row.adsetName ? { adsetName: row.adsetName } : {}),
+    ...(row.adName ? { adName: row.adName } : {}),
     ...(row.campaignStatus ? { campaignStatus: row.campaignStatus } : {}),
     ...(row.campaignFamily ? { campaignFamily: row.campaignFamily } : {}),
     ...(row.objective ? { objective: row.objective } : {}),
@@ -294,10 +303,69 @@ export function toObservationInput(
       credentialVersion: input.credentialVersion ?? 1, nativeResourceId, advertiserScope: account.id,
       periodStart: row.dateStart, periodEnd: row.dateStop, accountTimezone: account.timezone,
       currency: row.currency, units, queryShape, dimensions, metrics, contextDigest, completeness: 'complete',
+      dataOrigin,
     },
     nativeDeliveryId,
     provenance,
   };
+}
+
+function toMetaLevel(raw: string): AdsMetadataEntityLevel | null {
+  const v = raw.trim().toLowerCase();
+  if (v === 'account') return 'account';
+  if (v === 'campaign' || v === 'campaigns') return 'campaign';
+  if (v === 'adset' || v === 'adsets' || v === 'ad_set') return 'ad_set';
+  if (v === 'adgroup' || v === 'adgroups' || v === 'ad_group') return 'adgroup';
+  if (v === 'ad' || v === 'ads') return 'ad';
+  if (v === 'creative' || v === 'adcreatives' || v === 'creatives') return 'creative';
+  return null;
+}
+
+function cleanMetaField(v: unknown, max = 160): string | null {
+  const s = cleanText(v, max);
+  return s && s !== '__UNKNOWN__' ? s : null;
+}
+
+export async function upsertAdaptiveHierarchyMetadata(
+  store: AdsReportingStore | null | undefined,
+  params: {
+    readonly workspaceId: string;
+    readonly provider: NativeAdsProvider;
+    readonly advertiserScope: string;
+    readonly kind: string;
+    readonly entityId: string;
+    readonly fields: Record<string, unknown>;
+    readonly observedAtIso: string;
+  },
+): Promise<void> {
+  if (!store?.upsertEntityMetadata) return;
+  const level = toMetaLevel(params.kind);
+  if (!level) return;
+  const f = params.fields;
+  const segment = level === 'ad_set' ? 'adsets' : level === 'adgroup' ? 'adgroups' : level === 'ad' ? 'ads' : level === 'creative' ? 'adcreatives' : 'campaigns';
+  const nativeResourceId = level === 'account'
+    ? params.advertiserScope
+    : params.provider === 'meta-ads'
+      ? `${params.advertiserScope}/${segment}/${params.entityId}`
+      : `advertisers/${params.advertiserScope}/${segment}/${params.entityId}`;
+  const entry: AdsEntityMetadataInput = {
+    workspaceId: params.workspaceId,
+    provider: params.provider,
+    advertiserScope: params.advertiserScope,
+    entityLevel: level,
+    entityId: params.entityId,
+    nativeResourceId,
+    parentEntityId: cleanMetaField(f.parentEntityId ?? f.campaignId),
+    campaignId: cleanMetaField(f.campaignId) ?? (level === 'campaign' ? params.entityId : null),
+    entityName: cleanMetaField(f.campaignName ?? f.adsetName ?? f.adgroupName ?? f.adName ?? f.accountName ?? f.name),
+    status: cleanMetaField(f.campaignStatus ?? f.accountStatus ?? f.status, 64),
+    objective: cleanMetaField(f.objective, 96),
+    campaignType: cleanMetaField(f.campaignFamily ?? f.campaignType, 96),
+    currency: cleanMetaField(f.currency, 16),
+    accountTimezone: cleanMetaField(f.timezone, 64),
+    sourceUpdatedAt: params.observedAtIso,
+  };
+  try { await store.upsertEntityMetadata([entry]); } catch { /* best-effort metadata cache */ }
 }
 
 export async function persistCanonicalRow(
@@ -308,9 +376,32 @@ export async function persistCanonicalRow(
 ): Promise<void> {
   if (store.admitReportingRow) {
     await store.admitReportingRow(obs, nativeDeliveryId, provenance);
-    return;
+  } else {
+    const existing = await store.record(obs);
+    const del = await store.recordDelivery(existing.id, obs.workspaceId, nativeDeliveryId, provenance);
+    if (!del.duplicate) await store.revise(existing.id, obs.metrics, obs.contextDigest);
   }
-  const existing = await store.record(obs);
-  const del = await store.recordDelivery(existing.id, obs.workspaceId, nativeDeliveryId, provenance);
-  if (!del.duplicate) await store.revise(existing.id, obs.metrics, obs.contextDigest);
+  if (store.upsertEntityMetadata) {
+    const level = toMetaLevel(String(obs.dimensions.entityLevel ?? 'campaign')) ?? 'campaign';
+    const entityId = obs.nativeResourceId.split('/').pop() || obs.nativeResourceId;
+    const entityName = level === 'ad_set' || level === 'adgroup'
+      ? cleanMetaField(provenance.adsetName)
+      : level === 'ad'
+        ? cleanMetaField(provenance.adName)
+        : cleanMetaField(provenance.campaignName);
+    const status = cleanMetaField(provenance.campaignStatus, 64);
+    const objective = cleanMetaField(provenance.objective, 96);
+    const campaignType = cleanMetaField(provenance.campaignFamily ?? provenance.campaignType, 96);
+    if (entityName || status || objective || campaignType) {
+      try {
+        await store.upsertEntityMetadata([{
+          workspaceId: obs.workspaceId, provider: obs.provider, advertiserScope: obs.advertiserScope,
+          entityLevel: level, entityId, nativeResourceId: obs.nativeResourceId,
+          parentEntityId: cleanMetaField(obs.dimensions.parentEntityId ?? provenance.parentEntityId),
+          campaignId: cleanMetaField(provenance.campaignId) ?? (level === 'campaign' ? entityId : null),
+          entityName, status, objective, campaignType, currency: obs.currency, accountTimezone: obs.accountTimezone,
+        }]);
+      } catch { /* best-effort metadata cache */ }
+    }
+  }
 }

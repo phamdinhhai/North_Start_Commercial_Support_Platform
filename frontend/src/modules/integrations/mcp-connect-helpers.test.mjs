@@ -82,7 +82,7 @@ test('getDefaultMcpAuthHeaderMode preserves backend auth header defaults while U
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsDcr, true);
   assert.equal(MCP_CONNECTOR_META['tiktok-ads-mcp'].supportsOAuth, true);
   assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsOAuth, true);
-  assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsDcr, true);
+  assert.equal(MCP_CONNECTOR_META['pancake-remote-mcp'].supportsDcr, false);
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsOAuth, true);
   assert.equal(MCP_CONNECTOR_META['meta-ads-mcp'].supportsDcr, false);
 });

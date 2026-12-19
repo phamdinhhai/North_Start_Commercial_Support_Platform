@@ -1,6 +1,6 @@
-import { Activity, ChevronRight, ExternalLink, Plug, Plus, RefreshCw, Settings2, ShieldCheck, Wrench } from 'lucide-react';
+import { Activity, ChevronRight, Plug, Plus, RefreshCw, ShieldCheck, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { HttpError } from 'ra-core';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,14 +9,15 @@ import { PageHeader, StatusChip } from '@/design-system/components';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
-import { ConnectionJobsPanel, destinationForProvider } from './ConnectionJobsPanel';
+import { ConnectionJobsPanel } from './ConnectionJobsPanel';
+import { ConnectionsOverviewList } from './ConnectionsOverviewList';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
 import { MetaLeadQualificationPanel } from './MetaLeadQualificationPanel';
 import { MetaPreLeadReview } from './MetaPreLeadReview';
 import { ProviderCatalog } from './ProviderCatalog';
-import { deriveConnectionHealth, EpxConnectionWorkspace } from './EpxConnectionWorkspace';
-import { CONNECTION_HEALTH_LABELS, formatSyncOutcomeSummary } from './epx-profiles';
+import { EpxConnectionWorkspace } from './EpxConnectionWorkspace';
+import { formatSyncOutcomeSummary } from './epx-profiles';
 import {
   CATALOG_SHOWCASE_ITEMS,
   resolveRecommendedConnectorId,
@@ -324,44 +325,12 @@ export function IntegrationsPage() {
           ) : (
             <div className="space-y-4">
               <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
-              <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {activeConnections.length} kết nối đang hoạt động trên tổng số {connectionList.length} cấu hình trong không gian làm việc.
-                </p>
-                <Button type="button" variant="outline" size="sm" onClick={() => setRevision(v => v + 1)}>
-                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />Làm mới
-                </Button>
-              </div>
-              <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-                {connectionList.map((conn) => {
-                  const health = deriveConnectionHealth(conn, syncReport?.items.find(s => s.connectionId === conn.id));
-                  const dest = destinationForProvider(conn.provider);
-                  return (
-                    <li key={conn.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <PlatformLogo platform={conn.provider} size="md" framed />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-foreground">{conn.provider} · {conn.pageId}</p>
-                            <StatusChip label={CONNECTION_HEALTH_LABELS[health.state]} tone={health.tone} />
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{health.freshness}</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setManagedConnectionId(conn.id)}>
-                          <Settings2 className="mr-1.5 size-3.5" aria-hidden="true" />Quản lý
-                        </Button>
-                        <Link to={dest.to} className="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium text-foreground hover:bg-muted">
-                          <ExternalLink className="size-3.5" aria-hidden="true" />{dest.label}
-                        </Link>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              </div>
+              <ConnectionsOverviewList
+                connections={connectionList}
+                streams={syncReport?.items}
+                onManage={(id) => setManagedConnectionId(id)}
+                onRefresh={() => setRevision(v => v + 1)}
+              />
             </div>
           )}
         </section>

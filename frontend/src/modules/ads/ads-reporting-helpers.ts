@@ -12,6 +12,40 @@ export interface ReportingFilters {
   readonly periodEnd?: string;
 }
 
+export type AdsDataOrigin = 'live' | 'synthetic';
+export type AdsDataOriginFilter = 'live' | 'synthetic' | 'all';
+export type AdsEntityLevel = 'campaign' | 'ad_set' | 'adgroup' | 'ad';
+export type AdsEntitySortBy = 'spend' | 'impressions' | 'clicks' | 'leads' | 'periodEnd';
+
+export interface AdsResolvedMetadata {
+  readonly entityName?: string | null;
+  readonly campaignName?: string | null;
+  readonly campaignStatus?: string | null;
+  readonly objective?: string | null;
+  readonly campaignType?: string | null;
+  readonly parentEntityId?: string | null;
+}
+
+export interface AdsReportingEntityItem {
+  readonly provider: ReportingProvider; readonly advertiserScope: string; readonly entityLevel: AdsEntityLevel;
+  readonly entityId: string; readonly nativeResourceId: string; readonly parentEntityId: string | null;
+  readonly campaignId: string | null; readonly displayName: string | null; readonly metadataStatus: 'resolved' | 'unresolved';
+  readonly status: string | null; readonly objective: string | null; readonly currency: string;
+  readonly accountTimezone: string; readonly units: string; readonly queryShape: string; readonly dataOrigin: AdsDataOrigin;
+  readonly dayCount: number; readonly minPeriodStart: string; readonly maxPeriodEnd: string;
+  readonly spend: number | null; readonly impressions: number | null; readonly clicks: number | null;
+  readonly linkClicks?: number | null; readonly leads: number | null; readonly conversions: number | null;
+  readonly conversionValue: number | null; readonly ctr: number | null; readonly cpc: number | null;
+  readonly cpm: number | null; readonly cpl: number | null; readonly roas: number | null;
+  readonly reach?: number | null; readonly frequency?: number | null; readonly nonAdditiveMetricsSkipped?: boolean;
+}
+
+export interface AdsReportingEntitiesResponse {
+  readonly items: readonly AdsReportingEntityItem[]; readonly totalEntities: number; readonly totalObservations: number;
+  readonly limit: number; readonly offset: number; readonly nextOffset: number | null;
+  readonly attribution: 'UNKNOWN'; readonly revenue: 'UNKNOWN';
+}
+
 export interface AdsReportingRow {
   readonly id: string;
   readonly provider: ReportingProvider;
@@ -19,16 +53,19 @@ export interface AdsReportingRow {
   readonly advertiserScope?: string;
   readonly periodStart: string;
   readonly periodEnd: string;
+  readonly period?: string;
   readonly accountTimezone: string;
   readonly currency: string;
   readonly units: string;
   readonly queryShape?: string;
+  readonly dataOrigin?: AdsDataOrigin;
   readonly revision?: number;
   readonly observedAt?: string;
   readonly freshness?: 'current' | 'unknown';
   readonly completeness?: 'complete' | 'partial' | 'unknown';
   readonly dimensions: { readonly campaignName?: string; readonly entityLevel?: string };
   readonly provenance?: { readonly campaignName?: string; readonly campaignStatus?: string; readonly objective?: string; readonly campaignType?: string };
+  readonly resolvedMetadata?: AdsResolvedMetadata;
   readonly latestMetrics: {
     readonly impressions?: string | number | null;
     readonly clicks?: string | number | null;
@@ -45,6 +82,8 @@ export interface AdsBucketScope {
   readonly units: string;
   readonly queryShape?: string;
   readonly level?: string;
+  readonly period?: string;
+  readonly dataOrigin?: AdsDataOrigin;
 }
 
 export interface AggregatedCampaignDisplayRow {
@@ -255,27 +294,65 @@ function escapeCsvCell(raw: string | number | null | undefined): string {
 }
 
 export function resolveCampaignDisplayName(row: AdsReportingRow): string | null {
-  const fromDim = row.dimensions?.campaignName?.trim();
-  if (fromDim) return fromDim;
-  const fromProv = row.provenance?.campaignName?.trim();
-  return fromProv || null;
+  const candidates = [
+    row.resolvedMetadata?.entityName,
+    row.resolvedMetadata?.campaignName,
+    row.provenance?.campaignName,
+    row.dimensions?.campaignName,
+  ];
+  for (const c of candidates) {
+    const trimmed = typeof c === 'string' ? c.trim() : '';
+    if (trimmed) return trimmed;
+  }
+  return null;
+}
+
+export function formatEntityLevelLabel(level?: string | null): string {
+  const key = (level ?? '').trim().toLowerCase();
+  if (key === 'campaign') return 'Chiến dịch';
+  if (key === 'ad_set' || key === 'adset' || key === 'adgroup' || key === 'ad_group') return 'Nhóm quảng cáo';
+  if (key === 'ad') return 'Quảng cáo';
+  return level?.trim() || 'Không rõ cấp';
+}
+
+export function formatDataOriginLabel(origin?: string | null): string {
+  if (origin === 'live') return 'Dữ liệu thật (Live)';
+  if (origin === 'synthetic') return 'Dữ liệu mẫu (Synthetic)';
+  return 'Tất cả nguồn';
+}
+
+export function chooseDefaultDataOrigin(buckets: readonly { readonly dataOrigin?: AdsDataOrigin }[]): AdsDataOrigin {
+  const explicit = buckets.filter((b) => b.dataOrigin === 'live' || b.dataOrigin === 'synthetic');
+  if (explicit.length === 0) return 'live';
+  if (explicit.some((b) => b.dataOrigin === 'live')) return 'live';
+  return 'synthetic';
+}
+
+function normalizeLevelKey(level?: string | null): string {
+  const v = (level ?? '').trim().toLowerCase();
+  if (v === 'adset' || v === 'ad_group' || v === 'adgroup') return 'ad_set';
+  return v;
 }
 
 /**
  * ADS-01: Filters reporting rows to the exact active metric bucket scope so KPI cards,
- * trend chart, and table never mix currencies/providers/timezones/units.
+ * trend chart, and table never mix currencies/providers/timezones/units/levels/periods/origins.
  */
 export function filterRowsForBucket(
   rows: readonly AdsReportingRow[],
   bucket: AdsBucketScope | null | undefined,
 ): readonly AdsReportingRow[] {
   if (!bucket) return rows;
+  const bucketLevel = normalizeLevelKey(bucket.level);
   return rows.filter((row) => {
     if (row.provider !== bucket.provider) return false;
     if (row.currency !== bucket.currency) return false;
     if (row.accountTimezone !== bucket.timezone) return false;
     if (row.units !== bucket.units) return false;
     if (bucket.queryShape && row.queryShape && row.queryShape !== bucket.queryShape) return false;
+    if (bucketLevel && row.dimensions?.entityLevel && normalizeLevelKey(row.dimensions.entityLevel) !== bucketLevel) return false;
+    if (bucket.period && row.period && row.period !== bucket.period) return false;
+    if (bucket.dataOrigin && row.dataOrigin && row.dataOrigin !== bucket.dataOrigin) return false;
     return true;
   });
 }

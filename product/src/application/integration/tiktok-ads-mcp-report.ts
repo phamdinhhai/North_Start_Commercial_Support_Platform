@@ -7,6 +7,7 @@ import {
 } from './ads-protocol-helpers';
 import { subtractIsoDays } from './connector-checkpoint-window';
 import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
+import { enrichTikTokReportRowsWithCampaigns, indexTikTokCampaignMetadata, tiktokRowsNeedCampaignMetadata } from './tiktok-campaign-enrichment';
 import {
   UniversalMcpError,
   extractMcpResultPayload,
@@ -17,8 +18,9 @@ import {
 
 export const TIKTOK_OFFICIAL_REPORT_TOOL = 'report_integrated_get';
 export const TIKTOK_OFFICIAL_ADVERTISER_INFO_TOOL = 'advertiser_info_get';
+export const TIKTOK_OFFICIAL_CAMPAIGN_GET_TOOL = 'campaign_get';
 
-const DEFAULT_REPORT_METRICS: readonly string[] = Object.freeze(['impressions', 'clicks', 'spend']);
+const DEFAULT_REPORT_METRICS: readonly string[] = Object.freeze(['campaign_name', 'impressions', 'clicks', 'spend']);
 const MAX_PAGES = 20;
 const PAGE_SIZE = 100;
 const MAX_RATE_LIMIT_RETRIES = 2;
@@ -183,6 +185,7 @@ export async function syncTikTokMcpCampaignReport(input: {
   readonly discover: () => Promise<UniversalMcpDiscoverResult>;
   readonly requireSyncGrant: () => void;
   readonly call: (tool: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  readonly fetchCampaigns?: (advertiserId: string) => Promise<readonly unknown[]>;
 }): Promise<{
   recordsAcquired: number;
   toolName: string;
@@ -220,21 +223,52 @@ export async function syncTikTokMcpCampaignReport(input: {
     const endDate = formatReportingDay(input.now(), timezone);
     const windowDays = input.syncWindowDays && input.syncWindowDays > 1 ? Math.min(365, Math.trunc(input.syncWindowDays)) : 1;
     const startDate = windowDays > 1 ? subtractIsoDays(endDate, windowDays - 1) : endDate;
-    const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 12);
+    const chunks = splitIsoDateRangeIntoChunks(startDate, endDate, 30, 13);
     const retryDelayMs = input.retryDelayMs ?? 250;
 
     let activeMetrics = [...(input.metrics?.length ? input.metrics : DEFAULT_REPORT_METRICS)];
-    const rows: Record<string, unknown>[] = [];
+    let rows: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     let pagesFetched = 0;
-    let truncated = false;
-    let continuationCursor: string | null = null;
+    let truncated = chunks.length > 0 && chunks[0].startDate > startDate;
+    let continuationCursor: string | null = truncated ? `window:${chunks[0].startDate}` : null;
 
     for (const chunk of chunks) {
       for (let page = 1; page <= MAX_PAGES; page += 1) {
         let reply: Record<string, unknown> | null = null;
         for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES + 2; attempt += 1) {
-          input.requireSyncGrant();
+          if (rows.length > 0 && tiktokRowsNeedCampaignMetadata(rows)) {
+      try {
+        const campaignRows: unknown[] = [];
+        if (input.fetchCampaigns) {
+          campaignRows.push(...(await input.fetchCampaigns(advertiserId)));
+        } else {
+          const campaignTools = [TIKTOK_OFFICIAL_CAMPAIGN_GET_TOOL, 'smart_plus_campaign_get'].filter((name) =>
+            discovered.allowedReadOnlyTools.some((t) => t.name === name),
+          );
+          for (const tool of campaignTools) {
+            input.requireSyncGrant();
+            const rawCamp = await invokeWithLayeredDispatch(
+              input.call,
+              tool,
+              { advertiser_id: advertiserId, page: 1, page_size: PAGE_SIZE },
+              null,
+            );
+            const inspectedCamp = inspectMcpPayload(rawCamp, `TikTok ${tool}`);
+            if (inspectedCamp.ok) {
+              campaignRows.push(...(extractListRows(inspectedCamp.payload) ?? []));
+            }
+          }
+        }
+        if (campaignRows.length > 0) {
+          rows = enrichTikTokReportRowsWithCampaigns(rows, indexTikTokCampaignMetadata(campaignRows)) as Record<string, unknown>[];
+        }
+      } catch {
+        /* non-fatal campaign name enrichment */
+      }
+    }
+
+    input.requireSyncGrant();
           const rawReply = await invokeWithLayeredDispatch(
             input.call,
             TIKTOK_OFFICIAL_REPORT_TOOL,
@@ -303,14 +337,17 @@ export async function syncTikTokMcpCampaignReport(input: {
           );
           if (!validMetrics) invalid('TikTok report metrics are invalid');
           seen.add(dedupKey);
+          const rawCampaignName = dimensions.campaign_name ?? metrics.campaign_name ?? value.campaign_name;
+          const campaignName = typeof rawCampaignName === 'string' && rawCampaignName.trim() ? rawCampaignName.trim() : null;
           rows.push({
             advertiser_id: advertiserId,
             campaign_id: campaignId,
+            ...(campaignName ? { campaign_name: campaignName } : {}),
             stat_time_day: reportDate,
             currency,
             account_timezone: timezone,
             metrics: { impressions, clicks, spend },
-            dimensions: { advertiserId, campaignId, reportDate },
+            dimensions: { advertiserId, campaignId, reportDate, ...(campaignName ? { campaign_name: campaignName } : {}) },
           });
         }
 
@@ -325,6 +362,37 @@ export async function syncTikTokMcpCampaignReport(input: {
         } else {
           break;
         }
+      }
+    }
+
+    if (rows.length > 0 && tiktokRowsNeedCampaignMetadata(rows)) {
+      try {
+        const campaignRows: unknown[] = [];
+        if (input.fetchCampaigns) {
+          campaignRows.push(...(await input.fetchCampaigns(advertiserId)));
+        } else {
+          const campaignTools = [TIKTOK_OFFICIAL_CAMPAIGN_GET_TOOL, 'smart_plus_campaign_get'].filter((name) =>
+            discovered.allowedReadOnlyTools.some((t) => t.name === name),
+          );
+          for (const tool of campaignTools) {
+            input.requireSyncGrant();
+            const rawCamp = await invokeWithLayeredDispatch(
+              input.call,
+              tool,
+              { advertiser_id: advertiserId, page: 1, page_size: PAGE_SIZE },
+              null,
+            );
+            const inspectedCamp = inspectMcpPayload(rawCamp, `TikTok ${tool}`);
+            if (inspectedCamp.ok) {
+              campaignRows.push(...(extractListRows(inspectedCamp.payload) ?? []));
+            }
+          }
+        }
+        if (campaignRows.length > 0) {
+          rows = enrichTikTokReportRowsWithCampaigns(rows, indexTikTokCampaignMetadata(campaignRows)) as Record<string, unknown>[];
+        }
+      } catch {
+        /* non-fatal campaign name enrichment */
       }
     }
 

@@ -303,7 +303,7 @@ describe('PancakeTokenConnectorService pagination & server-side allowlist bounds
     const handler = new PancakeTokenSyncHandler(connector, broker);
     const conn = connections.get(CONNECTION_ID)!;
     const outcome = await handler.execute(adminCtx, conn);
-    expect(outcome.state).toBe('COMPLETED');
+    expect(outcome.state).toBe('PARTIAL');
     expect(outcome.counts).toMatchObject({ pagesProcessed: 1, recordsAcquired: 1, newlyAdmitted: 2 });
     expect(observations).toHaveLength(2);
     expect(observations.map((o) => o.native.messageId)).toEqual(['m-1', 'm-2']);

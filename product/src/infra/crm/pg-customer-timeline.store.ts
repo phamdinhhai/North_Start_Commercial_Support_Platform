@@ -37,25 +37,37 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
     ]);
 
     const leadIds = leadsRes.rows.map((r) => r.lead_id);
-    const [convRes, mediaRes] = leadIds.length > 0
-      ? await Promise.all([
-        this.db.query<Record<string, unknown>>(
-          `SELECT r.conversation_id, r.page_id, max(r.created_at) AS last_activity_at, count(*)::int AS message_count
+    const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
+    const convRes = leadIds.length > 0
+      ? await this.db.query<Record<string, unknown>>(
+          `SELECT r.conversation_id, r.page_id, max(${effectiveTimeSql}) AS last_activity_at,
+                  count(*) FILTER (WHERE COALESCE(r.message_id, '') NOT LIKE 'conv-meta:%')::int AS message_count
              FROM source_receipt r
             WHERE r.workspace_id = $1 AND r.lead_id = ANY($2::uuid[]) AND r.conversation_id IS NOT NULL
             GROUP BY r.conversation_id, r.page_id
             ORDER BY last_activity_at DESC LIMIT 50`,
           [actor.workspaceId, leadIds],
-        ),
-        this.db.query<Record<string, unknown>>(
-          `SELECT asset_id, domain, mime_type, state, source_object_ref
-             FROM media_asset_record
-            WHERE workspace_id = $1 AND owner_lead_id = ANY($2::text[]) AND state <> 'revoked'
-            ORDER BY updated_at DESC LIMIT 50`,
-          [actor.workspaceId, leadIds],
-        ),
-      ])
-      : [{ rows: [] }, { rows: [] }];
+        )
+      : { rows: [] as Record<string, unknown>[] };
+
+    const conversationIds = convRes.rows.map((r) => String(r.conversation_id)).filter(Boolean);
+    const refPatterns = [
+      customerId,
+      ...conversationIds,
+    ].map((ref) => `%${ref.replace(/[%_\\]/g, '\\$&')}%`);
+
+    const mediaRes = await this.db.query<Record<string, unknown>>(
+      `SELECT asset_id, domain, mime_type, state, source_object_ref
+         FROM media_asset_record
+        WHERE workspace_id = $1
+          AND state <> 'revoked'
+          AND (
+            ($2::text[] <> '{}'::text[] AND owner_lead_id = ANY($2::text[]))
+            OR source_object_ref ILIKE ANY($3::text[])
+          )
+        ORDER BY updated_at DESC LIMIT 50`,
+      [actor.workspaceId, leadIds, refPatterns],
+    );
 
     return Object.freeze({
       customerId,

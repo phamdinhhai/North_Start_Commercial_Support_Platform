@@ -111,7 +111,7 @@ async function main(): Promise<void> {
       lastSummary = summary;
       publish('running');
       console.log(
-        `[sync-worker] tick workerId=${workerId} recovered=${summary.recoveredLeases} claimed=${summary.claimedSchedules} completed=${summary.completed} failed=${summary.failed} pausedForReauth=${summary.pausedForReauth} skipped=${summary.skipped}`,
+        `[sync-worker] tick workerId=${workerId} recovered=${summary.recoveredLeases} claimed=${summary.claimedSchedules} completed=${summary.completed} failed=${summary.failed} pausedForReauth=${summary.pausedForReauth} skipped=${summary.skipped}${summary.adaptiveJobsDrained !== undefined ? ` adaptiveDrained=${summary.adaptiveJobsDrained}` : ''}`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.name : 'UnknownError';

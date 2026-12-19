@@ -376,18 +376,16 @@ export interface CrmCustomerContactPoint {
 }
 
 export interface CrmCustomerRecord {
-  readonly customerId?: string;
-  readonly id?: string;
-  readonly displayName: string;
-  readonly phone?: string | null;
-  readonly email?: string | null;
+  readonly customerId?: string; readonly id?: string; readonly displayName: string;
+  readonly avatarUrl?: string | null; readonly phone?: string | null; readonly email?: string | null;
+  readonly gender?: string | null; readonly birthday?: string | null; readonly livesIn?: string | null;
+  readonly levelName?: string | null; readonly orderCount?: number | null; readonly purchasedAmount?: number | null;
   readonly channels?: readonly CrmCustomerChannel[];
   readonly contactPoints?: readonly CrmCustomerContactPoint[];
   readonly linkedLeads?: readonly CrmCustomerLinkedLead[];
   readonly linkedLeadIds?: readonly string[];
   readonly notes?: string | null;
-  readonly createdAt?: string;
-  readonly updatedAt?: string;
+  readonly createdAt?: string; readonly updatedAt?: string;
 }
 
 export interface CrmLeadContextResponse {

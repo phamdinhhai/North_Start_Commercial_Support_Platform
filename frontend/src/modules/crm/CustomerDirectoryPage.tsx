@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, ShoppingCart, Unlink2 } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,9 +32,11 @@ export function CustomerDirectoryPage() {
   const { canViewDirectory, canCreateCustomer, canManageLinks, canCreateRepeatEpisode } = resolveCustomerDirectoryCapabilities(role);
   const canBrowse = canViewDirectory || isSales;
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
-  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(null);
+  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(() => searchParams.get('customerId')?.trim() || null);
+  useEffect(() => { const qId = searchParams.get('customerId')?.trim(); if (qId) setActiveCustomerId(qId); }, [searchParams]);
   const [createOpen, setCreateOpen] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{ customer: CrmCustomerRecord; mode: 'link' | 'unlink'; leadId?: string } | null>(null);
   const [repeatCustomer, setRepeatCustomer] = useState<CrmCustomerRecord | null>(null);
@@ -54,13 +56,8 @@ export function CustomerDirectoryPage() {
   const [linkEvidenceRef, setLinkEvidenceRef] = useState('');
 
   useEffect(() => {
-    setCreateOpen(false);
-    setLinkDialog(null);
-    setRepeatCustomer(null);
-    setCommerceCustomer(null);
-    setNotice('');
-    setError('');
-    setBusy(false);
+    setCreateOpen(false); setLinkDialog(null); setRepeatCustomer(null); setCommerceCustomer(null);
+    setNotice(''); setError(''); setBusy(false);
   }, [generation]);
 
   const queryPath = canViewDirectory || isSales
@@ -93,11 +90,7 @@ export function CustomerDirectoryPage() {
       await northStart.request('/v1/crm/customers', { method: 'POST', body: JSON.stringify(built.payload), redirectOnForbidden: false });
       if (ticket !== northStart.generation) return;
       setCreateOpen(false);
-      setDisplayName('');
-      setPhone('');
-      setEmail('');
-      setZaloHandle('');
-      setFacebookHandle('');
+      setDisplayName(''); setPhone(''); setEmail(''); setZaloHandle(''); setFacebookHandle('');
       setNotice('Đã tạo hồ sơ Khách hàng 360 tách biệt với từng hồ sơ Lead.');
       setRevision(v => v + 1);
     } catch (cause: any) {
@@ -190,7 +183,7 @@ export function CustomerDirectoryPage() {
         <Customer360RecordWorkspace
           customer={activeCustomer} leadById={leadById} allDeals={allDeals} revision={revision}
           canUseW1Commerce={canUseW1Commerce} canCreateRepeatEpisode={canCreateRepeatEpisode} canManageLinks={canManageLinks}
-          onBack={() => setActiveCustomerId(null)}
+          onBack={() => { setActiveCustomerId(null); if (searchParams.has('customerId')) setSearchParams({}, { replace: true }); }}
           onOpenCommerce={() => { setError(''); setCommerceCustomer(activeCustomer); }}
           onOpenRepeat={() => { setError(''); setRepeatCustomer(activeCustomer); }}
           onOpenLinkLead={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer: activeCustomer, mode: 'link' }); }}

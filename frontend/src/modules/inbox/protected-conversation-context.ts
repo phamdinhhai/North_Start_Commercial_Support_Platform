@@ -1,10 +1,32 @@
+export type ConversationCompleteness = 'UNKNOWN' | 'PARTIAL' | 'COMPLETE';
+export type ConversationVerification = 'UNVERIFIED' | 'SOURCE_AUTHENTICATED' | 'VERIFIED';
+export type ActivityTimeSource =
+  | 'source_message_time'
+  | 'source_occurred_at'
+  | 'conversation_updated_at'
+  | 'ingested_at';
+
+export interface ProtectedAttachmentButton {
+  readonly title?: string;
+  readonly url?: string;
+}
+
 export interface ProtectedConversationAttachment {
   readonly id?: string | null;
-  readonly kind: string;
+  readonly kind?: string;
+  readonly type?: string;
   readonly url?: string | null;
   readonly previewUrl?: string | null;
+  readonly streamUrl?: string | null;
+  readonly mediaAssetId?: string | null;
   readonly fileName?: string | null;
-  readonly assetState?: 'reference_only' | 'unavailable' | 'expired' | 'unsupported';
+  readonly mimeType?: string | null;
+  readonly title?: string | null;
+  readonly message?: string | null;
+  readonly link?: string | null;
+  readonly assetState?: string;
+  readonly unavailableReason?: string | null;
+  readonly buttons?: readonly ProtectedAttachmentButton[];
 }
 
 export interface ProtectedConversationReferral {
@@ -15,15 +37,78 @@ export interface ProtectedConversationReferral {
   readonly ctwaClid?: string | null;
 }
 
+export interface ProtectedConversationTagDetail {
+  readonly id?: string;
+  readonly text: string;
+  readonly color?: string;
+}
+
+export interface ProtectedConversationAssignee {
+  readonly id?: string;
+  readonly name?: string;
+  readonly email?: string;
+}
+
+export interface ProtectedConversationProfileNote {
+  readonly id?: string;
+  readonly message: string;
+  readonly createdAt?: string;
+  readonly createdBy?: string;
+}
+
+export interface ProtectedConversationProfileOrder {
+  readonly id?: string;
+  readonly status?: string;
+  readonly total?: number;
+  readonly currency?: string;
+  readonly createdAt?: string;
+}
+
+export interface ProtectedConversationAdClick {
+  readonly adId?: string;
+  readonly postId?: string;
+  readonly insertedAt?: string;
+}
+
+export interface ProtectedConversationCustomerProfile {
+  readonly pageCustomerId?: string;
+  readonly psid?: string;
+  readonly globalCustomerId?: string;
+  readonly gender?: string;
+  readonly birthday?: string;
+  readonly livesIn?: string;
+  readonly canInbox?: boolean;
+  readonly isBanned?: boolean;
+  readonly phoneNumbers?: readonly string[];
+  readonly emails?: readonly string[];
+  readonly orderCount?: number;
+  readonly purchasedAmount?: number;
+  readonly levelName?: string;
+  readonly notes?: readonly ProtectedConversationProfileNote[];
+  readonly recentOrders?: readonly ProtectedConversationProfileOrder[];
+  readonly adClicks?: readonly ProtectedConversationAdClick[];
+  readonly allowUseDataForTrainingAi?: boolean | null;
+}
+
 export interface ProtectedConversationMessage {
   readonly messageId: string | null;
   readonly conversationId?: string;
   readonly pageId?: string | null;
   readonly observedAt: string;
-  readonly ingestedAt?: string;
-  readonly timeSource?: 'source_occurred_at' | 'ingested_at';
+  readonly occurredAt?: string | null;
+  readonly ingestedAt?: string | null;
+  readonly timeSource?: ActivityTimeSource | null;
   readonly utterance: string | null;
   readonly speaker: string;
+  readonly senderId?: string | null;
+  readonly senderName?: string | null;
+  readonly adminId?: string | null;
+  readonly adminName?: string | null;
+  readonly isAutomated?: boolean | null;
+  readonly aiGenerated?: boolean | null;
+  readonly isRemoved?: boolean | null;
+  readonly removedBy?: string | null;
+  readonly replyToMessageId?: string | null;
   readonly contentType?: string;
   readonly attachments?: readonly ProtectedConversationAttachment[];
   readonly hadHtml?: boolean;
@@ -43,27 +128,39 @@ export interface ProtectedConversationItem {
   readonly conversationId: string;
   readonly connectionId: string;
   readonly pageId: string | null;
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
+  readonly threadType?: string | null;
   readonly provider: string | null;
   readonly displayName?: string | null;
   readonly channel?: string | null;
   readonly tags?: readonly string[];
+  readonly tagsDetailed?: readonly ProtectedConversationTagDetail[];
+  readonly currentAssignUsers?: readonly ProtectedConversationAssignee[];
   readonly customerAvatarUrl?: string | null;
+  readonly crmCustomerId?: string | null;
+  readonly customerProfile?: ProtectedConversationCustomerProfile | null;
   readonly referral?: ProtectedConversationReferral | null;
   readonly lastActivityAt?: string | null;
+  readonly lastActivityTimeSource?: ActivityTimeSource | null;
+  readonly seen?: boolean | null;
+  readonly messageCount?: number | null;
+  readonly hasPhone?: boolean | null;
   readonly historicalLeadAmplificationCount?: number;
   readonly messages: readonly ProtectedConversationMessage[];
   readonly messageHistoryLimit?: number;
   readonly messageHistoryTruncated?: boolean;
-  readonly completeness: string;
-  readonly verification: string;
+  readonly completeness: ConversationCompleteness | string;
+  readonly verification: ConversationVerification | string;
   readonly associatedLeads?: readonly ProtectedConversationLead[];
   readonly associationState?: 'known' | 'none' | 'partial';
 }
 
 export interface ProtectedConversationContextResponse {
   readonly item: ProtectedConversationItem;
-  readonly completeness: 'UNKNOWN';
-  readonly verification: 'UNVERIFIED';
+  readonly completeness: ConversationCompleteness;
+  readonly verification: ConversationVerification;
 }
 
 export interface ProtectedConversationContextError {
@@ -74,6 +171,16 @@ export interface ProtectedConversationContextError {
 
 const SAFE_CONVERSATION_ID = /^[A-Za-z0-9:_./+=-]{1,256}$/u;
 const SAFE_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const ALLOWED_COMPLETENESS = new Set<string>(['UNKNOWN', 'PARTIAL', 'COMPLETE']);
+const ALLOWED_VERIFICATION = new Set<string>(['UNVERIFIED', 'SOURCE_AUTHENTICATED', 'VERIFIED']);
+
+export function isValidCompleteness(value: unknown): value is ConversationCompleteness {
+  return typeof value === 'string' && ALLOWED_COMPLETENESS.has(value);
+}
+
+export function isValidVerification(value: unknown): value is ConversationVerification {
+  return typeof value === 'string' && ALLOWED_VERIFICATION.has(value);
+}
 
 export function buildProtectedConversationContextPath(target: {
   readonly conversationId: string;
@@ -92,7 +199,12 @@ export function buildProtectedConversationContextPath(target: {
   if (typeof target.pageId === 'string' && target.pageId.trim()) {
     params.set('pageId', target.pageId.trim());
   }
-  if (target.provider === 'pancake' || target.provider === 'meta-page' || target.provider === 'zalo-personal' || target.provider === 'zalo-oa') {
+  if (
+    target.provider === 'pancake' ||
+    target.provider === 'meta-page' ||
+    target.provider === 'zalo-personal' ||
+    target.provider === 'zalo-oa'
+  ) {
     params.set('provider', target.provider);
   }
   const query = params.toString();
@@ -111,7 +223,7 @@ export function validateProtectedConversationContext(
     throw new Error('INVALID_CONTEXT_RESPONSE');
   }
   const record = payload as Record<string, unknown>;
-  if (record.completeness !== 'UNKNOWN' || record.verification !== 'UNVERIFIED') {
+  if (!isValidCompleteness(record.completeness) || !isValidVerification(record.verification)) {
     throw new Error('UNTRUSTED_CONTEXT_PROVENANCE');
   }
   const item = record.item as Record<string, unknown> | undefined;
@@ -122,11 +234,16 @@ export function validateProtectedConversationContext(
     typeof item.canonicalId !== 'string' ||
     typeof item.conversationId !== 'string' ||
     typeof item.connectionId !== 'string' ||
-    !Array.isArray(item.messages) ||
-    item.completeness !== 'UNKNOWN' ||
-    item.verification !== 'UNVERIFIED'
+    !Array.isArray(item.messages)
   ) {
     throw new Error('INVALID_CONTEXT_RESPONSE');
+  }
+  if (!isValidCompleteness(item.completeness) || !isValidVerification(item.verification)) {
+    throw new Error('UNTRUSTED_CONTEXT_PROVENANCE');
+  }
+  // Fail-closed guard: never permit the envelope to silently upgrade or relabel item provenance.
+  if (record.completeness !== item.completeness || record.verification !== item.verification) {
+    throw new Error('UNTRUSTED_CONTEXT_PROVENANCE');
   }
   if (expected?.conversationId && item.conversationId !== expected.conversationId) {
     throw new Error('CONVERSATION_SCOPE_MISMATCH');

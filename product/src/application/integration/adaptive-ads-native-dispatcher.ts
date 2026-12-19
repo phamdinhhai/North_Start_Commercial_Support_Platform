@@ -17,7 +17,7 @@ import {
   assertNativeAdsOperationAllowed, assertSafeNativeAdsAggregation, BUDGET_PAUSE_CODES, cleanText,
   extractMetaActionTotal, isRecord, META_CONV_ACTIONS, NUMERIC_ID_RE, parseCheckpoint,
   parseOptionalMetric, parseStrictDay, persistCanonicalRow, RATE_LIMIT_CODES, requireSafeId,
-  resolveRowCurrency, stableHash, TIKTOK_REPORT_METRICS, toObservationInput, validateSameOriginNext,
+  resolveRowCurrency, stableHash, TIKTOK_REPORT_METRICS, toObservationInput, upsertAdaptiveHierarchyMetadata, validateSameOriginNext,
   type CompactCampaignMeta, type NativeAdsContinuationStatus, type NativeAdsDispatchInput,
   type NativeAdsDispatchResult, type NativeAdsProvider, type NormalizedInsightRow,
 } from './adaptive-ads-native-helpers';
@@ -74,16 +74,10 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
   const jobId = input.existingJobId
     ? input.existingJobId
     : (await input.acquisition.enqueueJob(input.actor, {
-      routeId: input.route.routeId, mode: 'backfill', requiredScopes: ['ads.read'],
-      executionMode: input.executionMode, requestedBy: 'human_operator',
-      partitionStart: input.partitionStart ?? null, partitionEnd: input.partitionEnd ?? null,
-      maxRetries: 10, idempotencySalt: input.idempotencySalt,
-      operation: 'backfill', dataCategory: 'ads_insights',
+      routeId: input.route.routeId, mode: 'backfill', requiredScopes: ['ads.read'], executionMode: input.executionMode, requestedBy: 'human_operator',
+      partitionStart: input.partitionStart ?? null, partitionEnd: input.partitionEnd ?? null, maxRetries: 10, idempotencySalt: input.idempotencySalt, operation: 'backfill', dataCategory: 'ads_insights',
     })).job.jobId;
-  const leased = await input.acquisition.claimLease(input.actor, jobId, input.workerId, {
-    executionMode: input.executionMode, requiredScopes: ['ads.read'],
-    operation: 'backfill', dataCategory: 'ads_insights',
-  });
+  const leased = await input.acquisition.claimLease(input.actor, jobId, input.workerId, { executionMode: input.executionMode, requiredScopes: ['ads.read'], operation: 'backfill', dataCategory: 'ads_insights' });
 
   let cp = parseCheckpoint(leased.checkpointCursor, provider);
   const resumedFromCheckpoint = Boolean(leased.checkpointCursor);
@@ -138,6 +132,7 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
       occurredAt: observedAtIso, effectiveAt: observedAtIso, sourceVersion: `meta:${observedAtIso}:${hash}`,
       lifecycleAction: 'upsert', fields: { entityKind: kind, entityId, ...fields }, rawPayload: raw,
     });
+    await upsertAdaptiveHierarchyMetadata(input.adsReportingStore, { workspaceId: input.actor.workspaceId, provider, advertiserScope: accountId, kind, entityId, fields, observedAtIso });
   };
 
   const saveCheckpoint = async (nextStatus: 'running' | 'partial' | 'completed', statusLabel: NativeAdsContinuationStatus) => {
@@ -317,7 +312,8 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
               conversions: parseOptionalMetric(raw.conversions, 'decimal', 'conversions') ?? extractMetaActionTotal(raw.actions, META_CONV_ACTIONS),
               conversionValue: parseOptionalMetric(raw.conversion_value, 'decimal', 'conversion_value') ?? extractMetaActionTotal(raw.action_values, META_CONV_ACTIONS),
               explicitRevision: cleanText(raw.revision, 64),
-              campaignName: cleanText(raw.campaign_name) ?? meta?.n ?? null,
+              campaignName: cleanText(raw.campaign_name) ?? meta?.n ?? null, adsetName: cleanText(raw.adset_name), adName: cleanText(raw.ad_name),
+              parentEntityId: reportGrain === 'ad' ? (cleanText(raw.adset_id) ?? campaignId) : reportGrain === 'adset' ? campaignId : null,
               campaignStatus: cleanText(raw.campaign_status ?? raw.effective_status, 32) ?? meta?.s ?? null,
               campaignFamily: null, objective: cleanText(raw.objective, 64) ?? meta?.o ?? null,
             };
@@ -445,7 +441,8 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
               conversions: parseOptionalMetric(met.conversion ?? met.conversions, 'decimal', 'conversion'),
               conversionValue: parseOptionalMetric(met.total_complete_payment_value, 'decimal', 'total_complete_payment_value'),
               explicitRevision: cleanText(raw.revision, 64),
-              campaignName: cleanText(met.campaign_name ?? dim.campaign_name) ?? meta?.n ?? null,
+              campaignName: cleanText(met.campaign_name ?? dim.campaign_name) ?? meta?.n ?? null, adsetName: cleanText(met.adgroup_name ?? dim.adgroup_name), adName: cleanText(met.ad_name ?? dim.ad_name),
+              parentEntityId: reportGrain === 'ad' ? (cleanText(dim.adgroup_id) ?? campaignId) : (reportGrain === 'adgroup' || reportGrain === 'adset') ? campaignId : null,
               campaignStatus: meta?.s ?? null, campaignFamily: meta?.f ?? null, objective: meta?.o ?? null,
             };
             cp = { ...cp, insightsAcquiredCount: cp.insightsAcquiredCount + 1 };

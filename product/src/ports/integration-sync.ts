@@ -103,6 +103,8 @@ export interface IntegrationSyncRequest {
   readonly historyMode?: IntegrationHistoryMode;
   readonly sinceDate?: string;
   readonly untilDate?: string;
+  readonly selectedDatasets?: readonly string[];
+  readonly continuationCursor?: string | null;
 }
 
 export interface IntegrationSyncResponse {
@@ -126,6 +128,7 @@ export interface IntegrationSyncResponse {
   readonly errorCode?: string | null;
   readonly syncOutcome?: ConnectorSyncOutcome;
   readonly cursorWatermark?: string | null;
+  readonly continuationCursor?: string | null;
   readonly dateCoverage?: IntegrationSyncDateCoverage;
 }
 
@@ -144,6 +147,21 @@ export interface ConnectorSyncDispatchOutcome {
   readonly nextRetryAt?: string | null;
   readonly syncOutcome?: ConnectorSyncOutcome;
   readonly cursorWatermark?: string | null;
+  readonly continuationCursor?: string | null;
+  readonly truncated?: boolean;
+  readonly dateCoverage?: IntegrationSyncDateCoverage;
+}
+
+export interface ConnectorSyncDispatchRequest {
+  readonly mode: IntegrationSyncMode;
+  readonly executionMode: IntegrationSyncExecutionMode;
+  readonly expectedConnectorId?: string;
+  readonly syncWindowDays?: number;
+  readonly historyMode?: IntegrationHistoryMode;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
+  readonly selectedDatasets?: readonly string[];
+  readonly continuationCursor?: string | null;
 }
 
 /** Dispatches generic `/v1/integrations/connections/:connectionId/sync` triggers to concrete connectors. */
@@ -153,7 +171,7 @@ export interface ConnectorSyncHandler {
   execute(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: { readonly mode: IntegrationSyncMode; readonly executionMode: IntegrationSyncExecutionMode; readonly syncWindowDays?: number },
+    request: ConnectorSyncDispatchRequest,
   ): Promise<ConnectorSyncDispatchOutcome>;
 }
 
@@ -163,12 +181,7 @@ export interface ConnectorSyncDispatcherPort {
   dispatch(
     ctx: AuthContext,
     connection: SourceConnection,
-    request: {
-      readonly mode: IntegrationSyncMode;
-      readonly executionMode: IntegrationSyncExecutionMode;
-      readonly expectedConnectorId?: string;
-      readonly syncWindowDays?: number;
-    },
+    request: ConnectorSyncDispatchRequest,
   ): Promise<ConnectorSyncDispatchOutcome | null>;
 }
 

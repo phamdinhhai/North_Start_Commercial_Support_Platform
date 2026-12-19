@@ -16,41 +16,24 @@ import { normalizeTimestamp } from './pancake-token-normalize';
 
 export const PANCAKE_PAGE_CUSTOMERS_MAX_PAGE_SIZE = 100;
 
-export type PancakeFieldMatrixState =
-  | 'present'
-  | 'null'
-  | 'absent'
-  | 'unauthorized'
-  | 'unmapped'
-  | 'unsupported'
-  | 'truncated';
+export type PancakeFieldMatrixState = 'present' | 'null' | 'absent' | 'unauthorized' | 'unmapped' | 'unsupported' | 'truncated';
 
 export interface PancakeProviderIdentityEvidence {
-  readonly workspaceId: string;
-  readonly accountId: string;
-  readonly pageId: string;
-  readonly pageCustomerId: string | null;
-  readonly psid: string | null;
-  readonly globalCustomerId: string | null;
+  readonly workspaceId: string; readonly accountId: string; readonly pageId: string;
+  readonly pageCustomerId: string | null; readonly psid: string | null; readonly globalCustomerId: string | null;
   readonly globalCustomerScopeVerification: 'UNVERIFIED_DOCUMENTED_GLOBAL_ID' | 'NOT_PRESENT';
-  readonly threadId: string | null;
-  readonly matchedWaFbCustomers: readonly Readonly<Record<string, unknown>>[];
+  readonly threadId: string | null; readonly matchedWaFbCustomers: readonly Readonly<Record<string, unknown>>[];
   readonly mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE';
 }
 
 export interface PancakeCustomerDirectoryRecord {
   readonly identity: PancakeProviderIdentityEvidence;
-  readonly name: string | null;
-  readonly gender: string | null;
-  readonly phoneNumbers: readonly string[];
-  readonly emails: readonly string[];
-  readonly notes: readonly Readonly<Record<string, unknown>>[];
-  readonly tags: readonly string[];
-  readonly updatedAt: string | null;
-  readonly insertedAt: string | null;
-  readonly avatarUrl: string | null;
-  readonly allowUseDataForTrainingAi: boolean | null;
-  readonly aiTrainingAuthorized: false;
+  readonly name: string | null; readonly gender: string | null; readonly birthday?: string | null;
+  readonly livesIn?: string | null; readonly isBanned?: boolean | null;
+  readonly phoneNumbers: readonly string[]; readonly emails: readonly string[];
+  readonly notes: readonly Readonly<Record<string, unknown>>[]; readonly tags: readonly string[];
+  readonly updatedAt: string | null; readonly insertedAt: string | null; readonly avatarUrl: string | null;
+  readonly allowUseDataForTrainingAi: boolean | null; readonly aiTrainingAuthorized: false;
 }
 
 export interface PancakeCustomerDirectoryPageResult {
@@ -73,6 +56,10 @@ export interface PancakeMessagesResponseContext {
   readonly convCustomers: readonly Readonly<Record<string, unknown>>[];
   readonly profileUpdatedAt: string | null;
   readonly canInbox: boolean | null;
+  readonly gender?: string | null;
+  readonly birthday?: string | null;
+  readonly livesIn?: string | null;
+  readonly isBanned?: boolean | null;
   readonly readWatermarks: readonly Readonly<Record<string, unknown>>[];
   readonly notes: readonly Readonly<Record<string, unknown>>[];
   readonly recentOrders: readonly Readonly<Record<string, unknown>>[];
@@ -111,6 +98,30 @@ function recArray(v: unknown, max = 50): readonly Readonly<Record<string, unknow
   return Object.freeze(v.filter(isRec).slice(0, max).map((r) => Object.freeze({ ...r })));
 }
 
+/** Flattens both array and `{ [customerId]: Record[] | Record }` object-map shapes (openapi.yaml:4107). */
+function flattenRecordMapOrArray(v: unknown, max = 50, keyField = 'customerId'): readonly Readonly<Record<string, unknown>>[] {
+  if (Array.isArray(v)) return recArray(v, max);
+  if (!isRec(v)) return Object.freeze([]);
+  const out: Readonly<Record<string, unknown>>[] = [];
+  const values = Object.entries(v);
+  // Single flat object (not a map of arrays/objects) -> wrap directly
+  if (values.length > 0 && values.every(([, val]) => !Array.isArray(val) && !isRec(val))) {
+    return Object.freeze([Object.freeze({ ...v })]);
+  }
+  for (const [k, entry] of values) {
+    if (Array.isArray(entry)) {
+      for (const item of entry) {
+        if (out.length >= max) break;
+        if (isRec(item)) out.push(Object.freeze({ [keyField]: k, ...item }));
+      }
+    } else if (isRec(entry)) {
+      out.push(Object.freeze({ [keyField]: k, ...entry }));
+    }
+    if (out.length >= max) break;
+  }
+  return Object.freeze(out);
+}
+
 function strArray(v: unknown, max = 30): readonly string[] {
   if (!Array.isArray(v)) return Object.freeze([]);
   const out: string[] = [];
@@ -145,7 +156,7 @@ export function buildPancakeIdentityEvidence(
   const pageCustomerId = safeStr(raw.page_customer_id ?? raw.id);
   const psid = safeStr(raw.fb_id ?? raw.psid ?? raw.global_id);
   const threadId = safeStr(raw.thread_id);
-  const matchedWaFbCustomers = recArray(matchedSource ?? raw.matched_wa_fb_customers, 20);
+  const matchedWaFbCustomers = flattenRecordMapOrArray(matchedSource ?? raw.matched_wa_fb_customers, 20, 'matchedKey');
   return Object.freeze({
     workspaceId: scope.workspaceId,
     accountId: scope.accountId,
@@ -330,6 +341,9 @@ export async function fetchPancakeCustomerDirectory(input: {
         identity,
         name: safeStr(raw.name, 160),
         gender: safeStr(raw.gender, 32),
+        birthday: safeStr(raw.birthday, 64),
+        livesIn: allowPii ? safeStr(raw.lives_in, 160) : null,
+        isBanned: typeof raw.is_banned === 'boolean' ? raw.is_banned : null,
         phoneNumbers: allowPii ? strArray(raw.phone_numbers ?? raw.recent_phone_numbers) : Object.freeze([]),
         emails: allowPii ? strArray(raw.emails ?? raw.recent_emails) : Object.freeze([]),
         notes: safeNotes,
@@ -397,10 +411,11 @@ export function mapPancakeMessagesResponseContext(input: {
 
   const scrub = <T>(val: T, rootPath: string): T => (allowPii ? val : redactPiiRecursive(val, maskedPiiFields, rootPath));
   const customersRaw = Array.isArray(resp.customers) ? resp.customers.filter(isRec) : [];
-  const safeMatchedWaFb = scrub(recArray(resp.matched_wa_fb_customers, 20), 'matched_wa_fb_customers');
+  const safeMatchedWaFb = scrub(flattenRecordMapOrArray(resp.matched_wa_fb_customers, 20, 'matchedKey'), 'matched_wa_fb_customers');
   const customers = Object.freeze(
     customersRaw.slice(0, 20).map((c) => buildPancakeIdentityEvidence(input, scrub(c, 'customers'), safeMatchedWaFb)),
   );
+  const firstCustomer = customersRaw[0] ?? null;
   const pageCustomer = isRec(conv?.page_customer) ? scrub(Object.freeze({ ...conv.page_customer }), 'conversation.page_customer') : null;
   const rawMessageCount = conv?.message_count ?? resp.message_count;
   const messageCount = typeof rawMessageCount === 'number' && Number.isSafeInteger(rawMessageCount) && rawMessageCount >= 0
@@ -443,10 +458,14 @@ export function mapPancakeMessagesResponseContext(input: {
     convCustomers: scrub(recArray(resp.conv_customers, 50), 'conv_customers'),
     profileUpdatedAt: normalizeTimestamp(resp.profile_updated_at),
     canInbox: typeof resp.can_inbox === 'boolean' ? resp.can_inbox : null,
+    gender: safeStr(resp.gender ?? firstCustomer?.gender ?? pageCustomer?.gender, 32),
+    birthday: safeStr(resp.birthday ?? firstCustomer?.birthday ?? pageCustomer?.birthday, 64),
+    livesIn: allowPii ? safeStr(resp.lives_in ?? firstCustomer?.lives_in ?? pageCustomer?.lives_in, 160) : null,
+    isBanned: typeof resp.is_banned === 'boolean' ? resp.is_banned : typeof firstCustomer?.is_banned === 'boolean' ? firstCustomer.is_banned : null,
     readWatermarks: scrub(recArray(resp.read_watermarks, 50), 'read_watermarks'),
     notes: scrub(recArray(resp.notes, 50), 'notes'),
     recentOrders: scrub(recArray(resp.recent_orders, 50), 'recent_orders'),
-    adClicks: scrub(recArray(resp.ad_clicks, 50), 'ad_clicks'),
+    adClicks: scrub(flattenRecordMapOrArray(resp.ad_clicks, 50, 'customerId'), 'ad_clicks'),
     post: isRec(resp.post) ? scrub(Object.freeze({ ...resp.post }), 'post') : null,
     activities: scrub(recArray(resp.activities, 50), 'activities'),
     recentEmails: maybePiiStrings('recent_emails'),

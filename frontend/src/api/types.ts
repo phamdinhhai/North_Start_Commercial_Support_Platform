@@ -40,6 +40,15 @@ export interface IntegrationSyncJobRecord {
   readonly credentialVersion: number | null;
   readonly counts: IntegrationSyncJobCounts;
   readonly completeness: IntegrationSyncCompleteness;
+  readonly continuationCursor?: string | null;
+  readonly checkpointCursor?: string | null;
+  readonly dateCoverage?: {
+    readonly historyMode: string;
+    readonly effectiveSince: string;
+    readonly effectiveUntil: string;
+    readonly effectiveWindowDays: number;
+    readonly boundedByProviderLimit?: boolean;
+  } | null;
   readonly errorCode: string | null;
   readonly nextAction: string;
   readonly requestedBy: string;

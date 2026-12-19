@@ -1,5 +1,7 @@
 import type { AuthContext } from '../../ports/auth';
+import type { IntegrationSyncDateCoverage } from '../../ports/integration-sync';
 import type { AdsBridgePersistResult, AdsConnectorDestinationBridge } from './ads-connector-destination.bridge';
+import { splitIsoDateRangeIntoChunks } from './ads-protocol-helpers';
 import type { LiveAdsBindingRecorder } from './meta-system-user-connector.service';
 import { subtractIsoDays } from './connector-checkpoint-window';
 import {
@@ -10,6 +12,9 @@ import {
 const TOOL_NAME = 'ads_get_ad_entities';
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 20;
+const MAX_META_MCP_DAYS_PER_CHUNK = 30;
+const MAX_META_MCP_CHUNKS = 13;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/u;
 
 export function isEligibleMetaAccount(resource: DiscoveredMcpResource, accountId: string): boolean {
   if (resource.resourceId !== accountId) return false;
@@ -20,16 +25,25 @@ export function isEligibleMetaAccount(resource: DiscoveredMcpResource, accountId
   return true;
 }
 
+export interface ReadMetaMcpReportOptions {
+  readonly syncWindowDays?: number;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
+}
+
 export async function readMetaMcpCampaignDay(
   account: DiscoveredMcpResource,
   now: Date,
   call: (toolName: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  options?: ReadMetaMcpReportOptions,
 ): Promise<{
   rows: readonly Record<string, unknown>[];
   pages: number;
   syncStatus: 'COMPLETE' | 'PARTIAL';
   truncated: boolean;
   continuationCursor: string | null;
+  effectiveSince: string;
+  effectiveUntil: string;
 }> {
   const { currency, timezoneName: timezone } = account.metadata;
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency) || typeof timezone !== 'string') {
@@ -42,78 +56,104 @@ export async function readMetaMcpCampaignDay(
     throw new UniversalMcpError('PROVIDER_RESPONSE_INVALID', 502, 'Meta Ads returned an invalid account timezone');
   }
   const parts = date.formatToParts(now);
-  const day = subtractIsoDays(['year', 'month', 'day'].map((type) => parts.find((part) => part.type === type)?.value).join('-'), 1);
+  const yesterday = subtractIsoDays(['year', 'month', 'day'].map((type) => parts.find((part) => part.type === type)?.value).join('-'), 1);
+  const requestedUntil = options?.untilDate && ISO_DAY_RE.test(options.untilDate) ? options.untilDate : yesterday;
+  const windowDays = options?.syncWindowDays !== undefined
+    ? Math.max(1, Math.min(365, Math.trunc(options.syncWindowDays)))
+    : 1;
+  const requestedSince = options?.sinceDate && ISO_DAY_RE.test(options.sinceDate)
+    ? options.sinceDate
+    : subtractIsoDays(requestedUntil, windowDays - 1);
+  const effectiveSince = requestedSince <= requestedUntil ? requestedSince : requestedUntil;
+  const effectiveUntil = requestedUntil;
+  const chunks = splitIsoDateRangeIntoChunks(effectiveSince, effectiveUntil, MAX_META_MCP_DAYS_PER_CHUNK, MAX_META_MCP_CHUNKS);
   const conversationId = generateMetaClientConversationId();
   const rows: Record<string, unknown>[] = [];
-  const seenCursors = new Set<string>();
-  const seenCampaigns = new Set<string>();
-  let cursor: string | undefined;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const reply = await call(TOOL_NAME, buildMetaAdsMcpToolArgs(TOOL_NAME, {
-      ad_account_id: account.resourceId,
-      level: 'campaign',
-      time_range: JSON.stringify({ since: day, until: day }),
-      time_increment: '1',
-      fields: ['name', 'amount_spent', 'impressions', 'clicks', 'reach'],
-      limit: PAGE_LIMIT,
-      ...(cursor ? { cursor } : {}),
-    }, conversationId));
-    if (reply.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Ads report request failed');
-    const payload = extractMcpResultPayload(reply);
-    if (!isRecord(payload) || payload.error || (payload.code !== undefined && payload.code !== 0)) invalidReport();
-    const entities = parseMaybeJson(payload.ad_entities);
-    if (!Array.isArray(entities) || entities.length > PAGE_LIMIT) invalidReport();
-    for (const entity of entities) {
-      if (!isRecord(entity)) invalidReport();
-      const campaignId = entity.id ?? entity.campaign_id;
-      const returnedAccount = entity.ad_account_id ?? entity.account_id;
-      const accountDigits = account.resourceId.replace(/^act_/, '');
-      if (typeof campaignId !== 'string' || !/^\d+$/.test(campaignId) || seenCampaigns.has(campaignId)
-        || entity.date_start !== day || (entity.date_stop !== undefined && entity.date_stop !== day)
-        || (returnedAccount !== undefined && String(returnedAccount).replace(/^act_/, '') !== accountDigits)
-        || (entity.currency !== undefined && entity.currency !== currency)
-        || (entity.account_currency !== undefined && entity.account_currency !== currency)) invalidReport();
-      const amount = entity.amount_spent;
-      if (isRecord(amount) && amount.unit !== undefined && amount.unit !== currency) invalidReport();
-      const unwrapMetric = (raw: unknown): unknown => (isRecord(raw) && 'value' in raw ? raw.value : raw);
-      const candidates = {
-        spend: unwrapMetric(amount),
-        impressions: unwrapMetric(entity.impressions),
-        clicks: unwrapMetric(entity.clicks),
-        reach: unwrapMetric(entity.reach),
-      };
-      const metrics: Record<string, number | null> = {};
-      let hasObservedMetric = false;
-      for (const [key, val] of Object.entries(candidates)) {
-        if (val == null || val === '') {
-          metrics[key] = null;
-          continue;
+  const seenCampaignDays = new Set<string>();
+  let totalPages = 0;
+  let truncated = false;
+  let continuationCursor: string | null = null;
+
+  for (const chunk of chunks) {
+    const seenCursors = new Set<string>();
+    let cursor: string | undefined;
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      totalPages += 1;
+      const reply = await call(TOOL_NAME, buildMetaAdsMcpToolArgs(TOOL_NAME, {
+        ad_account_id: account.resourceId,
+        level: 'campaign',
+        time_range: JSON.stringify({ since: chunk.startDate, until: chunk.endDate }),
+        time_increment: '1',
+        fields: ['name', 'amount_spent', 'impressions', 'clicks', 'reach'],
+        limit: PAGE_LIMIT,
+        ...(cursor ? { cursor } : {}),
+      }, conversationId));
+      if (reply.isError === true) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Ads report request failed');
+      const payload = extractMcpResultPayload(reply);
+      if (!isRecord(payload) || payload.error || (payload.code !== undefined && payload.code !== 0)) invalidReport();
+      const entities = parseMaybeJson(payload.ad_entities);
+      if (!Array.isArray(entities) || entities.length > PAGE_LIMIT) invalidReport();
+      for (const entity of entities) {
+        if (!isRecord(entity)) invalidReport();
+        const campaignId = entity.id ?? entity.campaign_id;
+        const returnedAccount = entity.ad_account_id ?? entity.account_id;
+        const accountDigits = account.resourceId.replace(/^act_/, '');
+        const dateStart = typeof entity.date_start === 'string' && ISO_DAY_RE.test(entity.date_start) ? entity.date_start : null;
+        const dateStop = entity.date_stop !== undefined ? entity.date_stop : dateStart;
+        const dedupKey = dateStart ? `${campaignId}|${dateStart}` : '';
+        if (typeof campaignId !== 'string' || !/^\d+$/.test(campaignId) || !dateStart
+          || dateStart < chunk.startDate || dateStart > chunk.endDate
+          || (dateStop !== undefined && dateStop !== dateStart)
+          || seenCampaignDays.has(dedupKey)
+          || (returnedAccount !== undefined && String(returnedAccount).replace(/^act_/, '') !== accountDigits)
+          || (entity.currency !== undefined && entity.currency !== currency)
+          || (entity.account_currency !== undefined && entity.account_currency !== currency)) invalidReport();
+        const amount = entity.amount_spent;
+        if (isRecord(amount) && amount.unit !== undefined && amount.unit !== currency) invalidReport();
+        const unwrapMetric = (raw: unknown): unknown => (isRecord(raw) && 'value' in raw ? raw.value : raw);
+        const candidates = {
+          spend: unwrapMetric(amount),
+          impressions: unwrapMetric(entity.impressions),
+          clicks: unwrapMetric(entity.clicks),
+          reach: unwrapMetric(entity.reach),
+        };
+        const metrics: Record<string, number | null> = {};
+        let hasObservedMetric = false;
+        for (const [key, val] of Object.entries(candidates)) {
+          if (val == null || val === '') {
+            metrics[key] = null;
+            continue;
+          }
+          if ((typeof val !== 'number' && (typeof val !== 'string' || !/^\d+(\.\d+)?$/.test(val)))
+            || !Number.isFinite(Number(val)) || Number(val) < 0) invalidReport();
+          metrics[key] = Number(val);
+          hasObservedMetric = true;
         }
-        if ((typeof val !== 'number' && (typeof val !== 'string' || !/^\d+(\.\d+)?$/.test(val)))
-          || !Number.isFinite(Number(val)) || Number(val) < 0) invalidReport();
-        metrics[key] = Number(val);
-        hasObservedMetric = true;
+        if (!hasObservedMetric && typeof entity.name !== 'string') invalidReport();
+        seenCampaignDays.add(dedupKey);
+        rows.push({
+          campaign_id: campaignId, campaign_name: entity.name, date_start: dateStart, date_stop: dateStart,
+          account_currency: currency, account_timezone: timezone, metrics,
+        });
       }
-      if (!hasObservedMetric && typeof entity.name !== 'string') invalidReport();
-      seenCampaigns.add(campaignId);
-      rows.push({
-        campaign_id: campaignId, campaign_name: entity.name, date_start: day, date_stop: day,
-        account_currency: currency, account_timezone: timezone, metrics,
-      });
+      const pagination = payload.pagination;
+      const nextCursor = (isRecord(pagination) ? pagination.next_cursor : undefined) ?? payload.next_cursor;
+      if (nextCursor === undefined || nextCursor === null || nextCursor === '') break;
+      if (typeof nextCursor !== 'string' || nextCursor.length > 1024 || seenCursors.has(nextCursor)) invalidReport();
+      if (page === MAX_PAGES) {
+        truncated = true;
+        continuationCursor = chunks.length > 1 ? `${chunk.startDate}..${chunk.endDate}:${nextCursor}` : nextCursor;
+        break;
+      }
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
     }
-    const pagination = payload.pagination;
-    const nextCursor = (isRecord(pagination) ? pagination.next_cursor : undefined) ?? payload.next_cursor;
-    if (nextCursor === undefined || nextCursor === null || nextCursor === '') {
-      return { rows, pages: page, syncStatus: 'COMPLETE', truncated: false, continuationCursor: null };
-    }
-    if (typeof nextCursor !== 'string' || nextCursor.length > 1024 || seenCursors.has(nextCursor)) invalidReport();
-    if (page === MAX_PAGES) {
-      return { rows, pages: page, syncStatus: 'PARTIAL', truncated: true, continuationCursor: nextCursor };
-    }
-    seenCursors.add(nextCursor);
-    cursor = nextCursor;
+    if (truncated) break;
   }
-  return { rows, pages: MAX_PAGES, syncStatus: 'PARTIAL', truncated: true, continuationCursor: cursor ?? null };
+  return {
+    rows, pages: totalPages, syncStatus: truncated ? 'PARTIAL' : 'COMPLETE',
+    truncated, continuationCursor, effectiveSince, effectiveUntil,
+  };
 }
 
 function invalidReport(): never {
@@ -130,6 +170,7 @@ export interface MetaMcpReportSyncResult {
   readonly truncated: boolean;
   readonly continuationCursor: string | null;
   readonly acquisitionRoute?: 'mcp' | 'graph_v27_fallback';
+  readonly dateCoverage?: IntegrationSyncDateCoverage;
 }
 
 export async function syncMetaMcpCampaignReport(input: {
@@ -142,6 +183,8 @@ export async function syncMetaMcpCampaignReport(input: {
   readonly credentialVersion: number;
   readonly now: () => Date;
   readonly syncWindowDays?: number;
+  readonly sinceDate?: string;
+  readonly untilDate?: string;
   readonly discover: () => Promise<UniversalMcpDiscoverResult>;
   readonly requireSyncGrant: () => void;
   readonly call: (toolName: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -149,7 +192,14 @@ export async function syncMetaMcpCampaignReport(input: {
     accountId: string,
     syncWindowDays: number,
     account: DiscoveredMcpResource,
-  ) => Promise<{ readonly rows: readonly Record<string, unknown>[]; readonly pages: number }>;
+    range?: { readonly sinceDate?: string; readonly untilDate?: string },
+  ) => Promise<{
+    readonly rows: readonly Record<string, unknown>[];
+    readonly pages: number;
+    readonly truncated?: boolean;
+    readonly syncStatus?: 'COMPLETE' | 'PARTIAL';
+    readonly continuationCursor?: string | null;
+  }>;
 }): Promise<{ recordsAcquired: number; toolName: string; report: MetaMcpReportSyncResult }> {
   const { actor, connectionId, accountId, mode, destination, credentialVersion } = input;
   const connectorId = 'meta-ads-mcp';
@@ -166,6 +216,9 @@ export async function syncMetaMcpCampaignReport(input: {
 
     const now = input.now();
     const syncWindowDays = input.syncWindowDays ?? 30;
+    const todayIso = now.toISOString().slice(0, 10);
+    const fallbackUntil = input.untilDate ?? subtractIsoDays(todayIso, 1);
+    const fallbackSince = input.sinceDate ?? subtractIsoDays(fallbackUntil, Math.max(1, syncWindowDays) - 1);
     let rows: readonly Record<string, unknown>[];
     let pages: number;
     let syncStatus: 'COMPLETE' | 'PARTIAL' = 'COMPLETE';
@@ -173,10 +226,12 @@ export async function syncMetaMcpCampaignReport(input: {
     let continuationCursor: string | null = null;
     let toolName = TOOL_NAME;
     let acquisitionRoute: 'mcp' | 'graph_v27_fallback' = 'mcp';
+    let effectiveSince = fallbackSince;
+    let effectiveUntil = fallbackUntil;
     const queryShape = META_CANONICAL_CAMPAIGN_DAILY_QUERY_SHAPE;
 
     const runGraphFallback = async () => {
-      if (!input.graphFallback) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Graph API v27.0 fallback not configured');
+      if (!input.graphFallback) throw new UniversalMcpError('PROVIDER_UNAVAILABLE', 502, 'Meta Graph API fallback not configured');
       if (account.metadata.graphApiFallbackAvailable === false) {
         throw new UniversalMcpError(
           'OAUTH_RESOURCE_NOT_AUTHORIZED',
@@ -185,12 +240,15 @@ export async function syncMetaMcpCampaignReport(input: {
         );
       }
       input.requireSyncGrant();
-      const fb = await input.graphFallback(accountId, syncWindowDays, account);
+      const fb = await input.graphFallback(accountId, syncWindowDays, account, {
+        ...(input.sinceDate ? { sinceDate: input.sinceDate } : {}),
+        ...(input.untilDate ? { untilDate: input.untilDate } : {}),
+      });
       rows = fb.rows;
       pages = fb.pages;
-      syncStatus = 'COMPLETE';
-      truncated = false;
-      continuationCursor = null;
+      truncated = fb.truncated === true || fb.syncStatus === 'PARTIAL';
+      syncStatus = truncated ? 'PARTIAL' : 'COMPLETE';
+      continuationCursor = fb.continuationCursor ?? null;
       toolName = 'meta_graph_v27_insights_fallback';
       acquisitionRoute = 'graph_v27_fallback';
     };
@@ -202,12 +260,18 @@ export async function syncMetaMcpCampaignReport(input: {
         const res = await readMetaMcpCampaignDay(account, now, (name, args) => {
           input.requireSyncGrant();
           return input.call(name, args);
+        }, {
+          syncWindowDays: input.syncWindowDays,
+          sinceDate: input.sinceDate,
+          untilDate: input.untilDate,
         });
         rows = res.rows;
         pages = res.pages;
         syncStatus = res.syncStatus;
         truncated = res.truncated;
         continuationCursor = res.continuationCursor;
+        effectiveSince = res.effectiveSince;
+        effectiveUntil = res.effectiveUntil;
       } catch (mcpErr) {
         if (input.graphFallback && mcpErr instanceof UniversalMcpError
           && (mcpErr.code === 'PROVIDER_UNAVAILABLE' || mcpErr.code === 'PROVIDER_RESPONSE_INVALID' || mcpErr.code === 'REPORTING_NOT_SUPPORTED')) {
@@ -229,10 +293,20 @@ export async function syncMetaMcpCampaignReport(input: {
       accountTimezone: typeof account.metadata.timezoneName === 'string' ? account.metadata.timezoneName : (account.timezone ?? null),
       queryShape, syncedAt: now.toISOString(), checkpointLease,
     });
+    const spanDays = Math.max(1, Math.floor((Date.parse(`${effectiveUntil}T00:00:00.000Z`) - Date.parse(`${effectiveSince}T00:00:00.000Z`)) / 86_400_000) + 1);
+    const dateCoverage: IntegrationSyncDateCoverage = Object.freeze({
+      historyMode: input.sinceDate || input.untilDate ? 'custom_range' : spanDays === 7 ? 'preset_7d' : spanDays === 90 ? 'preset_90d' : spanDays === 365 ? 'preset_365d' : 'preset_30d',
+      requestedSince: input.sinceDate ?? effectiveSince,
+      requestedUntil: input.untilDate ?? effectiveUntil,
+      effectiveSince,
+      effectiveUntil,
+      effectiveWindowDays: spanDays,
+      boundedByProviderLimit: truncated,
+    });
     return {
       recordsAcquired: rows!.length,
       toolName,
-      report: { pages: pages!, persistence, credentialVersion, syncStatus, truncated, continuationCursor, acquisitionRoute },
+      report: { pages: pages!, persistence, credentialVersion, syncStatus, truncated, continuationCursor, acquisitionRoute, dateCoverage },
     };
   });
 }

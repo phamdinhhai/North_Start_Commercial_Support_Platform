@@ -11,15 +11,23 @@ import {
   type PancakeConversationReferral,
   type PancakeMessageAttachment,
   type PancakeMessageContentType,
+  type PancakeTagDetail,
 } from './pancake-content-sanitizer';
+import {
+  buildProtectedEvidencePayloadWithRedactor,
+  extractPancakeConversationSummary,
+  extractPancakeMessageActor,
+  type PancakeConversationSummaryMetadata,
+  type PancakeFieldLossAccounting,
+  type PancakeMessageActorMetadata,
+} from './pancake-token-normalize.helpers';
+export { type PancakeConversationSummaryMetadata, type PancakeFieldLossAccounting, type PancakeMessageActorMetadata } from './pancake-token-normalize.helpers';
 
 const DEFAULT_LIVE_BASE_URL = 'https://pages.fm';
 const ALLOWED_LIVE_ORIGINS = new Set(['https://pages.fm', 'https://pos.pages.fm', 'https://api.pancake.vn']);
 const JWT_TOKEN_RE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const OFFSETLESS_ISO_UTC_RE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)$/;
 const MAX_UTTERANCE_LENGTH = 4096;
-const MAX_PROTECTED_EVIDENCE_BYTES = 16_384;
-const MAX_EVIDENCE_STRING_CHARS = 2048;
 
 export type PancakeTokenConnectorErrorCode =
   | 'UNAUTHORIZED' | 'FORBIDDEN' | 'INPUT_INVALID' | 'PROVIDER_EXECUTION_DISABLED'
@@ -58,12 +66,6 @@ export interface PancakeFieldAuthority {
   readonly occurredAt: 'message_inserted_at' | 'message_updated_at' | 'unknown_omitted';
   readonly speaker: 'from_admin_id' | 'from_id_match_page' | 'from_id_non_page' | 'is_from_page_flag' | 'unknown_omitted';
 }
-export interface PancakeFieldLossAccounting {
-  readonly droppedFields: readonly string[];
-  readonly truncatedFields: readonly string[];
-  readonly originalByteSize: number;
-  readonly retainedByteSize: number;
-}
 export interface NormalizedPancakeMessage {
   readonly messageId: string; readonly conversationId: string; readonly pageId: string;
   readonly utterance: string; readonly speaker: 'customer' | 'staff' | 'unknown';
@@ -74,9 +76,14 @@ export interface NormalizedPancakeMessage {
   readonly protectedEvidencePayload?: Readonly<Record<string, unknown>>;
   readonly fieldLossAccounting?: PancakeFieldLossAccounting;
   readonly contentType?: PancakeMessageContentType; readonly attachments?: readonly PancakeMessageAttachment[];
-  readonly hadHtml?: boolean; readonly channel?: string | null; readonly tags?: readonly string[];
+  readonly hadHtml?: boolean; readonly channel?: string | null; readonly threadType?: string | null; readonly pagePlatform?: string | null;
+  readonly tags?: readonly string[]; readonly tagsDetailed?: readonly PancakeTagDetail[];
   readonly customerAvatarUrl?: string | null; readonly referral?: PancakeConversationReferral | null;
   readonly replyToMessageId?: string | null;
+  readonly senderId?: string | null; readonly senderName?: string | null;
+  readonly adminId?: string | null; readonly adminName?: string | null;
+  readonly isAutomated?: boolean; readonly aiGenerated?: boolean;
+  readonly conversationSummary?: PancakeConversationSummaryMetadata | null;
 }
 
 export const PANCAKE_PAGE_CAPABILITIES: readonly string[] = Object.freeze([
@@ -85,6 +92,7 @@ export const PANCAKE_PAGE_CAPABILITIES: readonly string[] = Object.freeze([
 
 export interface DiscoveredPancakePage {
   readonly pageId: string; readonly name: string; readonly platform: string | null;
+  readonly avatarUrl?: string | null;
   readonly connected: boolean; readonly isActivated: boolean; readonly shopId: string | null;
   readonly isQueryable: boolean; readonly unavailableReason: string | null; readonly capabilities: readonly string[];
 }
@@ -172,54 +180,9 @@ export function derivePancakeMessageRevision(rawMsg: Record<string, unknown>, is
 export function buildProtectedEvidencePayload(
   rawMsg: Record<string, unknown>,
   preTruncatedFields: readonly string[] = [],
-  maxBytes = MAX_PROTECTED_EVIDENCE_BYTES,
+  maxBytes?: number,
 ): { readonly payload: Readonly<Record<string, unknown>>; readonly fieldLossAccounting: PancakeFieldLossAccounting } {
-  const rawSerialized = JSON.stringify(rawMsg);
-  const originalByteSize = Buffer.byteLength(rawSerialized, 'utf8');
-  const truncatedSet = new Set<string>(preTruncatedFields);
-  const droppedFields: string[] = [];
-  const retained: Record<string, unknown> = {};
-  let retainedByteSize = 2; // "{}"
-
-  const sanitizeEvidenceValue = (key: string, value: unknown): unknown => {
-    if (typeof value === 'string') {
-      const redacted = redactSensitiveUrlTokens(value);
-      if (redacted.length > MAX_EVIDENCE_STRING_CHARS) {
-        truncatedSet.add(key);
-        return redacted.slice(0, MAX_EVIDENCE_STRING_CHARS);
-      }
-      return redacted;
-    }
-    if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
-    const serialized = redactSensitiveUrlTokens(JSON.stringify(value));
-    if (serialized.length > MAX_EVIDENCE_STRING_CHARS) {
-      truncatedSet.add(key);
-      return serialized.slice(0, MAX_EVIDENCE_STRING_CHARS);
-    }
-    try { return JSON.parse(serialized); } catch { return serialized; }
-  };
-
-  for (const [key, value] of Object.entries(rawMsg)) {
-    if (value === undefined) continue;
-    const safeVal = sanitizeEvidenceValue(key, value);
-    const entryBytes = Buffer.byteLength(JSON.stringify(key) + ':' + JSON.stringify(safeVal), 'utf8') + (retainedByteSize > 2 ? 1 : 0);
-    if (retainedByteSize + entryBytes > maxBytes) {
-      droppedFields.push(key);
-      continue;
-    }
-    retained[key] = safeVal;
-    retainedByteSize += entryBytes;
-  }
-
-  return {
-    payload: Object.freeze(retained),
-    fieldLossAccounting: Object.freeze({
-      droppedFields: Object.freeze(droppedFields),
-      truncatedFields: Object.freeze([...truncatedSet]),
-      originalByteSize,
-      retainedByteSize,
-    }),
-  };
+  return buildProtectedEvidencePayloadWithRedactor(rawMsg, redactSensitiveUrlTokens, preTruncatedFields, maxBytes);
 }
 
 export function normalizeConversationMessages(
@@ -229,9 +192,11 @@ export function normalizeConversationMessages(
   displayName: string,
   _convUpdatedAt?: unknown,
   rawConversation?: Record<string, unknown>,
+  rawMessagesResponse?: Record<string, unknown> | null,
 ): NormalizedPancakeMessage[] {
   const normalized: NormalizedPancakeMessage[] = [];
   const baseConvMeta = rawConversation ? extractPancakeConversationMetadata(rawConversation) : null;
+  const convSummary = extractPancakeConversationSummary(rawConversation, rawMessagesResponse, normalizeTimestamp);
   for (const rawMsg of rawMsgs) {
     if (!isRecord(rawMsg)) continue;
     const msgId = extractSafeId(rawMsg.id ?? rawMsg.message_id);
@@ -256,33 +221,30 @@ export function normalizeConversationMessages(
         rawMsg.reply_to ??
         (isRecord(rawMsg.replied_message) ? rawMsg.replied_message.id : undefined),
     );
+    const actor = extractPancakeMessageActor(rawMsg);
     const speakerRes = extractSpeakerWithAuthority(rawMsg, pageId);
     const tsRes = extractTimestampWithAuthority(rawMsg);
     const evidence = buildProtectedEvidencePayload(rawMsg, preTruncated);
     normalized.push({
-      messageId: msgId,
-      conversationId: convId,
-      pageId,
-      utterance,
-      speaker: speakerRes.speaker,
-      occurredAt: tsRes.occurredAt,
-      displayName,
-      lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
-      revision,
-      isRemoved,
-      ...(removedBy ? { removedBy } : {}),
-      excludeFromAiRetrieval: isRemoved,
+      messageId: msgId, conversationId: convId, pageId, utterance, speaker: speakerRes.speaker,
+      occurredAt: tsRes.occurredAt, displayName, lifecycle: isRemoved ? 'deletion-labelled' : 'upsert-observed',
+      revision, isRemoved, ...(removedBy ? { removedBy } : {}), excludeFromAiRetrieval: isRemoved,
       fieldAuthority: Object.freeze({ occurredAt: tsRes.authority, speaker: speakerRes.authority }),
-      protectedEvidencePayload: evidence.payload,
-      fieldLossAccounting: evidence.fieldLossAccounting,
-      contentType,
-      ...(attachments.length > 0 ? { attachments } : {}),
+      protectedEvidencePayload: evidence.payload, fieldLossAccounting: evidence.fieldLossAccounting,
+      contentType, ...(attachments.length > 0 ? { attachments } : {}),
       ...(sanitized.hadHtml && !isRemoved ? { hadHtml: true } : {}),
       ...(msgMeta.channel ?? baseConvMeta?.channel ? { channel: msgMeta.channel ?? baseConvMeta?.channel } : {}),
+      ...(msgMeta.threadType ?? baseConvMeta?.threadType ? { threadType: msgMeta.threadType ?? baseConvMeta?.threadType } : {}),
+      ...(msgMeta.pagePlatform ?? baseConvMeta?.pagePlatform ? { pagePlatform: msgMeta.pagePlatform ?? baseConvMeta?.pagePlatform } : {}),
       ...(baseConvMeta && baseConvMeta.tags.length > 0 ? { tags: baseConvMeta.tags } : {}),
+      ...(baseConvMeta && baseConvMeta.tagsDetailed.length > 0 ? { tagsDetailed: baseConvMeta.tagsDetailed } : {}),
       ...(baseConvMeta?.customerAvatarUrl ? { customerAvatarUrl: baseConvMeta.customerAvatarUrl } : {}),
       ...(msgMeta.referral ?? baseConvMeta?.referral ? { referral: msgMeta.referral ?? baseConvMeta?.referral } : {}),
       ...(replyToMessageId ? { replyToMessageId } : {}),
+      ...(actor.senderId ? { senderId: actor.senderId } : {}), ...(actor.senderName ? { senderName: actor.senderName } : {}),
+      ...(actor.adminId ? { adminId: actor.adminId } : {}), ...(actor.adminName ? { adminName: actor.adminName } : {}),
+      ...(actor.isAutomated ? { isAutomated: true } : {}), ...(actor.aiGenerated ? { aiGenerated: true } : {}),
+      ...(convSummary ? { conversationSummary: convSummary } : {}),
     });
   }
   return normalized;
@@ -303,15 +265,30 @@ export function extractCustomerId(conv: Record<string, unknown>): string | null 
   return extractSafeId(conv.customer_id);
 }
 
-export function extractDisplayName(conv: Record<string, unknown>, convId: string): string {
-  const firstCustomerName =
+export function extractDisplayName(
+  conv: Record<string, unknown>,
+  convId: string,
+  rawMessagesResponse?: Record<string, unknown> | null,
+  profile?: Record<string, unknown> | null,
+): string {
+  const pageCustomerName = isRecord(conv.page_customer) && typeof conv.page_customer.name === 'string' ? conv.page_customer.name : undefined;
+  const firstConvCustomerName =
     Array.isArray(conv.customers) && conv.customers.length > 0 && isRecord(conv.customers[0]) && typeof conv.customers[0].name === 'string'
       ? conv.customers[0].name
       : undefined;
-  const from = isRecord(conv.from) && typeof conv.from.name === 'string' ? conv.from.name : undefined;
-  const candidate = typeof conv.customer_name === 'string'
-    ? conv.customer_name
-    : firstCustomerName ?? from ?? `Pancake ${convId}`;
+  const firstRespCustomerName =
+    rawMessagesResponse && Array.isArray(rawMessagesResponse.customers) && isRecord(rawMessagesResponse.customers[0]) && typeof rawMessagesResponse.customers[0].name === 'string'
+      ? rawMessagesResponse.customers[0].name
+      : undefined;
+  const convFromName = rawMessagesResponse && isRecord(rawMessagesResponse.conv_from) && typeof rawMessagesResponse.conv_from.name === 'string'
+    ? rawMessagesResponse.conv_from.name
+    : isRecord(conv.conv_from) && typeof conv.conv_from.name === 'string'
+      ? conv.conv_from.name
+      : undefined;
+  const fromName = isRecord(conv.from) && typeof conv.from.name === 'string' ? conv.from.name : undefined;
+  const profileName = profile && typeof profile.name === 'string' ? profile.name : undefined;
+  const legacyCustomerName = typeof conv.customer_name === 'string' ? conv.customer_name : undefined;
+  const candidate = pageCustomerName ?? firstConvCustomerName ?? firstRespCustomerName ?? convFromName ?? fromName ?? profileName ?? legacyCustomerName ?? `Pancake ${convId}`;
   return sanitizeText(candidate, 128) || `Pancake ${convId}`;
 }
 
@@ -350,11 +327,23 @@ function extractTimestampWithAuthority(
   return { occurredAt: null, authority: 'unknown_omitted' };
 }
 
-/** Parses Pancake REST timestamps: offset-less ISO datetimes are explicitly UTC+0 (+ 'Z'). */
+/** Parses Pancake REST timestamps: offset-less ISO datetimes are UTC+0 (+ 'Z'), and numeric Unix seconds/ms are converted to ISO. */
 export function normalizeTimestamp(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    const ms = value > 1e12 ? value : value * 1000;
+    const d = new Date(ms);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null;
+  }
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
+  if (/^\d{10,13}$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (Number.isFinite(num) && num > 0) {
+      const ms = num > 1e12 ? num : num * 1000;
+      return new Date(ms).toISOString();
+    }
+  }
   const offsetless = OFFSETLESS_ISO_UTC_RE.exec(trimmed);
   const normalizedInput = offsetless ? `${offsetless[1]}T${offsetless[2]}Z` : trimmed;
   const ms = Date.parse(normalizedInput);
@@ -470,10 +459,20 @@ export function buildPancakeSourceObservation(input: {
         ...(msg.attachments && msg.attachments.length > 0 ? { attachments: msg.attachments } : {}),
         ...(msg.hadHtml ? { hadHtml: true } : {}),
         ...(msg.channel ? { channel: msg.channel } : {}),
+        ...(msg.threadType ? { threadType: msg.threadType } : {}),
+        ...(msg.pagePlatform ? { pagePlatform: msg.pagePlatform } : {}),
         ...(msg.tags && msg.tags.length > 0 ? { tags: msg.tags } : {}),
+        ...(msg.tagsDetailed && msg.tagsDetailed.length > 0 ? { tagsDetailed: msg.tagsDetailed } : {}),
         ...(msg.customerAvatarUrl ? { customerAvatarUrl: msg.customerAvatarUrl } : {}),
         ...(msg.referral ? { referral: msg.referral } : {}),
         ...(msg.replyToMessageId ? { replyToMessageId: msg.replyToMessageId } : {}),
+        ...(msg.senderId ? { senderId: msg.senderId } : {}),
+        ...(msg.senderName ? { senderName: msg.senderName } : {}),
+        ...(msg.adminId ? { adminId: msg.adminId } : {}),
+        ...(msg.adminName ? { adminName: msg.adminName } : {}),
+        ...(msg.isAutomated ? { isAutomated: true } : {}),
+        ...(msg.aiGenerated ? { aiGenerated: true } : {}),
+        ...(msg.conversationSummary ? { ...msg.conversationSummary } : {}),
       },
     },
   };

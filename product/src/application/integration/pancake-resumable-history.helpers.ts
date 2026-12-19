@@ -3,6 +3,7 @@ import {
   sanitizePancakeHtmlContent,
   type PancakeConversationReferral,
   type PancakeMessageAttachment,
+  type PancakeTagDetail,
 } from '../../ports/pancake-content-sanitizer';
 import {
   buildProtectedEvidencePayload,
@@ -10,9 +11,11 @@ import {
   extractSafeId,
   extractSpeakerWithAuthority,
   normalizeTimestamp,
+  type PancakeConversationSummaryMetadata,
   type PancakeFieldAuthority,
   type PancakeFieldLossAccounting,
 } from './pancake-token-normalize';
+import { extractPancakeMessageActor } from './pancake-token-normalize.helpers';
 
 export const PANCAKE_V2_CONVERSATIONS_FIXED_PAGE_SIZE = 60;
 export const PANCAKE_V1_MESSAGES_FIXED_PAGE_SIZE = 30;
@@ -74,6 +77,10 @@ export interface PancakeRichMessageRecord {
   readonly pageId: string;
   readonly senderId: string | null;
   readonly senderName: string | null;
+  readonly adminId?: string | null;
+  readonly adminName?: string | null;
+  readonly isAutomated?: boolean;
+  readonly aiGenerated?: boolean;
   readonly speaker: 'customer' | 'staff' | 'unknown';
   readonly occurredAt: string | null;
   readonly text: string;
@@ -98,7 +105,11 @@ export interface PancakeRichConversationRecord {
   readonly customerName: string | null;
   readonly customerAvatarUrl: string | null;
   readonly channel: string | null;
+  readonly threadType?: string | null;
+  readonly pagePlatform?: string | null;
   readonly tags: readonly string[];
+  readonly tagsDetailed?: readonly PancakeTagDetail[];
+  readonly conversationSummary?: PancakeConversationSummaryMetadata | null;
   readonly assigneeStaffId: string | null;
   readonly assigneeStaffName: string | null;
   readonly referral: PancakeConversationReferral | null;
@@ -316,9 +327,9 @@ export function buildPancakeRichMessageRecord(input: {
 }): PancakeRichMessageRecord {
   const { rawMsg, msgId, convId, pageId, occurredAt, occurredAtAuthority, seenFields } = input;
   if (occurredAt) seenFields.occurredAt = true;
-  const from = isRec(rawMsg.from) ? rawMsg.from : null;
-  const senderId = str(from?.id ?? rawMsg.sender_id);
-  const senderName = str(from?.name ?? rawMsg.sender_name);
+  const actor = extractPancakeMessageActor(rawMsg);
+  const senderId = actor.senderId;
+  const senderName = actor.senderName;
   if (senderId || senderName) seenFields.senderIdentity = true;
   const speakerRes = extractSpeakerWithAuthority(rawMsg, pageId);
   const isRemoved = rawMsg.is_removed === true || rawMsg.is_deleted === true;
@@ -340,6 +351,10 @@ export function buildPancakeRichMessageRecord(input: {
 
   return {
     messageId: msgId, conversationId: convId, pageId, senderId, senderName,
+    ...(actor.adminId ? { adminId: actor.adminId } : {}),
+    ...(actor.adminName ? { adminName: actor.adminName } : {}),
+    ...(actor.isAutomated ? { isAutomated: true } : {}),
+    ...(actor.aiGenerated ? { aiGenerated: true } : {}),
     speaker: speakerRes.speaker, occurredAt, text: isRemoved ? '' : sanitized.text,
     replyToMessageId, quotedText, attachments, lifecycle: isRemoved ? 'deleted' : 'active',
     revision, isRemoved, removedBy, excludeFromAiRetrieval: isRemoved,

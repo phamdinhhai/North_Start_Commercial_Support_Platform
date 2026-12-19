@@ -5,6 +5,7 @@ import type {
   PaginatedConversationMessageItem,
 } from '../../ports/wave-b-product-read';
 import { sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
+import { resolveMessageTimeFields } from './pg-source-integration.helpers';
 import { PostgresService } from '../postgres/postgres.service';
 
 /**
@@ -84,16 +85,26 @@ export class PgConversationMessagePageReader implements ConversationMessagePageR
         : null;
       if (orig?.zeroMessageConversation === true) continue;
       const sanitized = typeof row.utterance === 'string' ? sanitizePancakeHtmlContent(row.utterance) : null;
+      const time = resolveMessageTimeFields(row, orig);
       items.push(Object.freeze({
         receiptId: String(row.receipt_id),
         messageId: typeof row.message_id === 'string' ? row.message_id : null,
         conversationId: String(row.conversation_id),
         pageId: typeof row.page_id === 'string' ? row.page_id : null,
-        observedAt: new Date(String(row.effective_time ?? row.created_at)).toISOString(),
-        ingestedAt: new Date(String(row.created_at)).toISOString(),
-        timeSource: row.has_occurred_at ? 'source_occurred_at' : 'ingested_at',
+        observedAt: time.effectiveIso,
+        occurredAt: time.occurredAt,
+        ingestedAt: time.ingestedIso,
+        timeSource: time.timeSource,
         utterance: sanitized ? sanitized.text : null,
         speaker: String(row.speaker ?? 'unknown'),
+        ...(typeof orig?.senderId === 'string' ? { senderId: orig.senderId } : {}),
+        ...(typeof orig?.senderName === 'string' ? { senderName: orig.senderName } : {}),
+        ...(typeof orig?.adminId === 'string' ? { adminId: orig.adminId } : {}),
+        ...(typeof orig?.adminName === 'string' ? { adminName: orig.adminName } : {}),
+        ...(orig?.isAutomated === true ? { isAutomated: true } : {}),
+        ...(orig?.aiGenerated === true ? { aiGenerated: true } : {}),
+        ...(orig?.isRemoved === true ? { isRemoved: true, removedBy: typeof orig.removedBy === 'string' ? orig.removedBy : null } : {}),
+        ...(typeof orig?.replyToMessageId === 'string' ? { replyToMessageId: orig.replyToMessageId } : {}),
         ...(typeof orig?.contentType === 'string' ? { contentType: orig.contentType } : {}),
         ...(Array.isArray(orig?.attachments) && orig.attachments.length > 0 ? { attachments: orig.attachments as Record<string, unknown>[] } : {}),
         ...(sanitized?.hadHtml || orig?.hadHtml ? { hadHtml: true } : {}),

@@ -315,7 +315,7 @@ export class UniversalRemoteMcpService {
 
   async syncConnection(
     ctx: AuthContext | null, connectorId: OfficialMcpConnectorId, connectionId: string,
-    options?: { readonly syncWindowDays?: number },
+    options?: { readonly syncWindowDays?: number; readonly sinceDate?: string; readonly untilDate?: string },
   ): Promise<{ readonly recordsAcquired: number; readonly toolName: string; readonly report?: MetaMcpReportSyncResult }> {
     const actor = this.requireAdmin(ctx);
     const profile = this.requireProfile(connectorId);
@@ -348,7 +348,7 @@ export class UniversalRemoteMcpService {
       return syncMetaMcpCampaignReport({
         actor, connectionId, accountId: conn.pageId, mode, destination: adsDestination, binding: adsBindingRecorder,
         credentialVersion: lease.metadata.credentialVersion, now: () => new Date(this.now()),
-        syncWindowDays: options?.syncWindowDays,
+        syncWindowDays: options?.syncWindowDays, sinceDate: options?.sinceDate, untilDate: options?.untilDate,
         discover: () => { this.requireExecutionMode(actor, connectorId, ['sync']); return this.executeDiscovery(profile, mode, endpoint, headerMode, lease.bundle.mcpToken); },
         requireSyncGrant: () => { this.requireExecutionMode(actor, connectorId, ['sync']); },
         call: (name, args) => this.invokeMcp(profile, mode, endpoint, headerMode, lease.bundle.mcpToken, 'tools/call', { name, arguments: args }),
