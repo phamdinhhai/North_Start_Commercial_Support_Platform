@@ -11,8 +11,8 @@ export class MediaTransportError extends Error {
 }
 
 export const ALLOWED_MEDIA_HOST_SUFFIXES = [
-  '.pages.fm', 'pages.fm', '.pancake.vn', '.fbcdn.net', '.fbsbx.com',
-  '.cdninstagram.com', '.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokv.com', '.byteoversea.com',
+  '.pages.fm', 'pages.fm', '.pancake.vn', 'pancake.vn', '.fbcdn.net', '.fbsbx.com',
+  '.cdninstagram.com', '.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokv.com', '.byteoversea.com', '.ibytedtos.com',
 ] as const;
 
 const FORBIDDEN_HOSTNAMES = new Set(['localhost', 'metadata.google.internal', 'metadata.goog']);

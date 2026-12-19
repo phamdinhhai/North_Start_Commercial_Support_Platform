@@ -594,6 +594,96 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
           }
         }
       }
+
+      // Batch-resolve same-origin /v1/media/:assetId/stream URLs for visible Pancake avatars & attachments
+      const avatarRefs = new Set<string>();
+      const avatarUrls = new Set<string>();
+      const attRefs = new Set<string>();
+      for (const group of visible) {
+        if (group.provider !== 'pancake') continue;
+        if (group.pageId) {
+          for (const k of group._pancakeNativeKeys ?? []) {
+            const parts = k.split(':');
+            const idPart = parts.length >= 4 ? parts.slice(3).join(':') : '';
+            if (idPart) avatarRefs.add(`pancake:avatar:${group.pageId}:${idPart}`);
+          }
+          avatarRefs.add(`pancake:avatar:${group.pageId}:${group.conversationId}`);
+        }
+        if (group.customerAvatarUrl && !group.customerAvatarUrl.startsWith('/v1/media/')) {
+          avatarUrls.add(group.customerAvatarUrl);
+        }
+        for (const m of group.messages) {
+          if (!m.messageId || !Array.isArray(m.attachments)) continue;
+          for (let idx = 0; idx < m.attachments.length; idx += 1) {
+            attRefs.add(`${m.messageId}:att:${idx}`);
+          }
+        }
+      }
+      if (avatarRefs.size > 0 || avatarUrls.size > 0 || attRefs.size > 0) {
+        const allRefs = [...avatarRefs, ...attRefs];
+        const mediaRows = await this.db.query<{
+          asset_id: string;
+          domain: string;
+          source_object_ref: string;
+          source_url: string | null;
+        }>(
+          `SELECT asset_id::text, domain, source_object_ref, source_url
+             FROM media_asset_record
+            WHERE workspace_id = $1
+              AND provider = 'pancake'
+              AND revoked_at IS NULL
+              AND state <> 'revoked'
+              AND (source_object_ref = ANY($2::text[]) OR (domain = 'avatar' AND source_url = ANY($3::text[])))`,
+          [workspaceId, allRefs, [...avatarUrls]],
+        );
+        const avatarByRef = new Map<string, string>();
+        const avatarByUrl = new Map<string, string>();
+        const attByRef = new Map<string, string>();
+        for (const mr of mediaRows.rows) {
+          const streamUrl = `/v1/media/${mr.asset_id}/stream`;
+          if (mr.domain === 'avatar') {
+            avatarByRef.set(mr.source_object_ref, streamUrl);
+            if (mr.source_url) avatarByUrl.set(mr.source_url, streamUrl);
+          } else if (mr.domain === 'conversation_attachment') {
+            attByRef.set(mr.source_object_ref, streamUrl);
+          }
+        }
+        for (const group of visible) {
+          if (group.provider !== 'pancake') continue;
+          let resolvedAvatarStream: string | undefined;
+          if (group.pageId) {
+            for (const k of group._pancakeNativeKeys ?? []) {
+              const parts = k.split(':');
+              const idPart = parts.length >= 4 ? parts.slice(3).join(':') : '';
+              if (idPart) resolvedAvatarStream = avatarByRef.get(`pancake:avatar:${group.pageId}:${idPart}`);
+              if (resolvedAvatarStream) break;
+            }
+            if (!resolvedAvatarStream) {
+              resolvedAvatarStream = avatarByRef.get(`pancake:avatar:${group.pageId}:${group.conversationId}`);
+            }
+          }
+          if (!resolvedAvatarStream && group.customerAvatarUrl) {
+            resolvedAvatarStream = avatarByUrl.get(group.customerAvatarUrl);
+          }
+          if (resolvedAvatarStream) {
+            group.customerAvatarUrl = resolvedAvatarStream;
+          }
+          for (let mi = 0; mi < group.messages.length; mi += 1) {
+            const m = group.messages[mi]!;
+            if (!m.messageId || !Array.isArray(m.attachments) || m.attachments.length === 0) continue;
+            let touched = false;
+            const nextAtts = m.attachments.map((att, idx) => {
+              const sUrl = attByRef.get(`${m.messageId}:att:${idx}`);
+              if (!sUrl) return att;
+              touched = true;
+              return { ...att, streamUrl: sUrl };
+            });
+            if (touched) {
+              group.messages[mi] = { ...m, attachments: nextAtts };
+            }
+          }
+        }
+      }
     }
     return {
       items: visible.map((group) => {

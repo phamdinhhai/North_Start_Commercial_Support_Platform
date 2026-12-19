@@ -117,7 +117,11 @@ export class MediaAssetController {
     try {
       const ctx = this.resolveAuth(headers);
       if (!UUID_RE.test(assetId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-      const { record, bytes } = await this.store.streamAuthorized(ctx, assetId);
+      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      const { record, bytes } = await this.store.streamAuthorized(ctx, assetId, {
+        lazyFetchReference: true,
+        allowLoopbackForSynthetic,
+      });
       if (!bytes) {
         reply.code(404).send({ code: 'MEDIA_BYTES_NOT_CACHED', state: record.state });
         return;
@@ -153,13 +157,14 @@ export class MediaAssetController {
         }
       }
 
+      const cacheControl = record.domain === 'avatar' ? 'private, max-age=3600' : 'private, no-store';
       reply
         .code(200)
         .header('Content-Type', mime)
         .header('Content-Length', String(total))
         .header('Accept-Ranges', 'bytes')
         .header('X-Content-Type-Options', 'nosniff')
-        .header('Cache-Control', 'private, no-store')
+        .header('Cache-Control', cacheControl)
         .header('Content-Disposition', isAttachment ? `attachment; filename="${record.assetId}"` : 'inline')
         .send(bytes);
     } catch (err) {

@@ -280,7 +280,12 @@ export interface MediaAssetStorePort {
   streamAuthorized(
     actor: AuthContext | null,
     assetId: string,
-    options?: { readonly authorizedLeadIds?: readonly string[]; readonly authorizedSourceRefs?: readonly string[] },
+    options?: {
+      readonly authorizedLeadIds?: readonly string[];
+      readonly authorizedSourceRefs?: readonly string[];
+      readonly lazyFetchReference?: boolean;
+      readonly allowLoopbackForSynthetic?: boolean;
+    },
   ): Promise<{ readonly record: MediaAssetView; readonly bytes: Buffer | null }>;
   refreshFromUpstream(
     actor: AuthContext | null,

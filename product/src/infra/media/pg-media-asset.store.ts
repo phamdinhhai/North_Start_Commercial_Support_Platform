@@ -289,7 +289,12 @@ export class PgMediaAssetStore {
   async streamAuthorized(
     actor: AuthContext | null,
     assetId: string,
-    options: { readonly authorizedLeadIds?: readonly string[]; readonly authorizedSourceRefs?: readonly string[] } = {},
+    options: {
+      readonly authorizedLeadIds?: readonly string[];
+      readonly authorizedSourceRefs?: readonly string[];
+      readonly lazyFetchReference?: boolean;
+      readonly allowLoopbackForSynthetic?: boolean;
+    } = {},
   ): Promise<{ readonly record: PgMediaAssetRecord; readonly bytes: Buffer | null }> {
     const auth = requireActor(actor);
     const row = (await this.db.query<MediaRow>(
@@ -312,10 +317,85 @@ export class PgMediaAssetStore {
       );
       throw new PgMediaAssetError('MEDIA_EXPIRED', 410);
     }
+    if (row.cached_content_b64) {
+      return {
+        record: mapMedia(row),
+        bytes: Buffer.from(row.cached_content_b64, 'base64'),
+      };
+    }
+
+    // On-demand SSRF-guarded lazy cache for reference_only assets (e.g. Pancake avatars & attachments)
+    if (options.lazyFetchReference && row.source_url) {
+      const candidateUrls: string[] = [row.source_url];
+      if (row.provider === 'pancake' && row.domain === 'avatar') {
+        const fallbackUrl = await this.resolvePancakePermanentAvatarUrl(auth.workspaceId, row);
+        if (fallbackUrl && !candidateUrls.includes(fallbackUrl)) {
+          // Prefer Pancake's permanent CDN redirect when stored URL is an expiring TikTok signed URL
+          if (row.source_url.includes('tiktokcdn.com') || row.source_url.includes('ibytedtos.com')) {
+            candidateUrls.unshift(fallbackUrl);
+          } else {
+            candidateUrls.push(fallbackUrl);
+          }
+        }
+      }
+      const fetcher = createPinnedIpMediaFetcher({ timeoutMs: 10_000 });
+      for (const candidateUrl of candidateUrls) {
+        try {
+          const safeUrl = validateSsrfSafeMediaUrl(candidateUrl, { allowLoopbackForSynthetic: options.allowLoopbackForSynthetic });
+          const fetched = await fetchMediaWithRedirectGuard(safeUrl, fetcher, {
+            maxBytes: this.maxBytes,
+            allowLoopbackForSynthetic: options.allowLoopbackForSynthetic,
+          });
+          const { effectiveMime, detectedMime } = this.validateBytesAndMime(fetched.bytes, fetched.declaredMime ?? row.mime_type);
+          const sha256 = createHash('sha256').update(fetched.bytes).digest('hex');
+          const ts = this.now();
+          const retentionExpiresAt = new Date(ts.getTime() + 7 * 86_400 * 1000).toISOString();
+          const updated = (await this.db.query<MediaRow>(
+            `UPDATE media_asset_record
+                SET source_url=$3, redacted_source_url=$4, mime_type=$5, detected_mime_type=$6,
+                    size_bytes=$7, sha256=$8, cached_content_b64=$9, storage_mode='temporary_cache',
+                    retention_expires_at=$10, state='available', updated_at=$11
+              WHERE workspace_id=$1 AND asset_id=$2 AND state <> 'revoked' RETURNING *`,
+            [
+              auth.workspaceId, assetId, fetched.finalUrl, redactUrl(fetched.finalUrl),
+              effectiveMime, detectedMime, fetched.bytes.byteLength, sha256,
+              fetched.bytes.toString('base64'), retentionExpiresAt, ts.toISOString(),
+            ],
+          )).rows[0];
+          return {
+            record: mapMedia(updated ?? row),
+            bytes: fetched.bytes,
+          };
+        } catch {
+          /* try next candidate URL or return uncached */
+        }
+      }
+    }
+
     return {
       record: mapMedia(row),
-      bytes: row.cached_content_b64 ? Buffer.from(row.cached_content_b64, 'base64') : null,
+      bytes: null,
     };
+  }
+
+  /** Resolves Pancake's official public permanent avatar redirect `https://pages.fm/api/v1/pages/{page_id}/avatar/{psid}`. */
+  private async resolvePancakePermanentAvatarUrl(workspaceId: string, row: MediaRow): Promise<string | null> {
+    const match = /^pancake:avatar:([^:]+):(.+)$/.exec(row.source_object_ref);
+    if (!match) return null;
+    const [, pageId, custRef] = match;
+    if (!pageId || !custRef) return null;
+    const cust = (await this.db.query<{ psid: string | null }>(
+      `SELECT custom_fields->>'pancakePsid' AS psid
+         FROM crm_customer
+        WHERE workspace_id=$1
+          AND custom_fields->>'pancakePageId'=$2
+          AND (custom_fields->>'pancakePageCustomerId'=$3 OR custom_fields->>'pancakePsid'=$3 OR custom_fields->>'pancakeGlobalCustomerId'=$3)
+        LIMIT 1`,
+      [workspaceId, pageId, custRef],
+    )).rows[0];
+    const psid = cust?.psid?.trim() || (!custRef.includes('-') ? custRef : null);
+    if (!psid) return null;
+    return `https://pages.fm/api/v1/pages/${encodeURIComponent(pageId)}/avatar/${encodeURIComponent(psid)}`;
   }
 
   /** Upstream-authorized URL refresh + pinned-IP re-fetch + magic-byte verification (B.4). */

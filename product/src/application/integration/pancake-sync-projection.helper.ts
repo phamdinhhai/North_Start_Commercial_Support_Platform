@@ -151,7 +151,10 @@ export async function projectPancakeSyncArtifacts(input: {
         : typeof firstRawCust?.avatar_url === 'string'
           ? firstRawCust.avatar_url
           : null;
-    const avatarUrl = rawAvatar && /^https?:\/\//i.test(rawAvatar) ? rawAvatar : null;
+    const permanentPancakeAvatar = firstIdentity.psid
+      ? `https://pages.fm/api/v1/pages/${encodeURIComponent(input.pageId)}/avatar/${encodeURIComponent(firstIdentity.psid)}`
+      : null;
+    const avatarUrl = permanentPancakeAvatar ?? (rawAvatar && /^https?:\/\//i.test(rawAvatar) ? rawAvatar : null);
     const convTags = [
       ...new Set([
         ...extractTagNames(env.rawConversation?.tags),
@@ -216,7 +219,10 @@ export async function projectPancakeSyncArtifacts(input: {
     );
     if (!identity.pageCustomerId && !identity.psid && !identity.globalCustomerId) continue;
     const rawAvatar = optStr(raw.avatar ?? raw.avatar_url, 1024);
-    const avatarUrl = rawAvatar && /^https?:\/\//i.test(rawAvatar) ? rawAvatar : null;
+    const permanentPancakeAvatar = identity.psid
+      ? `https://pages.fm/api/v1/pages/${encodeURIComponent(input.pageId)}/avatar/${encodeURIComponent(identity.psid)}`
+      : null;
+    const avatarUrl = permanentPancakeAvatar ?? (rawAvatar && /^https?:\/\//i.test(rawAvatar) ? rawAvatar : null);
     const rawNotes = Array.isArray(raw.notes) ? raw.notes.filter(isObj) : [];
     const sanitizedNotes = sanitizeNotesList(rawNotes);
     const tags = extractTagNames(raw.tags);
