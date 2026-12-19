@@ -300,43 +300,30 @@ export function CustomerDirectoryPage() {
                         </TableCell>
                         <TableCell className="whitespace-normal">
                           {linkedLeads.length > 0 || customerDeals.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {linkedLeads.map(lead => {
-                                const leadStatus = lead.status ? formatLeadStatus(lead.status) : null;
-                                return (
-                                  <span key={lead.leadId} className="inline-flex items-center gap-1 rounded-md border border-border bg-[#F4F7FB] px-2 py-0.5 text-xs">
-                                    <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="font-medium text-[#285BD1] hover:underline">
-                                      {lead.displayName ?? formatShortCode(lead.leadId)}
-                                    </Link>
-                                    {leadStatus && <StatusChip label={leadStatus.label} tone={leadStatus.tone} />}
-                                    {canManageLinks && (
-                                      <button
-                                        type="button"
-                                        title="Gỡ liên kết Lead"
-                                        onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }}
-                                        data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`}
-                                        className="ml-0.5 text-[#52657A] hover:text-[#A52B28]"
-                                      >
-                                        <Unlink2 className="size-3" aria-hidden="true" />
-                                      </button>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                              {customerDeals.slice(0, 2).map(deal => (
-                                <Link
-                                  key={deal.id ?? deal.dealId ?? `${deal.leadId}-${deal.stageKey}`}
-                                  to={`/leads/${encodeURIComponent(deal.leadId)}/show`}
-                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs hover:border-[#285BD1]"
-                                >
-                                  <span className="max-w-[120px] truncate font-medium text-[#18273A]">{deal.title}</span>
-                                  <span className="text-[#52657A]">· {formatStageLabel(deal.stageKey)}</span>
-                                </Link>
-                              ))}
+                            <div className="space-y-1">
+                              {linkedLeads.length > 0 && <p className="text-[11px] font-medium text-[#52657A]">Lead đã liên kết ({linkedLeads.length})</p>}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {linkedLeads.map(lead => {
+                                  const leadStatus = lead.status ? formatLeadStatus(lead.status) : null;
+                                  return (
+                                    <span key={lead.leadId} className="inline-flex items-center gap-1 rounded-md border border-border bg-[#F4F7FB] px-2 py-0.5 text-xs">
+                                      <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="font-medium text-[#285BD1] hover:underline">{lead.displayName ?? formatShortCode(lead.leadId)}</Link>
+                                      {leadStatus && <StatusChip label={leadStatus.label} tone={leadStatus.tone} />}
+                                      {canManageLinks && (
+                                        <button type="button" title="Gỡ liên kết Lead" onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }} data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`} className="ml-0.5 text-[#52657A] hover:text-[#A52B28]"><Unlink2 className="size-3" aria-hidden="true" /></button>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                                {customerDeals.slice(0, 2).map(deal => (
+                                  <Link key={deal.id ?? deal.dealId ?? `${deal.leadId}-${deal.stageKey}`} to={`/leads/${encodeURIComponent(deal.leadId)}/show`} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs hover:border-[#285BD1]">
+                                    <span className="max-w-[120px] truncate font-medium text-[#18273A]">{deal.title}</span>
+                                    <span className="text-[#52657A]">· {formatStageLabel(deal.stageKey)}</span>
+                                  </Link>
+                                ))}
+                              </div>
                             </div>
-                          ) : (
-                            <span className="text-xs text-[#52657A]">Chưa liên kết</span>
-                          )}
+                          ) : <span className="text-xs text-[#52657A]">Chưa liên kết</span>}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">

@@ -67,6 +67,7 @@ export function ConnectionsOverviewList({
     const seq = new Map<string, number>();
     const byId = new Map<string, number>();
     for (const c of connections) {
+      if (resolveConnectionDataOrigin(c) !== 'live') continue;
       const n = seq.get(c.provider) ?? 0;
       byId.set(c.id, n);
       seq.set(c.provider, n + 1);
@@ -187,10 +188,10 @@ export function ConnectionsOverviewList({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-w-[260px] whitespace-normal">
                       <div className="space-y-0.5">
                         <StatusChip label={CONNECTION_HEALTH_LABELS[health.state]} tone={health.tone} />
-                        <p className="text-[11px] text-[#52657A]">{health.freshness}</p>
+                        <p className="text-[11px] leading-snug text-[#52657A]">{health.freshness}</p>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-normal">

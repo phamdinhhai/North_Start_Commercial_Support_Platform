@@ -457,9 +457,11 @@ export function NativeConversationPanel() {
                     </details>
                   )}
                   <details className="text-[11px] text-[#52657A]">
-                    <summary className="cursor-pointer select-none font-medium hover:text-[#18273A]">Nguồn & độ tin cậy</summary>
+                    <summary className="cursor-pointer select-none font-medium hover:text-[#18273A]">
+                      Nguồn &amp; độ tin cậy · <span className="font-mono text-[10px] font-normal text-[#6B7280]">Authority {activeVerification} · completeness {activeCompleteness}</span>
+                    </summary>
                     <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 font-mono text-[10px]">
-                      Authority {activeVerification} · verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                      verification {activeVerification} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
                     </p>
                   </details>
                 </div>
