@@ -57,6 +57,8 @@ export interface CoreBrainDeps {
   readonly fallbackProvider: ModelProvider;
   readonly receiptStore?: CoreBrainReceiptStore;
   readonly durableRuntimeStore?: DurableAgentRuntimeStore;
+  /** W07-03: Revalidates actor workspace/role scope before every tool invocation (fail closed on revocation). */
+  readonly revalidateActorScope?: (actor: AuthContext) => Promise<boolean>;
   readonly clock?: () => Date;
 }
 export interface CoreBrainInput { readonly question: string; readonly maxToolSteps?: number; readonly signal?: AbortSignal; }
@@ -349,6 +351,9 @@ export class CoreBrainService {
         if (!nextStep) break;
         if (!TOOL_IDS.has(nextStep.toolId) || !authorizedToolIds.has(nextStep.toolId)) {
           throw new DurableAgentRuntimeError('FORBIDDEN', 403, `Model selected an unauthorized tool: ${nextStep.toolId}`);
+        }
+        if (this.deps.revalidateActorScope && !(await this.deps.revalidateActorScope(auth))) {
+          throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor scope revoked before tool execution');
         }
         const stepIdx = toolResults.length + 1;
         const startedMs = this.clock().getTime();

@@ -321,7 +321,7 @@ export async function fetchPancakeCustomerDirectory(input: {
       if (seenIds.has(dedupKey)) continue;
       seenIds.add(dedupKey);
       newlyAdded += 1;
-      const allowPii = input.allowContactPii !== false;
+      const allowPii = input.allowContactPii === true;
       const rawNotes = recArray(raw.notes, 30);
       const safeNotes = allowPii ? rawNotes : redactPiiRecursive(rawNotes, [], 'notes');
       const rawAvatar = safeStr(raw.avatar ?? raw.avatar_url, 1024);
@@ -384,7 +384,7 @@ export function mapPancakeMessagesResponseContext(input: {
 }): PancakeMessagesResponseContext {
   const resp = input.messagesResponse;
   const conv = input.conversation ?? null;
-  const allowPii = input.allowContactPii !== false;
+  const allowPii = input.allowContactPii === true;
   const maskedPiiFields: string[] = [];
 
   const maybePiiStrings = (key: string): readonly string[] => {

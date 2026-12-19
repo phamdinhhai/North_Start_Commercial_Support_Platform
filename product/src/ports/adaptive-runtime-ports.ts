@@ -15,6 +15,7 @@ export const ADAPTIVE_ACQUISITION_STORE = Symbol('ADAPTIVE_ACQUISITION_STORE');
 export const ADAPTIVE_GOVERNANCE_STORE = Symbol('ADAPTIVE_GOVERNANCE_STORE');
 export const ADAPTIVE_RECONCILER_STORE = Symbol('ADAPTIVE_RECONCILER_STORE');
 export const ADAPTIVE_CONNECTOR_DISPATCHER = Symbol('ADAPTIVE_CONNECTOR_DISPATCHER');
+export const ADAPTIVE_RUNTIME_EXTENSIONS = Symbol('ADAPTIVE_RUNTIME_EXTENSIONS');
 export const MEDIA_ASSET_STORE = Symbol('MEDIA_ASSET_STORE');
 export const LEAD_FORM_INTAKE_STORE = Symbol('LEAD_FORM_INTAKE_STORE');
 
@@ -200,7 +201,9 @@ export interface AdaptiveConnectorDispatcherPort {
 export interface CrossRouteReconciledView {
   readonly canonicalKey: string;
   readonly provider: string;
+  readonly accountOrResource?: string;
   readonly objectType: string;
+  readonly partitionDay?: string | null;
   readonly resolvedFields: Readonly<Record<string, RevisionFieldValue>>;
   readonly conflicts: readonly RevisionFieldConflict[];
   readonly hasVisibleConflict: boolean;
@@ -215,6 +218,17 @@ export interface CrossRouteReconcilerPort {
     actor: AuthContext | null,
     canonicalKey: string,
   ): Promise<CrossRouteReconciledView | null>;
+  listCanonical?(
+    actor: AuthContext | null,
+    provider?: string,
+  ): Promise<readonly CrossRouteReconciledView[]>;
+}
+
+export interface AdaptiveRuntimeExtensionsPort {
+  runPancakeCalibration(actor: AuthContext, input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  runPancakeExtendedStream(actor: AuthContext, input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  runAdsAsyncReport(actor: AuthContext, input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  reconcileNativeAdsCsv(actor: AuthContext, input: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 export type MediaDomainKind = 'avatar' | 'conversation_attachment' | 'ad_creative' | 'knowledge_asset';

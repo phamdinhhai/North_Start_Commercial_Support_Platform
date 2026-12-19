@@ -130,7 +130,7 @@ function mapAttrRow(row: DbAttrRow): PersistedExactAttributionRow {
 }
 
 function sanitizeChannel(raw: string | null): string {
-  const clean = (raw ?? 'unknown').replace(/[[:cntrl:]]/g, '').trim().slice(0, 64);
+  const clean = (raw ?? 'unknown').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 64);
   return clean.length > 0 ? clean : 'unknown';
 }
 

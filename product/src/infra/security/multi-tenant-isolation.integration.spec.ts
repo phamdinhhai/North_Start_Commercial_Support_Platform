@@ -8,6 +8,11 @@ import { PgKnowledgeStore } from '../knowledge/pg-knowledge.store';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgRevenueContinuityStore } from '../revenue/pg-revenue-continuity.store';
+import { PgDurableAgentRuntimeStore } from '../assist/pg-durable-agent-runtime.store';
+import { PgAdaptiveGovernanceStore } from '../acquisition/pg-adaptive-governance.store';
+import { PgMediaAssetStore } from '../media/pg-media-asset.store';
+import { ModelManagementService } from '../../application/assist/model-management.service';
+import type { ModelManagementStore } from '../../ports/model-management-store';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 
@@ -221,5 +226,46 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
         actorId: actorB,
       }),
     ).rejects.toThrow();
+
+    // 5. W10-01 Migrations 068-090 tables: agent_run, adaptive_acquisition_grant, adaptive_repair_proposal, media_asset_record, ai_model_connection
+    const ctxA = { workspaceId: wsA, userId: actorA, role: 'admin' as const, isDemo: false };
+    const ctxB = { workspaceId: wsB, userId: actorB, role: 'admin' as const, isDemo: false };
+    const agentStore = new PgDurableAgentRuntimeStore(db);
+    const runA = await agentStore.createRun({
+      workspaceId: wsA, agentId: 'AG-06_SALES_FOLLOWUP_AGENT', agentVersion: '1.0', triggerKind: 'manual',
+      generationMode: 'DETERMINISTIC_RULES', actorUserId: actorA, actorRole: 'admin',
+      inputSummary: { scope: 'wsA' }, budgetTokensMax: 0, timeoutMs: 10_000,
+    });
+    expect(await agentStore.listRuns(wsB, { limit: 20 })).toEqual([]);
+    expect(await agentStore.getRun(wsB, runA.id)).toBeNull();
+
+    const govStore = new PgAdaptiveGovernanceStore(db);
+    const grantA = await govStore.createGrant(ctxA, {
+      provider: 'pancake', accountOrResource: 'pg-tenant-a', grantKind: 'bounded_live_qualification',
+      allowedOperations: ['read'], allowedDataCategories: ['conversation_metadata'],
+      dateWindowStart: '2026-12-01', dateWindowEnd: '2026-12-18',
+      maxRequests: 10, maxBytes: 100_000, startsAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
+    });
+    expect(await govStore.getGrant(ctxB, grantA.grantId)).toBeNull();
+    const propA = await govStore.createRepairProposal(ctxA, {
+      routeId: 'rt-tenant-a', provider: 'pancake', objectType: 'conversation_message',
+      requestedScope: {}, evidenceSummary: 'Tenant A gap', riskLevel: 'low',
+    });
+    expect(await govStore.listRepairProposals(ctxB)).toEqual([]);
+    await expect(govStore.approveRepairProposal(ctxB, propA.proposalId)).rejects.toThrow();
+
+    const mediaStore = new PgMediaAssetStore(db);
+    const mediaA = await mediaStore.registerOrFetch(ctxA, {
+      domain: 'conversation_attachment', storageMode: 'temporary_cache', provider: 'pancake',
+      sourceObjectRef: 'tenant-a-media-1', mimeType: 'image/png', contentBytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    });
+    await expect(mediaStore.streamAuthorized(ctxB, mediaA.assetId)).rejects.toThrow();
+
+    const modelMgmt = new ModelManagementService(db as unknown as ModelManagementStore);
+    const connA = await modelMgmt.addConnection(ctxA, { provider: 'openai', displayName: 'Tenant A OpenAI', baseUrl: 'https://api.openai.com/v1' });
+    expect((await modelMgmt.snapshot(ctxB)).connections).toEqual([]);
+    await expect(modelMgmt.setConnectionCredential(ctxB, connA.connectionId, { apiKey: 'sk-cross-tenant-blocked-12345' })).rejects.toThrow();
+    await modelMgmt.disable(ctxB, connA.connectionId);
+    expect((await modelMgmt.snapshot(ctxA)).connections.find((c) => c.connectionId === connA.connectionId)?.status).toBe('configured_untested');
   });
 });

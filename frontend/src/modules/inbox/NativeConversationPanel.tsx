@@ -5,7 +5,6 @@ import { PlatformLogo } from '@/components/PlatformLogo';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
 import { northStart, useSession } from '@/providers/north-start';
 import {
   buildProtectedConversationContextPath,
@@ -369,19 +368,20 @@ export function NativeConversationPanel() {
               )}
 
               {/* Quick Internal Draft Template (Static — non-AI) */}
-              {!contextError && <AiIntelligenceBanner
-                title="Mẫu câu gợi ý nhanh (tĩnh)"
-                actions={
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => setInternalDraft('Chào bạn, bạn vui lòng chia sẻ mục tiêu và khung giờ thuận tiện để mình xếp lịch tư vấn chi tiết nhé.')}>Đưa vào bản nháp nội bộ</Button>
-                    {contextItem && (
-                      <Button type="button" size="sm" variant="outline" className="h-7 border-teal-300 bg-teal-50 text-xs text-teal-900" onClick={() => setDraftSavedNotice('Dùng khung Trợ lý AI hoặc tạo Lead bên phải để tạo đề xuất follow-up có kiểm toán.')}>Tạo đề xuất follow-up</Button>
-                    )}
+              {!contextError && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-700" data-testid="inbox-static-draft-template">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-slate-900">Mẫu câu gợi ý nhanh (tĩnh)</span>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="outline" className="h-7 bg-white text-xs" onClick={() => setInternalDraft('Chào bạn, bạn vui lòng chia sẻ mục tiêu và khung giờ thuận tiện để mình xếp lịch tư vấn chi tiết nhé.')}>Đưa vào bản nháp nội bộ</Button>
+                      {contextItem && (
+                        <Button type="button" size="sm" variant="outline" className="h-7 border-teal-300 bg-teal-50 text-xs text-teal-900" onClick={() => setDraftSavedNotice('Dùng khung Trợ lý AI hoặc tạo Lead bên phải để tạo đề xuất follow-up có kiểm toán.')}>Tạo đề xuất follow-up</Button>
+                      )}
+                    </div>
                   </div>
-                }
-              >
-                <p>Hỏi thêm nhu cầu cụ thể và khung giờ liên hệ. Mọi phản hồi chỉ là bản nháp nội bộ — không tự gửi ra nền tảng ngoài.</p>
-              </AiIntelligenceBanner>}
+                  <p className="mt-1.5 text-slate-600">Hỏi thêm nhu cầu cụ thể và khung giờ liên hệ. Mọi phản hồi chỉ là bản nháp nội bộ — không tự gửi ra nền tảng ngoài.</p>
+                </div>
+              )}
 
               {/* Callio-inspired Amber Internal Note / Draft Composer + Pancake 1-click suggestion chips */}
               {!contextError && <InboxInternalNoteComposer
@@ -454,9 +454,10 @@ export function NativeConversationPanel() {
                 )}
               </div>
 
-              <AiIntelligenceBanner title="AI Customer Brief">
-                Kiểm tra thông tin liên hệ và nhu cầu thực tế từ lịch sử hội thoại trước khi tạo hồ sơ hoặc đề xuất bước tiếp theo.
-              </AiIntelligenceBanner>
+              <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <p className="font-medium text-foreground">Ghi chú tác nghiệp (không phải tóm tắt AI)</p>
+                <p className="mt-0.5">Kiểm tra thông tin liên hệ và nhu cầu thực tế từ lịch sử hội thoại trước khi tạo hồ sơ hoặc đề xuất bước tiếp theo.</p>
+              </div>
 
               {contextItem && (
                 <InboxLeadIntakeDrawer

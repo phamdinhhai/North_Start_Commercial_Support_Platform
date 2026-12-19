@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Param, Post } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
 import {
   DurableAdaptiveError,
@@ -9,10 +9,12 @@ import {
   ADAPTIVE_CONNECTOR_DISPATCHER,
   ADAPTIVE_GOVERNANCE_STORE,
   ADAPTIVE_RECONCILER_STORE,
+  ADAPTIVE_RUNTIME_EXTENSIONS,
   type AdaptiveAcquisitionStorePort,
   type AdaptiveConnectorDispatcherPort,
   type AdaptiveConnectorDispatchInput,
   type AdaptiveGovernanceStorePort,
+  type AdaptiveRuntimeExtensionsPort,
   type CrossRouteReconcilerPort,
 } from '../ports/adaptive-runtime-ports';
 
@@ -31,6 +33,7 @@ export class AdaptiveAcquisitionController {
     @Inject(ADAPTIVE_GOVERNANCE_STORE) private readonly governance: AdaptiveGovernanceStorePort,
     @Inject(ADAPTIVE_RECONCILER_STORE) private readonly reconciler: CrossRouteReconcilerPort,
     @Inject(ADAPTIVE_CONNECTOR_DISPATCHER) private readonly dispatcher: AdaptiveConnectorDispatcherPort,
+    @Optional() @Inject(ADAPTIVE_RUNTIME_EXTENSIONS) private readonly extensions?: AdaptiveRuntimeExtensionsPort,
   ) {}
 
   private resolveAuth(headers: Record<string, string | undefined>) {
@@ -50,12 +53,30 @@ export class AdaptiveAcquisitionController {
   async overview(@Headers() headers: Record<string, string | undefined>) {
     try {
       const ctx = this.resolveAuth(headers);
-      const [routes, jobs, proposals] = await Promise.all([
+      const [routes, jobs, proposals, canonicalRecords] = await Promise.all([
         this.acquisition.listRoutes(ctx),
         this.acquisition.listJobs(ctx, 30),
         this.governance.listRepairProposals(ctx),
+        this.reconciler.listCanonical ? this.reconciler.listCanonical(ctx) : Promise.resolve([]),
       ]);
-      return { workspaceId: ctx.workspaceId, routes, jobs, proposals, completeness: 'UNKNOWN' };
+      const visibleConflictsByProvider: Record<string, number> = {};
+      let visibleConflictsCount = 0;
+      for (const rec of canonicalRecords) {
+        if (rec.hasVisibleConflict) {
+          visibleConflictsCount += 1;
+          const k = `${rec.provider}|${rec.objectType}`;
+          visibleConflictsByProvider[k] = (visibleConflictsByProvider[k] ?? 0) + 1;
+        }
+      }
+      return {
+        workspaceId: ctx.workspaceId,
+        routes,
+        jobs,
+        proposals,
+        visibleConflictsCount,
+        visibleConflictsByProvider,
+        completeness: 'UNKNOWN',
+      };
     } catch (err) {
       this.mapError(err);
     }
@@ -228,9 +249,22 @@ export class AdaptiveAcquisitionController {
       const proposals = await this.governance.listRepairProposals(ctx);
       const proposal = proposals.find((p) => p.proposalId === proposalId);
       if (!proposal) throw new HttpException({ code: 'PROPOSAL_NOT_FOUND' }, 404);
-      const expectedKeys = Array.isArray(body?.expectedCanonicalKeys)
-        ? body.expectedCanonicalKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
-        : [];
+      if (proposal.status !== 'dispatched' && proposal.status !== 'completed') {
+        throw new HttpException({ code: 'PROPOSAL_NOT_DISPATCHED' }, 409);
+      }
+      const expectedKeys = [...new Set(
+        (Array.isArray(body?.expectedCanonicalKeys) ? body.expectedCanonicalKeys : [])
+          .filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+          .map((k) => k.trim()),
+      )];
+      const routes = await this.acquisition.listRoutes(ctx);
+      const route = routes.find((r) => r.routeId === proposal.routeId);
+      const requiredPrefix = route
+        ? `${proposal.provider}|${proposal.objectType}|${route.accountOrResource}|`
+        : `${proposal.provider}|${proposal.objectType}|`;
+      if (expectedKeys.some((k) => !k.startsWith(requiredPrefix))) {
+        throw new HttpException({ code: 'KEY_SCOPE_MISMATCH', message: `All expected keys must match proposal scope prefix ${requiredPrefix}` }, 400);
+      }
       if (expectedKeys.length === 0 || !this.reconciler.getRecord) {
         return {
           proposalId,
@@ -251,6 +285,15 @@ export class AdaptiveAcquisitionController {
         }
       }
       const resolved = missingKeys.length === 0 && verifiedCount === expectedKeys.length;
+      if (resolved && proposal.dispatchedJobId) {
+        await this.governance.markProposalDispatched(
+          ctx,
+          proposal.proposalId,
+          proposal.dispatchedJobId,
+          { ...(proposal.reconciliationSummary ?? {}), gapStatus: 'DATA_GAP_RESOLVED', verifiedCount, verifiedKeys: expectedKeys },
+          'completed',
+        );
+      }
       return {
         proposalId,
         gapStatus: resolved ? ('DATA_GAP_RESOLVED' as const) : ('REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const),
@@ -261,6 +304,50 @@ export class AdaptiveAcquisitionController {
     } catch (err) {
       this.mapError(err);
     }
+  }
+
+  /** W02-17 Real HTTP server-side Pancake `current_count` calibration (<=3 metered GETs). */
+  @Post('pancake/calibrate')
+  @Header('Cache-Control', 'no-store')
+  async calibratePancake(@Headers() headers: Record<string, string | undefined>, @Body() body: Record<string, unknown>) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!this.extensions) throw new HttpException({ code: 'EXTENSIONS_UNAVAILABLE' }, 503);
+      return await this.extensions.runPancakeCalibration(ctx, body ?? {});
+    } catch (err) { this.mapError(err); }
+  }
+
+  /** W02-08/10/11/12 Real HTTP resumable Pancake extended stream execution with PG16 checkpoints. */
+  @Post('pancake/extended-stream')
+  @Header('Cache-Control', 'no-store')
+  async runPancakeExtended(@Headers() headers: Record<string, string | undefined>, @Body() body: Record<string, unknown>) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!this.extensions) throw new HttpException({ code: 'EXTENSIONS_UNAVAILABLE' }, 503);
+      return await this.extensions.runPancakeExtendedStream(ctx, body ?? {});
+    } catch (err) { this.mapError(err); }
+  }
+
+  /** W03-08/W04-07/W04-08 Real HTTP resumable Meta/TikTok async reports & lead tasks + canonical Ads store projection. */
+  @Post('ads/async-report')
+  @Header('Cache-Control', 'no-store')
+  async runAdsAsync(@Headers() headers: Record<string, string | undefined>, @Body() body: Record<string, unknown>) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!this.extensions) throw new HttpException({ code: 'EXTENSIONS_UNAVAILABLE' }, 503);
+      return await this.extensions.runAdsAsyncReport(ctx, body ?? {});
+    } catch (err) { this.mapError(err); }
+  }
+
+  /** W01-09/W03-09/W04-09 Real HTTP PG16-backed Native CSV Export Reconciliation. */
+  @Post('ads/reconcile-csv')
+  @Header('Cache-Control', 'no-store')
+  async reconcileCsv(@Headers() headers: Record<string, string | undefined>, @Body() body: Record<string, unknown>) {
+    try {
+      const ctx = this.resolveAuth(headers);
+      if (!this.extensions) throw new HttpException({ code: 'EXTENSIONS_UNAVAILABLE' }, 503);
+      return await this.extensions.reconcileNativeAdsCsv(ctx, body ?? {});
+    } catch (err) { this.mapError(err); }
   }
 
   /** B.2 Real Connector-Protocol Dispatch through PancakeDurableHistoryService / Ads HTTP boundary + Per-Request Grant Metering. */

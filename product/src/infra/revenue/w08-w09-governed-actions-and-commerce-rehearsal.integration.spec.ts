@@ -4,7 +4,7 @@ import { ManualAdapter } from '../../adapters/manual/manual-adapter';
 import { PilotLoopService } from '../../application/pilot/pilot-loop.service';
 import { GovernedActionService } from '../../application/governed-action/governed-action.service';
 import { PancakePosDestinationBridge } from '../../application/integration/pancake-pos-destination.bridge';
-import { InMemoryActionStore } from '../governed-action/in-memory-action.store';
+import { PgActionStore } from '../governed-action/pg-action.store';
 import { createHmacContentDigester, InMemoryWorkspaceKeyring } from '../../ports/content-digester';
 import { createCapabilityCatalog } from '../../domain/governed-action/capability-catalog';
 import { PgMembershipStore } from '../membership/pg-membership.store';
@@ -41,12 +41,13 @@ suite('W08-06 Governed Action Approval Safety & W09-02/W09-03/W09-04/W09-05 Fina
     await db?.onModuleDestroy();
   });
 
-  it('W08-06: blocks AI self-approval, rejects tampered argument/preview digest fail-closed, and prevents double-click duplicate execution', async () => {
+  it('W08-06: blocks AI self-approval, rejects tampered argument/preview digest fail-closed, and prevents double-click duplicate execution on real PG16 PgActionStore', async () => {
     const ws = `ws-w0806-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [ws]);
     const keyring = new InMemoryWorkspaceKeyring();
     keyring.rotate(ws, 'k-ga-1', randomBytes(32));
     const digester = createHmacContentDigester(keyring);
-    const store = new InMemoryActionStore();
+    const store = new PgActionStore(db);
     let executorCalls = 0;
 
     const catalog = createCapabilityCatalog([
@@ -223,7 +224,9 @@ suite('W08-06 Governed Action Approval Safety & W09-02/W09-03/W09-04/W09-05 Fina
       customersCount: 1, syncedAt: '2026-12-18T10:06:00.000Z',
     });
     expect(posReturn.recordsPersisted).toBe(1);
-    // POS observation never mutates corroborated CRM verifiedRevenueMinor
+    // Verify persisted POS order status readback in PG16 & that POS observation never mutates CRM verifiedRevenueMinor
+    const persistedPos = await new PgPosOrderObservationStore(db).listOrders(ws, { limit: 10 });
+    expect(persistedPos.find((p) => p.externalOrderId === 'POS-W3-001')?.orderStatus).toBe('returned');
     const afterPos = await revenueStore.getOrder(ws, order.id);
     expect(afterPos?.verifiedRevenueMinor).toBe(10_000_000);
   });

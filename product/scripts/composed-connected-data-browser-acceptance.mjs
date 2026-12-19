@@ -432,11 +432,19 @@ async function main() {
 
     await page.screenshot({ path: path.join(outDir, '01-composed-inbox-media-1440x900.png') });
 
-    // Multi-viewport check: 1920x1080, 1280x720 (Lightbox), and Mobile 390x844
+    // Multi-viewport check with REAL overflow assertions + screenshots at ALL 4 viewports (1920x1080, 1440x900, 1280x720, 390x844)
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
+    const overflow1920 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow1920 <= 4, `Expected no horizontal overflow at 1920x1080, got ${overflow1920}px`);
+    await page.screenshot({ path: path.join(outDir, '05-composed-inbox-1920x1080.png') });
+
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
+    const overflow390 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow390 <= 4, `Expected no horizontal overflow at 390x844 mobile, got ${overflow390}px`);
+    await page.screenshot({ path: path.join(outDir, '06-composed-inbox-mobile-390x844.png') });
+
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.locator('[data-testid="media-image-trigger-0"]').click();
     await page.waitForSelector('[data-testid="inbox-media-lightbox"]');
@@ -445,7 +453,11 @@ async function main() {
     await page.locator('button[aria-label="Đóng xem trước ảnh"]').click();
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    assertions.inboxAndMedia = { convOrderDesc: true, supportWithoutLeadVisible: true, providerLinkedHttpRetrieval: true, imgInfo, audioPlayback, pdfAndRevoke, lightboxOk: true };
+    assertions.inboxAndMedia = {
+      convOrderDesc: true, supportWithoutLeadVisible: true, providerLinkedHttpRetrieval: true,
+      overflow1920Px: overflow1920, overflow390Px: overflow390,
+      imgInfo, audioPlayback, pdfAndRevoke, lightboxOk: true,
+    };
 
     // 5. REAL CHROMIUM VERIFICATION — ADS REPORTING (B.5 Multi-Scope Trend + Single-Scope Lock + Reset + 1280x720 In-Viewport Check)
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -491,9 +503,41 @@ async function main() {
     await page.screenshot({ path: path.join(outDir, '04-composed-integrations-durable-proposal-1440x900.png') });
     assertions.integrations = { loadedFromPostgres: true, survivedFullReload: true, approvedAndDispatchedSynthetic: true };
 
+    // 7. W10-04 MULTI-ROLE RBAC BROWSER CONTEXT (non-admin `owner` = sales role via real OIDC!)
+    const salesCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' });
+    const salesPage = await salesCtx.newPage();
+    salesPage.on('pageerror', (e) => pageErrors.push(`sales:${String(e)}`));
+    await salesPage.goto('http://127.0.0.1:3410/v1/operator', { waitUntil: 'networkidle' });
+    await salesPage.locator('#signin').click();
+    await salesPage.waitForURL(/127\.0\.0\.1:3411\/authorize/);
+    await salesPage.getByLabel('Account').selectOption('owner');
+    await salesPage.getByRole('button', { name: 'Continue' }).click();
+    await salesPage.waitForSelector('#session-status:has-text("Signed in.")');
+    const rbacProbe = await salesPage.evaluate(async () => {
+      const sess = await (await fetch('/v1/auth/session')).json();
+      const [agentsRes, modelsRes, ag05Res] = await Promise.all([
+        fetch('/v1/ai-center/agents', { credentials: 'same-origin' }),
+        fetch('/v1/ai-center/models', { credentials: 'same-origin' }),
+        fetch('/v1/ai-center/runs/marketing-intelligence', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', 'X-CSRF-Token': sess.csrfToken },
+          body: JSON.stringify({}),
+        }),
+      ]);
+      return { role: sess.role, agentsStatus: agentsRes.status, modelsStatus: modelsRes.status, ag05Status: ag05Res.status };
+    });
+    assert.equal(rbacProbe.role, 'sales');
+    assert.equal(rbacProbe.agentsStatus, 200);
+    assert.equal(rbacProbe.modelsStatus, 403);
+    assert.equal(rbacProbe.ag05Status, 403);
+    await salesPage.goto('http://127.0.0.1:3410/v1/app/#/leads', { waitUntil: 'networkidle' });
+    await salesCtx.close();
+    assertions.nonAdminSalesRbac = rbacProbe;
+
     assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
 
     const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
+    const backendBuildIdentity = readJson(path.join(productDir, 'dist/build-identity.json'));
     const manifest = {
       capturedAtUtc: new Date().toISOString(),
       harnessType: 'composed_offline_nestjs_pg16_chromium',
@@ -501,11 +545,11 @@ async function main() {
       branch: safeExec('git rev-parse --abbrev-ref HEAD'),
       fullGitSha: safeExec('git rev-parse HEAD'),
       workingTreeDirty: Boolean(safeExec('git status --porcelain')),
-      schemaVersion: '072_adaptive_grants_and_proposals',
+      schemaVersion: backendBuildIdentity?.migrationHead ?? '090_ai_model_management',
       databaseProfile: dbName,
       providerExecutionMode: 'synthetic_isolated_boundary_only',
       frontendBuildIdentity: readJson(path.join(repoRoot, 'frontend/dist/build-identity.json')),
-      backendBuildIdentity: readJson(path.join(productDir, 'dist/build-identity.json')),
+      backendBuildIdentity,
       viewports: ['1920x1080', '1440x900', '1280x720', '390x844'],
       pageErrors,
       assertions,
@@ -514,6 +558,8 @@ async function main() {
         '02-composed-inbox-lightbox-1280x720.png',
         '03-composed-ads-split-and-scoped-1440x900.png',
         '04-composed-integrations-durable-proposal-1440x900.png',
+        '05-composed-inbox-1920x1080.png',
+        '06-composed-inbox-mobile-390x844.png',
       ],
     };
     fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');

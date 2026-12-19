@@ -46,77 +46,89 @@ function maskEmail(raw: string): string {
 export function createPgPancakeCanonicalCustomerProjector(
   db: TransactionRunner & SqlExecutor,
 ): PgCanonicalCustomerProjector {
-  const crmStore = new PgNativeCrmStore(db);
-
   return async (actor: AuthContext, record: ProjectablePancakeCustomerRecord) => {
+    const nativeIdKind: 'page_customer_id' | 'psid' | 'global_customer_id' | null =
+      record.identity.pageCustomerId ? 'page_customer_id'
+        : record.identity.psid ? 'psid'
+          : record.identity.globalCustomerId ? 'global_customer_id'
+            : null;
     const nativeId = record.identity.pageCustomerId ?? record.identity.psid ?? record.identity.globalCustomerId;
-    if (!nativeId) {
+    if (!nativeId || !nativeIdKind) {
       throw new Error('Cannot project Pancake customer without native identifier');
     }
-    const pancakeNativeKey = `pancake:${record.identity.pageId}:${nativeId}`;
+    // W05-01: Typed namespace key prevents collisions across page_customer_id / psid / global_customer_id
+    const pancakeNativeKey = `pancake:${record.identity.pageId}:${nativeIdKind}:${nativeId}`;
 
-    const existing = await db.query<{ readonly id: string }>(
-      `SELECT id FROM crm_customer
-        WHERE workspace_id = $1
-          AND custom_fields->>'pancakeNativeKey' = $2
-        ORDER BY created_at ASC
-        LIMIT 1`,
-      [actor.workspaceId, pancakeNativeKey],
-    );
-    if (existing.rows[0]) {
-      return Object.freeze({ customerId: existing.rows[0].id, created: false });
-    }
-
-    const contactPoints: Array<{
-      readonly kind: 'phone' | 'email';
-      readonly normalizedValue: string;
-      readonly maskedValue: string;
-      readonly isPrimary: boolean;
-    }> = [];
-    record.phoneNumbers.forEach((phone, idx) => {
-      const normalized = phone.replace(/[^\d+]/g, '').trim();
-      if (normalized) {
-        contactPoints.push({
-          kind: 'phone',
-          normalizedValue: normalized,
-          maskedValue: maskPhone(normalized),
-          isPrimary: idx === 0,
-        });
+    // W02-02: Transaction-scoped advisory lock prevents duplicate crm_customer rows under concurrent projection
+    return db.withTransaction(async (tx) => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [actor.workspaceId, pancakeNativeKey]);
+      const existing = await tx.query<{ readonly id: string }>(
+        `SELECT id FROM crm_customer
+          WHERE workspace_id = $1
+            AND custom_fields->>'pancakeNativeKey' = $2
+          ORDER BY created_at ASC
+          LIMIT 1`,
+        [actor.workspaceId, pancakeNativeKey],
+      );
+      if (existing.rows[0]) {
+        return Object.freeze({ customerId: existing.rows[0].id, created: false });
       }
-    });
-    record.emails.forEach((email, idx) => {
-      const normalized = email.trim().toLowerCase();
-      if (normalized && normalized.includes('@')) {
-        contactPoints.push({
-          kind: 'email',
-          normalizedValue: normalized,
-          maskedValue: maskEmail(normalized),
-          isPrimary: idx === 0,
-        });
-      }
-    });
 
-    const displayName = record.name?.trim() || `Pancake Customer ${nativeId.slice(0, 12)}`;
-    const created = await crmStore.createCustomer({
-      workspaceId: actor.workspaceId,
-      actorId: actor.userId,
-      displayName,
-      notes: null,
-      customFields: {
-        pancakeNativeKey,
-        sourceProvider: 'pancake',
-        pancakePageId: record.identity.pageId,
-        pancakePageCustomerId: record.identity.pageCustomerId,
-        pancakePsid: record.identity.psid,
-        pancakeGlobalCustomerId: record.identity.globalCustomerId,
-        globalCustomerScopeVerification: record.identity.globalCustomerScopeVerification,
-        mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE',
-        aiTrainingAuthorized: false,
-        allowUseDataForTrainingAi: record.allowUseDataForTrainingAi,
-        tags: [...record.tags],
-      },
-      contactPoints,
+      const contactPoints: Array<{
+        readonly kind: 'phone' | 'email';
+        readonly normalizedValue: string;
+        readonly maskedValue: string;
+        readonly isPrimary: boolean;
+      }> = [];
+      record.phoneNumbers.forEach((phone, idx) => {
+        const normalized = phone.replace(/[^\d+]/g, '').trim();
+        if (normalized) {
+          contactPoints.push({
+            kind: 'phone',
+            normalizedValue: normalized,
+            maskedValue: maskPhone(normalized),
+            isPrimary: idx === 0,
+          });
+        }
+      });
+      record.emails.forEach((email, idx) => {
+        const normalized = email.trim().toLowerCase();
+        if (normalized && normalized.includes('@')) {
+          contactPoints.push({
+            kind: 'email',
+            normalizedValue: normalized,
+            maskedValue: maskEmail(normalized),
+            isPrimary: idx === 0,
+          });
+        }
+      });
+
+      const displayName = record.name?.trim() || `Pancake Customer ${nativeId.slice(0, 12)}`;
+      const txStore = new PgNativeCrmStore({
+        query: tx.query.bind(tx),
+        withTransaction: async <T>(fn: (inner: SqlExecutor) => Promise<T>) => fn(tx),
+      });
+      const created = await txStore.createCustomer({
+        workspaceId: actor.workspaceId,
+        actorId: actor.userId,
+        displayName,
+        notes: null,
+        customFields: {
+          pancakeNativeKey,
+          sourceProvider: 'pancake',
+          pancakePageId: record.identity.pageId,
+          pancakePageCustomerId: record.identity.pageCustomerId,
+          pancakePsid: record.identity.psid,
+          pancakeGlobalCustomerId: record.identity.globalCustomerId,
+          globalCustomerScopeVerification: record.identity.globalCustomerScopeVerification,
+          mergeAuthority: 'EVIDENCE_ONLY_NO_AUTO_MERGE',
+          aiTrainingAuthorized: false,
+          allowUseDataForTrainingAi: record.allowUseDataForTrainingAi,
+          tags: [...record.tags],
+        },
+        contactPoints,
+      });
+      return Object.freeze({ customerId: created.customer.id, created: true });
     });
-    return Object.freeze({ customerId: created.customer.id, created: true });
   };
 }

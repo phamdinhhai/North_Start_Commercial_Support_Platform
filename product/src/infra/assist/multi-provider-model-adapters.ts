@@ -252,8 +252,11 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
     const startedMs = Date.now();
     let rawText: string;
     try {
+      const timeoutSignal = AbortSignal.timeout(effectiveTimeoutMs);
+      const callerSignal = (request.context as { readonly signal?: AbortSignal }).signal;
+      const combinedSignal = callerSignal ? AbortSignal.any([timeoutSignal, callerSignal]) : timeoutSignal;
       const response = await this.fetchImpl(this.endpointUrl, {
-        method: 'POST', headers, redirect: 'error', signal: AbortSignal.timeout(effectiveTimeoutMs), body: JSON.stringify(body),
+        method: 'POST', headers, redirect: 'error', signal: combinedSignal, body: JSON.stringify(body),
       });
       if (!response.ok) {
         const detail = redactProviderSecrets(await response.text().catch(() => ''), this.config.apiKey);

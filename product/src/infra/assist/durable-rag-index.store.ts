@@ -284,7 +284,14 @@ export class LocalPythonSemanticBridge implements RagEmbeddingProvider, RagCross
     if (candidates.length === 0) return Object.freeze([]);
     const bounded = candidates.slice(0, 50).map((c) => c.text.slice(0, 1000));
     const res = await this.callWorker<{ values: number[] }>({ kind: 'score', query: query.slice(0, 1000), texts: bounded });
-    return Object.freeze(res.values);
+    // mMARCO cross-encoder outputs raw unbounded logits; map monotonically via sigmoid into (0, 1)
+    // so GovernedRagRetriever's [0, 1] score normalization never collapses distinct positive logits to 1.0!
+    const probs = res.values.map((logit) => {
+      const n = Number(logit);
+      if (!Number.isFinite(n)) return 0;
+      return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, n))));
+    });
+    return Object.freeze(probs);
   }
 
   close(): void {

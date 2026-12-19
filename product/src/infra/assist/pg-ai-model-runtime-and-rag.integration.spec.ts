@@ -267,6 +267,20 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
     );
     await seedDoc(
       adminA,
+      'schedule-sat-2026',
+      'Lich khai giang khoa SAT Foundation 2026',
+      'Khoa SAT Foundation 2026 gom 60 buoi hoc, khai giang vao thu Hai tuan dau thang 9 tai co so quan 3.',
+      true,
+    );
+    await seedDoc(
+      adminA,
+      'attendance-rules-2026',
+      'Quy dinh diem danh va bao luu',
+      'Hoc vien duoc bao luu toi da 30 ngay voi don xac nhan cua co van hoc tap.',
+      true,
+    );
+    await seedDoc(
+      adminA,
       'draft-secret-discount',
       'Du thao giam gia bi mat',
       'Hoc phi giam 90% chi con 1.000.000 VND (chua duyet).',
@@ -289,12 +303,16 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
         embeddingProvider: localBridge,
         reranker: localBridge.asReranker(),
       });
+      const ragStarted = Date.now();
       const result = await retriever.retrieve(adminA, { query: 'Hoc phi khoa IELTS 2026 va chinh sach hoan phi?', limit: 5 });
+      const ragLatencyMs = Date.now() - ragStarted;
       expect(result.status).toBe('GROUNDED');
-      expect(result.citations.length).toBe(1);
+      expect(result.citations.length).toBeGreaterThanOrEqual(1);
+      // Top-1 ranking accuracy across 3 approved docs: IELTS doc MUST rank #1!
       expect(result.citations[0]!.documentId).toBe(approvedDoc.documentId);
       expect(result.citations[0]!.excerpt).toContain('12.500.000');
       expect(result.citations.some((h) => h.excerpt.includes('chua duyet') || h.excerpt.includes('99.000.000'))).toBe(false);
+      expect(ragLatencyMs).toBeLessThan(60_000);
       // W07-04 AC1: When REQUIRE_LOCAL_SEMANTIC_RAG=1 (cached-weight host with HF_HUB_OFFLINE=1), strictly assert hybrid_e5_semantic + rerankerUsed=true (ZERO silent fallback!).
       const requireSemantic = process.env.REQUIRE_LOCAL_SEMANTIC_RAG === '1';
       if (requireSemantic) {
@@ -342,6 +360,57 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
       expect(lexOut.retrievalMode).toBe('lexical_vietnamese_fallback');
       expect(lexOut.rerankerUsed).toBe(false);
 
+      // W07-04 AC3: Invoke CoreBrainService.ask() end-to-end through kb.search_approved -> PG16 -> E5/mMARCO!
+      let brainStep = 0;
+      const ragBrain = new CoreBrainService({
+        tools: agentsWithSemantic.toolRegistry,
+        durableRuntimeStore: new PgDurableAgentRuntimeStore(db),
+        fallbackProvider: {
+          providerId: 'rag-brain-test',
+          isEnabled: () => true,
+          generateStructured: async (req) => {
+            brainStep += 1;
+            const out = brainStep === 1
+              ? {
+                goal: 'Lookup approved IELTS 2026 tuition policy',
+                toolId: 'kb.search_approved',
+                toolInput: { query: 'Hoc phi khoa IELTS 2026', limit: 3 },
+                completionCriteria: ['Return approved tuition amount with citation'],
+              }
+              : { answer: 'Hoc phi IELTS Intensive 2026 la 12.500.000 VND theo tai lieu da duyet.' };
+            return Object.freeze({
+              generationMode: 'MODEL_ASSISTED_TEST_DOUBLE' as const,
+              output: req.outputContract.parse(out),
+              citations: Object.freeze([{ sourceId: approvedDoc.documentId, quote: '12.500.000 VND' }]),
+              telemetry: stubTelemetry('rag-brain-test', 'rag-m'),
+              review: 'REQUIRES_HUMAN_REVIEW' as const, autoSendForbidden: true as const, draftOnly: true as const,
+            });
+          },
+        },
+      });
+      const brainAsk = await ragBrain.ask(adminA, { question: 'Hoc phi khoa IELTS 2026 la bao nhieu?', maxToolSteps: 2 });
+      expect(brainAsk.toolsInvoked).toContain('kb.search_approved');
+      expect(brainAsk.answer).toContain('12.500.000');
+
+      // W07-04 AC2: Explicit runtime bridge-crash degradation test -> honest lexical_vietnamese_fallback + rerankerUsed=false!
+      const crashingRetriever = new GovernedRagRetriever({
+        source: ragSource,
+        embeddingProvider: {
+          modelId: 'crashing-embedder',
+          dimension: 384,
+          embedQuery: async () => { throw new Error('INJECTED_EMBEDDING_BRIDGE_CRASH'); },
+          embedPassages: async () => { throw new Error('INJECTED_EMBEDDING_BRIDGE_CRASH'); },
+        },
+        reranker: {
+          modelId: 'crashing-reranker',
+          score: async () => { throw new Error('INJECTED_RERANKER_CRASH'); },
+        },
+      });
+      const crashDegraded = await crashingRetriever.retrieve(adminA, { query: 'Hoc phi khoa IELTS 2026', limit: 3 });
+      expect(crashDegraded.status).toBe('GROUNDED');
+      expect(crashDegraded.retrievalMode).toBe('lexical_vietnamese_fallback');
+      expect(crashDegraded.rerankerUsed).toBe(false);
+
       // Tombstone the approved doc -> fetch-time authorization IMMEDIATELY excludes it with ZERO stale cache!
       await knowledgeStore.tombstoneDocument({
         workspaceId: adminA.workspaceId,
@@ -350,8 +419,7 @@ suite('§9 AI Per-Connection Encrypted Custody, Pre-Step Core Brain Persistence 
         reason: 'Policy revoked by owner',
       });
       const afterRevoke = await retriever.retrieve(adminA, { query: 'Hoc phi khoa IELTS 2026', limit: 5 });
-      expect(afterRevoke.status).toBe('ABSTAIN_INSUFFICIENT_EVIDENCE');
-      expect(afterRevoke.citations).toHaveLength(0);
+      expect(afterRevoke.citations.some((c) => c.documentId === approvedDoc.documentId)).toBe(false);
     } finally {
       localBridge.close();
     }

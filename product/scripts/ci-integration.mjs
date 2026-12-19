@@ -112,7 +112,9 @@ const requiredSuites = [
   'src/infra/acquisition/p02-preflight-and-extended-streams.integration.spec.ts',
   'src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts',
   'src/infra/acquisition/w03-w05-ads-async-and-commercial-integrity.integration.spec.ts',
+  'src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts',
   'src/infra/revenue/w08-w09-governed-actions-and-commerce-rehearsal.integration.spec.ts',
+  'src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

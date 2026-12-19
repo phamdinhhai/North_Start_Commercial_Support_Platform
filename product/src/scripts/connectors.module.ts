@@ -132,10 +132,12 @@ import {
   ADAPTIVE_CONNECTOR_DISPATCHER,
   ADAPTIVE_GOVERNANCE_STORE,
   ADAPTIVE_RECONCILER_STORE,
+  ADAPTIVE_RUNTIME_EXTENSIONS,
   LEAD_FORM_INTAKE_STORE,
   MEDIA_ASSET_STORE,
 } from '../ports/adaptive-runtime-ports';
 import { AdaptiveConnectorDispatcherService } from '../application/integration/adaptive-connector-dispatcher.service';
+import { AdaptiveRuntimeExtensionsService } from '../application/integration/adaptive-runtime-extensions.service';
 import { createPgPancakeCanonicalCustomerProjector } from '../infra/crm/pg-pancake-canonical-customer-projector';
 import { AdaptiveAcquisitionController } from '../api/adaptive-acquisition.controller';
 import { MediaAssetController } from '../api/media-asset.controller';
@@ -423,6 +425,27 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
         adsReportingStore,
         adsDestinationBridge,
         projectCanonicalCustomer: createPgPancakeCanonicalCustomerProjector(db),
+        maxRateLimitRetries: 2,
+      }),
+    },
+    {
+      provide: ADAPTIVE_RUNTIME_EXTENSIONS,
+      inject: [
+        ADAPTIVE_ACQUISITION_STORE,
+        ADAPTIVE_GOVERNANCE_STORE,
+        ADAPTIVE_RECONCILER_STORE,
+        CREDENTIAL_BROKER,
+        LIVE_ADS_REPORTING_STORE,
+      ],
+      useFactory: (
+        acq: PgAdaptiveAcquisitionStore,
+        gov: PgAdaptiveGovernanceStore,
+        rec: PgCrossRouteReconcilerStore,
+        broker: CredentialBrokerPort,
+        adsReportingStore: AdsReportingStore | null,
+      ) => new AdaptiveRuntimeExtensionsService(acq, gov, rec, {
+        credentialBroker: broker,
+        adsReportingStore,
       }),
     },
     { provide: MEDIA_ASSET_STORE, inject: [PostgresService], useFactory: (db: PostgresService) => new PgMediaAssetStore(db) },
@@ -441,7 +464,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     INTEGRATION_SYNC_JOB_STORE, INTEGRATION_SYNC_SCHEDULE_STORE,
     INTEGRATION_SYNC_SERVICE, RECURRING_SYNC_WORKER_SERVICE,
     INTEGRATION_CATALOG_SERVICE, INTEGRATION_ELIGIBILITY_SERVICE, OAUTH_AUTHORIZATION_FLOW_SERVICE, UNIVERSAL_REMOTE_MCP_SERVICE, OperatorSyncHealthQuery,
-    ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_RECONCILER_STORE, ADAPTIVE_CONNECTOR_DISPATCHER, MEDIA_ASSET_STORE, LEAD_FORM_INTAKE_STORE,
+    ADAPTIVE_GOVERNANCE_STORE, ADAPTIVE_ACQUISITION_STORE, ADAPTIVE_RECONCILER_STORE, ADAPTIVE_CONNECTOR_DISPATCHER, ADAPTIVE_RUNTIME_EXTENSIONS, MEDIA_ASSET_STORE, LEAD_FORM_INTAKE_STORE,
     PANCAKE_CHAT_WEBHOOK_ADMISSION_STORE,
   ],
 })

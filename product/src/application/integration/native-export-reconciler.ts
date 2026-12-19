@@ -1,7 +1,11 @@
 /**
  * W01-09 / W03-09 / W04-09 / W10-05 Canonical Native CSV Export Reconciler.
  * Compares native Meta Ads / TikTok Ads CSV export files against canonical North Start
- * reconciled metrics using exact BigInt micro-units (1e-6) — ZERO floating-point drift!
+ * reconciled metrics using exact BigInt nano-units (1e-9):
+ * - ZERO floating-point drift.
+ * - Fails closed on >9 decimal places (zero silent precision truncation).
+ * - Aggregates duplicate (date, entityId, currency) rows consistently so map totals ALWAYS
+ *   match currency spend totals, and explicitly surfaces duplicate key counts.
  */
 
 export interface ComparableAdsMetricRow {
@@ -27,6 +31,8 @@ export interface AdsExportReconciliationReport {
   readonly nativeRowCount: number;
   readonly northStartRowCount: number;
   readonly matchedKeysCount: number;
+  readonly duplicateNativeKeysMerged: number;
+  readonly duplicateNorthStartKeysMerged: number;
   readonly reconciledExact: boolean;
   readonly nativeSpendTotalByCurrency: Readonly<Record<string, string>>;
   readonly northStartSpendTotalByCurrency: Readonly<Record<string, string>>;
@@ -34,29 +40,38 @@ export interface AdsExportReconciliationReport {
   readonly discrepancies: readonly AdsCsvDiscrepancy[];
 }
 
-const SCALE = 1_000_000n;
+const MAX_DECIMAL_PLACES = 9;
+const SCALE = 1_000_000_000n;
 
-export function parseDecimalToMicros(raw: string | null | undefined): bigint | null {
+export function parseDecimalToScaledInt(raw: string | null | undefined): bigint | null {
   if (raw === null || raw === undefined) return null;
   const trimmed = raw.trim().replace(/,/g, '');
   if (!trimmed) return null;
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(trimmed);
   if (!m) throw new Error(`Invalid exact decimal metric: ${raw}`);
+  const rawFrac = (m[3] ?? '').replace(/0+$/, '');
+  if (rawFrac.length > MAX_DECIMAL_PLACES) {
+    throw new Error(`DECIMAL_PRECISION_EXCEEDED: metric "${raw}" exceeds ${MAX_DECIMAL_PLACES} decimal places`);
+  }
   const sign = m[1] === '-' ? -1n : 1n;
   const whole = BigInt(m[2]);
-  const fracRaw = (m[3] ?? '').slice(0, 6).padEnd(6, '0');
-  const frac = BigInt(fracRaw || '0');
+  const frac = BigInt(rawFrac.padEnd(MAX_DECIMAL_PLACES, '0') || '0');
   return sign * (whole * SCALE + frac);
 }
 
-export function formatMicrosToDecimal(micros: bigint): string {
-  const neg = micros < 0n;
-  const abs = neg ? -micros : micros;
+/** Backwards-compatible alias kept for callers. */
+export const parseDecimalToMicros = parseDecimalToScaledInt;
+
+export function formatScaledIntToDecimal(scaled: bigint): string {
+  const neg = scaled < 0n;
+  const abs = neg ? -scaled : scaled;
   const whole = abs / SCALE;
   const frac = abs % SCALE;
-  const fracStr = frac === 0n ? '' : `.${frac.toString().padStart(6, '0').replace(/0+$/, '')}`;
+  const fracStr = frac === 0n ? '' : `.${frac.toString().padStart(MAX_DECIMAL_PLACES, '0').replace(/0+$/, '')}`;
   return `${neg ? '-' : ''}${whole.toString()}${fracStr}`;
 }
+
+export const formatMicrosToDecimal = formatScaledIntToDecimal;
 
 export function parseSimpleCsvLines(csvText: string): readonly Readonly<Record<string, string>>[] {
   const lines = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim().length > 0);
@@ -106,68 +121,106 @@ export function parseNativeAdsExportCsv(csvText: string): readonly ComparableAds
   );
 }
 
+interface AggregatedKeyMetrics {
+  spend: bigint | null;
+  impressions: bigint | null;
+  clicks: bigint | null;
+  conversions: bigint | null;
+}
+
+function addNullable(a: bigint | null, b: bigint | null): bigint | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return a + b;
+}
+
+function aggregateByKey(rows: readonly ComparableAdsMetricRow[]): {
+  readonly byKey: Map<string, AggregatedKeyMetrics>;
+  readonly spendByCurrency: Map<string, bigint>;
+  readonly duplicatesMerged: number;
+} {
+  const byKey = new Map<string, AggregatedKeyMetrics>();
+  const spendByCurrency = new Map<string, bigint>();
+  let duplicatesMerged = 0;
+
+  for (const r of rows) {
+    const cur = r.currency.toUpperCase();
+    const k = `${r.date}|${r.entityId}|${cur}`;
+    const spend = parseDecimalToScaledInt(r.spend);
+    const impressions = parseDecimalToScaledInt(r.impressions);
+    const clicks = parseDecimalToScaledInt(r.clicks);
+    const conversions = parseDecimalToScaledInt(r.conversions);
+    if (spend !== null) spendByCurrency.set(cur, (spendByCurrency.get(cur) ?? 0n) + spend);
+
+    const existing = byKey.get(k);
+    if (existing) {
+      duplicatesMerged += 1;
+      existing.spend = addNullable(existing.spend, spend);
+      existing.impressions = addNullable(existing.impressions, impressions);
+      existing.clicks = addNullable(existing.clicks, clicks);
+      existing.conversions = addNullable(existing.conversions, conversions);
+    } else {
+      byKey.set(k, { spend, impressions, clicks, conversions });
+    }
+  }
+  return { byKey, spendByCurrency, duplicatesMerged };
+}
+
 export function compareNativeCsvAgainstNorthStart(
   nativeRows: readonly ComparableAdsMetricRow[],
   northStartRows: readonly ComparableAdsMetricRow[],
 ): AdsExportReconciliationReport {
-  const rowKey = (r: ComparableAdsMetricRow) => `${r.date}|${r.entityId}|${r.currency.toUpperCase()}`;
-  const nativeMap = new Map<string, ComparableAdsMetricRow>();
-  const nsMap = new Map<string, ComparableAdsMetricRow>();
-  const nativeSpend = new Map<string, bigint>();
-  const nsSpend = new Map<string, bigint>();
-
-  for (const r of nativeRows) {
-    nativeMap.set(rowKey(r), r);
-    const s = parseDecimalToMicros(r.spend);
-    if (s !== null) nativeSpend.set(r.currency.toUpperCase(), (nativeSpend.get(r.currency.toUpperCase()) ?? 0n) + s);
-  }
-  for (const r of northStartRows) {
-    nsMap.set(rowKey(r), r);
-    const s = parseDecimalToMicros(r.spend);
-    if (s !== null) nsSpend.set(r.currency.toUpperCase(), (nsSpend.get(r.currency.toUpperCase()) ?? 0n) + s);
-  }
+  const nat = aggregateByKey(nativeRows);
+  const ns = aggregateByKey(northStartRows);
 
   const discrepancies: AdsCsvDiscrepancy[] = [];
   let matchedKeysCount = 0;
 
-  for (const [k, nr] of nativeMap.entries()) {
-    const nsr = nsMap.get(k);
+  for (const [k, nr] of nat.byKey.entries()) {
+    const nsr = ns.byKey.get(k);
     if (!nsr) {
       discrepancies.push(Object.freeze({ key: k, kind: 'MISSING_IN_NORTH_START' }));
       continue;
     }
     matchedKeysCount += 1;
     for (const metric of ['spend', 'impressions', 'clicks', 'conversions'] as const) {
-      const a = parseDecimalToMicros(nr[metric]);
-      const b = parseDecimalToMicros(nsr[metric]);
+      const a = nr[metric];
+      const b = nsr[metric];
       if (a !== b) {
-        const delta = a !== null && b !== null ? formatMicrosToDecimal(b - a) : 'NULL_MISMATCH';
+        const delta = a !== null && b !== null ? formatScaledIntToDecimal(b - a) : 'NULL_MISMATCH';
         discrepancies.push(Object.freeze({
-          key: k, kind: 'METRIC_DELTA', metric, nativeValue: nr[metric], northStartValue: nsr[metric], exactDelta: delta,
+          key: k,
+          kind: 'METRIC_DELTA',
+          metric,
+          nativeValue: a !== null ? formatScaledIntToDecimal(a) : null,
+          northStartValue: b !== null ? formatScaledIntToDecimal(b) : null,
+          exactDelta: delta,
         }));
       }
     }
   }
-  for (const k of nsMap.keys()) {
-    if (!nativeMap.has(k)) discrepancies.push(Object.freeze({ key: k, kind: 'MISSING_IN_NATIVE_CSV' }));
+  for (const k of ns.byKey.keys()) {
+    if (!nat.byKey.has(k)) discrepancies.push(Object.freeze({ key: k, kind: 'MISSING_IN_NATIVE_CSV' }));
   }
 
-  const currencies = new Set([...nativeSpend.keys(), ...nsSpend.keys()]);
+  const currencies = new Set([...nat.spendByCurrency.keys(), ...ns.spendByCurrency.keys()]);
   const nativeSpendOut: Record<string, string> = {};
   const nsSpendOut: Record<string, string> = {};
   const deltaSpendOut: Record<string, string> = {};
   for (const c of currencies) {
-    const a = nativeSpend.get(c) ?? 0n;
-    const b = nsSpend.get(c) ?? 0n;
-    nativeSpendOut[c] = formatMicrosToDecimal(a);
-    nsSpendOut[c] = formatMicrosToDecimal(b);
-    deltaSpendOut[c] = formatMicrosToDecimal(b - a);
+    const a = nat.spendByCurrency.get(c) ?? 0n;
+    const b = ns.spendByCurrency.get(c) ?? 0n;
+    nativeSpendOut[c] = formatScaledIntToDecimal(a);
+    nsSpendOut[c] = formatScaledIntToDecimal(b);
+    deltaSpendOut[c] = formatScaledIntToDecimal(b - a);
   }
 
   return Object.freeze({
     nativeRowCount: nativeRows.length,
     northStartRowCount: northStartRows.length,
     matchedKeysCount,
+    duplicateNativeKeysMerged: nat.duplicatesMerged,
+    duplicateNorthStartKeysMerged: ns.duplicatesMerged,
     reconciledExact: discrepancies.length === 0,
     nativeSpendTotalByCurrency: Object.freeze(nativeSpendOut),
     northStartSpendTotalByCurrency: Object.freeze(nsSpendOut),

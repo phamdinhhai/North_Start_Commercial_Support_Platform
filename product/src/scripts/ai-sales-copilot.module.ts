@@ -8,6 +8,7 @@ import { CommercialIntelligenceAgentsService } from '../application/assist/comme
 import { CommercialSemanticLayerService } from '../application/assist/commercial-semantic-layer.service';
 import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { MarketingIntelligenceAgentService } from '../application/assist/marketing-intelligence-agent.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { ModelManagementService } from '../application/assist/model-management.service';
 import { CoreBrainService } from '../application/assist/core-brain.service';
@@ -407,6 +408,58 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
             : {}),
         }),
     },
+    {
+      provide: MarketingIntelligenceAgentService,
+      inject: [DURABLE_AGENT_RUNTIME_STORE, PostgresService, AiModelGatewayService, WorkflowAutomationService],
+      useFactory: (
+        store: DurableAgentRuntimeStore,
+        db: PostgresService,
+        gateway: AiModelGatewayService,
+        automation: WorkflowAutomationService,
+      ) =>
+        new MarketingIntelligenceAgentService({
+          store,
+          gateway,
+          automation: { isKillSwitchActive: (wsId) => automation.isKillSwitchActive(wsId) },
+          adsReader: {
+            listRecentObservations: async (workspaceId: string, limit = 100) => {
+              if (resolvePilotStoreMode() !== 'postgres') return [];
+              const res = await db.query<{
+                provider: string; advertiser_scope: string; native_resource_id: string;
+                currency: string; completeness: string; period_start: Date | string; period_end: Date | string;
+                dimensions: Record<string, unknown> | null; metrics: Record<string, unknown> | null;
+              }>(
+                `SELECT o.provider, o.advertiser_scope, o.native_resource_id, o.currency, o.completeness,
+                        o.period_start, o.period_end, o.dimensions, COALESCE(r.metrics, o.metrics) AS metrics
+                   FROM ads_reporting_observation o
+                   LEFT JOIN LATERAL (
+                     SELECT mr.metrics FROM ads_reporting_metric_revision mr
+                      WHERE mr.observation_id = o.id ORDER BY mr.revision DESC LIMIT 1
+                   ) r ON true
+                  WHERE o.workspace_id = $1
+                  ORDER BY o.period_end DESC, o.id DESC
+                  LIMIT $2`,
+                [workspaceId, limit],
+              );
+              const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+              return res.rows.map((r) => ({
+                provider: r.provider,
+                accountId: r.advertiser_scope,
+                entityId: r.native_resource_id,
+                entityName: typeof r.dimensions?.campaignName === 'string' ? r.dimensions.campaignName : null,
+                currency: r.currency,
+                completeness: r.completeness,
+                periodStart: r.period_start instanceof Date ? r.period_start.toISOString().slice(0, 10) : String(r.period_start).slice(0, 10),
+                periodEnd: r.period_end instanceof Date ? r.period_end.toISOString().slice(0, 10) : String(r.period_end).slice(0, 10),
+                spend: num(r.metrics?.spend),
+                impressions: num(r.metrics?.impressions),
+                clicks: num(r.metrics?.clicks),
+                leads: num(r.metrics?.leads),
+              }));
+            },
+          },
+        }),
+    },
   ],
   exports: [
     AiSalesCopilotService,
@@ -416,6 +469,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     UniversalCopilotService,
     CommercialIntelligenceAgentsService,
     DurableAgentRuntimeService,
+    MarketingIntelligenceAgentService,
     DURABLE_AGENT_RUNTIME_STORE,
     MODEL_PROVIDER,
     MODEL_BUDGET_LEDGER,

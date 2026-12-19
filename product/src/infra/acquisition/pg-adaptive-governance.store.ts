@@ -461,7 +461,7 @@ export class PgAdaptiveGovernanceStore {
       const row = (await tx.query<ProposalRow>(
         `UPDATE adaptive_repair_proposal
             SET status=$4, dispatched_job_id=$3, reconciliation_summary=$5::jsonb, updated_at=$6
-          WHERE workspace_id=$1 AND proposal_id=$2 AND status IN ('approved','dispatched') RETURNING *`,
+          WHERE workspace_id=$1 AND proposal_id=$2 AND status IN ('approved','dispatched','completed') RETURNING *`,
         [auth.workspaceId, proposalId, jobId, finalStatus, reconciliationSummary ? JSON.stringify(reconciliationSummary) : null, ts],
       )).rows[0];
       if (!row) throw new DurableAdaptiveError('PROPOSAL_NOT_APPROVED', 409);

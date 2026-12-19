@@ -94,3 +94,32 @@ export async function countEffectiveWorkspaceLeads(
   const effectiveTotal = Number(res.rows[0]?.effective_total ?? 0);
   return { rawTotal, effectiveTotal, supersededCount: Math.max(0, rawTotal - effectiveTotal) };
 }
+
+/**
+ * W05-05 Executable OD-03 Snapshot Drift Guard: computes a deterministic SHA-256 hash of a
+ * workspace's lead + receipt topology and aborts fail-closed (`OD03_SNAPSHOT_DRIFT`) if the
+ * pre-apply snapshot hash diverges from the approved dry-run snapshot hash.
+ */
+export async function computeWorkspaceOd03SnapshotHash(db: SqlExecutor, workspaceId: string): Promise<string> {
+  const { createHash } = await import('node:crypto');
+  const [leads, receipts, links] = await Promise.all([
+    db.query<{ id: string }>('SELECT id FROM lead WHERE workspace_id = $1 ORDER BY id ASC', [workspaceId]),
+    db.query<{ connection_id: string; receipt_id: string; lead_id: string | null }>(
+      'SELECT connection_id, receipt_id, lead_id FROM source_receipt WHERE workspace_id = $1 ORDER BY connection_id ASC, receipt_id ASC',
+      [workspaceId],
+    ),
+    db.query<{ connection_id: string; receipt_id: string; version: number; effective_lead_id: string | null; action: string }>(
+      'SELECT connection_id, receipt_id, version, effective_lead_id, action FROM source_episode_link WHERE workspace_id = $1 ORDER BY connection_id ASC, receipt_id ASC, version ASC',
+      [workspaceId],
+    ),
+  ]);
+  return createHash('sha256')
+    .update(JSON.stringify({ workspaceId, leads: leads.rows, receipts: receipts.rows, links: links.rows }), 'utf8')
+    .digest('hex');
+}
+
+export function assertOd03SnapshotDriftGuard(expectedHash: string, actualHash: string): void {
+  if (!expectedHash?.trim() || expectedHash.trim() !== actualHash.trim()) {
+    throw new Error(`OD03_SNAPSHOT_DRIFT: pre-apply snapshot hash ${actualHash.slice(0, 16)} diverges from approved dry-run hash ${expectedHash.slice(0, 16)}`);
+  }
+}

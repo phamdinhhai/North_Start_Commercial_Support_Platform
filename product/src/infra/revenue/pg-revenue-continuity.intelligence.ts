@@ -7,6 +7,7 @@ import {
   resolveIntelligenceCompleteness,
   resolveRoasStatus,
 } from '../../domain/revenue/revenue-calculator';
+import { EXACT_ATTRIBUTION_MODEL_VERSION } from '../../domain/revenue/exact-attribution-contract';
 import {
   ATTRIBUTION_MODEL_VERSION,
   DEFAULT_ATTRIBUTION_WINDOW_DAYS,
@@ -216,9 +217,11 @@ export async function queryRevenueIntelligence(
          FROM attribution_record
         WHERE workspace_id = $1
           AND order_id = ANY($2::uuid[])
-          AND model_version = $3
-        ORDER BY order_id, (revision_seq IS NULL) ASC, revision_seq DESC NULLS LAST, computed_at DESC, id DESC`,
-      [query.workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION],
+          AND model_version IN ($3, $4)
+        ORDER BY order_id,
+                 (model_version = $4) DESC,
+                 (revision_seq IS NULL) ASC, revision_seq DESC NULLS LAST, computed_at DESC, id DESC`,
+      [query.workspaceId, orderIds, ATTRIBUTION_MODEL_VERSION, EXACT_ATTRIBUTION_MODEL_VERSION],
     );
     for (const row of attrRes.rows) {
       const mapped = mapAttributionRecord(row);

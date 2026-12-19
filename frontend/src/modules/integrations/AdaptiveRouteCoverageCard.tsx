@@ -50,10 +50,16 @@ interface AdaptiveOverviewResponse {
   readonly routes: readonly DurableAdaptiveRouteDto[];
   readonly jobs: readonly DurableAdaptiveJobDto[];
   readonly proposals: readonly DurableRepairProposalDto[];
+  readonly visibleConflictsCount?: number;
+  readonly visibleConflictsByProvider?: Readonly<Record<string, number>>;
   readonly completeness: string;
 }
 
-function toOverviewInput(r: DurableAdaptiveRouteDto): AdaptiveRouteOverviewInput {
+function toOverviewInput(
+  r: DurableAdaptiveRouteDto,
+  conflictsByProvider?: Readonly<Record<string, number>>,
+): AdaptiveRouteOverviewInput {
+  const conflictKey = `${r.provider}|${r.objectType}`;
   return {
     routeId: r.routeId,
     provider: r.provider,
@@ -65,7 +71,7 @@ function toOverviewInput(r: DurableAdaptiveRouteDto): AdaptiveRouteOverviewInput
     freshnessMinutes: r.freshnessTargetMinutes,
     missingPartitions: r.qualificationState === 'QUALIFIED_LIVE' ? [] : ['unverified-live-partition'],
     fieldOrMediaGaps: r.fieldCoverage.length === 0 ? ['field_coverage_unknown'] : [],
-    visibleConflictCount: 0,
+    visibleConflictCount: conflictsByProvider?.[conflictKey] ?? 0,
     upstreamDenominatorKnown: false,
     unavailableReason: r.unavailableReason,
   };
@@ -169,7 +175,7 @@ export function AdaptiveRouteCoverageSection() {
     }
   }
 
-  const routes = (data?.routes ?? []).map(toOverviewInput);
+  const routes = (data?.routes ?? []).map((r) => toOverviewInput(r, data?.visibleConflictsByProvider));
   const proposals = data?.proposals ?? [];
   const jobs = data?.jobs ?? [];
 

@@ -21,6 +21,7 @@ export const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z
 export const VALID_AGENT_IDS = new Set<DurableAgentId>([
   'AG-03_MANAGER_OPS_COPILOT',
   'AG-04_CUSTOMER_INTELLIGENCE',
+  'AG-05_MARKETING_INTELLIGENCE',
   'AG-06_SALES_FOLLOWUP_AGENT',
   'AG-09_KNOWLEDGE_STEWARD',
 ]);
@@ -71,6 +72,16 @@ export const AGENT_CATALOG_SPECS: ReadonlyArray<
     effectClass: 'R1_PROPOSAL',
     allowedRoles: Object.freeze(['admin', 'manager', 'sales'] as const),
     supportedTemplates: Object.freeze(['AG-04', 'AUT-T03']),
+    deterministicOnly: true,
+  },
+  {
+    agentId: 'AG-05_MARKETING_INTELLIGENCE',
+    version: '1.0',
+    displayName: 'Marketing Intelligence & Optimization',
+    description: 'Phân tích hiệu suất quảng cáo theo tiền tệ gốc, cảnh báo mệt mỏi nội dung và đề xuất tối ưu (không tự ghi nền tảng ngoài).',
+    effectClass: 'R1_PROPOSAL',
+    allowedRoles: Object.freeze(['admin', 'manager'] as const),
+    supportedTemplates: Object.freeze(['AG-05', 'AUT-T03']),
     deterministicOnly: true,
   },
   {

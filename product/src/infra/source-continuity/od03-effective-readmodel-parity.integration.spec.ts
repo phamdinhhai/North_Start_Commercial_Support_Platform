@@ -7,7 +7,12 @@ import { PostgresService } from '../postgres/postgres.service';
 import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
 import { PgSourceEpisodeLinkStore } from './pg-source-episode-link.store';
-import { countEffectiveWorkspaceLeads } from './effective-lead-projection';
+import {
+  assertOd03SnapshotDriftGuard,
+  computeWorkspaceOd03SnapshotHash,
+  countEffectiveWorkspaceLeads,
+} from './effective-lead-projection';
+import { PgManagerExceptionsReader } from '../postgres/pg-manager-exceptions';
 import { PgPilotStore } from '../postgres/pg-pilot.store';
 import { PgDashboardSummaryReader } from '../dashboard/pg-dashboard-summary.reader';
 import { queryRevenueIntelligence } from '../revenue/pg-revenue-continuity.intelligence';
@@ -199,6 +204,7 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
         isCustomized: false, updatedBy: subAdmin.userId, updatedAt: '2026-12-18T12:00:00.000Z',
       }, '2026-12-18T12:00:00.000Z');
       const custs = await listCustomersQuery(db, subWs, { limit: 10 });
+      const mgrEx = await new PgManagerExceptionsReader(db).scan({ workspaceId: subWs, classification: 'all', after: undefined, limit: 50 });
       return {
         rawTotal: counts.rawTotal,
         effectiveTotal: counts.effectiveTotal,
@@ -207,13 +213,14 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
         revenueLeadsTotal: rev.acquisitionToRevenue.reduce((s, r) => s + r.leads, 0),
         automationFindings: wf.length,
         customerLinkedLeads: (custs[0]!.linkedLeadIds ?? []).length,
+        managerExceptionsCount: mgrEx.length,
       };
     };
 
     // Baseline before OD-03 apply: all 6 Leads visible across every surface
     expect(await readAllSurfaces()).toEqual({
       rawTotal: 6, effectiveTotal: 6, leadApiCount: 6, dashboardTotal: 6,
-      revenueLeadsTotal: 6, automationFindings: 6, customerLinkedLeads: 2,
+      revenueLeadsTotal: 6, automationFindings: 6, customerLinkedLeads: 2, managerExceptionsCount: 6,
     });
 
     // Apply OD-03 append-only relink for the 3 surplus Leads in conv-safe
@@ -228,7 +235,7 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
     // Post-apply: rawTotal stays 6 (ZERO DELETE!), EVERY read-model drops 6 -> 3 & Customer 360 linked leads drops 2 -> 1!
     expect(await readAllSurfaces()).toEqual({
       rawTotal: 6, effectiveTotal: 3, leadApiCount: 3, dashboardTotal: 3,
-      revenueLeadsTotal: 3, automationFindings: 3, customerLinkedLeads: 1,
+      revenueLeadsTotal: 3, automationFindings: 3, customerLinkedLeads: 1, managerExceptionsCount: 3,
     });
 
     // Edge guard: if a Lead with a relinked receipt STILL owns another un-relinked receipt, it MUST NOT be hidden!
@@ -263,7 +270,7 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
     }
     expect(await readAllSurfaces()).toEqual({
       rawTotal: 6, effectiveTotal: 6, leadApiCount: 6, dashboardTotal: 6,
-      revenueLeadsTotal: 6, automationFindings: 6, customerLinkedLeads: 2,
+      revenueLeadsTotal: 6, automationFindings: 6, customerLinkedLeads: 2, managerExceptionsCount: 6,
     });
   });
 
@@ -332,10 +339,26 @@ suite('§7 P03 Commercial Identity (ID01), OD-03 Effective Read-Model Parity & D
     expect(pgTotals.USD?.attributedMinor).toBe(0n);
     expect(pgTotals.USD?.unattributedMinor).toBe(12_550n); // $125.50 stays unattributed (referral/lead_form evidence_only!)
 
+    // W05-06 Live queryRevenueIntelligence reads exact_scoped_last_touch_v1 rows cleanly!
+    const revIntel = await queryRevenueIntelligence(db, { workspaceId: attrWs, window: 'all' });
+    const metaRow = revIntel.acquisitionToRevenue.find((r) => r.channel === 'meta_ads');
+    expect(metaRow?.lastTouchVerifiedByCurrency.VND).toBe(800_000);
+
     // Recompute appends revision_seq = 2 without UPDATE/DELETE!
     const res2 = await store.computeAndPersist(attrAdmin, { accountNamespace: 'pancake:page-1', touchpoints: [] });
     expect(res2.persistedRows.every((r) => r.revisionSeq === 2)).toBe(true);
     const totalRowsInDb = Number((await db.query<{ n: string }>(`SELECT count(*) AS n FROM attribution_record WHERE workspace_id = $1`, [attrWs])).rows[0]!.n);
     expect(totalRowsInDb).toBe(8);
+
+    // W05-05 Snapshot Drift Guard aborts on workspace lead mutation!
+    const snap1 = await computeWorkspaceOd03SnapshotHash(db, attrWs);
+    expect(() => assertOd03SnapshotDriftGuard(snap1, snap1)).not.toThrow();
+    await db.query(
+      `INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at)
+       VALUES($1::uuid,$2,'Drift Lead','manual','unknown','New',now())`,
+      [randomUUID(), attrWs],
+    );
+    const snap2 = await computeWorkspaceOd03SnapshotHash(db, attrWs);
+    expect(() => assertOd03SnapshotDriftGuard(snap1, snap2)).toThrow(/OD03_SNAPSHOT_DRIFT/);
   });
 });

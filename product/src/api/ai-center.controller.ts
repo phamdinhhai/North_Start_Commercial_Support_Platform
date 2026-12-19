@@ -21,6 +21,7 @@ import { CoreBrainService } from '../application/assist/core-brain.service';
 import { listSkillsForRole } from '../application/assist/commercial-skill-registry';
 import { CommercialSkillRunnerService } from '../application/assist/commercial-skill-runner.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { MarketingIntelligenceAgentService } from '../application/assist/marketing-intelligence-agent.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { CommercialToolError } from '../ports/commercial-tool-registry';
@@ -50,6 +51,7 @@ export class AiCenterController {
     @Optional() @Inject(CoreBrainService) private readonly coreBrain?: CoreBrainService,
     @Optional() @Inject(UniversalCopilotService) private readonly copilot?: UniversalCopilotService,
     @Optional() @Inject(CommercialSkillRunnerService) private readonly skillRunner?: CommercialSkillRunnerService,
+    @Optional() @Inject(MarketingIntelligenceAgentService) private readonly marketingAgent?: MarketingIntelligenceAgentService,
   ) {}
 
   private async run<T>(
@@ -273,10 +275,14 @@ export class AiCenterController {
     @Headers() headers: Record<string, string | undefined>,
     @Param('connectionId') connectionId: string,
     @Param('modelId') modelId: string,
+    @Body() body?: { readonly capability?: string },
   ) {
     return this.run(headers, async (ctx) => {
       if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
-      return this.modelManagement.qualifyModel(ctx, connectionId, modelId);
+      const capability = typeof body?.capability === 'string' && body.capability.trim()
+        ? (body.capability.trim() as 'structured_output' | 'tool_calling' | 'text_generation')
+        : undefined;
+      return this.modelManagement.qualifyModel(ctx, connectionId, modelId, capability ? { capability } : undefined);
     });
   }
 
@@ -368,6 +374,48 @@ export class AiCenterController {
   @Header('Cache-Control', 'no-store')
   getAgentOps(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, (ctx) => this.runtime.getAgentOpsMetrics(ctx));
+  }
+
+  @Post('runs/marketing-intelligence')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  runMarketingIntelligence(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body?: { readonly limit?: number; readonly triggerKey?: string },
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.marketingAgent) throw new HttpException({ code: 'MARKETING_AGENT_UNAVAILABLE' }, 503);
+      return this.marketingAgent.runMarketingIntelligence(ctx, body);
+    });
+  }
+
+  @Post('runs/recover-interrupted')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 1024 })
+  recoverInterruptedAgentRuns(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body?: { readonly staleAfterMs?: number },
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.marketingAgent) throw new HttpException({ code: 'MARKETING_AGENT_UNAVAILABLE' }, 503);
+      return this.marketingAgent.recoverInterruptedAgentRuns(ctx, body);
+    });
+  }
+
+  @Post('core-brain/recover-interrupted')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 1024 })
+  recoverInterruptedCoreBrainRuns(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body?: { readonly staleAfterMs?: number },
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
+      return this.coreBrain.recoverInterruptedRuns(ctx, body);
+    });
   }
 
   @Post('copilot/ask')
