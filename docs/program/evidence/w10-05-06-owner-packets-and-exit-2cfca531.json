@@ -1,0 +1,26 @@
+{
+  "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
+  "hostedCiRunId": 50450819797,
+  "tasks": [
+    "W10-05",
+    "W10-06"
+  ],
+  "ownerDecisionGatesTotal": 17,
+  "ownerDecisionGatesHold": 17,
+  "allPacketRefsVerifiedOnDisk": true,
+  "registerSummary": {
+    "total": 95,
+    "done": 92,
+    "blockedExternal": 3,
+    "failedRework": 0,
+    "blockedDependency": 0
+  },
+  "liveDataStreams": "0/30 (all OD-04 live packets strictly HOLD)",
+  "hostedLlm": "DISABLED (OD-06 strictly HOLD)",
+  "protectedEnvironmentsUntouched": [
+    "Commercial Stable b426fba4e8f5989462d49d9f51e4985c0748d284 (:3000, schema 070)",
+    "Operational PG16 127.0.0.1:55460/north_start_op",
+    "AI Lab :3100",
+    "Protected branch main"
+  ]
+}

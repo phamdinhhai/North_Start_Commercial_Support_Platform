@@ -1,0 +1,30 @@
+{
+  "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
+  "hostedCiRunId": 50450819797,
+  "workstream": "W08 (W08-01..W08-06)",
+  "migrations": [
+    "093_agent_workforce_schedule_and_leases",
+    "094_workflow_automation_draft",
+    "095_proposal_integrity_and_dispatch"
+  ],
+  "pg16Suites": [
+    {
+      "suite": "product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2
+    },
+    {
+      "suite": "product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2
+    }
+  ],
+  "browserAndGovernanceProof": {
+    "ag05MarketingAgentRunAndCurrencyBuckets": true,
+    "automationNlDraftDryRunSaveReload": true,
+    "workforceSchedulePauseReloadAndRecoverRuns": true,
+    "proposalApproveEditInvalidateReapproveDispatch200": true,
+    "canonicalSortedKeyStableSha256Shared": true,
+    "externalActionsGate": "O-ACTIONS strictly HOLD (synthetic/governed draft-only)"
+  }
+}

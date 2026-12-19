@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "1.0",
+  "benchmark": "W10-03_REALISTIC_WORKLOAD_LATENCY_AND_EXPLAIN",
+  "status": "PASS",
+  "startedAt": "2026-12-19T05:46:40.245Z",
+  "completedAt": "2026-12-19T05:46:46.355Z",
+  "gitSha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
+  "workingTreeDirty": true,
+  "isolatedDisposablePgPort": 55501,
+  "operationalDbTouched": false,
+  "seededCounts": {
+    "customers": 120,
+    "leads": 150,
+    "adsObservations": 120,
+    "conversationMessagesInSingleThread": 260
+  },
+  "slaThresholdsMs": {
+    "apiWarmP95MaxMs": 1000,
+    "webhookAckMaxMs": 5000
+  },
+  "endpoints": {
+    "health": {
+      "status": 200,
+      "coldMs": 34,
+      "warm": {
+        "count": 11,
+        "minMs": 1.01,
+        "p50Ms": 2.12,
+        "p95Ms": 4.52,
+        "p99Ms": 4.52,
+        "maxMs": 4.52
+      }
+    },
+    "customersList120": {
+      "status": 200,
+      "coldMs": 57.44,
+      "warm": {
+        "count": 11,
+        "minMs": 4.9,
+        "p50Ms": 5.99,
+        "p95Ms": 13.78,
+        "p99Ms": 13.78,
+        "maxMs": 13.78
+      }
+    },
+    "leadsList150": {
+      "status": 200,
+      "coldMs": 8.64,
+      "warm": {
+        "count": 11,
+        "minMs": 3.4,
+        "p50Ms": 3.83,
+        "p95Ms": 4.35,
+        "p99Ms": 4.35,
+        "maxMs": 4.35
+      }
+    },
+    "adsReporting120": {
+      "status": 200,
+      "coldMs": 8.33,
+      "warm": {
+        "count": 11,
+        "minMs": 4.72,
+        "p50Ms": 9.38,
+        "p95Ms": 13.02,
+        "p99Ms": 13.02,
+        "maxMs": 13.02
+      }
+    },
+    "adaptiveRoutes": {
+      "status": 200,
+      "coldMs": 22.78,
+      "warm": {
+        "count": 11,
+        "minMs": 2.84,
+        "p50Ms": 4.21,
+        "p95Ms": 7.68,
+        "p99Ms": 7.68,
+        "maxMs": 7.68
+      }
+    },
+    "agentOps": {
+      "status": 200,
+      "coldMs": 8.92,
+      "warm": {
+        "count": 11,
+        "minMs": 3.26,
+        "p50Ms": 3.88,
+        "p95Ms": 5.45,
+        "p99Ms": 5.45,
+        "maxMs": 5.45
+      }
+    }
+  },
+  "webhookAck": {
+    "status": 200,
+    "latencyMs": 19.94
+  },
+  "postgresExplainAnalyze": {
+    "source_receipt_260_msg_thread": {
+      "executionTimeMs": 0.102,
+      "planningTimeMs": 0.875,
+      "rootNodeType": "Limit"
+    },
+    "crm_customer_list_120": {
+      "executionTimeMs": 0.076,
+      "planningTimeMs": 0.54,
+      "rootNodeType": "Limit"
+    },
+    "lead_list_150": {
+      "executionTimeMs": 0.08,
+      "planningTimeMs": 0.735,
+      "rootNodeType": "Limit"
+    },
+    "ads_reporting_120": {
+      "executionTimeMs": 0.121,
+      "planningTimeMs": 0.809,
+      "rootNodeType": "Limit"
+    }
+  }
+}

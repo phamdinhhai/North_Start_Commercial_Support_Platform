@@ -1,0 +1,73 @@
+{
+  "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
+  "hostedCiRunId": 50450819797,
+  "workstream": "W01",
+  "pg16Suites": [
+    {
+      "suite": "product/src/infra/acquisition/w01-w02-native-parity-and-privacy.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 5,
+      "testsTotal": 5,
+      "assertions": [
+        "W01-06: fails closed at depth > 8, masks Vietnamese/English aliases & numeric PII, scrubs signed URLs, and preserves native numeric IDs",
+        "W02-17: rejects total=60, null timestamps, one-sided & drifting probes; executes server metered <=3 GET probe and enforces expiration in PG16",
+        "W02-02: projects Pancake Customer Directory into canonical PG16 crm_customer without auto-merge (I-06) or Leads (I-01) and detects provider drift",
+        "W02-08/10/11/12: acquires native stats, ICT /statistics/users, posts, and sip_call_logs with null preservation, quarantine, PII masking & 0 message count inflation",
+        "W01-03 & W01-08: meters HTTP 429 retries against adaptive_acquisition_grant and separates REPAIR_PROPOSAL_COMPLETED from DATA_GAP_RESOLVED"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "W02-17, W02-10, W02-02 & W01-06: runs Pancake calibration, resumable multi-page posts + comment bodies via HTTP controller, prevents concurrent CRM duplicates, and enforces fail-closed allowContactPii default",
+        "W03-08, W01-09 & W01-08: runs resumable Meta Async Insights into canonical PgAdsReportingStore, reconciles duplicate-key CSV with 9-decimal BigInt precision, and enforces hardened gap-repair scope checks"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/adaptive-connector-dispatch.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 3,
+      "testsTotal": 3,
+      "assertions": [
+        "dispatches Pancake 250-message resumable history through real HTTP protocol + PancakeDurableHistoryService with 0 fabricated support Leads",
+        "halts MID-RUN on exhausted request budget, exhausted byte budget, kill-switch trip, credential revocation & scope mismatch",
+        "dispatches Meta Ads campaign+insights protocol over HTTP boundary with reconciled campaign names"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/composed-adaptive-runtime.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 3,
+      "testsTotal": 3,
+      "assertions": [
+        "proves AG-01/AG-06 real NestJS HTTP adaptive routes, durable repair proposals across full app restart, independent approval & synthetic dispatch",
+        "proves AG-05 real NestJS media HTTP binary streaming (PNG/WAV/PDF), RBAC, 410 revocation, proactive TTL purge & streaming byte cap + DNS rebind block",
+        "proves AG-02/AG-03/AG-07 strict commercial intake inside PgSourceIntegrationStore, 250-msg resumable Pancake history across worker restart & latest-activity DESC Inbox chronology"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/pg-adaptive-acquisition.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 2,
+      "testsTotal": 2,
+      "assertions": [
+        "proves fencing tokens, multi-pool lease race, full restart recovery, dispatch-time credential revalidation, backpressure recovery, cancellation & terminal immutability (§3)",
+        "proves all 8 §4 revision-aware cross-route cases on PostgreSQL including equal-precedence Ads revisions, late older deliveries, deletions, explicit nulls & append-only receipts"
+      ]
+    },
+    {
+      "suite": "product/src/infra/acquisition/pg-adaptive-governance.integration.spec.ts",
+      "status": "passed",
+      "testsPassed": 1,
+      "testsTotal": 1,
+      "assertions": [
+        "enforces fail-closed live grants, missing credential denial, bounded qualification separation, concurrent budget exhaustion, kill switch & durable repair proposals"
+      ]
+    }
+  ],
+  "reverifiedAt": "2026-12-19T12:55:00+07:00",
+  "reverificationBasis": "Hosted CI 50450819797 (4/4 SUCCESS, 108/108 PG16 integration suites) + local PG16 w01-w04-runtime-extensions-and-reconciliation.integration.spec.ts on 2cfca531544d7df4b2f611d5c1bb970749dc9a0d"
+}

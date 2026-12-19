@@ -1,0 +1,45 @@
+{
+  "executable_sha": "2cfca531544d7df4b2f611d5c1bb970749dc9a0d",
+  "hostedCiRunId": 50450819797,
+  "workstream": "W07 (W07-01..W07-07)",
+  "offlineE5mMarcoSemanticRagProof": {
+    "env": {
+      "REQUIRE_LOCAL_SEMANTIC_RAG": "1",
+      "HF_HUB_OFFLINE": "1"
+    },
+    "proof": {
+      "retrievalMode": "hybrid_e5_semantic",
+      "rerankerUsed": true,
+      "status": "GROUNDED",
+      "citations": 2
+    },
+    "suite": "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts",
+    "status": "passed",
+    "testsPassed": 3
+  },
+  "holdoutAndRedTeamEval": {
+    "suites": [
+      "product/src/application/assist/w07-06-holdout-and-redteam.spec.ts",
+      "product/src/application/assist/od06-stratified-regression.spec.ts"
+    ],
+    "testsPassed": 27,
+    "testsTotal": 27,
+    "productionEvidenceSufficiencyGateEnforced": true,
+    "productionPiiRedactionEnforced": true,
+    "zeroObservedUnauthorizedActionsOrLeaks": true,
+    "hostedSpendUsd": 0,
+    "od06Status": "HOLD (offline deterministic & test-double separate from hosted qualification)"
+  },
+  "modelManagementCenterUiE2E": {
+    "connectionCreatedStatus": 201,
+    "playgroundDtoAcceptedNon400": true,
+    "playgroundFailClosedDisabledStatus": 503,
+    "playgroundFailClosedCode": "MODEL_DISABLED",
+    "screenshot": "journey-c-model-management-center.png"
+  },
+  "fourTierMemoryPg16AndUiE2E": {
+    "migration": "092_ai_memory_entry",
+    "copilotMemoryCrudAndEmptyBodyDeleteRevoke": true,
+    "abortSignalCancellationForwarded": true
+  }
+}
