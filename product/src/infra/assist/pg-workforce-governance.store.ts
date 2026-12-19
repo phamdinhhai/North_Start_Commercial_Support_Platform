@@ -11,7 +11,7 @@ import { PostgresService } from '../postgres/postgres.service';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-function stableSha256(obj: unknown): string {
+export function stableSha256(obj: unknown): string {
   const canonical = JSON.stringify(obj, (_, v) => {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       return Object.fromEntries(Object.keys(v as Record<string, unknown>).sort().map((k) => [k, (v as Record<string, unknown>)[k]]));

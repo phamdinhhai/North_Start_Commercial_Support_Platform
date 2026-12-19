@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { stableSha256 } from './pg-workforce-governance.store';
 import type { AuthRole } from '../../ports/auth';
 import {
   DurableAgentRuntimeError,
@@ -261,9 +262,7 @@ export class PgDurableAgentRuntimeStore implements DurableAgentRuntimeStore {
       }
       let row = updated.rows[0];
       if (input.nextStatus === 'approved') {
-        const hash = createHash('sha256')
-          .update(JSON.stringify({ title: String(row.title), rationale: String(row.rationale), payload: row.payload_json ?? {} }))
-          .digest('hex');
+        const hash = stableSha256({ title: String(row.title), rationale: String(row.rationale), payload: row.payload_json ?? {} });
         const sealed = await tx.query<AgentProposalRow>(
           `UPDATE agent_action_proposal
               SET payload_sha256 = $3, approved_payload_sha256 = $3
