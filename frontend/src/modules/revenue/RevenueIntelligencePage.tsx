@@ -86,12 +86,10 @@ export function RevenueIntelligencePage() {
   return (
     <div className="space-y-6" data-testid="revenue-intelligence-page">
       <PageTitle
-        eyebrow="Thông tin thương mại & Đối soát doanh thu"
         title="Đối soát Doanh thu & Phân bổ kênh"
-        description="Đối soát doanh thu theo từng đơn vị tiền tệ (không cộng gộp đa tiền tệ), phân bổ đa mô hình Last-Touch vs First-Touch và phễu rò rỉ thương mại."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-lg border bg-card p-1" role="group" aria-label="Khung thời gian phân tích doanh thu">
+            <div className="flex rounded-lg border bg-card p-0.5" role="group" aria-label="Khung thời gian phân tích doanh thu">
               {WINDOW_OPTIONS.map(([key, label]) => (
                 <Button
                   key={key}
@@ -114,22 +112,26 @@ export function RevenueIntelligencePage() {
         }
       />
 
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/50 p-3.5 text-xs text-teal-950"
+      <details
+        className="rounded-[10px] border border-[#BCE3CE] bg-[#E4F4EC]/50 px-3.5 py-2.5 text-xs text-[#136342]"
         data-testid="revenue-disclosure-banner"
       >
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-teal-700" />
-          <p className="leading-5">
-            <strong>Nguyên tắc minh bạch:</strong> Độ đầy đủ dữ liệu: <strong>{completeness}</strong> · Quy tắc tính doanh thu:{' '}
-            <strong>{revenueRuleLabel}</strong>. Các đơn hàng và thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>;{' '}
-            kết quả <em>Thắng (Won)</em> do nhân sự ghi nhận không tự động trở thành doanh thu đã xác minh.
-          </p>
-        </div>
-        {data?.generatedAt && (
-          <Badge variant="outline">Cập nhật: {formatDateTimeVi(data.generatedAt)}</Badge>
-        )}
-      </div>
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 select-none">
+          <span className="flex items-center gap-2 font-medium">
+            <ShieldCheck className="size-4 shrink-0 text-[#146760]" aria-hidden="true" />
+            <span>
+              Minh bạch: Độ đầy đủ <strong>{completeness}</strong> · {revenueRuleLabel}
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            {data?.generatedAt && <Badge variant="outline">Cập nhật: {formatDateTimeVi(data.generatedAt)}</Badge>}
+            <span className="text-[11px] underline">Chi tiết quy tắc</span>
+          </span>
+        </summary>
+        <p className="mt-2 border-t border-[#BCE3CE]/80 pt-2 leading-5 text-[#18273A]">
+          Các đơn hàng và thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>; kết quả <em>Thắng (Won)</em> do nhân sự ghi nhận không tự động trở thành doanh thu đã xác minh.
+        </p>
+      </details>
 
       <ErrorNotice message={error} />
       <div aria-live="polite" aria-atomic="true">

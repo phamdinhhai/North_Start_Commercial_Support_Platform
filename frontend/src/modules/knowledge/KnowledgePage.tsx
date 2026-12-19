@@ -309,7 +309,6 @@ export function KnowledgePage() {
     <div className="space-y-4" data-testid="knowledge-page">
       <PageHeader
         title="Kho tri thức"
-        description="Tài liệu đã duyệt, phiên bản và nguồn trích dẫn được kiểm soát cho AI."
         actions={
           canManage && (
             <Button type="button" size="sm" className="h-9 text-xs" onClick={() => { setEditing(true); setParams({}); }} data-testid="knowledge-add-btn">
@@ -415,47 +414,52 @@ export function KnowledgePage() {
             </div>
           </aside>
 
-          <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-xs lg:col-span-8" aria-label="Chi tiết tài liệu">
-            {editing || (!activeId && canManage) ? (
+          <section className="min-w-0 rounded-[10px] border border-border bg-card p-5 shadow-[0_1px_2px_rgb(15_36_67/0.04)] lg:col-span-8" aria-label="Chi tiết tài liệu">
+            {editing ? (
               <Editor
                 key={(doc?.documentId ?? 'new') + ':' + editorEpoch}
                 document={id ? doc : undefined}
                 isSyntheticMode={isSyntheticMode}
                 onSaved={saved}
-                onCancel={activeId ? () => setEditing(false) : undefined}
+                onCancel={() => setEditing(false)}
               />
-            ) : detail.isPending ? (
+            ) : detail.isPending && activeId ? (
               <p role="status" className="text-sm text-muted-foreground">Đang tải chi tiết tài liệu…</p>
             ) : detail.isError ? (
               <ErrorMessage error={detail.error} retry={() => void detail.refetch()} />
             ) : doc ? (
-              <div className="space-y-6">
-                <KnowledgeReaderPanel
-                  doc={doc}
-                  categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
-                  usage={resolveUsageStatusBadge(doc)}
-                  expired={expired}
-                  canManage={canManage}
-                  canEditDoc={canEditDoc}
-                  approvePending={approve.isPending}
-                  approveError={approve.error ? errorMessage(approve.error) : undefined}
-                  readerTab={readerTab}
-                  revisions={revisions.data?.revisions ?? []}
-                  revisionsLoading={revisions.isPending}
-                  activeRevisionId={revision}
-                  onTabChange={setReaderTab}
-                  onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
-                  approveLabel="Phê duyệt tài liệu"
-                  onEdit={() => setEditing(true)}
-                />
-                {canEditDoc && (
-                  <div className="border-t border-border pt-4">
-                    <Editor key={doc.documentId + ':inline:' + doc.currentRevisionNumber + ':' + editorEpoch} document={doc} isSyntheticMode={isSyntheticMode} onSaved={saved} />
-                  </div>
-                )}
-              </div>
+              <KnowledgeReaderPanel
+                doc={doc}
+                categoryLabel={CATEGORY_LABELS[doc.category as KnowledgeCategory] ?? doc.category ?? 'Tài liệu chung'}
+                usage={resolveUsageStatusBadge(doc)}
+                expired={expired}
+                canManage={canManage}
+                canEditDoc={canEditDoc}
+                approvePending={approve.isPending}
+                approveError={approve.error ? errorMessage(approve.error) : undefined}
+                readerTab={readerTab}
+                revisions={revisions.data?.revisions ?? []}
+                revisionsLoading={revisions.isPending}
+                activeRevisionId={revision}
+                onTabChange={setReaderTab}
+                onApprove={() => approve.mutate({ documentId: doc.documentId, expectedRevision: doc.currentRevisionNumber })}
+                approveLabel="Phê duyệt tài liệu"
+                onEdit={() => setEditing(true)}
+              />
             ) : (
-              <p className="text-sm text-muted-foreground">Chọn một tài liệu bên trái để đọc nội dung.</p>
+              <div className="grid min-h-72 place-items-center py-8 text-center">
+                <div className="max-w-sm space-y-3">
+                  <p className="text-base font-semibold text-[#18273A]">Thư viện tri thức chưa có tài liệu</p>
+                  <p className="text-xs text-[#52657A]">
+                    Lưu kịch bản tư vấn, bảng giá, FAQ và chính sách đã duyệt để đội ngũ tra cứu nhanh và AI trích dẫn có căn cứ.
+                  </p>
+                  {canManage && (
+                    <Button type="button" size="sm" onClick={() => { setEditing(true); setParams({}); }}>
+                      <Plus className="mr-1.5 size-4" aria-hidden="true" /> Thêm tài liệu đầu tiên
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
           </section>
         </div>

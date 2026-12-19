@@ -107,7 +107,7 @@ export function InboxConversationQueue({
 
   return (
     <section
-      className="flex h-full min-h-0 flex-col rounded-xl border border-border bg-card p-3 shadow-xs"
+      className="flex h-full min-h-0 flex-col bg-card p-3"
       aria-label="Danh sách hội thoại"
       data-testid="inbox-conversation-queue"
     >

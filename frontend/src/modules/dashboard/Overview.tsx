@@ -231,8 +231,12 @@ export function Overview() {
       <PageHeader
         className="min-w-0"
         title="Tổng quan kinh doanh"
-        description={`Xin chào ${greetingName} · Tổng quan ${windowLabel} (${classification === 'real' ? 'Dữ liệu vận hành' : 'Không gian minh họa'})`}
-        meta={isAcceptanceWorkspace ? <StatusChip label="Không gian nghiệm thu" tone="warning" /> : undefined}
+        meta={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusChip label={`${greetingName} · ${windowLabel}`} tone="neutral" />
+            {isAcceptanceWorkspace && <StatusChip label="Không gian nghiệm thu" tone="warning" />}
+          </div>
+        }
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
             <div className="flex max-w-full flex-wrap rounded-lg border border-border bg-card p-0.5" role="group" aria-label="Khung thời gian tổng hợp">

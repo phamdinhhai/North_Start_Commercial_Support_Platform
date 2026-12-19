@@ -324,7 +324,6 @@ export function IntegrationsPage() {
             </div>
           ) : (
             <div className="space-y-4">
-              <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
               <ConnectionsOverviewList
                 connections={connectionList}
                 streams={syncReport?.items}
@@ -333,6 +332,7 @@ export function IntegrationsPage() {
                 onRefresh={() => setRevision(v => v + 1)}
                 onAddRoute={(providerId, connectorId) => openNewConnection({ providerId, connectorId })}
               />
+              <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
             </div>
           )}
         </section>

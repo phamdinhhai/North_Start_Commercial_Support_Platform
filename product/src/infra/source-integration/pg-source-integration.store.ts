@@ -633,14 +633,18 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         }
       }
       if (avatarRefs.size > 0 || avatarUrls.size > 0 || attRefs.size > 0) {
+        const allowLazyFetch = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
         const allRefs = [...avatarRefs, ...attRefs];
         const mediaRows = await this.db.query<{
           asset_id: string;
           domain: string;
+          has_cached_bytes: boolean;
           source_object_ref: string;
           source_url: string | null;
         }>(
-          `SELECT asset_id::text, domain, source_object_ref, source_url
+          `SELECT asset_id::text, domain,
+                  (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes,
+                  source_object_ref, source_url
              FROM media_asset_record
             WHERE workspace_id = $1
               AND provider = 'pancake'
@@ -653,6 +657,9 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         const avatarByUrl = new Map<string, string>();
         const attByRef = new Map<string, string>();
         for (const mr of mediaRows.rows) {
+          // UX-QA-01 & O-MEDIA HOLD: only expose /v1/media/:id/stream when bytes are cached or lazy-fetch is explicitly enabled,
+          // preventing unintended 404 console errors for reference_only assets while preserving cached 200 streaming.
+          if (!mr.has_cached_bytes && !allowLazyFetch) continue;
           const streamUrl = `/v1/media/${mr.asset_id}/stream`;
           if (mr.domain === 'avatar') {
             avatarByRef.set(mr.source_object_ref, streamUrl);

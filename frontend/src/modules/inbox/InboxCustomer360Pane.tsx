@@ -67,7 +67,7 @@ export function InboxCustomer360Pane({
 
   return (
     <aside
-      className="flex h-full min-h-0 flex-col rounded-xl border border-border bg-card shadow-xs"
+      className="flex h-full min-h-0 flex-col bg-card"
       aria-label="Khách hàng 360"
       data-testid="inbox-customer-360-pane"
     >

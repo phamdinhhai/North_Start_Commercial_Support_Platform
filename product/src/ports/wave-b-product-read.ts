@@ -84,6 +84,8 @@ export interface CustomerTimelineView {
   readonly conversations: readonly {
     readonly conversationId: string;
     readonly pageId: string | null;
+    readonly pageName?: string | null;
+    readonly pagePlatform?: string | null;
     readonly lastActivityAt: string;
     readonly messageCount: number;
   }[];

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ContactRound, ExternalLink, Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, ShoppingCart, Unlink2 } from 'lucide-react';
+import { Link2, Plus, RefreshCcw, RefreshCw, Repeat, Search, ShoppingCart, Unlink2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
-import { CompactToolbar, DisclosureSection, PageHeader, PermissionRecoveryNotice, StatusChip } from '@/design-system/components';
+import { DisclosureSection, PageHeader, PermissionRecoveryNotice, StatusChip } from '@/design-system/components';
 import { formatLeadStatus, formatShortCode, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
+import { CustomerAvatar } from '../inbox/InboxCustomerAvatar';
 import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
 import type { CrmCustomerLinkedLead, CrmCustomerRecord, CrmDealRecord, CrmRepeatPurchaseResult } from '@/api/crm-types';
 import { buildCreateCustomerPayload, buildCustomerLeadLinkPayload, resolveCustomerDirectoryCapabilities } from './crm-payload-contracts';
@@ -73,9 +74,19 @@ export function CustomerDirectoryPage() {
   const deals = useRemote<{ items?: CrmDealRecord[] }>(canBrowse ? '/v1/crm/deals' : null, revision);
 
   const items = canBrowse ? (customers.data?.items ?? customers.data?.customers ?? []) : [];
+  const listMatchedCustomer = activeCustomerId ? items.find(c => resolveCustomerId(c) === activeCustomerId) ?? null : null;
+  const directCustomer = useRemote<{ customer?: CrmCustomerRecord } & Partial<CrmCustomerRecord>>(
+    canBrowse && activeCustomerId && !listMatchedCustomer
+      ? `/v1/crm/customers/${encodeURIComponent(activeCustomerId)}`
+      : null,
+    revision,
+  );
+  const resolvedDirect = directCustomer.data
+    ? (directCustomer.data.customer ?? (resolveCustomerId(directCustomer.data as CrmCustomerRecord) ? (directCustomer.data as CrmCustomerRecord) : null))
+    : null;
   const leadById = useMemo(() => new Map((leads.data?.items ?? []).map(l => [l.leadId, l])), [leads.data?.items]);
   const allDeals = deals.data?.items ?? [];
-  const activeCustomer = activeCustomerId ? items.find(c => resolveCustomerId(c) === activeCustomerId) ?? null : null;
+  const activeCustomer = listMatchedCustomer ?? resolvedDirect;
 
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -140,24 +151,18 @@ export function CustomerDirectoryPage() {
     <div className="space-y-4" data-testid="customer-directory-page">
       {!activeCustomer && (
         <PageHeader
-          eyebrow={isSales ? 'Hồ sơ khách hàng · Phạm vi của tôi' : 'Hồ sơ khách hàng'}
           title={isSales ? 'Khách hàng của tôi' : 'Khách hàng 360'}
-          description={
-            isSales
-              ? 'Danh sách khách hàng do bạn tạo hoặc gắn với hồ sơ Lead trong phạm vi phụ trách. Liên kết định danh toàn tổ chức do Quản lý xác nhận.'
-              : 'Danh bạ khách hàng đa kênh tách biệt với từng hồ sơ cơ hội. Mọi liên kết đều do nhân sự xác nhận kèm lý do và có thể hoàn tác.'
-          }
           meta={isSales ? <StatusChip label="Phạm vi của tôi" tone="info" /> : undefined}
           actions={
             <div className="flex flex-wrap gap-2">
+              {canBrowse && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)} aria-label="Làm mới danh bạ khách hàng">
+                  <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Làm mới
+                </Button>
+              )}
               {canCreateCustomer && (
                 <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }} data-testid="create-customer-btn">
                   <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
-                </Button>
-              )}
-              {canBrowse && (
-                <Button type="button" size="sm" variant="outline" onClick={() => setRevision(v => v + 1)} aria-label="Làm mới danh bạ khách hàng">
-                  <RefreshCw className="size-4" aria-hidden="true" />
                 </Button>
               )}
             </div>
@@ -190,176 +195,179 @@ export function CustomerDirectoryPage() {
         />
       ) : (
         <>
-          <CompactToolbar ariaLabel="Tìm kiếm khách hàng">
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                aria-label={isSales ? 'Tìm Khách hàng của tôi' : 'Tìm Khách hàng 360'}
-                placeholder="Tìm theo tên, SĐT, email…"
-                className="h-9 pl-9"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-              />
-            </div>
-            <p className="text-xs font-medium text-muted-foreground">
-              {customers.loading ? 'Đang tải…' : `${items.length} hồ sơ ${isSales ? 'trong phạm vi của tôi' : 'Khách hàng 360'}`}
-            </p>
-          </CompactToolbar>
-
-          {!customers.loading && items.length === 0 ? (
-            <EmptyState title={isSales ? 'Chưa có hồ sơ trong Khách hàng của tôi' : 'Chưa có hồ sơ Khách hàng 360'}>
-              <p className="mb-3">
-                {isSales
-                  ? 'Các khách hàng do bạn tạo mới hoặc gắn với hồ sơ Lead bạn phụ trách sẽ hiển thị tại đây.'
-                  : 'Tạo hồ sơ khách hàng đa kênh và liên kết thủ công với các hồ sơ Lead liên quan.'}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {canCreateCustomer && (
-                  <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }}>
-                    <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
-                  </Button>
-                )}
-                <Button size="sm" variant="outline" render={<Link to="/leads" />}>Mở Khách tiềm năng</Button>
+          <section className="overflow-hidden rounded-[10px] border border-border bg-card shadow-[0_1px_2px_rgb(15_36_67/0.04)]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E8EDF3] px-4 py-3">
+              <div className="relative w-full sm:w-96">
+                <Search className="absolute left-3 top-2.5 size-4 text-[#52657A]" aria-hidden="true" />
+                <Input
+                  aria-label={isSales ? 'Tìm Khách hàng của tôi' : 'Tìm Khách hàng 360'}
+                  placeholder="Tìm theo tên, kênh, SĐT, email…"
+                  className="h-9 pl-9"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
               </div>
-            </EmptyState>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {items.map(customer => {
-                const customerId = resolveCustomerId(customer);
-                const rawLinked: readonly CrmCustomerLinkedLead[] =
-                  customer.linkedLeads ?? (customer.linkedLeadIds ?? []).map(id => ({ leadId: id }));
-                const linkedLeads: readonly CrmCustomerLinkedLead[] = rawLinked.map(entry => {
-                  const matched = leadById.get(entry.leadId);
-                  return { ...entry, displayName: entry.displayName ?? matched?.displayName, status: entry.status ?? matched?.status };
-                });
-                const linkedIdSet = new Set(linkedLeads.map(l => l.leadId));
-                const customerDeals = allDeals.filter(d => d.customerId === customerId || linkedIdSet.has(d.leadId));
-                const isRepeat =
-                  customerDeals.some(d => d.episodeKind === 'repeat_purchase' || d.episodeKind === 'renewal') ||
-                  customerDeals.length > 1 || linkedLeads.length > 1;
-                const openContext =
-                  customer.notes?.trim() ||
-                  linkedLeads.map(l => leadById.get(l.leadId)?.currentContext).find((c): c is string => typeof c === 'string' && c.trim().length > 0) ||
-                  '';
-                const contactPoints = customer.contactPoints ?? [];
+              <p className="text-xs font-medium text-[#52657A]">
+                {customers.loading ? 'Đang tải…' : `${items.length} hồ sơ · Không tự gộp danh tính`}
+              </p>
+            </div>
 
-                return (
-                  <Card key={customerId} data-testid={`customer-card-${customerId}`}>
-                    <CardHeader className="flex-row flex-wrap items-start justify-between gap-2 pb-3">
-                      <div className="min-w-0">
-                        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                          <ContactRound className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                          <span className="truncate">{customer.displayName}</span>
-                          {isRepeat && (
-                            <Badge variant="secondary" className="gap-1 text-[11px] font-medium">
-                              <Repeat className="size-3" aria-hidden="true" /> Tái mua / Nhiều cơ hội
-                            </Badge>
-                          )}
-                        </CardTitle>
-                        <p className="mt-0.5 font-mono text-xs text-muted-foreground">{formatShortCode(customerId)}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Button type="button" size="sm" onClick={() => setActiveCustomerId(customerId)} data-testid={`open-customer-360-btn-${customerId}`}>
-                          Hồ sơ 360
-                        </Button>
-                        {canUseW1Commerce && (
-                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
-                            <ShoppingCart className="mr-1.5 size-3.5" aria-hidden="true" /> Đơn hàng & Báo giá
-                          </Button>
-                        )}
-                        {canCreateRepeatEpisode && (
-                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
-                            <RefreshCcw className="mr-1.5 size-3.5" aria-hidden="true" /> Tái mua / Gia hạn
-                          </Button>
-                        )}
-                        {canManageLinks && (
-                          <Button type="button" size="sm" variant="outline" onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }} data-testid={`link-lead-btn-${customerId}`}>
-                            <Link2 className="mr-1.5 size-3.5" aria-hidden="true" /> Liên kết Lead
-                          </Button>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent className="space-y-3 text-sm">
-                      <div className="space-y-1.5">
-                        <p className="text-xs font-medium text-muted-foreground">Kênh liên hệ</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {customer.phone && <Badge variant="outline">SĐT: {customer.phone}</Badge>}
-                          {customer.email && <Badge variant="outline">Email: {customer.email}</Badge>}
-                          {contactPoints.map((cp, idx) => (
-                            <CopyableContactChip
-                              key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`}
-                              kind={cp.kind}
-                              value={cp.maskedValue ?? cp.value ?? ''}
-                            />
-                          ))}
-                          {(customer.channels ?? []).map((ch, idx) => (
-                            <Badge key={`${ch.channel}-${ch.handle}-${idx}`} variant="secondary">{ch.channel}: {ch.handle}</Badge>
-                          ))}
-                          {!customer.phone && !customer.email && !contactPoints.length && !(customer.channels?.length) && (
-                            <span className="text-xs text-muted-foreground">{formatUnavailableState('no_records')}</span>
-                          )}
-                        </div>
-                      </div>
+            {!customers.loading && items.length === 0 ? (
+              <div className="p-6">
+                <EmptyState title={isSales ? 'Chưa có hồ sơ trong Khách hàng của tôi' : 'Chưa có hồ sơ Khách hàng 360'}>
+                  <p className="mb-3">
+                    {isSales
+                      ? 'Các khách hàng do bạn tạo mới hoặc gắn với hồ sơ Lead bạn phụ trách sẽ hiển thị tại đây.'
+                      : 'Tạo hồ sơ khách hàng đa kênh và liên kết thủ công với các hồ sơ Lead liên quan.'}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {canCreateCustomer && (
+                      <Button type="button" size="sm" onClick={() => { setError(''); setCreateOpen(true); }}>
+                        <Plus className="mr-1.5 size-4" aria-hidden="true" /> Tạo Khách hàng 360
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" render={<Link to="/leads" />}>Mở Khách tiềm năng</Button>
+                  </div>
+                </EmptyState>
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Khách hàng</TableHead>
+                    <TableHead>Kênh & liên hệ</TableHead>
+                    <TableHead>Lead & Cơ hội</TableHead>
+                    <TableHead className="text-right">Thao tác</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map(customer => {
+                    const customerId = resolveCustomerId(customer);
+                    const rawLinked: readonly CrmCustomerLinkedLead[] =
+                      customer.linkedLeads ?? (customer.linkedLeadIds ?? []).map(id => ({ leadId: id }));
+                    const linkedLeads: readonly CrmCustomerLinkedLead[] = rawLinked.map(entry => {
+                      const matched = leadById.get(entry.leadId);
+                      return { ...entry, displayName: entry.displayName ?? matched?.displayName, status: entry.status ?? matched?.status };
+                    });
+                    const linkedIdSet = new Set(linkedLeads.map(l => l.leadId));
+                    const customerDeals = allDeals.filter(d => d.customerId === customerId || linkedIdSet.has(d.leadId));
+                    const isRepeat =
+                      customerDeals.some(d => d.episodeKind === 'repeat_purchase' || d.episodeKind === 'renewal') ||
+                      customerDeals.length > 1 || linkedLeads.length > 1;
+                    const contactPoints = customer.contactPoints ?? [];
 
-                      {openContext && (
-                        <p className="line-clamp-2 rounded-md bg-muted/35 px-2.5 py-1.5 text-xs text-muted-foreground">
-                          Ngữ cảnh mở: <span className="text-foreground">{openContext}</span>
-                        </p>
-                      )}
-
-                      <div className="border-t border-border/70 pt-3">
-                        <p className="text-xs font-medium text-muted-foreground">
-                          Lead đã liên kết ({linkedLeads.length}) · Cơ hội liên quan ({customerDeals.length})
-                        </p>
-                        {linkedLeads.length > 0 ? (
-                          <ul className="mt-2 space-y-1.5">
-                            {linkedLeads.map(lead => {
-                              const leadStatus = lead.status ? formatLeadStatus(lead.status) : null;
-                              return (
-                                <li key={lead.leadId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 px-3 py-2 text-xs">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-                                      {lead.displayName ?? formatShortCode(lead.leadId)} <ExternalLink className="size-3" aria-hidden="true" />
+                    return (
+                      <TableRow key={customerId} data-testid={`customer-card-${customerId}`}>
+                        <TableCell className="whitespace-normal">
+                          <div className="flex items-center gap-2.5">
+                            <CustomerAvatar name={customer.displayName} avatarUrl={customer.avatarUrl} seed={customerId} size="sm" />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveCustomerId(customerId)}
+                                  className="max-w-[220px] truncate text-left font-semibold text-[#18273A] hover:text-[#285BD1] hover:underline"
+                                >
+                                  {customer.displayName}
+                                </button>
+                                {isRepeat && (
+                                  <Badge variant="secondary" className="gap-1 text-[10px] font-semibold">
+                                    <Repeat className="size-2.5" aria-hidden="true" /> Tái mua
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="font-mono text-[11px] text-[#52657A]">{formatShortCode(customerId)}</p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          <div className="flex flex-wrap gap-1">
+                            {customer.phone && <Badge variant="outline" className="text-[11px]">{customer.phone}</Badge>}
+                            {customer.email && <Badge variant="outline" className="text-[11px]">{customer.email}</Badge>}
+                            {contactPoints.slice(0, 2).map((cp, idx) => (
+                              <CopyableContactChip
+                                key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`}
+                                kind={cp.kind}
+                                value={cp.maskedValue ?? cp.value ?? ''}
+                              />
+                            ))}
+                            {(customer.channels ?? []).slice(0, 2).map((ch, idx) => (
+                              <StatusChip key={`${ch.channel}-${ch.handle}-${idx}`} label={`${ch.channel}: ${ch.handle}`} tone="info" />
+                            ))}
+                            {!customer.phone && !customer.email && !contactPoints.length && !(customer.channels?.length) && (
+                              <span className="text-xs text-[#52657A]">{formatUnavailableState('no_records')}</span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          {linkedLeads.length > 0 || customerDeals.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {linkedLeads.map(lead => {
+                                const leadStatus = lead.status ? formatLeadStatus(lead.status) : null;
+                                return (
+                                  <span key={lead.leadId} className="inline-flex items-center gap-1 rounded-md border border-border bg-[#F4F7FB] px-2 py-0.5 text-xs">
+                                    <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="font-medium text-[#285BD1] hover:underline">
+                                      {lead.displayName ?? formatShortCode(lead.leadId)}
                                     </Link>
                                     {leadStatus && <StatusChip label={leadStatus.label} tone={leadStatus.tone} />}
-                                  </div>
-                                  {canManageLinks && (
-                                    <Button
-                                      type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs"
-                                      onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }}
-                                      data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`}
-                                    >
-                                      <Unlink2 className="mr-1 size-3" aria-hidden="true" /> Gỡ liên kết
-                                    </Button>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        ) : (
-                          <p className="mt-1 text-xs text-muted-foreground">Chưa có Lead được liên kết. Hệ thống không tự động gộp hồ sơ.</p>
-                        )}
-                        {customerDeals.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {customerDeals.slice(0, 3).map(deal => (
-                              <Link
-                                key={deal.id ?? deal.dealId ?? `${deal.leadId}-${deal.stageKey}`}
-                                to={`/leads/${encodeURIComponent(deal.leadId)}/show`}
-                                className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/25 px-2 py-1 text-xs hover:border-primary"
-                              >
-                                <span className="max-w-[160px] truncate font-medium text-foreground">{deal.title}</span>
-                                <span className="text-muted-foreground">· {formatStageLabel(deal.stageKey)}</span>
-                              </Link>
-                            ))}
+                                    {canManageLinks && (
+                                      <button
+                                        type="button"
+                                        title="Gỡ liên kết Lead"
+                                        onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }}
+                                        data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`}
+                                        className="ml-0.5 text-[#52657A] hover:text-[#A52B28]"
+                                      >
+                                        <Unlink2 className="size-3" aria-hidden="true" />
+                                      </button>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                              {customerDeals.slice(0, 2).map(deal => (
+                                <Link
+                                  key={deal.id ?? deal.dealId ?? `${deal.leadId}-${deal.stageKey}`}
+                                  to={`/leads/${encodeURIComponent(deal.leadId)}/show`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs hover:border-[#285BD1]"
+                                >
+                                  <span className="max-w-[120px] truncate font-medium text-[#18273A]">{deal.title}</span>
+                                  <span className="text-[#52657A]">· {formatStageLabel(deal.stageKey)}</span>
+                                </Link>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#52657A]">Chưa liên kết</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <Button type="button" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setActiveCustomerId(customerId)} data-testid={`open-customer-360-btn-${customerId}`}>
+                              Hồ sơ 360
+                            </Button>
+                            {canUseW1Commerce && (
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Đơn hàng & Báo giá" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
+                                <ShoppingCart className="size-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {canCreateRepeatEpisode && (
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Tái mua / Gia hạn" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
+                                <RefreshCcw className="size-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
+                            {canManageLinks && (
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Liên kết Lead" onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }} data-testid={`link-lead-btn-${customerId}`}>
+                                <Link2 className="size-3.5" aria-hidden="true" />
+                              </Button>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </section>
 
           {canManageLinks && (
             <>

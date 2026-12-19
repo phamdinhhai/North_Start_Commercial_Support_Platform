@@ -104,9 +104,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Quản trị"
         title="Cài đặt không gian làm việc"
-        description="Quản lý thông tin không gian làm việc, phân quyền nhân sự, cấu hình quy trình bán hàng và chẩn đoán phiên đăng nhập."
         meta={<StatusChip label={roleText} tone={roleBadgeTone(session.context?.role)} />}
       />
 

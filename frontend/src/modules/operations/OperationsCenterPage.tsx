@@ -17,9 +17,7 @@ export function OperationsCenterPage() {
   return (
     <div data-testid="operations-center-page">
       <PageTitle
-        eyebrow="Trung tâm điều hành · Admin & Manager"
         title="Điều hành & SLA"
-        description="Giám sát đề xuất phân bổ khách tiềm năng, cấu hình múi giờ và giờ làm việc SLA, và quản lý quy tắc cảnh báo nội bộ có kiểm soát."
       />
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">

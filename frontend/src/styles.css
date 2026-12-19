@@ -48,52 +48,70 @@
 
 :root {
   --radius: 0.625rem;
-  --background: #f5f7fb;
-  --foreground: #17233b;
+  /* North Start UX Excellence semantic palette (03-DESIGN-SYSTEM-AND-CONTENT.md) */
+  --background: #eff3f7;
+  --surface-subtle: #f4f7fb;
+  --foreground: #18273a;
   --card: #ffffff;
-  --card-foreground: #17233b;
+  --card-foreground: #18273a;
   --popover: #ffffff;
-  --popover-foreground: #17233b;
-  --primary: #2457d6;
+  --popover-foreground: #18273a;
+  --primary: #285bd1;
   --primary-foreground: #ffffff;
-  --secondary: #eef3fe;
-  --secondary-foreground: #1d42a6;
-  --muted: #f1f5f9;
-  --muted-foreground: #52627a;
-  --accent: #eef4ff;
-  --accent-foreground: #1d42a6;
-  --destructive: #b91c1c;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #2457d6;
-  --intelligence: #0d9488;
-  --intelligence-soft: #ecfdf5;
-  --success: #15803d;
-  --warning: #b45309;
-  --danger: #b91c1c;
-  --chart-1: #2457d6;
-  --chart-2: #0d9488;
-  --chart-3: #6366f1;
-  --chart-4: #d97706;
-  --chart-5: #0f766e;
-  --sidebar: var(--card);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-  --avatar-0: oklch(0.85 0.08 240);
-  --avatar-1: oklch(0.88 0.1 340);
-  --avatar-2: oklch(0.85 0.07 180);
-  --avatar-3: oklch(0.9 0.09 40);
-  --avatar-4: oklch(0.87 0.08 300);
-  --avatar-5: oklch(0.85 0.08 150);
-  --avatar-6: oklch(0.87 0.08 200);
-  --avatar-7: oklch(0.88 0.09 10);
-  --avatar-8: oklch(0.92 0.08 80);
-  --avatar-9: oklch(0.86 0.09 270);
+  --secondary: #e7efff;
+  --secondary-foreground: #244fa8;
+  --muted: #f0f4f8;
+  --muted-foreground: #52657a;
+  --accent: #e7efff;
+  --accent-foreground: #244fa8;
+  --destructive: #a52b28;
+  --border: #dce4ed;
+  --input: #ccd8e5;
+  --ring: #285bd1;
+  /* Semantic status & analytical accents */
+  --intelligence: #146760;
+  --intelligence-soft: #dcf2f0;
+  --success: #136342;
+  --success-soft: #e4f4ec;
+  --warning: #8a4d08;
+  --warning-soft: #fff0d6;
+  --danger: #a52b28;
+  --danger-soft: #fde9e7;
+  --info: #244fa8;
+  --info-soft: #e7efff;
+  --analysis: #6342a4;
+  --analysis-soft: #eee8fb;
+  /* Chart series */
+  --chart-1: #3268d7;
+  --chart-2: #168c82;
+  --chart-3: #8258c7;
+  --chart-4: #dd942d;
+  --chart-5: #146760;
+  /* Anchored deep navy navigation rail */
+  --sidebar: #162a43;
+  --sidebar-foreground: #c7d6e5;
+  --sidebar-primary: #2c66db;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #315277;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #243b57;
+  --sidebar-ring: #6eabff;
+  /* Legacy PDX token aliases retained for backwards compatibility */
+  --pdx-primary-legacy: #2457d6;
+  --pdx-ink-legacy: #17233b;
+  --pdx-canvas-legacy: #f5f7fb;
+  --pdx-border-legacy: #e2e8f0;
+  --pdx-intel-legacy: #0d9488;
+  --avatar-0: #d9e9fc;
+  --avatar-1: #f4dbeb;
+  --avatar-2: #d4eee7;
+  --avatar-3: #f9e4bf;
+  --avatar-4: #e9e2fb;
+  --avatar-5: #daf0e2;
+  --avatar-6: #d8eef8;
+  --avatar-7: #fde2df;
+  --avatar-8: #f5eccb;
+  --avatar-9: #e2e8fa;
 }
 
 .dark {

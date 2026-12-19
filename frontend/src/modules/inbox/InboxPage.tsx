@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Clock, Database, LockKeyhole, MessageCircle, RefreshCw } from 'lucide-react';
+import { Clock, Database, LockKeyhole, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,29 +58,24 @@ export function InboxPage() {
   }
 
   return (
-    <div className="space-y-3" data-testid="inbox-page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="inbox-page">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <MessageCircle className="size-3.5" /> Liên tục hội thoại <ChevronRight className="size-3" /> Hộp thư
-            </div>
-            <h1 className="text-xl font-semibold tracking-tight text-[#17233B]">Hộp thư đa kênh</h1>
-          </div>
-          <div className="flex flex-wrap gap-1.5 rounded-xl border bg-muted/30 p-1">
-            <Button size="sm" className="h-7 text-xs" data-testid="inbox-conversations" aria-pressed={mode === 'native'} variant={mode === 'native' ? 'default' : 'ghost'} onClick={() => changeMode('native')}>
-              <Database className="mr-1.5 size-3.5" />Hội thoại
+          <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em] text-[#18273A]">Hộp thư đa kênh</h1>
+          <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-card p-0.5 shadow-2xs">
+            <Button size="sm" className="h-7 rounded-md px-2.5 text-xs" data-testid="inbox-conversations" aria-pressed={mode === 'native'} variant={mode === 'native' ? 'default' : 'ghost'} onClick={() => changeMode('native')}>
+              <Database className="mr-1.5 size-3.5" aria-hidden="true" />Hội thoại
             </Button>
-            <Button size="sm" className="h-7 text-xs" aria-pressed={mode === 'attention'} variant={mode === 'attention' ? 'default' : 'ghost'} onClick={() => changeMode('attention')}>
-              <Clock className="mr-1.5 size-3.5" />Theo dõi phản hồi
+            <Button size="sm" className="h-7 rounded-md px-2.5 text-xs" aria-pressed={mode === 'attention'} variant={mode === 'attention' ? 'default' : 'ghost'} onClick={() => changeMode('attention')}>
+              <Clock className="mr-1.5 size-3.5" aria-hidden="true" />Theo dõi phản hồi
             </Button>
-            <Button size="sm" className="h-7 text-xs" aria-pressed={mode === 'evidence'} disabled={session.sourceIntegration === false} variant={mode === 'evidence' ? 'default' : 'ghost'} onClick={() => changeMode('evidence')}>
-              <Database className="mr-1.5 size-3.5" />Bằng chứng theo Lead
+            <Button size="sm" className="h-7 rounded-md px-2.5 text-xs" aria-pressed={mode === 'evidence'} disabled={session.sourceIntegration === false} variant={mode === 'evidence' ? 'default' : 'ghost'} onClick={() => changeMode('evidence')}>
+              <Database className="mr-1.5 size-3.5" aria-hidden="true" />Bằng chứng theo Lead
             </Button>
           </div>
         </div>
-        <Badge variant="outline" className="gap-1.5 px-2.5 py-1 text-xs">
-          <LockKeyhole className="size-3.5" /> Chỉ đọc
+        <Badge variant="outline" className="gap-1.5 rounded-[5px] border-[#DCE4ED] bg-[#E9EFF8] px-2.5 py-1 text-xs font-semibold text-[#344E73]">
+          <LockKeyhole className="size-3.5" aria-hidden="true" /> Chỉ đọc
         </Badge>
       </div>
 

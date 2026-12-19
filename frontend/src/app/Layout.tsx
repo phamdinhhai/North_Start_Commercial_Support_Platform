@@ -69,23 +69,27 @@ function AppSidebar() {
   const commercialStable = isCommercialStable(session);
 
   return (
-    <Sidebar variant="sidebar" collapsible="icon" className="border-r border-border bg-card">
-      <SidebarHeader className="border-b border-border/70 pb-3 pt-3.5">
-        <Link to="/" aria-label="North Start · Tổng quan" className="flex min-w-0 items-center gap-2.5 px-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#2457D6] text-xs font-bold text-white shadow-xs">
+    <Sidebar
+      variant="sidebar"
+      collapsible="icon"
+      className="border-r border-[#243B57] bg-[#162A43] text-[#C7D6E5]"
+    >
+      <SidebarHeader className="border-b border-[#243B57]/80 px-3 pb-3.5 pt-4">
+        <Link to="/" aria-label="North Start · Tổng quan" className="flex min-w-0 items-center gap-2.5 px-1">
+          <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[#2C66DB] text-xs font-bold text-white shadow-xs">
             <Compass className="size-4" aria-hidden="true" />
           </span>
           <span className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <strong className="block truncate text-[15px] font-bold leading-tight tracking-tight text-[#17233B]">North Start</strong>
-            <span className="block truncate text-[11px] font-normal text-muted-foreground" title={workspaceName}>{workspaceName}</span>
+            <strong className="block truncate text-[16px] font-bold leading-tight tracking-tight text-white">North Start</strong>
+            <span className="block truncate text-[11px] font-normal text-[#95ABC4]" title={workspaceName}>{workspaceName}</span>
           </span>
         </Link>
       </SidebarHeader>
-      <SidebarContent className="px-1 py-1">
+      <SidebarContent className="px-1.5 py-2">
         <nav aria-label="Primary navigation · Điều hướng chính" className="flex flex-col gap-0.5">
           {groups.map(group => (
             <SidebarGroup key={group.key} className="px-1.5 py-1">
-              <SidebarGroupLabel className="h-6 px-2 text-[10px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+              <SidebarGroupLabel className="h-6 px-2 text-[10px] font-semibold tracking-[0.08em] text-[#8FA7C4] uppercase">
                 {group.label}
               </SidebarGroupLabel>
               <SidebarGroupContent>
@@ -100,7 +104,7 @@ function AppSidebar() {
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
-                          className={`h-8 rounded-lg px-2.5 text-[13px] font-medium data-[active=true]:bg-[#EEF4FF] data-[active=true]:font-semibold data-[active=true]:text-[#2457D6]${disabledInStable ? ' text-muted-foreground opacity-75' : ''}`}
+                          className={`h-9 rounded-[7px] px-2.5 text-[13.5px] font-medium text-[#C7D6E5] transition-colors hover:bg-[#243B57] hover:text-white data-[active=true]:bg-[#315277] data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_3px_0_0_#6EABFF]${disabledInStable ? ' opacity-60' : ''}`}
                           isActive={active}
                           tooltip={navTooltip}
                           render={
@@ -118,7 +122,7 @@ function AppSidebar() {
                           {disabledInStable && (
                             <span
                               data-testid={`nav-disabled-badge-${item.icon}`}
-                              className="ml-auto rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 group-data-[collapsible=icon]:hidden"
+                              className="ml-auto rounded border border-[#435E7E] bg-[#243B57] px-1.5 py-0.5 text-[10px] font-medium text-[#C7D6E5] group-data-[collapsible=icon]:hidden"
                             >
                               Tắt
                             </span>
@@ -133,6 +137,10 @@ function AppSidebar() {
           ))}
         </nav>
       </SidebarContent>
+      <div className="mt-auto border-t border-[#243B57] px-3.5 py-3 text-xs text-[#95ABC4] group-data-[collapsible=icon]:hidden">
+        <p className="truncate font-semibold text-[#E2ECF7]" title={workspaceName}>{workspaceName}</p>
+        <p className="mt-0.5 truncate text-[11px] text-[#8FA7C4]">{formatRoleLabel(session.context?.role)}</p>
+      </div>
     </Sidebar>
   );
 }
@@ -300,12 +308,15 @@ export function Layout({ children }: { children?: ReactNode }) {
       </a>
       <AppSidebar />
       <div className="ml-auto flex h-svh w-full min-w-0 flex-col overflow-x-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
-        <header className="flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-border bg-card px-page">
-          <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" />
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#17233B]">{title}</p>
+        <header className="flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-[#DBE3ED] bg-card px-4 sm:px-6">
+          <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" className="text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]" />
+          <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#627185]">
+            <span className="hidden sm:inline text-[#8A9AB0]">North Start / </span>
+            <span className="font-semibold text-[#18273A]">{title}</span>
+          </p>
           <QuickCommandPalette />
           {(session.syntheticOnly || session.runtime?.dataClassification === 'synthetic') && (
-            <Badge variant="outline" className="hidden shrink-0 border-amber-200 bg-amber-50/70 text-[11px] font-medium text-amber-900 sm:inline-flex">
+            <Badge variant="outline" className="hidden shrink-0 border-amber-200 bg-[#FFF2CD] text-[11px] font-semibold text-[#805000] sm:inline-flex">
               Không gian minh họa
             </Badge>
           )}
@@ -327,7 +338,7 @@ export function Layout({ children }: { children?: ReactNode }) {
           {pending ? 'Đang cập nhật phiên làm việc…' : ''}
         </div>
         {error && (
-          <p role="alert" aria-live="assertive" className="border-b bg-red-50 px-page py-3 text-sm text-red-800">
+          <p role="alert" aria-live="assertive" className="border-b bg-[#FDE9E7] px-6 py-2.5 text-sm text-[#A52B28]">
             {error}
           </p>
         )}
@@ -335,7 +346,11 @@ export function Layout({ children }: { children?: ReactNode }) {
           id="main-content"
           tabIndex={-1}
           aria-label="Workspace content"
-          className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-page focus:outline-none"
+          className={
+            pathname.startsWith('/inbox')
+              ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background px-3 py-3 sm:px-5 sm:py-4 focus:outline-none'
+              : 'min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background px-4 py-5 sm:px-6 focus:outline-none'
+          }
         >
           <Suspense
             fallback={

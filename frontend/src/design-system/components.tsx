@@ -10,26 +10,34 @@ import { cn } from '@/lib/utils';
 import type { SemanticTone } from './terminology';
 
 const TONE_STYLES: Readonly<Record<SemanticTone, string>> = {
-  neutral: 'border-slate-200 bg-slate-100/90 text-slate-700',
-  info: 'border-blue-200 bg-blue-50 text-blue-800',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  warning: 'border-amber-200 bg-amber-50 text-amber-900',
-  danger: 'border-rose-200 bg-rose-50 text-rose-800',
+  neutral: 'border-[#DCE4ED] bg-[#E9EFF8] text-[#344E73]',
+  info: 'border-[#C9DBFD] bg-[#E7EFFF] text-[#244FA8]',
+  success: 'border-[#BCE3CE] bg-[#E4F4EC] text-[#136342]',
+  warning: 'border-[#F5D69D] bg-[#FFF0D6] text-[#8A4D08]',
+  danger: 'border-[#F5C2BE] bg-[#FDE9E7] text-[#A52B28]',
 };
 
 const TONE_DOTS: Readonly<Record<SemanticTone, string>> = {
-  neutral: 'bg-slate-400',
-  info: 'bg-blue-600',
-  success: 'bg-emerald-600',
-  warning: 'bg-amber-500',
-  danger: 'bg-rose-600',
+  neutral: 'bg-[#61748B]',
+  info: 'bg-[#285BD1]',
+  success: 'bg-[#1C9363]',
+  warning: 'bg-[#DD942D]',
+  danger: 'bg-[#C93B36]',
 };
+
+const KPI_TOP_ACCENTS = [
+  'border-t-[#3268D7]',
+  'border-t-[#168C82]',
+  'border-t-[#8258C7]',
+  'border-t-[#DD942D]',
+  'border-t-[#244FA8]',
+] as const;
 
 export function StatusChip({
   label,
   tone = 'neutral',
   className,
-  dot = true,
+  dot = false,
 }: {
   readonly label: string;
   readonly tone?: SemanticTone;
@@ -39,7 +47,7 @@ export function StatusChip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1.5 rounded-[5px] border px-2 py-0.5 text-xs font-semibold whitespace-nowrap',
         TONE_STYLES[tone],
         className,
       )}
@@ -66,16 +74,16 @@ export function PageHeader({
   readonly className?: string;
 }) {
   return (
-    <header className={cn('flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between', className)}>
-      <div className="w-full min-w-0 space-y-1 sm:w-auto sm:min-w-[240px] sm:flex-1">
+    <header className={cn('flex flex-col gap-2.5 pb-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between', className)}>
+      <div className="w-full min-w-0 space-y-0.5 sm:w-auto sm:min-w-[220px] sm:flex-1">
         {eyebrow && (
-          <p className="text-[11px] font-semibold tracking-wide text-primary/90 uppercase">{eyebrow}</p>
+          <p className="text-[11px] font-semibold tracking-wider text-[#52657A] uppercase">{eyebrow}</p>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+          <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#18273A]">{title}</h1>
           {meta}
         </div>
-        {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
+        {description && <p className="max-w-3xl text-[13px] text-[#52657A]">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -96,7 +104,7 @@ export function CompactToolbar({
       role={ariaLabel ? 'region' : undefined}
       aria-label={ariaLabel}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-card/90 px-3.5 py-2.5',
+        'flex flex-wrap items-center justify-between gap-2.5 rounded-[10px] border border-border bg-card px-3.5 py-2.5 shadow-[0_1px_2px_rgb(15_36_67/0.03)]',
         className,
       )}
     >
@@ -124,33 +132,59 @@ export function MetricStrip({
   return (
     <div
       className={cn(
-        'grid gap-px overflow-hidden rounded-xl border border-border/80 bg-border/70 sm:grid-cols-2 lg:grid-cols-4',
+        'grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4',
         items.length === 3 && 'lg:grid-cols-3',
         items.length >= 5 && 'lg:grid-cols-5',
         className,
       )}
     >
-      {items.map((item) => {
+      {items.map((item, idx) => {
+        const accent =
+          item.tone === 'danger'
+            ? 'border-t-[#C93B36]'
+            : item.tone === 'warning'
+              ? 'border-t-[#DD942D]'
+              : item.tone === 'success'
+                ? 'border-t-[#168C82]'
+                : KPI_TOP_ACCENTS[idx % KPI_TOP_ACCENTS.length];
         const inner = (
-          <div className="flex h-full flex-col justify-between bg-card px-4 py-3 transition-colors hover:bg-muted/25">
-            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-            <div className="mt-1.5 flex items-baseline gap-2">
+          <div
+            className={cn(
+              'flex h-full flex-col justify-between rounded-[10px] border border-border border-t-[3px] bg-card px-4 py-3.5 shadow-[0_1px_2px_rgb(15_36_67/0.04)] transition-colors hover:border-[#C2D0E0]',
+              accent,
+            )}
+          >
+            <p className="text-[13px] font-medium text-[#4C617A]">{item.label}</p>
+            <div className="mt-2 flex items-baseline gap-2">
               <span
                 className={cn(
-                  'text-xl font-bold tracking-tight tabular-nums text-foreground',
-                  item.tone === 'danger' && 'text-rose-700',
-                  item.tone === 'warning' && 'text-amber-700',
-                  item.tone === 'success' && 'text-emerald-700',
+                  'text-[26px] leading-none font-bold tracking-[-0.02em] tabular-nums text-[#18273A]',
+                  item.tone === 'danger' && 'text-[#A52B28]',
+                  item.tone === 'warning' && 'text-[#8A4D08]',
+                  item.tone === 'success' && 'text-[#136342]',
                 )}
               >
                 {item.value}
               </span>
             </div>
-            {item.hint && <p className="mt-1 text-xs text-muted-foreground">{item.hint}</p>}
+            {item.hint && (
+              <p
+                className={cn(
+                  'mt-2 text-xs',
+                  item.tone === 'danger'
+                    ? 'text-[#A52B28]'
+                    : item.tone === 'warning'
+                      ? 'text-[#8A4D08]'
+                      : 'text-[#287456]',
+                )}
+              >
+                {item.hint}
+              </p>
+            )}
           </div>
         );
         return item.to ? (
-          <Link key={item.key} to={item.to} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link key={item.key} to={item.to} className="block rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {inner}
           </Link>
         ) : (

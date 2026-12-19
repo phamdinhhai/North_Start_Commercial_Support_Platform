@@ -88,8 +88,8 @@ export function InboxMessageThreadView({
                       m.isRemoved
                         ? 'border border-dashed border-border bg-muted/30 italic text-muted-foreground'
                         : isOutbound
-                          ? 'bg-[#EEF4FF] text-[#17233B]'
-                          : 'bg-muted/60 text-foreground'
+                          ? 'border border-[#D1E3FC] bg-[#E4EFFF] text-[#18273A]'
+                          : 'border border-[#DCE4ED] bg-card text-[#18273A] shadow-[0_1px_1px_rgb(15_36_67/0.03)]'
                     }`}
                   >
                     {m.replyToMessageId && (

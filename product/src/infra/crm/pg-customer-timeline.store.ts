@@ -15,7 +15,7 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
   constructor(private readonly db: PostgresService) {}
 
   async getTimeline(actor: AuthContext, customerId: string): Promise<CustomerTimelineView> {
-    const [notesRes, tagsRes, leadsRes] = await Promise.all([
+    const [notesRes, tagsRes, leadsRes, custRes] = await Promise.all([
       this.db.query<Record<string, unknown>>(
         `SELECT id::text, customer_id::text, body, author_user_id, created_at
            FROM crm_customer_note
@@ -31,22 +31,79 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
         [actor.workspaceId, customerId],
       ),
       this.db.query<{ lead_id: string }>(
-        `SELECT lead_id::text AS lead_id FROM crm_customer_lead_link WHERE workspace_id = $1 AND customer_id = $2::uuid`,
+        `SELECT DISTINCT ON (lead_id) lead_id::text AS lead_id, action
+           FROM crm_customer_lead_link
+          WHERE workspace_id = $1 AND customer_id = $2::uuid
+          ORDER BY lead_id, created_at DESC`,
+        [actor.workspaceId, customerId],
+      ),
+      this.db.query<{ custom_fields: Record<string, unknown> | null }>(
+        `SELECT custom_fields FROM crm_customer WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
         [actor.workspaceId, customerId],
       ),
     ]);
 
-    const leadIds = leadsRes.rows.map((r) => r.lead_id);
+    const leadIds = leadsRes.rows
+      .filter((r) => (r as { action?: string }).action !== 'unlink')
+      .map((r) => r.lead_id);
+    const cf = (custRes.rows[0]?.custom_fields ?? {}) as Record<string, unknown>;
+    const pancakePageId = typeof cf.pancakePageId === 'string' && cf.pancakePageId.trim() ? cf.pancakePageId.trim() : null;
+    const pancakePsid = typeof cf.pancakePsid === 'string' && cf.pancakePsid.trim() ? cf.pancakePsid.trim() : null;
+    const pancakePageCustomerId = typeof cf.pancakePageCustomerId === 'string' && cf.pancakePageCustomerId.trim() ? cf.pancakePageCustomerId.trim() : null;
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    const hasNativeIdentity = Boolean(pancakePageId && (pancakePsid || pancakePageCustomerId));
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
-    const convRes = leadIds.length > 0
+
+    // UX-C360-02: Link conversations via BOTH manual lead links AND verified canonical native identity (no Lead-only join gap; I-01/I-06/I-09 preserved).
+    const convRes = (leadIds.length > 0 || (hasNativeIdentity && (isPrivileged || actor.role === 'sales')))
       ? await this.db.query<Record<string, unknown>>(
-          `SELECT r.conversation_id, r.page_id, max(${effectiveTimeSql}) AS last_activity_at,
+          `SELECT r.conversation_id,
+                  r.page_id,
+                  max(sc.page_name) AS page_name,
+                  max(sc.page_platform) AS page_platform,
+                  max(${effectiveTimeSql}) AS last_activity_at,
                   count(*) FILTER (WHERE COALESCE(r.message_id, '') NOT LIKE 'conv-meta:%')::int AS message_count
              FROM source_receipt r
-            WHERE r.workspace_id = $1 AND r.lead_id = ANY($2::uuid[]) AND r.conversation_id IS NOT NULL
+             LEFT JOIN source_connection sc ON sc.workspace_id = r.workspace_id AND sc.id = r.connection_id
+             LEFT JOIN commercial_envelope e ON e.workspace_id = r.workspace_id AND e.id = r.envelope_id
+            WHERE r.workspace_id = $1
+              AND r.conversation_id IS NOT NULL
+              AND (
+                ($2::uuid[] <> '{}'::uuid[] AND r.lead_id = ANY($2::uuid[]))
+                OR (
+                  $3::text IS NOT NULL
+                  AND r.page_id = $3
+                  AND ($6::boolean = TRUE OR ($7::text = 'sales' AND e.raw_payload #>> '{original,assigneeUserId}' = $8))
+                  AND (
+                    ($4::text IS NOT NULL AND (
+                      e.raw_payload #>> '{original,from,id}' = $4
+                      OR e.raw_payload #>> '{original,customer,id}' = $4
+                      OR e.raw_payload #>> '{original,customers,0,id}' = $4
+                      OR r.observation->>'fromPsid' = $4
+                      OR r.observation->'customerIdentity'->>'psid' = $4
+                      OR r.conversation_id LIKE '%' || $4 || '%'
+                    ))
+                    OR ($5::text IS NOT NULL AND (
+                      e.raw_payload #>> '{original,customer,id}' = $5
+                      OR e.raw_payload #>> '{original,pageCustomerId}' = $5
+                      OR r.observation->>'pageCustomerId' = $5
+                      OR r.observation->'customerIdentity'->>'pageCustomerId' = $5
+                    ))
+                  )
+                )
+              )
             GROUP BY r.conversation_id, r.page_id
             ORDER BY last_activity_at DESC LIMIT 50`,
-          [actor.workspaceId, leadIds],
+          [
+            actor.workspaceId,
+            leadIds,
+            hasNativeIdentity ? pancakePageId : null,
+            pancakePsid,
+            pancakePageCustomerId,
+            isPrivileged,
+            actor.role,
+            actor.userId,
+          ],
         )
       : { rows: [] as Record<string, unknown>[] };
 
@@ -54,10 +111,13 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
     const refPatterns = [
       customerId,
       ...conversationIds,
+      ...(pancakePageId && pancakePsid ? [`pancake:avatar:${pancakePageId}:${pancakePsid}`] : []),
+      ...(pancakePageId && pancakePageCustomerId ? [`pancake:avatar:${pancakePageId}:${pancakePageCustomerId}`] : []),
     ].map((ref) => `%${ref.replace(/[%_\\]/g, '\\$&')}%`);
 
     const mediaRes = await this.db.query<Record<string, unknown>>(
-      `SELECT asset_id, domain, mime_type, state, source_object_ref
+      `SELECT asset_id, domain, mime_type, state, source_object_ref,
+              (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes
          FROM media_asset_record
         WHERE workspace_id = $1
           AND state <> 'revoked'
@@ -68,6 +128,8 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
         ORDER BY updated_at DESC LIMIT 50`,
       [actor.workspaceId, leadIds, refPatterns],
     );
+
+    const allowLazyFetch = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
 
     return Object.freeze({
       customerId,
@@ -85,17 +147,23 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
         createdBy: String(r.created_by),
         createdAt: new Date(String(r.created_at)).toISOString(),
       }))),
-      mediaAssets: Object.freeze(mediaRes.rows.map((r) => Object.freeze({
-        assetId: String(r.asset_id),
-        domain: String(r.domain),
-        mimeType: typeof r.mime_type === 'string' ? r.mime_type : null,
-        state: String(r.state),
-        streamUrl: `/v1/media/${encodeURIComponent(String(r.asset_id))}/stream`,
-        sourceObjectRef: String(r.source_object_ref),
-      }))),
+      mediaAssets: Object.freeze(mediaRes.rows.map((r) => {
+        const state = String(r.state);
+        const canStream = Boolean(r.has_cached_bytes) || allowLazyFetch;
+        return Object.freeze({
+          assetId: String(r.asset_id),
+          domain: String(r.domain),
+          mimeType: typeof r.mime_type === 'string' ? r.mime_type : null,
+          state,
+          streamUrl: canStream ? `/v1/media/${encodeURIComponent(String(r.asset_id))}/stream` : '',
+          sourceObjectRef: String(r.source_object_ref),
+        });
+      })),
       conversations: Object.freeze(convRes.rows.map((r) => Object.freeze({
         conversationId: String(r.conversation_id),
         pageId: typeof r.page_id === 'string' ? r.page_id : null,
+        pageName: typeof r.page_name === 'string' ? r.page_name : null,
+        pagePlatform: typeof r.page_platform === 'string' ? r.page_platform : null,
         lastActivityAt: new Date(String(r.last_activity_at)).toISOString(),
         messageCount: Number(r.message_count ?? 0),
       }))),

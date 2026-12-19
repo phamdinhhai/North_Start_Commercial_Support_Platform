@@ -1,47 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Info,
-  LockKeyhole,
-  MessageSquareText,
-  RefreshCw,
-  Search,
-  UserCheck,
-  UserRound,
-} from 'lucide-react';
+import { ArrowLeft, Info, LockKeyhole, MessageSquareText, RefreshCw, Search, UserCheck, UserRound } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { northStart, useSession } from '@/providers/north-start';
 import { AiCopilotPanel } from '@/modules/assist/AiCopilotPanel';
-import {
-  buildProtectedConversationContextPath,
-  formatProtectedConversationContextError,
-  validateProtectedConversationContext,
-  type ProtectedConversationContextResponse,
-  type ProtectedConversationItem,
-} from './protected-conversation-context';
-import {
-  InboxConversationQueue,
-  type QueueFilter,
-  type QueuePageOption,
-  type ThreadTypeFilter,
-} from './InboxConversationQueue';
+import { buildProtectedConversationContextPath, formatProtectedConversationContextError, validateProtectedConversationContext, type ProtectedConversationContextResponse, type ProtectedConversationItem } from './protected-conversation-context';
+import { InboxConversationQueue, type QueueFilter, type QueuePageOption, type ThreadTypeFilter } from './InboxConversationQueue';
 import { fetchOlderConversationMessages, syncActivePancakeConnections } from './conversation-history-loader';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
 import { InboxCustomer360Pane } from './InboxCustomer360Pane';
 import { InboxMessageThreadView } from './InboxMessageThreadView';
 import { CustomerAvatar, NativePlatformBadge } from './InboxCustomerAvatar';
-import {
-  isSafeRenderableMediaUrl,
-  maskShortId,
-  nativePlatformLabel,
-  resolveConversationDisplayTitle,
-  resolveNativePlatformKey,
-  threadTypeLabel,
-} from './inbox-display-helpers';
+import { isSafeRenderableMediaUrl, maskShortId, nativePlatformLabel, resolveConversationDisplayTitle, resolveNativePlatformKey, threadTypeLabel } from './inbox-display-helpers';
 
 export function NativeConversationPanel() {
   const { generation, session } = useSession();
@@ -342,19 +315,19 @@ export function NativeConversationPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-2.5 lg:h-[calc(100svh-12.5rem)] lg:min-h-[560px]" data-testid="inbox-three-pane-workbench">
-      {error && <p role="alert" className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-sm text-rose-800">{error}</p>}
-      {syncBanner && <p role="status" className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">{syncBanner}</p>}
+    <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="inbox-three-pane-workbench">
+      {error && <p role="alert" className="shrink-0 rounded-lg border border-[#F5C2BE] bg-[#FDE9E7] p-2.5 text-sm text-[#A52B28]">{error}</p>}
+      {syncBanner && <p role="status" className="shrink-0 rounded-lg border border-[#BCE3CE] bg-[#E4F4EC] px-3 py-1.5 text-xs text-[#136342]">{syncBanner}</p>}
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-1.5 shadow-xs" role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
+      <div className={`${mobilePane !== 'list' ? 'hidden lg:flex' : 'flex'} shrink-0 flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-card px-3 py-1.5 shadow-[0_1px_2px_rgb(15_36_67/0.03)]`} role="group" aria-label="Lọc theo kênh hội thoại" data-testid="inbox-channel-filter-strip">
         <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" aria-pressed={channelFilter === 'all'} onClick={() => { setChannelFilter('all'); resetProtectedContext(); }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === 'all' ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === 'all' ? 'border-[#C9DBFD] bg-[#E7EFFF] font-semibold text-[#244FA8]' : 'border-transparent text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]'}`}>
             Tất cả kênh
           </button>
           {platforms.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={channelFilter === key} onClick={() => { setChannelFilter(key); resetProtectedContext(); }}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === key ? 'border-[#2457D6]/40 bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground'}`}>
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${channelFilter === key ? 'border-[#C9DBFD] bg-[#E7EFFF] font-semibold text-[#244FA8]' : 'border-transparent text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]'}`}>
               <NativePlatformBadge pagePlatform={key} size="xs" /><span>{label}</span>
             </button>
           ))}
@@ -362,19 +335,33 @@ export function NativeConversationPanel() {
         {isAdmin && (
           <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" disabled={syncingLive} onClick={() => void syncPancakeConnectionsNow()} data-testid="inbox-sync-pancake-now-btn">
             <RefreshCw className={`size-3.5 ${syncingLive ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {syncingLive ? 'Đang đồng bộ Pancake…' : 'Đồng bộ Pancake'}
+            {syncingLive ? 'Đang đồng bộ…' : 'Đồng bộ Pancake'}
           </Button>
         )}
       </div>
 
-      <div className="flex shrink-0 gap-1.5 lg:hidden" role="tablist" aria-label="Chuyển khung Hộp thư trên di động">
-        {([['list', 'Danh sách'], ['thread', 'Hội thoại'], ['c360', 'Chi tiết 360']] as const).map(([key, label]) => (
-          <Button key={key} type="button" size="sm" variant={mobilePane === key ? 'default' : 'outline'} className="h-7 flex-1 text-xs" onClick={() => setMobilePane(key)}>{label}</Button>
-        ))}
+      <div className="flex shrink-0 items-center justify-between gap-2 lg:hidden" role="tablist" aria-label="Chuyển khung Hộp thư trên di động">
+        {mobilePane === 'list' ? (
+          <div className="flex w-full gap-1.5">
+            {([['list', 'Danh sách'], ['thread', 'Hội thoại'], ['c360', 'Hồ sơ']] as const).map(([key, label]) => (
+              <Button key={key} type="button" size="sm" variant={mobilePane === key ? 'default' : 'outline'} className="h-8 flex-1 text-xs" onClick={() => setMobilePane(key)}>{label}</Button>
+            ))}
+          </div>
+        ) : (
+          <>
+            <Button type="button" size="sm" variant="outline" className="h-8 gap-1 text-xs" onClick={() => setMobilePane('list')}>
+              <ArrowLeft className="size-3.5" aria-hidden="true" /> Hội thoại
+            </Button>
+            <span className="truncate text-sm font-bold text-[#18273A]">{activeTitle}</span>
+            <Button type="button" size="sm" variant={mobilePane === 'c360' ? 'default' : 'outline'} className="h-8 text-xs" onClick={() => setMobilePane(mobilePane === 'c360' ? 'thread' : 'c360')}>
+              {mobilePane === 'c360' ? 'Tin nhắn' : 'Hồ sơ'}
+            </Button>
+          </>
+        )}
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-12 lg:overflow-hidden" aria-busy={loading}>
-        <div className={`min-h-0 ${mobilePane === 'list' ? 'lg:col-span-3' : 'hidden lg:block lg:col-span-3'}`}>
+      <div className="grid min-h-0 flex-1 overflow-hidden rounded-[10px] border border-border bg-card shadow-[0_1px_2px_rgb(15_36_67/0.04)] lg:grid-cols-[296px_minmax(0,1fr)_300px]" aria-busy={loading}>
+        <div className={`min-h-0 overflow-hidden lg:border-r lg:border-border ${mobilePane === 'list' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
           <InboxConversationQueue
             items={filteredItems} selectedCanonicalId={selectedCanonicalId} queueSearch={queueSearch} queueFilter={queueFilter}
             threadTypeFilter={threadTypeFilter} pageFilter={pageFilter} pageOptions={pageOptions} loading={loading} hasMore={hasMore}
@@ -384,98 +371,109 @@ export function NativeConversationPanel() {
           />
         </div>
 
-        <div className={`grid min-h-0 gap-3 lg:col-span-9 lg:grid-cols-9 lg:overflow-hidden ${mobilePane === 'list' ? 'hidden lg:grid' : ''}`}>
-          <section className={`flex min-h-0 flex-col rounded-xl border border-border bg-card shadow-xs lg:col-span-6 ${mobilePane === 'c360' ? 'hidden lg:flex' : 'flex'}`}
-            aria-label="Ngữ cảnh hội thoại được bảo vệ" data-testid="protected-conversation-context">
-            {!selectedItem ? (
-              <div className="grid min-h-80 flex-1 place-items-center p-6 text-center text-xs text-muted-foreground">
-                <div><MessageSquareText className="mx-auto mb-2 size-7 text-muted-foreground/60" />Chọn một hội thoại ở cột trái để đọc nội dung đã đồng bộ.</div>
-              </div>
-            ) : (
-              <>
-                <div className="shrink-0 space-y-2 border-b border-border px-4 py-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <button type="button" onClick={() => setMobilePane('list')} aria-label="Quay lại danh sách hội thoại" className="rounded-md p-1 text-muted-foreground hover:bg-muted lg:hidden"><ArrowLeft className="size-4" /></button>
-                      <CustomerAvatar name={activeTitle} avatarUrl={activeConv?.customerAvatarUrl} seed={activeConv?.canonicalId} pagePlatform={activeConv?.pagePlatform} provider={activeConv?.provider} size="md" showPlatformBadge />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-[#17233B]">{activeTitle}</p>
-                          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">{threadTypeLabel(activeConv?.threadType ?? activeConv?.channel)}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                          {activePageAvatar && <img src={activePageAvatar} alt="" className="size-3.5 rounded-full object-cover" />}
-                          <span className="truncate font-medium text-foreground">{activeConv?.pageName?.trim() || nativePlatformLabel(activeConv?.pagePlatform, activeConv?.provider)}</span>
-                          {activeAssignees[0] && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
-                              <UserCheck className="size-2.5" aria-hidden="true" />{activeAssignees[0].name || activeAssignees[0].email}
-                            </span>
-                          )}
-                        </div>
+        <section
+          className={`min-h-0 flex-col overflow-hidden lg:border-r lg:border-border ${mobilePane === 'thread' ? 'flex' : 'hidden lg:flex'}`}
+          aria-label="Ngữ cảnh hội thoại được bảo vệ"
+          data-testid="protected-conversation-context"
+        >
+          {!selectedItem ? (
+            <div className="grid min-h-80 flex-1 place-items-center bg-[#F4F7FB] p-6 text-center text-xs text-[#52657A]">
+              <div><MessageSquareText className="mx-auto mb-2 size-7 text-[#95ABC4]" />Chọn một hội thoại ở cột trái để đọc nội dung đã đồng bộ.</div>
+            </div>
+          ) : (
+            <>
+              <div className="shrink-0 space-y-2 border-b border-border bg-card px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CustomerAvatar name={activeTitle} avatarUrl={activeConv?.customerAvatarUrl} seed={activeConv?.canonicalId} pagePlatform={activeConv?.pagePlatform} provider={activeConv?.provider} size="md" showPlatformBadge />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-bold text-[#18273A]">{activeTitle}</p>
+                        <span className="shrink-0 rounded bg-[#E9EFF8] px-1.5 py-0.5 text-[10px] font-semibold text-[#344E73]">{threadTypeLabel(activeConv?.threadType ?? activeConv?.channel)}</span>
                       </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="outline" className="gap-1 text-[10px]"><LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa</Badge>
-                      <button type="button" onClick={() => setShowProvenance((prev) => !prev)} aria-expanded={showProvenance} title="Xem chi tiết nguồn & độ tin cậy"
-                        className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-                        <Info className="size-3" aria-hidden="true" /> Nguồn
-                      </button>
-                      <button type="button" onClick={() => setMobilePane('c360')} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[10px] font-medium text-[#2457D6] lg:hidden">
-                        <UserRound className="size-3" aria-hidden="true" /> 360
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#52657A]">
+                        {activePageAvatar && <img src={activePageAvatar} alt="" className="size-3.5 rounded-full object-cover" />}
+                        <span className="truncate font-medium text-[#18273A]">{activeConv?.pageName?.trim() || nativePlatformLabel(activeConv?.pagePlatform, activeConv?.provider)}</span>
+                        {activeAssignees[0] && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[#E4F4EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#136342]">
+                            <UserCheck className="size-2.5" aria-hidden="true" />{activeAssignees[0].name || activeAssignees[0].email}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  {showProvenance && (
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-2.5 py-1.5 font-mono text-[10px] text-muted-foreground">
-                      <span>verification: {activeVerification}</span><span>completeness: {activeCompleteness}</span>
-                      <span>pageId: {activeConv?.pageId ?? 'UNKNOWN'}</span><span className="truncate">conversationId: {activeConv?.conversationId}</span>
-                    </div>
-                  )}
-                  {!contextError && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="relative min-w-[160px] flex-1">
-                        <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" aria-hidden="true" />
-                        <Input type="search" value={threadSearch} onChange={(e) => setThreadSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void loadOlderMessages(threadSearch); }}
-                          placeholder="Tìm tin nhắn trong hội thoại…" aria-label="Tìm tin nhắn trong hội thoại" className="h-7 pl-8 text-xs" data-testid="inbox-thread-search-input" />
-                      </div>
-                      {hasMoreOlder && (
-                        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={loadingOlder} onClick={() => void loadOlderMessages()} data-testid="inbox-load-older-messages-btn">
-                          {loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
-                        </Button>
-                      )}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" className="gap-1 rounded-[5px] border-[#DCE4ED] bg-[#F4F7FB] text-[10px] font-semibold text-[#344E73]">
+                      <LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa
+                    </Badge>
+                    <button type="button" onClick={() => setShowProvenance((prev) => !prev)} aria-expanded={showProvenance} title="Xem chi tiết nguồn & độ tin cậy"
+                      className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]">
+                      <Info className="size-3" aria-hidden="true" /> Nguồn
+                    </button>
+                    <button type="button" onClick={() => setMobilePane('c360')} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-semibold text-[#285BD1] lg:hidden">
+                      <UserRound className="size-3" aria-hidden="true" /> 360
+                    </button>
+                  </div>
                 </div>
+                {showProvenance && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-[#F4F7FB] px-2.5 py-1.5 font-mono text-[10px] text-[#52657A]">
+                    <span>verification: {activeVerification}</span><span>completeness: {activeCompleteness}</span>
+                    <span>pageId: {activeConv?.pageId ?? 'UNKNOWN'}</span><span className="truncate">conversationId: {activeConv?.conversationId}</span>
+                  </div>
+                )}
+                {!contextError && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="relative min-w-[160px] flex-1">
+                      <Search className="absolute left-2.5 top-2 size-3.5 text-[#52657A]" aria-hidden="true" />
+                      <Input type="search" value={threadSearch} onChange={(e) => setThreadSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void loadOlderMessages(threadSearch); }}
+                        placeholder="Tìm tin nhắn trong hội thoại…" aria-label="Tìm tin nhắn trong hội thoại" className="h-7 pl-8 text-xs" data-testid="inbox-thread-search-input" />
+                    </div>
+                    {hasMoreOlder && (
+                      <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={loadingOlder} onClick={() => void loadOlderMessages()} data-testid="inbox-load-older-messages-btn">
+                        {loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
 
-                <div ref={threadScrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-                  {contextLoading && <p role="status" className="text-xs text-muted-foreground">Đang đồng bộ ngữ cảnh được bảo vệ…</p>}
-                  {contextError && <p role="alert" className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800">{contextError}</p>}
-                  {!contextError && (
-                    <>
-                      <InboxMessageThreadView conversation={activeConv} messages={displayMessages} hasMoreOlder={hasMoreOlder} />
-                      <div className="space-y-2.5 border-t border-border/70 pt-3">
-                        <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
-                        {contextItem && (
-                          <AiCopilotPanel mode="conversation" connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} pageId={contextItem.pageId} provider={contextItem.provider} />
-                        )}
-                        <p className="text-[10px] text-muted-foreground/80">
-                          Authority {activeVerification} · verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
-                        </p>
+              <div ref={threadScrollRef} className="min-h-[240px] flex-1 space-y-3 overflow-y-auto bg-[#F4F7FB] px-4 py-3">
+                {contextLoading && <p role="status" className="text-xs text-[#52657A]">Đang đồng bộ ngữ cảnh được bảo vệ…</p>}
+                {contextError && <p role="alert" className="rounded-lg bg-[#FDE9E7] p-2.5 text-xs text-[#A52B28]">{contextError}</p>}
+                {!contextError && (
+                  <InboxMessageThreadView conversation={activeConv} messages={displayMessages} hasMoreOlder={hasMoreOlder} />
+                )}
+              </div>
+
+              {!contextError && (
+                <div className="shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5">
+                  <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
+                  {contextItem && (
+                    <details className="rounded-lg border border-border/80 bg-[#F4F7FB]/60 px-2.5 py-1.5 text-xs">
+                      <summary className="cursor-pointer select-none font-semibold text-[#146760]">Gợi ý AI cho hội thoại này</summary>
+                      <div className="mt-2">
+                        <AiCopilotPanel mode="conversation" connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} pageId={contextItem.pageId} provider={contextItem.provider} />
                       </div>
-                    </>
+                    </details>
                   )}
+                  <details className="text-[11px] text-[#52657A]">
+                    <summary className="cursor-pointer select-none font-medium hover:text-[#18273A]">Nguồn & độ tin cậy</summary>
+                    <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 font-mono text-[10px]">
+                      Authority {activeVerification} · verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                    </p>
+                  </details>
                 </div>
-              </>
-            )}
-          </section>
+              )}
+            </>
+          )}
+        </section>
 
-          <div className={`min-h-0 lg:col-span-3 ${mobilePane === 'c360' ? 'block' : 'hidden lg:block'}`}>
-            <InboxCustomer360Pane
-              item={activeConv} leads={activeLeads} verification={activeVerification} completeness={activeCompleteness}
-              onMobileBack={() => setMobilePane('thread')}
-              intakeSlot={contextItem ? <InboxLeadIntakeDrawer conversation={contextItem} onCreated={() => void openProtectedContext(contextItem)} /> : undefined}
-            />
-          </div>
+        <div className={`min-h-0 overflow-hidden ${mobilePane === 'c360' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+          <InboxCustomer360Pane
+            item={activeConv} leads={activeLeads} verification={activeVerification} completeness={activeCompleteness}
+            onMobileBack={() => setMobilePane('thread')}
+            intakeSlot={contextItem ? <InboxLeadIntakeDrawer conversation={contextItem} onCreated={() => void openProtectedContext(contextItem)} /> : undefined}
+          />
         </div>
       </div>
     </div>
