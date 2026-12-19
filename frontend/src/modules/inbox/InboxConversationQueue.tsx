@@ -154,7 +154,14 @@ export function InboxConversationQueue({
                     className="w-full text-left"
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <p className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</p>
+                      <div className="min-w-0">
+                        {displayTitle !== item.conversationId && (
+                          <p className="truncate text-xs font-semibold text-[#17233B]">{displayTitle}</p>
+                        )}
+                        <h3 className={displayTitle !== item.conversationId ? 'truncate font-mono text-[10px] text-muted-foreground' : 'truncate text-xs font-semibold text-[#17233B]'}>
+                          {item.conversationId}
+                        </h3>
+                      </div>
                       {isSameNameCollision && (
                         <span
                           className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
