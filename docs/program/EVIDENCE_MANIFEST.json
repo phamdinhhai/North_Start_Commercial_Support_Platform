@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
-  "hosted_ci_run_id": 50505941215,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50505941215",
+  "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+  "hosted_ci_run_id": 50524670178,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50524670178",
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
@@ -2558,6 +2558,432 @@
         ]
       },
       "reviewer": "github-actions-ci+39c9c868",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PANCAKE-DEEP-a9ed07c6",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W02-02",
+        "W02-04",
+        "W02-05",
+        "W02-11",
+        "W02-18",
+        "W02-19",
+        "W02-21"
+      ],
+      "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+      "artifact_ref": "docs/program/evidence/pancake-deep-remediation-a9ed07c6.json",
+      "sha256": "6d6f5fc58d59d9b65a07ec0b69225f61ab883a2b290f87be56caff6095eaa18f",
+      "scope": "Pancake deep remediation: lossless continuation (>1000-msg threads, partial pages, restart checkpoints, 429 retry, quarantine), revision/deletion receipts, >52KB checksummed compaction, C360 backfill (99.95% match), O-MEDIA fail-closed multi-type stream, call_logs/feedbacks, webhook register/rotate/pause/resume/revoke + real dispatcher PG16",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-11": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-a82c6330",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-ADS-UX-SCALE-a9ed07c6",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W03-06",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-06",
+        "W10-02",
+        "W10-03",
+        "W10-04"
+      ],
+      "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+      "artifact_ref": "docs/program/evidence/ads-ux-scale-closure-a9ed07c6.json",
+      "sha256": "fe27350d8cdf97a8915e063978e0d0fc9368d25897de5b15305dd67e60828f32",
+      "scope": "Meta single-precedence action extraction, TikTok 3-level parity, Integration Center ProviderResourcePortfolio UI, Inbox 50-item bounded pagination + CSP avatar guard, Customer 360 privacy badge, Migration 097 scale indexes + 37k/100k/1M PG16 benchmarks + composed browser acceptance",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-a82c6330",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-QA-PANCAKE-DEEP-a9ed07c6",
+      "kind": "independent_review",
+      "task_ids": [
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W02-02",
+        "W02-04",
+        "W02-05",
+        "W02-11",
+        "W02-18",
+        "W02-19",
+        "W02-21",
+        "W03-06",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-06",
+        "W10-02",
+        "W10-03",
+        "W10-04"
+      ],
+      "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+      "artifact_ref": "docs/program/evidence/independent-qa-pancake-deep-a9ed07c6.md",
+      "sha256": "a07d68f2349ef313c67a17bdfcff9bb3db8433d51e51d4a0dd4585a6b4e75cbc",
+      "scope": "Independent Read-Only QA audit (a82c6330) of Pancake Deep Remediation & Connected Product Final Closure (4 defects caught and re-audited PASS + final 2-file CI fix verified PASS on 50524670178)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-11": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-a82c6330",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CI-50524670178-a9ed07c6",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W01-04",
+        "W01-05",
+        "W01-06",
+        "W02-02",
+        "W02-04",
+        "W02-05",
+        "W02-11",
+        "W02-18",
+        "W02-19",
+        "W02-21",
+        "W03-06",
+        "W04-06",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-06",
+        "W10-02",
+        "W10-03",
+        "W10-04"
+      ],
+      "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+      "artifact_ref": "docs/program/evidence/ci-50524670178-a9ed07c6.json",
+      "sha256": "1ee93d8d945735350024e70eebad91e575dc4b0122433bdcc83bc37f58276285",
+      "scope": "Hosted CI Run 50524670178 (4/4 SUCCESS: product 110/110 PG16 + >=80% coverage + restore 001..097, React frontend 149/149, Focused J02, Browser operator workflow)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W01-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W01-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-11": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-18": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-19": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W02-21": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-ci+a82c6330",
       "result": "PASS"
     }
   ]

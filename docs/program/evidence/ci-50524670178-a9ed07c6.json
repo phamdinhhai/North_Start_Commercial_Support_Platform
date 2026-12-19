@@ -1,0 +1,16 @@
+{
+  "schema_version": "2.0",
+  "id": "EV-CI-50524670178-a9ed07c6",
+  "kind": "aggregate_ci",
+  "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+  "hosted_ci_run_id": 50524670178,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50524670178",
+  "captured_at": "2026-12-19T18:51:23Z",
+  "jobs": {
+    "product": "completed/success (ID 155897485751: unit + domain tests, 110/110 PG16 integration suites, >=80% line coverage, restore-rehearsal 001..097, architecture strict 0 findings, E2E HTTP smoke)",
+    "React frontend build and contract": "completed/success (ID 155897485857: 149/149 contract tests, Vite production build, smoke server)",
+    "Focused J02 and typed Ads PostgreSQL acceptance": "completed/success (ID 155897485786)",
+    "Browser operator workflow": "completed/success (ID 155897485830: Playwright OIDC LVP, React Native Inbox 50-item pagination, Native CRM, H0 W1, Synthetic Pancake/Meta/MV3, External synthetic Meta/TikTok/Google Ads)"
+  },
+  "result": "PASS"
+}

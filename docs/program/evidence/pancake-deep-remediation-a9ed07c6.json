@@ -1,0 +1,48 @@
+{
+  "schema_version": "2.0",
+  "id": "EV-PANCAKE-DEEP-a9ed07c6",
+  "kind": "workstream_suite",
+  "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+  "captured_at": "2026-12-19T18:51:23Z",
+  "task_ids": [
+    "W01-04",
+    "W01-05",
+    "W01-06",
+    "W02-02",
+    "W02-04",
+    "W02-05",
+    "W02-11",
+    "W02-18",
+    "W02-19",
+    "W02-21"
+  ],
+  "summary": {
+    "preserved_lineage": [
+      "aa015358",
+      "2c68727d",
+      "27d1fea1",
+      "eb17c66b",
+      "a9ed07c6ffd666e1bef16624f74dce54b8d895a0"
+    ],
+    "uat_snapshot": "C:/Users/admin/AppData/Local/NorthStart/backups/north_start_owner_uat_post_2c68727_20261220.dump (70,506,932 bytes, SHA-256 2BA46DEE79726A8A85C76949487707376DC0E0BA03676120687FB34276BCA43B)",
+    "o_sync_schedule_governance": "3 active 15-minute Pancake recurring schedules safely paused (paused=true) pending explicit Owner O-SYNC authorization while preserving config, checkpoints, and 36,982 live receipts",
+    "unit_and_pg16_suites": [
+      "product/src/application/integration/pancake-lossless-acquisition.spec.ts (3/3 PASS: partial-page offset continuation, restart checkpoint resume, 1,050-message thread continuation, dataset-specific sync, HTTP 429 retry, durable quarantine)",
+      "product/src/application/integration/pancake-receipt-revision-integrity.spec.ts (3/3 PASS: deletion/edit revision-qualified receipts, context drift audit, >52KB checksummed compaction preserving attachment kind/assetState)",
+      "product/src/application/integration/pancake-feedback-stream.spec.ts (1/1 PASS)",
+      "product/src/api/media-multitype-transport.spec.ts (2/2 PASS: JPEG/WebP/MP3/MP4 Range 206+416/PDF attachment + O-MEDIA fail-closed default)",
+      "product/src/infra/integration/connected-platform-multiroute.integration.spec.ts (2/2 PASS: real CompositeConnectorSyncDispatcher + PancakeTokenSyncHandler + webhook register/rotate/pause/resume/revoke + anti-revoked-to-paused guard)",
+      "product/src/infra/integration/p02-preflight-and-extended-streams.integration.spec.ts (2/2 PASS: recursive PII redaction in conversation summary notes + call_logs)"
+    ],
+    "uat_db_forensics": {
+      "live_receipts": 36982,
+      "live_conversations": 1972,
+      "envelopes_over_45kb": 0,
+      "protected_evidence_payload_present": 36982,
+      "window_365d_vs_2025_09_05": "Explained 100% by conversation-level since/until filtering + full thread history expansion (35/36 convs had latest_msg >= 2025-12-19, 1 had conversationUpdatedAt >= 2025-12-19, 0 had both older)",
+      "c360_backfill": "projectedCreated=27, skippedNoVerifiedIdentity=1 (staff-only), leadsCreated=0 -> 1,881 Pancake CRM customers, 1,971/1,972 (99.95%) live conversation match"
+    }
+  },
+  "diagnostic_report_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
+  "result": "PASS"
+}

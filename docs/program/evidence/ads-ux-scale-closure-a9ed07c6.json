@@ -1,0 +1,50 @@
+{
+  "schema_version": "2.0",
+  "id": "EV-ADS-UX-SCALE-a9ed07c6",
+  "kind": "workstream_suite",
+  "executable_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+  "captured_at": "2026-12-19T18:51:23Z",
+  "task_ids": [
+    "W03-06",
+    "W04-06",
+    "W06-02",
+    "W06-03",
+    "W06-04",
+    "W06-06",
+    "W10-02",
+    "W10-03",
+    "W10-04"
+  ],
+  "summary": {
+    "meta_and_tiktok_ads_closure": "metaActionPrecedenceSql single-precedence canonical extraction aligned across both summarizeAdsReportingObservations and listAdsReportingEntitiesPage (zero actions/action_values double-counting); 3-level campaign/ad_set/ad parity preserved",
+    "product_experience": [
+      "Integration Center: ProviderResourcePortfolio.tsx provider-and-resource portfolio cards (Pancake Chat, Meta Ads, TikTok Ads) with multi-route rows (REST API, Remote MCP, Webhook, Export/Backup) and full webhook register/rotate/pause/resume/revoke controls",
+      "Omnichannel Inbox: 50-item bounded page-1 + Tải thêm hội thoại pagination, same-origin CSP avatar guard (0 console errors), 26/26 cached avatars HTTP 200 via /v1/media/:id/stream with O-MEDIA fail-closed default",
+      "Customer 360: 99.95% live conversation linkage (1,971/1,972), allowUseDataForTrainingAi===false privacy badge, zero fabricated Leads (I-01/I-06)"
+    ],
+    "migration_and_restore": "Migration 097_pancake_scale_indexes (6 additive reversible B-tree & partial expression indexes); full 001..097 backup/restore rehearsal verified in Hosted CI 50524670178",
+    "scale_benchmark_37k_100k_1m": {
+      "artifact_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/scale-benchmark-37k-100k-1m.json",
+      "queries_per_inbox_page": 4,
+      "live_37k_warm_p50_ms": 371.24,
+      "synthetic_100k_warm_p50_ms": 175.68,
+      "synthetic_1m_warm_p50_ms": 1282.57,
+      "explain_plans_at_1m": "Bitmap Index Scan C360 batch 0.085ms; Index Scan media batch 1.422ms; Index Only Scan exact conversation receipts 0.228ms"
+    },
+    "composed_browser_acceptance": {
+      "target_origin": "http://127.0.0.1:3500/v1/app/",
+      "o_media_lazy_fetch": false,
+      "page_errors": 0,
+      "console_errors": 0,
+      "http_5xx": 0,
+      "cached_avatars_http_200": 26,
+      "viewports_zero_overflow": [
+        "1440x900",
+        "1280x720",
+        "390x844"
+      ]
+    }
+  },
+  "diagnostic_report_ref": "docs/reports/pancake-deep-remediation-closure-2026-12-20/00-PANCAKE-DEEP-REMEDIATION-CLOSURE-REPORT.md",
+  "result": "PASS"
+}

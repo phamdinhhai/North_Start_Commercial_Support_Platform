@@ -1,0 +1,159 @@
+{
+  "capturedAt": "2026-12-19T17:59:52.988Z",
+  "notes": "Constant query count per page (O(1) SQL round-trips) does NOT imply O(1) computational complexity; index scans scale O(log N + K) and full workspace conversation grouping scales with active workspace receipt cardinality.",
+  "tiers": [
+    {
+      "dataset": "live-uat-37099-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 430.94,
+        "warmP50Ms": 371.24,
+        "warmP95Ms": 394.85
+      },
+      "cursorPage2": {
+        "p50Ms": 341.34,
+        "p95Ms": 435.46
+      },
+      "exactConversationContext": {
+        "p50Ms": 14.55,
+        "p95Ms": 15.08
+      },
+      "customerSearch25": {
+        "p50Ms": 1.37,
+        "p95Ms": 1.78
+      },
+      "concurrent5MixedOpsMs": 316.19,
+      "rssMb": 114.7,
+      "heapUsedMb": 48.5,
+      "explainPlans": {
+        "batchC360Lookup": [
+          "Bitmap Heap Scan on crm_customer cc  (cost=8.87..71.65 rows=19 width=16) (actual time=0.032..0.033 rows=0 loops=1)",
+          "  Recheck Cond: (((workspace_id = 'owner-uat-unified'::text) AND ((custom_fields ->> 'pancakeNativeKey'::text) = ANY ('{pancake:ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp:psid:psid-1}'::text[]))) OR ((workspace_id = 'owner-uat-unified'::text) AND ((((custom_fields ->> 'pancakePageId'::text) || '::'::text) || COALESCE((custom_fields ->> 'pancakePsid'::text), ''::text)) = ANY ('{ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp::psid-1}'::text[]))))",
+          "  Buffers: shared hit=5",
+          "  ->  BitmapOr  (cost=8.87..8.87 rows=19 width=0) (actual time=0.031..0.031 rows=0 loops=1)",
+          "        Buffers: shared hit=5",
+          "        ->  Bitmap Index Scan on idx_crm_customer_ws_pancake_native_key  (cost=0.00..4.37 rows=9 width=0) (actual time=0.015..0.015 rows=0 loops=1)"
+        ],
+        "batchMediaLookup": [
+          "Index Scan using idx_media_asset_ws_provider_ref on media_asset_record  (cost=0.28..8.30 rows=1 width=16) (actual time=0.064..0.065 rows=0 loops=1)",
+          "  Index Cond: ((workspace_id = 'owner-uat-unified'::text) AND (provider = 'pancake'::text) AND (source_object_ref = ANY ('{pancake:avatar:ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp:psid-1}'::text[])))",
+          "  Buffers: shared hit=2",
+          "Planning Time: 0.066 ms",
+          "Execution Time: 0.080 ms"
+        ],
+        "exactConversationReceipts": [
+          "Limit  (cost=0.41..17.52 rows=18 width=24) (actual time=0.064..0.075 rows=17 loops=1)",
+          "  Buffers: shared hit=8",
+          "  ->  Index Only Scan using idx_source_receipt_ws_conv_created on source_receipt  (cost=0.41..17.52 rows=18 width=24) (actual time=0.063..0.073 rows=17 loops=1)",
+          "        Index Cond: ((workspace_id = 'owner-uat-unified'::text) AND (conversation_id = 'ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp_dTVCaHFjK3FBQXhyTWV0aEdFcGU4SWNHc1E9PQ=='::text))",
+          "        Heap Fetches: 17",
+          "        Buffers: shared hit=8"
+        ]
+      }
+    },
+    {
+      "dataset": "synthetic-scale-100000-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 179.18,
+        "warmP50Ms": 175.68,
+        "warmP95Ms": 287.51
+      },
+      "cursorPage2": {
+        "p50Ms": 182.27,
+        "p95Ms": 203.85
+      },
+      "exactConversationContext": {
+        "p50Ms": 12.75,
+        "p95Ms": 14.11
+      },
+      "customerSearch25": {
+        "p50Ms": 1.03,
+        "p95Ms": 1.54
+      },
+      "concurrent5MixedOpsMs": 275.27,
+      "rssMb": 85.4,
+      "heapUsedMb": 21.6,
+      "explainPlans": {
+        "batchC360Lookup": [
+          "Bitmap Heap Scan on crm_customer cc  (cost=9.09..124.06 rows=50 width=16) (actual time=0.026..0.027 rows=1 loops=1)",
+          "  Recheck Cond: (((workspace_id = 'ws-bench-scale'::text) AND ((custom_fields ->> 'pancakeNativeKey'::text) = ANY ('{pancake:ttm_bench_page_1:psid:psid-1}'::text[]))) OR ((workspace_id = 'ws-bench-scale'::text) AND ((((custom_fields ->> 'pancakePageId'::text) || '::'::text) || COALESCE((custom_fields ->> 'pancakePsid'::text), ''::text)) = ANY ('{ttm_bench_page_1::psid-1}'::text[]))))",
+          "  Heap Blocks: exact=1",
+          "  Buffers: shared hit=5",
+          "  ->  BitmapOr  (cost=9.09..9.09 rows=50 width=0) (actual time=0.021..0.021 rows=0 loops=1)",
+          "        Buffers: shared hit=4"
+        ],
+        "batchMediaLookup": [
+          "Index Scan using idx_media_asset_ws_provider_ref on media_asset_record  (cost=0.28..8.30 rows=1 width=16) (actual time=0.054..0.055 rows=1 loops=1)",
+          "  Index Cond: ((workspace_id = 'ws-bench-scale'::text) AND (provider = 'pancake'::text) AND (source_object_ref = ANY ('{pancake:avatar:ttm_bench_page_1:psid-1}'::text[])))",
+          "  Buffers: shared hit=3",
+          "Planning Time: 0.106 ms",
+          "Execution Time: 0.083 ms"
+        ],
+        "exactConversationReceipts": [
+          "Limit  (cost=0.42..26.88 rows=20 width=24) (actual time=0.085..0.111 rows=20 loops=1)",
+          "  Buffers: shared hit=14",
+          "  ->  Index Only Scan using idx_source_receipt_ws_conv_created on source_receipt  (cost=0.42..26.88 rows=20 width=24) (actual time=0.083..0.107 rows=20 loops=1)",
+          "        Index Cond: ((workspace_id = 'ws-bench-scale'::text) AND (conversation_id = 'conv-1'::text))",
+          "        Heap Fetches: 10",
+          "        Buffers: shared hit=14"
+        ]
+      }
+    },
+    {
+      "dataset": "synthetic-scale-1000000-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 4204.7,
+        "warmP50Ms": 1282.57,
+        "warmP95Ms": 1860.26
+      },
+      "cursorPage2": {
+        "p50Ms": 1621.8,
+        "p95Ms": 5366.26
+      },
+      "exactConversationContext": {
+        "p50Ms": 36.1,
+        "p95Ms": 1588.77
+      },
+      "customerSearch25": {
+        "p50Ms": 2.28,
+        "p95Ms": 34.57
+      },
+      "concurrent5MixedOpsMs": 2120.59,
+      "rssMb": 83.4,
+      "heapUsedMb": 23.9,
+      "explainPlans": {
+        "batchC360Lookup": [
+          "Bitmap Heap Scan on crm_customer cc  (cost=23.45..594.21 rows=249 width=16) (actual time=0.083..0.085 rows=1 loops=1)",
+          "  Recheck Cond: (((workspace_id = 'ws-bench-scale'::text) AND ((custom_fields ->> 'pancakeNativeKey'::text) = ANY ('{pancake:ttm_bench_page_1:psid:psid-1}'::text[]))) OR ((workspace_id = 'ws-bench-scale'::text) AND ((((custom_fields ->> 'pancakePageId'::text) || '::'::text) || COALESCE((custom_fields ->> 'pancakePsid'::text), ''::text)) = ANY ('{ttm_bench_page_1::psid-1}'::text[]))))",
+          "  Heap Blocks: exact=1",
+          "  Buffers: shared hit=7",
+          "  ->  BitmapOr  (cost=23.45..23.45 rows=250 width=0) (actual time=0.071..0.072 rows=0 loops=1)",
+          "        Buffers: shared hit=6"
+        ],
+        "batchMediaLookup": [
+          "Index Scan using idx_media_asset_ws_provider_ref on media_asset_record  (cost=0.41..8.43 rows=1 width=16) (actual time=1.372..1.377 rows=1 loops=1)",
+          "  Index Cond: ((workspace_id = 'ws-bench-scale'::text) AND (provider = 'pancake'::text) AND (source_object_ref = ANY ('{pancake:avatar:ttm_bench_page_1:psid-1}'::text[])))",
+          "  Buffers: shared hit=1 read=3",
+          "Planning Time: 0.156 ms",
+          "Execution Time: 1.422 ms"
+        ],
+        "exactConversationReceipts": [
+          "Limit  (cost=0.42..19.72 rows=40 width=24) (actual time=0.185..0.228 rows=56 loops=1)",
+          "  Buffers: shared hit=11",
+          "  ->  Index Only Scan using idx_source_receipt_ws_conv_created on source_receipt  (cost=0.42..19.72 rows=40 width=24) (actual time=0.181..0.218 rows=56 loops=1)",
+          "        Index Cond: ((workspace_id = 'ws-bench-scale'::text) AND (conversation_id = 'conv-1'::text))",
+          "        Heap Fetches: 6",
+          "        Buffers: shared hit=11"
+        ]
+      }
+    }
+  ]
+}
