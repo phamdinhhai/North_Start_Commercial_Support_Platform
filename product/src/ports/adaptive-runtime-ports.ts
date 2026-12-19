@@ -207,7 +207,12 @@ export interface CrossRouteReconciledView {
   readonly accountOrResource?: string;
   readonly objectType: string;
   readonly partitionDay?: string | null;
+  readonly lifecycleState?: 'active' | 'deleted' | 'revoked';
   readonly latestEffectiveAt?: string;
+  readonly firstIngestedAt?: string;
+  readonly lastIngestedAt?: string;
+  readonly observedViaRoutes?: readonly string[];
+  readonly receiptIds?: readonly string[];
   readonly fieldProvenance?: Readonly<Record<string, { readonly authorityPrecedence?: number }>>;
   readonly resolvedFields: Readonly<Record<string, RevisionFieldValue>>;
   readonly conflicts: readonly RevisionFieldConflict[];

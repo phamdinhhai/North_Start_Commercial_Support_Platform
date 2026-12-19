@@ -15,14 +15,21 @@ import type {
   PageAccessTokenBundle,
   SystemUserTokenBundle,
 } from '../../ports/connector-credential-bundle';
-import { OFFICIAL_LIVE_PROVIDER_ORIGINS } from './adaptive-connector-dispatcher.service';
 import { readBoundedResponseUtf8, scrubSecretText } from './adaptive-grant-scope';
+import {
+  assertIsoDate,
+  assertValidIanaTimezone,
+  asyncGrainResourceSegment,
+  normalizeMetaAsyncLevel,
+  normalizeTikTokAsyncGrain,
+  resolveAdaptiveOrigin,
+  type AdsAsyncOperationGrant,
+  type AsyncInsightProjectedRow,
+} from './adaptive-ads-async-scope';
 import {
   executeMetaAsyncInsightsReport,
   executeTikTokAsyncReportTask,
   executeTikTokLeadTaskDownload,
-  type AdsAsyncOperationGrant,
-  type AsyncInsightProjectedRow,
 } from './adaptive-ads-async-reports';
 import { persistCanonicalRow } from './adaptive-ads-native-helpers';
 import {
@@ -39,34 +46,6 @@ import type { TikTokApiVersion } from './tiktok-native-reporting';
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
-
-function resolveOrigin(
-  provider: DurableAdaptiveRoute['provider'],
-  rawUrl: string | undefined,
-  mode: 'offline_fixture' | 'live_authorized',
-): string {
-  if (mode === 'offline_fixture') {
-    let parsed: URL;
-    try { parsed = new URL((rawUrl ?? '').trim()); } catch { throw new DurableAdaptiveError('BOUNDARY_URL_INVALID', 400); }
-    if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1') {
-      throw new DurableAdaptiveError('SYNTHETIC_BOUNDARY_MUST_BE_LOOPBACK', 403);
-    }
-    return parsed.origin;
-  }
-  if (provider !== 'pancake' && provider !== 'meta-ads' && provider !== 'tiktok-ads') {
-    throw new DurableAdaptiveError('UNSUPPORTED_LIVE_PROVIDER', 400);
-  }
-  const official = OFFICIAL_LIVE_PROVIDER_ORIGINS[provider];
-  const supplied = (rawUrl ?? '').trim();
-  if (supplied) {
-    let parsed: URL;
-    try { parsed = new URL(supplied); } catch { throw new DurableAdaptiveError('BOUNDARY_URL_INVALID', 400); }
-    if (parsed.protocol !== 'https:' || parsed.origin !== official || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new DurableAdaptiveError('LIVE_ORIGIN_NOT_ALLOWLISTED', 403);
-    }
-  }
-  return official;
-}
 
 export interface AdaptiveRuntimeExtensionsOptions {
   readonly credentialBroker?: CredentialBrokerPort;
@@ -200,7 +179,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const route = await this.loadRoute(actor, String(input.routeId ?? ''));
     if (route.provider !== 'pancake') throw new DurableAdaptiveError('INPUT_INVALID', 400, 'Pancake route required');
     const executionMode = input.executionMode === 'live_authorized' ? 'live_authorized' : 'offline_fixture';
-    const baseOrigin = resolveOrigin('pancake', typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
+    const baseOrigin = resolveAdaptiveOrigin('pancake', typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
     const connectionId = String(input.connectionId ?? route.connectionId ?? '');
     const conversationId = String(input.conversationId ?? '').trim();
     const reportedMessageCount = Number(input.reportedMessageCount ?? 0);
@@ -237,7 +216,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     }
     const executionMode = input.executionMode === 'live_authorized' ? 'live_authorized' : 'offline_fixture';
     const mustMeter = Boolean(input.enforceGrantMetering || executionMode === 'live_authorized');
-    const baseOrigin = resolveOrigin('pancake', typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
+    const baseOrigin = resolveAdaptiveOrigin('pancake', typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
     const connectionId = String(input.connectionId ?? route.connectionId ?? '');
     const workerId = String(input.workerId ?? 'adaptive-ext-worker');
     const token = executionMode === 'live_authorized' ? await this.resolveLiveToken(actor, connectionId, route) : 'offline-fixture-token';
@@ -312,12 +291,27 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     if (route.provider !== 'meta-ads' && route.provider !== 'tiktok-ads') throw new DurableAdaptiveError('INPUT_INVALID', 400);
     const executionMode = input.executionMode === 'live_authorized' ? 'live_authorized' : 'offline_fixture';
     const mustMeter = Boolean(input.enforceGrantMetering || executionMode === 'live_authorized');
-    const baseOrigin = resolveOrigin(route.provider, typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
+    const baseOrigin = resolveAdaptiveOrigin(route.provider, typeof input.baseUrl === 'string' ? input.baseUrl : undefined, executionMode);
     const connectionId = String(input.connectionId ?? route.connectionId ?? '');
     const workerId = String(input.workerId ?? 'adaptive-ads-async-worker');
     const partitionStart = String(input.partitionStart ?? '').trim();
-    const partitionEnd = String(input.partitionEnd ?? partitionStart).trim();
+    const partitionEnd = String(input.partitionEnd ?? '').trim();
     const taskKind = input.taskKind === 'lead_task' ? 'lead_task' : 'insights_async';
+
+    let validatedStart = partitionStart;
+    let validatedEnd = partitionEnd;
+    let validatedTimezone = '';
+    let validatedGrainRaw: unknown = input.reportGrain ?? input.level;
+    if (taskKind === 'insights_async') {
+      validatedStart = assertIsoDate(partitionStart, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionStart');
+      validatedEnd = assertIsoDate(partitionEnd, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionEnd');
+      if (validatedEnd < validatedStart) {
+        throw new DurableAdaptiveError('ASYNC_REPORT_DATE_INVALID', 400, 'partitionEnd must be >= partitionStart');
+      }
+      validatedTimezone = assertValidIanaTimezone(input.accountTimezone);
+      if (route.provider === 'meta-ads') normalizeMetaAsyncLevel(validatedGrainRaw);
+      else normalizeTikTokAsyncGrain(validatedGrainRaw);
+    }
 
     const persistedGrant = route.authorizationGrantRef && this.governance.getGrant
       ? await this.governance.getGrant(actor, route.authorizationGrantRef)
@@ -325,9 +319,8 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     if (mustMeter) {
       if (!persistedGrant) throw new DurableAdaptiveError('GRANT_REQUIRED', 403, 'Persisted adaptive grant required');
       if (taskKind === 'insights_async') {
-        if (!partitionStart || !partitionEnd) throw new DurableAdaptiveError('INPUT_INVALID', 400, 'partitionStart and partitionEnd required');
-        if ((persistedGrant.dateWindowStart && partitionStart < persistedGrant.dateWindowStart) ||
-            (persistedGrant.dateWindowEnd && partitionEnd > persistedGrant.dateWindowEnd)) {
+        if ((persistedGrant.dateWindowStart && validatedStart < persistedGrant.dateWindowStart) ||
+            (persistedGrant.dateWindowEnd && validatedEnd > persistedGrant.dateWindowEnd)) {
           throw new DurableAdaptiveError('GRANT_DATE_WINDOW_EXCEEDED', 403, 'Async report partition exceeds grant date window');
         }
       }
@@ -382,36 +375,42 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     let canonicalProjected = 0;
     const onInsightRow = async (row: AsyncInsightProjectedRow) => {
       if (!this.opts.adsReportingStore || !connectionId) return;
+      const seg = asyncGrainResourceSegment(row.reportGrain);
       const nativeResourceId = row.provider === 'meta-ads'
-        ? `${row.accountOrResource}/campaigns/${row.entityId}`
-        : `advertisers/${row.accountOrResource}/campaigns/${row.entityId}`;
+        ? `${row.accountOrResource}/${seg}/${row.entityId}`
+        : `advertisers/${row.accountOrResource}/${seg}/${row.entityId}`;
       const units = row.provider === 'meta-ads' ? 'meta-standard' : 'tiktok-standard';
       const metrics: Record<string, unknown> = { spend: row.spend, impressions: row.impressions, clicks: row.clicks, ...(row.conversions !== null ? { conversions: row.conversions } : {}) };
       const contextDigest: Record<string, unknown> = {
         connectorId: row.provider === 'meta-ads' ? 'meta-system-user-token' : 'tiktok-ads-oauth',
         executionMode: executionMode === 'live_authorized' ? 'live' : 'synthetic',
-        currency: row.currency, accountTimezone: 'UTC', units, reportGrain: 'campaign', attributionState: 'UNKNOWN', source: 'async_report',
+        currency: row.currency, accountTimezone: row.accountTimezone, units, reportGrain: row.reportGrain, attributionState: 'UNKNOWN', source: 'async_report',
       };
-      const provenance: Record<string, unknown> = { via: 'adaptive-runtime-extensions', routeId: route.routeId, executionMode, campaignId: row.campaignId, entityId: row.entityId };
-      const deliveryDigest = createHash('sha256').update(JSON.stringify({ nativeResourceId, dateStart: row.dateStart, metrics }), 'utf8').digest('hex').slice(0, 24);
+      const provenance: Record<string, unknown> = { via: 'adaptive-runtime-extensions', routeId: route.routeId, executionMode, campaignId: row.campaignId, entityId: row.entityId, reportGrain: row.reportGrain, accountTimezone: row.accountTimezone };
+      const deliveryDigest = createHash('sha256').update(JSON.stringify({ nativeResourceId, dateStart: row.dateStart, dateEnd: row.dateEnd, metrics }), 'utf8').digest('hex').slice(0, 24);
       await persistCanonicalRow(
         this.opts.adsReportingStore,
         {
           workspaceId: actor.workspaceId, connectionId, provider: row.provider, credentialVersion: 1,
-          nativeResourceId, advertiserScope: row.accountOrResource, periodStart: row.dateStart, periodEnd: row.dateStart,
-          accountTimezone: 'UTC', currency: row.currency, units, queryShape: `${row.provider}.async_report.campaign`,
-          dimensions: { entityLevel: 'campaign', nativeResourceId }, metrics, contextDigest, completeness: 'complete',
+          nativeResourceId, advertiserScope: row.accountOrResource, periodStart: row.dateStart, periodEnd: row.dateEnd,
+          accountTimezone: row.accountTimezone, currency: row.currency, units, queryShape: `${row.provider}.async_report.${row.reportGrain}`,
+          dimensions: { entityLevel: row.reportGrain, nativeResourceId, ...(row.campaignId ? { campaignId: row.campaignId } : {}) },
+          metrics, contextDigest, completeness: 'complete',
         },
-        `async-ads:${row.provider}:${connectionId}:${nativeResourceId}:${row.dateStart}:${deliveryDigest}`,
+        `async-ads:${row.provider}:${connectionId}:${nativeResourceId}:${row.dateStart}:${row.dateEnd}:${deliveryDigest}`,
         provenance,
       );
       canonicalProjected += 1;
     };
 
+    const accountCurrency = typeof input.accountCurrency === 'string' && input.accountCurrency.trim() ? input.accountCurrency.trim().toUpperCase() : null;
     const outcome = route.provider === 'meta-ads'
       ? await executeMetaAsyncInsightsReport({
           actor, route, reconciler: this.reconciler, baseOrigin, grantedOperations,
-          partitionStart, partitionEnd, existingTaskId: prev.taskId ?? null, startAfterCursor: prev.nextAfterCursor ?? null,
+          partitionStart: validatedStart, partitionEnd: validatedEnd,
+          accountTimezone: validatedTimezone, accountCurrency,
+          level: normalizeMetaAsyncLevel(validatedGrainRaw).apiLevel,
+          existingTaskId: prev.taskId ?? null, startAfterCursor: prev.nextAfterCursor ?? null,
           maxPolls: typeof input.maxPolls === 'number' ? input.maxPolls : 5,
           maxPages: typeof input.maxPages === 'number' ? input.maxPages : 10,
           headers, meteredFetch, onInsightRow,
@@ -425,7 +424,10 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
         : await executeTikTokAsyncReportTask({
             actor, route, reconciler: this.reconciler, baseOrigin,
             apiVersion: (input.apiVersion === 'v2.0' ? 'v2.0' : 'v1.3') as TikTokApiVersion,
-            grantedOperations, partitionStart, partitionEnd, existingTaskId: prev.taskId ?? null,
+            grantedOperations, partitionStart: validatedStart, partitionEnd: validatedEnd,
+            accountTimezone: validatedTimezone, accountCurrency,
+            reportGrain: normalizeTikTokAsyncGrain(validatedGrainRaw).canonicalGrain,
+            existingTaskId: prev.taskId ?? null,
             maxPolls: typeof input.maxPolls === 'number' ? input.maxPolls : 5,
             headers, meteredFetch, onInsightRow,
           });
@@ -466,7 +468,7 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
       const f = r.resolvedFields;
       if (f.syntheticControlPlaneOnly === true) continue;
       const entityId = String(f.entityId ?? f.campaignId ?? '');
-      const currency = String(f.currency ?? 'USD');
+      const currency = String(f.currency ?? 'UNKNOWN');
       const grainKey = `${day}|${entityId}|${currency}`;
       const row: ComparableAdsMetricRow = {
         date: day, entityId, currency,

@@ -6,43 +6,32 @@ import { assertTikTokVersionCompatibility, type TikTokApiVersion } from './tikto
 import { redactPiiRecursive } from './pancake-native-customer-context';
 import { normalizeTimestamp } from './pancake-token-normalize';
 
-export type AdsAsyncOperationGrant = 'get_read_only' | 'async_report_task' | 'lead_task_create' | 'reporting_subscription';
-
-export type AsyncReportMeteredFetch = <T = unknown>(req: {
-  readonly url: string;
-  readonly method: 'GET' | 'POST';
-  readonly dataCategory: 'ads_insights' | 'ads_lead_forms';
-  readonly operation: string;
-  readonly body?: Record<string, unknown>;
-  readonly headers?: Record<string, string>;
-}) => Promise<T>;
-
-export interface AsyncInsightProjectedRow {
-  readonly provider: 'meta-ads' | 'tiktok-ads';
-  readonly accountOrResource: string;
-  readonly entityId: string;
-  readonly campaignId: string;
-  readonly dateStart: string;
-  readonly currency: string;
-  readonly spend: string | null;
-  readonly impressions: string | null;
-  readonly clicks: string | null;
-  readonly conversions: string | null;
-  readonly rawRow: Record<string, unknown>;
-}
-
-export interface AsyncReportOutcome {
-  readonly provider: 'meta-ads' | 'tiktok-ads';
-  readonly taskId: string;
-  readonly status: 'COMPLETED' | 'EXPIRED' | 'FAILED' | 'PARTIAL_POLL_BOUNDED' | 'PARTIAL_PAGE_BOUNDED';
-  readonly pollsUsed: number;
-  readonly pagesFetched: number;
-  readonly nextAfterCursor: string | null;
-  readonly resumedExistingTask: boolean;
-  readonly rowsAcquired: number;
-  readonly rowsPersisted: number;
-  readonly leadsCreated: 0;
-}
+import {
+  assertIsoDate,
+  assertValidIanaTimezone,
+  normalizeMetaAsyncLevel,
+  normalizeTikTokAsyncGrain,
+  type AdsAsyncOperationGrant,
+  type AsyncInsightProjectedRow,
+  type AsyncReportMeteredFetch,
+  type AsyncReportOutcome,
+  type MetaAsyncReportLevel,
+  type NormalizedAsyncReportGrain,
+  type TikTokAsyncReportGrain,
+} from './adaptive-ads-async-scope';
+export {
+  assertIsoDate,
+  assertValidIanaTimezone,
+  normalizeMetaAsyncLevel,
+  normalizeTikTokAsyncGrain,
+  type AdsAsyncOperationGrant,
+  type AsyncInsightProjectedRow,
+  type AsyncReportMeteredFetch,
+  type AsyncReportOutcome,
+  type MetaAsyncReportLevel,
+  type NormalizedAsyncReportGrain,
+  type TikTokAsyncReportGrain,
+};
 
 function stableVer(prefix: string, payload: unknown): string {
   return `${prefix}:${createHash('sha256').update(JSON.stringify(payload), 'utf8').digest('hex').slice(0, 16)}`;
@@ -63,7 +52,9 @@ export async function executeMetaAsyncInsightsReport(params: {
   readonly grantedOperations: readonly AdsAsyncOperationGrant[];
   readonly partitionStart: string;
   readonly partitionEnd: string;
-  readonly level?: 'account' | 'campaign' | 'adset' | 'ad';
+  readonly accountTimezone: string;
+  readonly accountCurrency?: string | null;
+  readonly level: MetaAsyncReportLevel | 'ad_set';
   readonly existingTaskId?: string | null;
   readonly startAfterCursor?: string | null;
   readonly maxPolls?: number;
@@ -75,6 +66,13 @@ export async function executeMetaAsyncInsightsReport(params: {
   if (!params.grantedOperations.includes('async_report_task')) {
     throw new DurableAdaptiveError('FORBIDDEN', 403, 'Meta async insights POST refused under GET-only grant');
   }
+  const partitionStart = assertIsoDate(params.partitionStart, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionStart');
+  const partitionEnd = assertIsoDate(params.partitionEnd, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionEnd');
+  if (partitionEnd < partitionStart) {
+    throw new DurableAdaptiveError('ASYNC_REPORT_DATE_INVALID', 400, 'partitionEnd must be >= partitionStart');
+  }
+  const accountTimezone = assertValidIanaTimezone(params.accountTimezone);
+  const { apiLevel, canonicalGrain } = normalizeMetaAsyncLevel(params.level);
   const ver = params.metaApiVersion ?? 'v25.0';
   const adAccountId = params.route.accountOrResource;
   const maxPolls = Math.max(1, Math.min(20, Math.trunc(params.maxPolls ?? 5)));
@@ -90,8 +88,8 @@ export async function executeMetaAsyncInsightsReport(params: {
       operation: 'async_report_task',
       headers: params.headers,
       body: {
-        level: params.level ?? 'campaign',
-        time_range: { since: params.partitionStart, until: params.partitionEnd },
+        level: apiLevel,
+        time_range: { since: partitionStart, until: partitionEnd },
         time_increment: 1,
       },
     });
@@ -148,27 +146,55 @@ export async function executeMetaAsyncInsightsReport(params: {
     const rows = Array.isArray(pageRes.data) ? pageRes.data : [];
     for (const row of rows) {
       rowsAcquired += 1;
-      const cid = String(row.campaign_id ?? row.adset_id ?? row.ad_id ?? 'unknown');
-      const day = String(row.date_start ?? params.partitionStart).slice(0, 10);
-      const currency = String(row.account_currency ?? row.currency ?? 'USD');
+      const rawEntityId = apiLevel === 'ad'
+        ? row.ad_id
+        : apiLevel === 'adset'
+          ? row.adset_id
+          : apiLevel === 'campaign'
+            ? row.campaign_id
+            : (row.account_id ?? adAccountId);
+      const entityId = typeof rawEntityId === 'string' && rawEntityId.trim() ? rawEntityId.trim() : '';
+      if (!entityId) {
+        throw new DurableAdaptiveError('PROVIDER_ROW_ENTITY_MISSING', 502, `Meta async row missing native entity ID for level ${apiLevel}`);
+      }
+      const rawDateStart = typeof row.date_start === 'string' ? row.date_start.trim().slice(0, 10) : '';
+      if (!rawDateStart) {
+        throw new DurableAdaptiveError('PROVIDER_ROW_DATE_MISSING', 502, 'Meta async row missing native date_start; implicit partition fallback forbidden');
+      }
+      const dateStart = assertIsoDate(rawDateStart, 'PROVIDER_ROW_DATE_INVALID', 'row.date_start');
+      const rawDateStop = typeof row.date_stop === 'string' && row.date_stop.trim() ? row.date_stop.trim().slice(0, 10) : dateStart;
+      const dateEnd = assertIsoDate(rawDateStop, 'PROVIDER_ROW_DATE_INVALID', 'row.date_stop');
+      const rawCurrency = String(row.account_currency ?? row.currency ?? params.accountCurrency ?? '').trim().toUpperCase();
+      if (!rawCurrency) {
+        throw new DurableAdaptiveError('PROVIDER_ROW_CURRENCY_MISSING', 502, 'Meta async row missing currency and no explicit accountCurrency provided');
+      }
+      const rowTz = typeof row.account_timezone === 'string' && row.account_timezone.trim()
+        ? assertValidIanaTimezone(row.account_timezone)
+        : accountTimezone;
+      const campaignId = typeof row.campaign_id === 'string' && row.campaign_id.trim()
+        ? row.campaign_id.trim()
+        : (apiLevel === 'campaign' ? entityId : null);
       const spend = row.spend != null ? String(row.spend) : null;
       const impressions = row.impressions != null ? String(row.impressions) : null;
       const clicks = row.clicks != null ? String(row.clicks) : null;
       const conversions = row.conversions != null ? String(row.conversions) : null;
       const fields = {
-        asyncReportRunId: reportRunId, entityId: cid, campaignId: String(row.campaign_id ?? cid),
-        currency, spend, impressions, clicks, conversions,
+        asyncReportRunId: reportRunId, reportGrain: canonicalGrain, accountTimezone: rowTz,
+        dateStart, dateEnd, entityId, campaignId, currency: rawCurrency, spend, impressions, clicks, conversions,
       };
       await params.reconciler.ingest(params.actor, {
         routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
         provider: 'meta-ads', accountOrResource: adAccountId, objectType: 'ads_reporting_observation',
-        nativeKey: `async:${cid}:${day}`, partitionDay: day,
-        occurredAt: `${day}T00:00:00.000Z`, effectiveAt: nowIso,
+        nativeKey: `async:${canonicalGrain}:${entityId}:${dateStart}:${dateEnd}`, partitionDay: dateStart,
+        occurredAt: `${dateStart}T00:00:00.000Z`, effectiveAt: nowIso,
         sourceVersion: stableVer('meta-async', fields), lifecycleAction: 'upsert',
         fields, rawPayload: row,
       });
       if (params.onInsightRow) {
-        await params.onInsightRow({ provider: 'meta-ads', accountOrResource: adAccountId, entityId: cid, campaignId: String(row.campaign_id ?? cid), dateStart: day, currency, spend, impressions, clicks, conversions, rawRow: row });
+        await params.onInsightRow({
+          provider: 'meta-ads', accountOrResource: adAccountId, reportGrain: canonicalGrain, accountTimezone: rowTz,
+          entityId, campaignId, dateStart, dateEnd, currency: rawCurrency, spend, impressions, clicks, conversions, rawRow: row,
+        });
       }
       rowsPersisted += 1;
     }
@@ -210,6 +236,9 @@ export async function executeTikTokAsyncReportTask(params: {
   readonly grantedOperations: readonly AdsAsyncOperationGrant[];
   readonly partitionStart: string;
   readonly partitionEnd: string;
+  readonly accountTimezone: string;
+  readonly accountCurrency?: string | null;
+  readonly reportGrain: TikTokAsyncReportGrain | 'ad_set' | 'ad_group';
   readonly existingTaskId?: string | null;
   readonly maxPolls?: number;
   readonly headers?: Record<string, string>;
@@ -219,6 +248,13 @@ export async function executeTikTokAsyncReportTask(params: {
   if (!params.grantedOperations.includes('async_report_task')) {
     throw new DurableAdaptiveError('FORBIDDEN', 403, 'TikTok async report task POST refused under GET-only grant');
   }
+  const partitionStart = assertIsoDate(params.partitionStart, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionStart');
+  const partitionEnd = assertIsoDate(params.partitionEnd, 'ASYNC_REPORT_DATE_REQUIRED', 'partitionEnd');
+  if (partitionEnd < partitionStart) {
+    throw new DurableAdaptiveError('ASYNC_REPORT_DATE_INVALID', 400, 'partitionEnd must be >= partitionStart');
+  }
+  const accountTimezone = assertValidIanaTimezone(params.accountTimezone);
+  const { canonicalGrain, dataLevel, idDim } = normalizeTikTokAsyncGrain(params.reportGrain);
   const apiVersion = params.apiVersion ?? 'v1.3';
   const caps = assertTikTokVersionCompatibility(apiVersion, 'async_report_task');
   const advertiserId = params.route.accountOrResource;
@@ -236,8 +272,10 @@ export async function executeTikTokAsyncReportTask(params: {
       body: {
         advertiser_id: advertiserId,
         report_type: 'BASIC',
-        start_date: params.partitionStart,
-        end_date: params.partitionEnd,
+        data_level: dataLevel,
+        dimensions: [idDim, 'stat_time_day'],
+        start_date: partitionStart,
+        end_date: partitionEnd,
       },
     });
     taskId = typeof createRes.data?.task_id === 'string' && createRes.data.task_id.trim() ? createRes.data.task_id.trim() : null;
@@ -286,27 +324,47 @@ export async function executeTikTokAsyncReportTask(params: {
   for (const row of downloadRows) {
     const dims = (row.dimensions && typeof row.dimensions === 'object' ? row.dimensions : row) as Record<string, unknown>;
     const metrics = (row.metrics && typeof row.metrics === 'object' ? row.metrics : row) as Record<string, unknown>;
-    const cid = String(dims.campaign_id ?? 'unknown');
-    const day = String(dims.stat_time_day ?? params.partitionStart).slice(0, 10);
-    const currency = String(metrics.currency ?? 'VND');
+    const rawEntityId = dims[idDim];
+    const entityId = typeof rawEntityId === 'string' && rawEntityId.trim() ? rawEntityId.trim() : '';
+    if (!entityId) {
+      throw new DurableAdaptiveError('PROVIDER_ROW_ENTITY_MISSING', 502, `TikTok async row missing native ${idDim}`);
+    }
+    const rawDay = typeof dims.stat_time_day === 'string' ? dims.stat_time_day.trim().slice(0, 10) : '';
+    if (!rawDay) {
+      throw new DurableAdaptiveError('PROVIDER_ROW_DATE_MISSING', 502, 'TikTok async row missing native stat_time_day; implicit partition fallback forbidden');
+    }
+    const dateStart = assertIsoDate(rawDay, 'PROVIDER_ROW_DATE_INVALID', 'dimensions.stat_time_day');
+    const currency = String(metrics.currency ?? dims.currency ?? params.accountCurrency ?? '').trim().toUpperCase();
+    if (!currency) {
+      throw new DurableAdaptiveError('PROVIDER_ROW_CURRENCY_MISSING', 502, 'TikTok async row missing currency and no explicit accountCurrency provided');
+    }
+    const rowTz = typeof dims.timezone === 'string' && dims.timezone.trim()
+      ? assertValidIanaTimezone(dims.timezone)
+      : accountTimezone;
+    const campaignId = typeof dims.campaign_id === 'string' && dims.campaign_id.trim()
+      ? dims.campaign_id.trim()
+      : (canonicalGrain === 'campaign' ? entityId : null);
     const spend = metrics.spend != null ? String(metrics.spend) : null;
     const impressions = metrics.impressions != null ? String(metrics.impressions) : null;
     const clicks = metrics.clicks != null ? String(metrics.clicks) : null;
     const conversions = metrics.conversion != null ? String(metrics.conversion) : null;
     const fields = {
-      asyncTaskId: taskId, entityId: cid, campaignId: cid,
-      currency, spend, impressions, clicks, conversions,
+      asyncTaskId: taskId, reportGrain: canonicalGrain, accountTimezone: rowTz,
+      dateStart, dateEnd: dateStart, entityId, campaignId, currency, spend, impressions, clicks, conversions,
     };
     await params.reconciler.ingest(params.actor, {
       routeId: params.route.routeId, routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
       provider: 'tiktok-ads', accountOrResource: advertiserId, objectType: 'ads_reporting_observation',
-      nativeKey: `async:${cid}:${day}`, partitionDay: day,
-      occurredAt: `${day}T00:00:00.000Z`, effectiveAt: nowIso,
+      nativeKey: `async:${canonicalGrain}:${entityId}:${dateStart}:${dateStart}`, partitionDay: dateStart,
+      occurredAt: `${dateStart}T00:00:00.000Z`, effectiveAt: nowIso,
       sourceVersion: stableVer('tt-async', fields), lifecycleAction: 'upsert',
       fields, rawPayload: row,
     });
     if (params.onInsightRow) {
-      await params.onInsightRow({ provider: 'tiktok-ads', accountOrResource: advertiserId, entityId: cid, campaignId: cid, dateStart: day, currency, spend, impressions, clicks, conversions, rawRow: row });
+      await params.onInsightRow({
+        provider: 'tiktok-ads', accountOrResource: advertiserId, reportGrain: canonicalGrain, accountTimezone: rowTz,
+        entityId, campaignId, dateStart, dateEnd: dateStart, currency, spend, impressions, clicks, conversions, rawRow: row,
+      });
     }
     rowsPersisted += 1;
   }

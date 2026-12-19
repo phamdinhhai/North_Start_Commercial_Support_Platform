@@ -138,18 +138,34 @@ describePg('W03/W04/W01-09 Native Meta/TikTok Async Reports, Lead Task POST Gati
     // GET-only grant MUST refuse async POST fail-closed (403)
     await expect(executeMetaAsyncInsightsReport({
       actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
-      grantedOperations: ['get_read_only'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15', meteredFetch: httpFetcher,
+      grantedOperations: ['get_read_only'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Asia/Ho_Chi_Minh', level: 'campaign', meteredFetch: httpFetcher,
     })).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    // W03: missing timezone, missing grain, or missing date MUST fail closed (no silent UTC/campaign default!)
+    await expect(executeMetaAsyncInsightsReport({
+      actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
+      grantedOperations: ['async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: '', level: 'campaign', meteredFetch: httpFetcher,
+    })).rejects.toMatchObject({ code: 'ASYNC_REPORT_TIMEZONE_REQUIRED', status: 400 });
+    await expect(executeMetaAsyncInsightsReport({
+      actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
+      grantedOperations: ['async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Asia/Ho_Chi_Minh', level: '' as 'campaign', meteredFetch: httpFetcher,
+    })).rejects.toMatchObject({ code: 'ASYNC_REPORT_GRAIN_REQUIRED', status: 400 });
 
     metaPollCount = 0;
     const outcome = await executeMetaAsyncInsightsReport({
       actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
-      grantedOperations: ['get_read_only', 'async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15', meteredFetch: httpFetcher,
+      grantedOperations: ['get_read_only', 'async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Asia/Ho_Chi_Minh', level: 'campaign', meteredFetch: httpFetcher,
     });
     expect(outcome).toMatchObject({ provider: 'meta-ads', taskId: 'meta-run-77', status: 'COMPLETED', pollsUsed: 2, rowsAcquired: 2, rowsPersisted: 2, leadsCreated: 0 });
 
-    const r1 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:cmp-m1:2026-12-15');
-    const r2 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:cmp-m2:2026-12-15');
+    const r1 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:campaign:cmp-m1:2026-12-15:2026-12-15');
+    const r2 = await rec.getRecord(admin, 'meta-ads|ads_reporting_observation|act_9001|async:campaign:cmp-m2:2026-12-15:2026-12-15');
+    expect(r1?.resolvedFields.accountTimezone).toBe('Asia/Ho_Chi_Minh');
+    expect(r1?.resolvedFields.reportGrain).toBe('campaign');
     const nativeCsv = [
       'date,campaign_id,currency,spend,impressions,clicks,conversions',
       '2026-12-15,cmp-m1,VND,1500000.50,25000,410,12',
@@ -172,20 +188,32 @@ describePg('W03/W04/W01-09 Native Meta/TikTok Async Reports, Lead Task POST Gati
     // GET-only refuses BOTH async report & lead task POSTs
     await expect(executeTikTokAsyncReportTask({
       actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
-      grantedOperations: ['get_read_only'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15', meteredFetch: httpFetcher,
+      grantedOperations: ['get_read_only'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign', meteredFetch: httpFetcher,
     })).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
     await expect(executeTikTokLeadTaskDownload({
       actor: admin, route, reconciler: rec, baseOrigin: loopbackBase, pageId: 'tt-pg-1',
       grantedOperations: ['get_read_only'], meteredFetch: httpFetcher,
     })).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
 
-    // Authorized TikTok Async Report executes cleanly into PG16
+    // W04: missing timezone or grain MUST fail closed
+    await expect(executeTikTokAsyncReportTask({
+      actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
+      grantedOperations: ['async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Invalid/Zone', reportGrain: 'campaign', meteredFetch: httpFetcher,
+    })).rejects.toMatchObject({ code: 'ASYNC_REPORT_TIMEZONE_INVALID', status: 400 });
+
+    // Authorized TikTok Async Report executes cleanly into PG16 preserving explicit timezone & grain
     tiktokPollCount = 0;
     const asyncRes = await executeTikTokAsyncReportTask({
       actor: admin, route, reconciler: rec, baseOrigin: loopbackBase,
-      grantedOperations: ['async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15', meteredFetch: httpFetcher,
+      grantedOperations: ['async_report_task'], partitionStart: '2026-12-15', partitionEnd: '2026-12-15',
+      accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign', meteredFetch: httpFetcher,
     });
     expect(asyncRes).toMatchObject({ provider: 'tiktok-ads', taskId: 'tt-task-88', status: 'COMPLETED', pollsUsed: 2, rowsPersisted: 1, leadsCreated: 0 });
+    const ttRec = await rec.getRecord(admin, 'tiktok-ads|ads_reporting_observation|77001|async:campaign:7701:2026-12-15:2026-12-15');
+    expect(ttRec?.resolvedFields.accountTimezone).toBe('Asia/Ho_Chi_Minh');
+    expect(ttRec?.resolvedFields.reportGrain).toBe('campaign');
 
     // Authorized TikTok Lead Task Download masks PII and creates 0 commercial Leads
     const leadRes = await executeTikTokLeadTaskDownload({

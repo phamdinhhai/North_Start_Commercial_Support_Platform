@@ -231,11 +231,22 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
       freshnessTargetMinutes: 60, unavailableReason: null, connectionId: conn.id, authorizationGrantRef: grant.grantId,
     });
 
+    // 0. W03/W04 negative checks: missing date, timezone, or grain MUST fail closed with 400 (no silent defaults!)
+    await expect(ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
+      routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
+      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', reportGrain: 'campaign',
+    })).rejects.toMatchObject({ status: 400 });
+    await expect(ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
+      routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
+      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', accountTimezone: 'Asia/Ho_Chi_Minh',
+    })).rejects.toMatchObject({ status: 400 });
+
     // 1. Step 1 (maxPolls=1) -> PARTIAL_POLL_BOUNDED, saves report_run_id in PG16 checkpoint
     metaCreatePosts = 0; metaPolls = 0;
     const step1 = await ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
       routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
-      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', maxPolls: 1, maxPages: 1, workerId: 'w-ads-1',
+      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign',
+      maxPolls: 1, maxPages: 1, workerId: 'w-ads-1',
     });
     expect(step1.status).toBe('PARTIAL_POLL_BOUNDED');
     expect(metaCreatePosts).toBe(1);
@@ -243,21 +254,24 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
     // 2. Step 2 resumes same jobId -> ZERO new POST, completes poll, fetches page 1 -> PARTIAL_PAGE_BOUNDED
     const step2 = await ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
       routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
-      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', existingJobId: step1.jobId, maxPolls: 2, maxPages: 1, workerId: 'w-ads-2',
+      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign',
+      existingJobId: step1.jobId, maxPolls: 2, maxPages: 1, workerId: 'w-ads-2',
     });
     expect(step2.status).toBe('PARTIAL_PAGE_BOUNDED');
     expect(step2.resumedExistingTask).toBe(true);
     expect(metaCreatePosts).toBe(1);
 
-    // 3. Step 3 resumes page 2 -> COMPLETED & BOTH rows projected to canonical PgAdsReportingStore!
+    // 3. Step 3 resumes page 2 -> COMPLETED & BOTH rows projected to canonical PgAdsReportingStore with exact timezone & grain!
     const step3 = await ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
       routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
-      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', existingJobId: step1.jobId, maxPolls: 2, maxPages: 2, workerId: 'w-ads-3',
+      partitionStart: '2026-12-15', partitionEnd: '2026-12-15', accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign',
+      existingJobId: step1.jobId, maxPolls: 2, maxPages: 2, workerId: 'w-ads-3',
     });
     expect(step3.status).toBe('COMPLETED');
     expect(metaCreatePosts).toBe(1);
     const canonicalObs = await adsStore.list(ws, { provider: 'meta-ads' });
     expect(canonicalObs.length).toBe(2);
+    expect(canonicalObs.every((o) => o.accountTimezone === 'Asia/Ho_Chi_Minh' && o.queryShape === 'meta-ads.async_report.campaign')).toBe(true);
 
     // 4. PG16-backed CSV Reconciliation merges duplicate composite keys cleanly, NEVER double-counts sync + async (B-03), & rejects >9 decimals fail-closed
     await rec.ingest(admin, {
@@ -283,39 +297,119 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
     expect((csvReport.spendDeltaByCurrency as Record<string, string>).VND).toBe('0');
     expect(() => parseDecimalToScaledInt('1.1234567891')).toThrow(/DECIMAL_PRECISION_EXCEEDED/);
 
-    // 5. Hardened W01-08 verifyGapResolution: 409 before dispatch, 400 on wrong provider/scope key, durable completed on valid resolution
-    const prop = await ctrl.createProposal({ 'x-actor': 'admin' }, {
+    // 5. Hardened W01-08 verifyGapResolution: immutable missing-record evidence, approved resource/partition,
+    //    actual non-synthetic recovery execution, and rejection of pre-existing records!
+    const preExistingKey = 'meta-ads|ads_reporting_observation|act_9099|async:campaign:cmp-a1:2026-12-15:2026-12-15';
+    const gapKey1 = 'meta-ads|ads_reporting_observation|act_9099|async:campaign:cmp-gap-1:2026-12-16:2026-12-16';
+
+    // 5a. Proposal without immutable missingCanonicalKeys MUST fail closed (400 GAP_EVIDENCE_REQUIRED)
+    const propNoEvidence = await ctrl.createProposal({ 'x-actor': 'admin' }, {
       routeId: 'meta-async-rt', provider: 'meta-ads', objectType: 'ads_reporting_observation',
       requestedScope: { partitionStart: '2026-12-15', partitionEnd: '2026-12-15' },
-      evidenceSummary: 'Verify Meta async rows arrived',
+      evidenceSummary: 'Missing immutable keys should fail closed',
     });
-    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
-      expectedCanonicalKeys: ['meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15'],
-    })).rejects.toMatchObject({ status: 409 });
-
-    await ctrl.approveProposal({ 'x-actor': 'reviewer' }, prop.proposalId);
-    await ctrl.dispatchSyntheticProposal({ 'x-actor': 'admin' }, prop.proposalId);
-
-    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
-      expectedCanonicalKeys: ['pancake|ads_reporting_observation|other|key'],
+    await ctrl.approveProposal({ 'x-actor': 'reviewer' }, propNoEvidence.proposalId);
+    await ctrl.dispatchSyntheticProposal({ 'x-actor': 'admin' }, propNoEvidence.proposalId);
+    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propNoEvidence.proposalId, {
+      expectedCanonicalKeys: [preExistingKey],
     })).rejects.toMatchObject({ status: 400 });
 
-    const verified = await ctrl.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
-      expectedCanonicalKeys: [
-        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15',
-        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a1:2026-12-15', // duplicate deduped!
-        'meta-ads|ads_reporting_observation|act_9099|async:cmp-a2:2026-12-15',
-      ],
+    // 5b. Proposal with immutable pre-existing key:
+    //     - 409 before dispatch
+    //     - 409 if only synthetic control-plane dispatch job is supplied
+    //     - 409 if a stale pre-proposal job (step1.jobId) is supplied
+    //     - REJECTED (`PREEXISTING_RECORD_BEFORE_RECOVERY`) if a new job completes WITHOUT re-ingesting that key!
+    await new Promise((r) => setTimeout(r, 25));
+    const propPreExisting = await ctrl.createProposal({ 'x-actor': 'admin' }, {
+      routeId: 'meta-async-rt', provider: 'meta-ads', objectType: 'ads_reporting_observation',
+      requestedScope: {
+        accountOrResource: 'act_9099',
+        partitionStart: '2026-12-15',
+        partitionEnd: '2026-12-15',
+        missingCanonicalKeys: [preExistingKey],
+      },
+      evidenceSummary: 'Verify pre-existing record cannot satisfy gap resolution',
+    });
+    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propPreExisting.proposalId, {})).rejects.toMatchObject({ status: 409 });
+    await ctrl.approveProposal({ 'x-actor': 'reviewer' }, propPreExisting.proposalId);
+    await ctrl.dispatchSyntheticProposal({ 'x-actor': 'admin' }, propPreExisting.proposalId);
+    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propPreExisting.proposalId, {})).rejects.toMatchObject({ status: 409 });
+    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propPreExisting.proposalId, {
+      recoveryJobId: String(step1.jobId),
+    })).rejects.toMatchObject({ status: 409 });
+
+    // Enqueue & complete a post-proposal recovery job that does NOT re-ingest preExistingKey -> MUST reject PREEXISTING_RECORD_BEFORE_RECOVERY!
+    const emptyRecovery = await acq.enqueueJob(admin, {
+      routeId: 'meta-async-rt', mode: 'reconciliation', requiredScopes: ['ads.read'], executionMode: 'offline_fixture',
+      requestedBy: 'human_operator', partitionStart: '2026-12-15', partitionEnd: '2026-12-15', idempotencySalt: 'empty-rec-1',
+    });
+    const emptyLeased = await acq.claimLease(admin, emptyRecovery.job.jobId, 'w-rec-empty');
+    await acq.advanceCheckpoint(admin, {
+      jobId: emptyLeased.jobId, workerId: 'w-rec-empty', fencingToken: emptyLeased.fencingToken,
+      cursor: 'done', nextStatus: 'completed', executionReceipt: { recordsAcquired: 0, recordsPersisted: 0 },
+    });
+    const rejectedPre = await ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propPreExisting.proposalId, {
+      recoveryJobId: emptyLeased.jobId,
+    });
+    expect(rejectedPre.dataGapResolved).toBe(false);
+    expect(rejectedPre.gapStatus).toBe('REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS');
+    expect(rejectedPre.rejectedReasons[preExistingKey]).toBe('PREEXISTING_RECORD_BEFORE_RECOVERY');
+
+    // 5c. Genuine recovery: proposal records immutable gapKey1 for 2026-12-16 -> post-proposal recovery job ingests gapKey1 -> DATA_GAP_RESOLVED!
+    const propReal = await ctrl.createProposal({ 'x-actor': 'admin' }, {
+      routeId: 'meta-async-rt', provider: 'meta-ads', objectType: 'ads_reporting_observation',
+      requestedScope: {
+        accountOrResource: 'act_9099',
+        partitionStart: '2026-12-16',
+        partitionEnd: '2026-12-16',
+        missingCanonicalKeys: [gapKey1],
+      },
+      evidenceSummary: 'Recover missing campaign gapKey1 for 2026-12-16',
+    });
+    await ctrl.approveProposal({ 'x-actor': 'reviewer' }, propReal.proposalId);
+    await ctrl.dispatchSyntheticProposal({ 'x-actor': 'admin' }, propReal.proposalId);
+
+    // Caller trying to substitute wrong key MUST fail closed (400 IMMUTABLE_GAP_EVIDENCE_MISMATCH)
+    await expect(ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propReal.proposalId, {
+      expectedCanonicalKeys: ['pancake|ads_reporting_observation|other|key'],
+      recoveryJobId: emptyLeased.jobId,
+    })).rejects.toMatchObject({ status: 400 });
+
+    const realRecovery = await acq.enqueueJob(admin, {
+      routeId: 'meta-async-rt', mode: 'reconciliation', requiredScopes: ['ads.read'], executionMode: 'offline_fixture',
+      requestedBy: 'human_operator', partitionStart: '2026-12-16', partitionEnd: '2026-12-16', idempotencySalt: 'real-rec-1',
+    });
+    const realLeased = await acq.claimLease(admin, realRecovery.job.jobId, 'w-rec-real');
+    await rec.ingest(admin, {
+      routeId: 'meta-async-rt', routeFamily: 'native_bulk_scheduled_export', authorityPrecedence: 95,
+      provider: 'meta-ads', accountOrResource: 'act_9099', objectType: 'ads_reporting_observation',
+      nativeKey: 'async:campaign:cmp-gap-1:2026-12-16:2026-12-16', partitionDay: '2026-12-16',
+      occurredAt: '2026-12-16T00:00:00.000Z', effectiveAt: new Date().toISOString(),
+      sourceVersion: 'rec-v1', lifecycleAction: 'upsert',
+      fields: { reportGrain: 'campaign', accountTimezone: 'Asia/Ho_Chi_Minh', entityId: 'cmp-gap-1', currency: 'VND', spend: '300000' },
+      rawPayload: { recoveryJobId: realLeased.jobId },
+    });
+    await acq.advanceCheckpoint(admin, {
+      jobId: realLeased.jobId, workerId: 'w-rec-real', fencingToken: realLeased.fencingToken,
+      cursor: 'done', nextStatus: 'completed', executionReceipt: { recordsAcquired: 1, recordsPersisted: 1 },
+    });
+
+    const verified = await ctrl.verifyGapResolution({ 'x-actor': 'admin' }, propReal.proposalId, {
+      expectedCanonicalKeys: [gapKey1, gapKey1], // duplicate deduped, matches immutable set!
+      recoveryJobId: realLeased.jobId,
     });
     expect(verified.gapStatus).toBe('DATA_GAP_RESOLVED');
-    expect(verified.verifiedCount).toBe(2);
+    expect(verified.dataGapResolved).toBe(true);
+    expect(verified.verifiedCount).toBe(1);
+    expect(verified.provenanceReceiptCount).toBeGreaterThanOrEqual(1);
     const updatedProps = await gov.listRepairProposals(admin);
-    expect(updatedProps.find((p) => p.proposalId === prop.proposalId)?.status).toBe('completed');
+    expect(updatedProps.find((p) => p.proposalId === propReal.proposalId)?.status).toBe('completed');
 
     // 6. Negative B-01/B-02 QA residual assertions: GRANT_DATE_WINDOW_EXCEEDED, GRANT_DATA_CATEGORY_MISMATCH, FAILED async lease release
     await expect(ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
       routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
-      enforceGrantMetering: true, partitionStart: '2025-01-01', partitionEnd: '2025-01-02', workerId: 'w-neg-date',
+      enforceGrantMetering: true, partitionStart: '2025-01-01', partitionEnd: '2025-01-02',
+      accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign', workerId: 'w-neg-date',
     })).rejects.toMatchObject({ status: 403, response: { code: 'GRANT_DATE_WINDOW_EXCEEDED' } });
 
     await acq.upsertRoute(admin, {
@@ -342,7 +436,8 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
     try {
       const failedRun = await ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
         routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: failBase, executionMode: 'offline_fixture',
-        partitionStart: '2026-12-16', partitionEnd: '2026-12-16', idempotencySalt: 'meta-fail-b02', workerId: 'w-fail-b02',
+        partitionStart: '2026-12-16', partitionEnd: '2026-12-16', accountTimezone: 'Asia/Ho_Chi_Minh', reportGrain: 'campaign',
+        idempotencySalt: 'meta-fail-b02', workerId: 'w-fail-b02',
       });
       expect(failedRun.status).toBe('FAILED');
       const jobsAfter = await acq.listJobs(admin, 20);

@@ -36,6 +36,8 @@ export interface DurableReconciledRecordView {
   readonly lifecycleState: 'active' | 'deleted' | 'revoked';
   readonly latestEffectiveAt: string;
   readonly latestSourceVersion: string | null;
+  readonly firstIngestedAt: string;
+  readonly lastIngestedAt: string;
   readonly observedViaRoutes: readonly string[];
   readonly observedViaFamilies: readonly string[];
   readonly receiptIds: readonly string[];
@@ -59,6 +61,8 @@ function mapRow(r: ReconciledRow): DurableReconciledRecordView {
     lifecycleState: r.lifecycle_state,
     latestEffectiveAt: iso(r.latest_effective_at),
     latestSourceVersion: r.latest_source_version,
+    firstIngestedAt: iso(r.first_ingested_at),
+    lastIngestedAt: iso(r.last_ingested_at),
     observedViaRoutes: Object.freeze([...r.observed_via_routes]),
     observedViaFamilies: Object.freeze([...r.observed_via_families]),
     receiptIds: Object.freeze([...r.receipt_ids]),

@@ -4,6 +4,7 @@ import {
   DurableAdaptiveError,
   type DurableAdaptiveRoute,
 } from '../ports/adaptive-acquisition';
+import { verifyDurableGapResolution } from '../application/integration/adaptive-gap-resolution.helper';
 import {
   ADAPTIVE_ACQUISITION_STORE,
   ADAPTIVE_CONNECTOR_DISPATCHER,
@@ -232,75 +233,23 @@ export class AdaptiveAcquisitionController {
   }
 
   /**
-   * W01-08 Verifies whether a dispatched repair proposal's missing records have actually arrived
-   * and reconciled in durable storage (`DATA_GAP_RESOLVED`) vs remaining pending (`REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS`).
+   * W01-08 Strictly binds gap resolution (`DATA_GAP_RESOLVED`) to immutable missing-record evidence,
+   * approved resource & partition, actual completed recovery execution, and post-recovery canonical provenance.
    */
   @Post('proposals/:proposalId/verify-gap-resolution')
   @Header('Cache-Control', 'no-store')
   async verifyGapResolution(
     @Headers() headers: Record<string, string | undefined>,
     @Param('proposalId') proposalId: string,
-    @Body() body: { readonly expectedCanonicalKeys?: readonly string[] },
+    @Body() body: { readonly expectedCanonicalKeys?: readonly string[]; readonly recoveryJobId?: string },
   ) {
     try {
       const ctx = this.resolveAuth(headers);
-      if (ctx.role !== 'admin') throw new HttpException({ code: 'FORBIDDEN' }, 403);
-      if (!UUID_RE.test(proposalId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-      const proposals = await this.governance.listRepairProposals(ctx);
-      const proposal = proposals.find((p) => p.proposalId === proposalId);
-      if (!proposal) throw new HttpException({ code: 'PROPOSAL_NOT_FOUND' }, 404);
-      if (proposal.status !== 'dispatched' && proposal.status !== 'completed') {
-        throw new HttpException({ code: 'PROPOSAL_NOT_DISPATCHED' }, 409);
-      }
-      const expectedKeys = [...new Set(
-        (Array.isArray(body?.expectedCanonicalKeys) ? body.expectedCanonicalKeys : [])
-          .filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
-          .map((k) => k.trim()),
-      )];
-      const routes = await this.acquisition.listRoutes(ctx);
-      const route = routes.find((r) => r.routeId === proposal.routeId);
-      const requiredPrefix = route
-        ? `${proposal.provider}|${proposal.objectType}|${route.accountOrResource}|`
-        : `${proposal.provider}|${proposal.objectType}|`;
-      if (expectedKeys.some((k) => !k.startsWith(requiredPrefix))) {
-        throw new HttpException({ code: 'KEY_SCOPE_MISMATCH', message: `All expected keys must match proposal scope prefix ${requiredPrefix}` }, 400);
-      }
-      if (expectedKeys.length === 0 || !this.reconciler.getRecord) {
-        return {
-          proposalId,
-          gapStatus: 'REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const,
-          dataGapResolved: false,
-          verifiedCount: 0,
-          missingKeys: expectedKeys,
-        };
-      }
-      const missingKeys: string[] = [];
-      let verifiedCount = 0;
-      for (const key of expectedKeys) {
-        const rec = await this.reconciler.getRecord(ctx, key);
-        if (rec && rec.resolvedFields.syntheticControlPlaneOnly !== true) {
-          verifiedCount += 1;
-        } else {
-          missingKeys.push(key);
-        }
-      }
-      const resolved = missingKeys.length === 0 && verifiedCount === expectedKeys.length;
-      if (resolved && proposal.dispatchedJobId) {
-        await this.governance.markProposalDispatched(
-          ctx,
-          proposal.proposalId,
-          proposal.dispatchedJobId,
-          { ...(proposal.reconciliationSummary ?? {}), gapStatus: 'DATA_GAP_RESOLVED', verifiedCount, verifiedKeys: expectedKeys },
-          'completed',
-        );
-      }
-      return {
-        proposalId,
-        gapStatus: resolved ? ('DATA_GAP_RESOLVED' as const) : ('REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS' as const),
-        dataGapResolved: resolved,
-        verifiedCount,
-        missingKeys,
-      };
+      return await verifyDurableGapResolution(
+        ctx,
+        { acquisition: this.acquisition, governance: this.governance, reconciler: this.reconciler },
+        { proposalId, expectedCanonicalKeys: body?.expectedCanonicalKeys, recoveryJobId: body?.recoveryJobId },
+      );
     } catch (err) {
       this.mapError(err);
     }
