@@ -10,6 +10,9 @@ const TARGET_FILES = [
   'src/api/ai-center-types.ts',
   'src/modules/assist/AiCenterProposalInbox.tsx',
   'src/modules/assist/AiCenterPage.tsx',
+  'src/modules/assist/AiGatewayAndOpsPanel.tsx',
+  'src/modules/assist/ModelConnectionCard.tsx',
+  'src/modules/assist/ModelManagementCenterPanel.tsx',
   'src/modules/tasks/SalesDailyIntelligenceCard.tsx',
 ];
 
@@ -90,4 +93,24 @@ test('H2 SalesDailyIntelligenceCard wires POST /v1/ai-center/runs/sales-daily-br
   assert.match(src, /DETERMINISTIC_RULES/);
   assert.match(src, /I-03/);
   assert.match(src, /#\/ai-center/);
+});
+
+test('W07-02 ModelManagementCenterPanel wires full CRUD, server-side AES-GCM credential custody, per-capability qualification, task assignment, and governed playground', () => {
+  const panel = read('src/modules/assist/ModelManagementCenterPanel.tsx');
+  const card = read('src/modules/assist/ModelConnectionCard.tsx');
+  const combined = `${panel}\n${card}`;
+  assert.match(combined, /data-testid="ai-model-management-center"/);
+  assert.match(combined, /data-testid="model-mgmt-create-connection-form"/);
+  assert.match(combined, /\/v1\/ai-center\/models\/connections/);
+  assert.match(combined, /\/credential`/);
+  assert.match(combined, /method: 'PUT'/);
+  assert.match(combined, /method: 'DELETE'/);
+  assert.match(combined, /type="password"/);
+  assert.match(combined, /\/qualify`/);
+  assert.match(combined, /structured_output/);
+  assert.match(combined, /tool_calling/);
+  assert.match(combined, /text_generation/);
+  assert.match(combined, /\/v1\/ai-center\/models\/assign/);
+  assert.match(combined, /\/v1\/ai-center\/core-brain\/ask/);
+  assert.match(combined, /data-testid="model-mgmt-playground"/);
 });

@@ -9,8 +9,14 @@ import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgRevenueContinuityStore } from '../revenue/pg-revenue-continuity.store';
 import { PgDurableAgentRuntimeStore } from '../assist/pg-durable-agent-runtime.store';
+import { PgCopilotThreadStore } from '../assist/pg-copilot-thread.store';
+import { PgAdaptiveAcquisitionStore } from '../acquisition/pg-adaptive-acquisition.store';
 import { PgAdaptiveGovernanceStore } from '../acquisition/pg-adaptive-governance.store';
+import { PgCrossRouteReconcilerStore } from '../acquisition/pg-cross-route-reconciler.store';
+import { PgLeadFormIntakeStore } from '../integration/pg-lead-form-intake.store';
 import { PgMediaAssetStore } from '../media/pg-media-asset.store';
+import { PgMembershipStore } from '../membership/pg-membership.store';
+import { AccountFirstRepository } from '../../application/integration/account-first-store';
 import { ModelManagementService } from '../../application/assist/model-management.service';
 import type { ModelManagementStore } from '../../ports/model-management-store';
 
@@ -227,18 +233,78 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
       }),
     ).rejects.toThrow();
 
-    // 5. W10-01 Migrations 068-090 tables: agent_run, adaptive_acquisition_grant, adaptive_repair_proposal, media_asset_record, ai_model_connection
-    const ctxA = { workspaceId: wsA, userId: actorA, role: 'admin' as const, isDemo: false };
-    const ctxB = { workspaceId: wsB, userId: actorB, role: 'admin' as const, isDemo: false };
+    // 5. W10-01 ALL 20 tenant-scoped tables from migrations 068..090:
+    // 068: agent_run, agent_step, agent_action_proposal
+    const membershipStore = new PgMembershipStore(db);
+    const memA = await membershipStore.grant({ workspaceId: wsA, issuer: 'https://mt.invalid', subject: `adm-a-${randomUUID()}`, baseRole: 'admin' });
+    const memB = await membershipStore.grant({ workspaceId: wsB, issuer: 'https://mt.invalid', subject: `adm-b-${randomUUID()}`, baseRole: 'admin' });
+    const ctxA = { workspaceId: wsA, userId: memA.userId, role: 'admin' as const, isDemo: false };
+    const ctxB = { workspaceId: wsB, userId: memB.userId, role: 'admin' as const, isDemo: false };
     const agentStore = new PgDurableAgentRuntimeStore(db);
     const runA = await agentStore.createRun({
       workspaceId: wsA, agentId: 'AG-06_SALES_FOLLOWUP_AGENT', agentVersion: '1.0', triggerKind: 'manual',
-      generationMode: 'DETERMINISTIC_RULES', actorUserId: actorA, actorRole: 'admin',
+      generationMode: 'DETERMINISTIC_RULES', actorUserId: ctxA.userId, actorRole: 'admin',
       inputSummary: { scope: 'wsA' }, budgetTokensMax: 0, timeoutMs: 10_000,
+    });
+    await agentStore.appendStep({ workspaceId: wsA, runId: runA.id, stepIndex: 1, stepKind: 'tool_call', toolId: 'list_leads', status: 'completed', provenanceJson: {}, durationMs: 5 });
+    const { proposal: actionPropA } = await agentStore.upsertProposal({
+      workspaceId: wsA, runId: runA.id, agentId: 'AG-06_SALES_FOLLOWUP_AGENT', templateId: 'tpl-followup',
+      proposalKind: 'follow_up_work_item', targetEntityType: 'lead', targetEntityId: leadAId,
+      title: 'Tenant A follow-up', rationale: 'Isolated', payloadJson: {},
+      idempotencyKey: `mt-prop-${randomUUID()}`, createdBy: ctxA.userId,
     });
     expect(await agentStore.listRuns(wsB, { limit: 20 })).toEqual([]);
     expect(await agentStore.getRun(wsB, runA.id)).toBeNull();
+    expect(await agentStore.listProposals(wsB, { limit: 20 })).toEqual([]);
+    expect(await agentStore.getProposal(wsB, actionPropA.id)).toBeNull();
+    await expect(agentStore.reviewProposal({ workspaceId: wsB, proposalId: actionPropA.id, nextStatus: 'approved', expectedVersion: 1, actorUserId: ctxB.userId, reviewNote: null })).rejects.toThrow();
 
+    // 069: integration_parent_account, integration_discovered_resource, integration_resource_binding
+    const accountFirstRepo = new AccountFirstRepository(db, () => Date.parse(nowIso));
+    const parentAccId = randomUUID();
+    await accountFirstRepo.saveAccountWithResources({
+      account: {
+        id: parentAccId, workspaceId: wsA, providerFamily: 'meta-ads', connectorId: 'meta-system-user-token',
+        authStrategy: 'system-user-token', principalLabel: 'Tenant A BM', lifecycleState: 'ACTIVE',
+        executionMode: 'synthetic', endpointUrl: null, lastDiscoveredAt: nowIso, lastSyncedAt: null,
+        lastErrorCode: null, metadata: {}, createdBy: ctxA.userId,
+      },
+      resources: [{
+        resourceId: 'act_tenant_a_1', resourceType: 'ad_account', displayName: 'Tenant A Ad Account',
+        parentOrgName: 'Tenant A BM', currency: 'VND', timezone: 'Asia/Ho_Chi_Minh', status: 'ACTIVE',
+        isQueryable: true, unavailableReason: null, capabilities: ['reporting'], metadata: {},
+      }],
+    });
+    await accountFirstRepo.saveBindings({
+      workspaceId: wsA, parentAccountId: parentAccId, connectorId: 'meta-system-user-token', createdBy: ctxA.userId,
+      bindings: [{ sourceConnectionId: randomUUID(), resourceId: 'act_tenant_a_1', resourceType: 'ad_account', displayName: 'Tenant A Ad Account', selectedDatasets: ['campaigns'], syncWindowDays: 30 }],
+    });
+    expect(await accountFirstRepo.listAccounts(wsB)).toEqual([]);
+    expect(await accountFirstRepo.getAccount(wsB, parentAccId)).toBeNull();
+    expect(await accountFirstRepo.getAccountResources(wsB, parentAccId)).toEqual([]);
+
+    // 070: copilot_thread_history
+    const threadStore = new PgCopilotThreadStore(db);
+    const grantMemA = await threadStore.begin(ctxA);
+    expect(grantMemA).toBeTruthy();
+    const threadAId = randomUUID();
+    const turn1 = {
+      turnId: `t-${randomUUID()}`, turnNumber: 1, question: 'Tenant A question', answer: 'Tenant A answer',
+      intent: 'daily_priorities' as const, sufficiencyStatus: 'SUFFICIENT', skillsUsed: [],
+      traceId: null, routeProvider: 'deterministic', suggestedActions: [], citations: [], createdAt: nowIso,
+    };
+    expect(await threadStore.append(ctxA, grantMemA!, {
+      threadId: threadAId, workspaceId: wsA, userId: ctxA.userId, ownerRole: 'admin',
+      title: 'Private A', route: '/ai-center', entityType: null, entityId: null, archived: false,
+      createdAt: nowIso, updatedAt: nowIso, turns: [],
+    }, turn1)).toBe(true);
+    expect(await threadStore.list(ctxB)).toEqual([]);
+    expect(await threadStore.load(ctxB, threadAId)).toBeUndefined();
+    expect(await threadStore.delete(ctxB, threadAId)).toBe(false);
+
+    // 071 & 072: adaptive_acquisition_route, adaptive_acquisition_job, adaptive_route_receipt, adaptive_reconciled_record,
+    //            media_asset_record, lead_form_schema_revision, lead_form_submission_receipt,
+    //            adaptive_acquisition_grant, adaptive_kill_switch, adaptive_repair_proposal
     const govStore = new PgAdaptiveGovernanceStore(db);
     const grantA = await govStore.createGrant(ctxA, {
       provider: 'pancake', accountOrResource: 'pg-tenant-a', grantKind: 'bounded_live_qualification',
@@ -247,6 +313,37 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
       maxRequests: 10, maxBytes: 100_000, startsAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
     });
     expect(await govStore.getGrant(ctxB, grantA.grantId)).toBeNull();
+    const acqStore = new PgAdaptiveAcquisitionStore(db, () => new Date(), 8, govStore);
+    await acqStore.upsertRoute(ctxA, {
+      routeId: 'rt-tenant-a', provider: 'pancake', accountOrResource: 'pg-tenant-a',
+      objectType: 'conversation_message', routeFamily: 'official_rest_sdk_mcp', acquisitionModes: ['backfill'],
+      authorityPrecedence: 100, fieldCoverage: ['id'], allowedScope: ['messages.read'],
+      credentialId: null, retentionPolicy: 'immutable', costEstimate: 'low_api_quota',
+      rateLimitBehavior: 'backoff', replaySupport: 'cursor', contentPrivacyBoundary: 'full_authorized_content',
+      lastSuccessAt: null, lastFailureReason: null, qualificationState: 'QUALIFIED_OFFLINE',
+      freshnessTargetMinutes: 15, unavailableReason: null, connectionId: null, authorizationGrantRef: null,
+    });
+    const jobA = await acqStore.enqueueJob(ctxA, {
+      routeId: 'rt-tenant-a', mode: 'backfill', requiredScopes: ['messages.read'],
+      executionMode: 'offline_fixture', requestedBy: 'human_operator',
+    });
+    expect(await acqStore.listRoutes(ctxB)).toEqual([]);
+    expect(await acqStore.listJobs(ctxB, 20)).toEqual([]);
+    await expect(acqStore.claimLease(ctxB, jobA.job.jobId, 'w-b')).rejects.toThrow();
+    await govStore.setKillSwitch(ctxA, 'pancake', true, 'Tenant A emergency stop');
+    const ksB = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM adaptive_kill_switch WHERE workspace_id = $1 AND killed = true', [wsB]);
+    expect(Number(ksB.rows[0]?.count ?? 0)).toBe(0);
+
+    const recStore = new PgCrossRouteReconcilerStore(db);
+    const recRes = await recStore.ingest(ctxA, {
+      routeId: 'rt-tenant-a', routeFamily: 'official_rest_sdk_mcp', authorityPrecedence: 100,
+      provider: 'pancake', accountOrResource: 'pg-tenant-a', objectType: 'conversation_message',
+      nativeKey: 'msg-tenant-a-1', partitionDay: '2026-12-18', occurredAt: nowIso, effectiveAt: nowIso,
+      sourceVersion: 'v1', lifecycleAction: 'upsert', fields: { body: 'secret-a' }, rawPayload: {},
+    });
+    expect(await recStore.listCanonical(ctxB, 'pancake')).toEqual([]);
+    expect(await recStore.getRecord(ctxB, recRes.record.canonicalKey)).toBeNull();
+
     const propA = await govStore.createRepairProposal(ctxA, {
       routeId: 'rt-tenant-a', provider: 'pancake', objectType: 'conversation_message',
       requestedScope: {}, evidenceSummary: 'Tenant A gap', riskLevel: 'low',
@@ -261,10 +358,31 @@ suite('Multi-Tenant Workspace Isolation PostgreSQL integration (Wave 3 + Wave 4 
     });
     await expect(mediaStore.streamAuthorized(ctxB, mediaA.assetId)).rejects.toThrow();
 
+    const leadFormStore = new PgLeadFormIntakeStore(db);
+    await leadFormStore.registerSchema(ctxA, {
+      provider: 'meta-lead-ads', accountId: 'act_a', formId: 'form_a', revision: 'rev-1',
+      formName: 'Tenant A Form', questions: [{ key: 'full_name', label: 'Name', canonicalField: 'full_name' }],
+    });
+    await leadFormStore.ingestSubmission(ctxA, {
+      provider: 'meta-lead-ads', accountId: 'act_a', formId: 'form_a', submissionId: 'sub-a-1',
+      submittedAt: nowIso, deliveryMode: 'polling_backfill', answers: { full_name: 'Tenant A Lead' },
+    });
+    const lfSchemaB = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM lead_form_schema_revision WHERE workspace_id = $1', [wsB]);
+    const lfSubB = await db.query<{ count: string }>('SELECT count(*)::text AS count FROM lead_form_submission_receipt WHERE workspace_id = $1', [wsB]);
+    expect(Number(lfSchemaB.rows[0]?.count ?? 0)).toBe(0);
+    expect(Number(lfSubB.rows[0]?.count ?? 0)).toBe(0);
+
+    // 090: ai_model_connection, ai_model_definition, ai_model_assignment
     const modelMgmt = new ModelManagementService(db as unknown as ModelManagementStore);
-    const connA = await modelMgmt.addConnection(ctxA, { provider: 'openai', displayName: 'Tenant A OpenAI', baseUrl: 'https://api.openai.com/v1' });
-    expect((await modelMgmt.snapshot(ctxB)).connections).toEqual([]);
-    await expect(modelMgmt.setConnectionCredential(ctxB, connA.connectionId, { apiKey: 'sk-cross-tenant-blocked-12345' })).rejects.toThrow();
+    const connA = await modelMgmt.addConnection(ctxA, { provider: 'deterministic', displayName: 'Tenant A Det' });
+    await modelMgmt.registerModel(ctxA, connA.connectionId, { modelId: 'det-v1', displayName: 'Det v1' });
+    await modelMgmt.qualifyModel(ctxA, connA.connectionId, 'det-v1', { capability: 'structured_output' });
+    await modelMgmt.assign(ctxA, { task: 'copilot_drafting', connectionId: connA.connectionId, modelId: 'det-v1' });
+    const snapB = await modelMgmt.snapshot(ctxB);
+    expect(snapB.connections).toEqual([]);
+    expect(snapB.assignments).toEqual({});
+    await expect(modelMgmt.registerModel(ctxB, connA.connectionId, { modelId: 'evil-m', displayName: 'Evil' })).rejects.toThrow();
+    await expect(modelMgmt.assign(ctxB, { task: 'copilot_drafting', connectionId: connA.connectionId, modelId: 'det-v1' })).rejects.toThrow();
     await modelMgmt.disable(ctxB, connA.connectionId);
     expect((await modelMgmt.snapshot(ctxA)).connections.find((c) => c.connectionId === connA.connectionId)?.status).toBe('configured_untested');
   });

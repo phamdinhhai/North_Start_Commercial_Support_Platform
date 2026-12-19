@@ -12,6 +12,7 @@ import type { LeadAccessPolicy } from '../../ports/rbac';
 import {
   RevenueContinuityError,
   type CustomerAccessInfo,
+  type ExactAttributionStorePort,
   type RevenueContinuityStore,
 } from '../../ports/revenue-continuity';
 import { canViewPilotLead } from '../pilot/lead-access';
@@ -55,6 +56,7 @@ export class RevenueContinuityService {
     private readonly pilotLoop: PilotLoopService,
     private readonly rbac: LeadAccessPolicy,
     private readonly clock: () => Date = () => new Date(),
+    private readonly exactAttribution?: ExactAttributionStorePort | null,
   ) {}
 
   private requireAuth(ctx: AuthContext | null): AuthContext {
@@ -326,13 +328,109 @@ export class RevenueContinuityService {
     const normalizedPaymentId = assertRevenueUuid(paymentId, 'paymentId');
     const validated = validateCorroboratePaymentBody(body);
 
-    return this.store.corroboratePaymentEvidence({
+    const result = await this.store.corroboratePaymentEvidence({
       workspaceId: authed.workspaceId,
       paymentId: normalizedPaymentId,
       evidenceRef: validated.evidenceRef,
       note: validated.note,
       windowDays: validated.windowDays,
       actorId: authed.userId,
+    });
+    if (this.exactAttribution) {
+      await this.exactAttribution.recomputeForWorkspace(authed, { windowDays: validated.windowDays });
+      const refreshed = await this.store.getOrder(authed.workspaceId, result.order.id);
+      if (refreshed) {
+        return Object.freeze({ ...result, order: refreshed });
+      }
+    }
+    return result;
+  }
+
+  async recomputeExactAttribution(
+    ctx: AuthContext | null,
+    body: unknown = {},
+  ): Promise<{
+    readonly modelVersion: string;
+    readonly persistedCount: number;
+    readonly totalsByCurrency: Readonly<Record<string, { readonly attributedMinor: string; readonly unattributedMinor: string; readonly totalMinor: string; readonly attributedDecimal: string; readonly unattributedDecimal: string }>>;
+  }> {
+    const authed = this.requireRoles(ctx, ['admin', 'manager']);
+    if (!this.exactAttribution) {
+      throw new RevenueContinuityError('REVENUE_STORAGE_UNAVAILABLE', 503, 'Durable exact attribution store requires PostgreSQL');
+    }
+    const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    const windowDays = typeof input.windowDays === 'number' && Number.isFinite(input.windowDays) ? input.windowDays : 30;
+    const accountNamespace = typeof input.accountNamespace === 'string' && input.accountNamespace.trim() ? input.accountNamespace.trim() : 'native_crm';
+    const touchpoints = Array.isArray(input.touchpoints) ? (input.touchpoints as Record<string, unknown>[]) : undefined;
+    const res = await this.exactAttribution.recomputeForWorkspace(authed, { accountNamespace, windowDays, touchpoints });
+    return Object.freeze({
+      modelVersion: 'exact-namespace-order-ref-v1',
+      persistedCount: res.persistedRows.length,
+      totalsByCurrency: Object.fromEntries(
+        Object.entries(res.totalsByCurrency).map(([cur, t]) => [
+          cur,
+          Object.freeze({
+            attributedMinor: t.attributedMinor.toString(),
+            unattributedMinor: t.unattributedMinor.toString(),
+            totalMinor: t.totalMinor.toString(),
+            attributedDecimal: t.attributedDecimal,
+            unattributedDecimal: t.unattributedDecimal,
+          }),
+        ]),
+      ),
+    });
+  }
+
+  async getExactAttributionSnapshot(ctx: AuthContext | null): Promise<{
+    readonly modelVersion: string;
+    readonly records: readonly {
+      readonly id: string;
+      readonly orderId: string;
+      readonly leadId: string | null;
+      readonly lastQualifyingChannel: string | null;
+      readonly corroboratedRevenueMinor: string;
+      readonly currency: string;
+      readonly status: 'attributed' | 'unknown';
+      readonly unknownReason: string | null;
+      readonly revisionSeq: number;
+      readonly computedAt: string;
+    }[];
+    readonly totalsByCurrency: Readonly<Record<string, { readonly attributedMinor: string; readonly unattributedMinor: string; readonly totalMinor: string; readonly attributedDecimal: string; readonly unattributedDecimal: string }>>;
+  }> {
+    const authed = this.requireRoles(ctx, ['admin', 'manager']);
+    if (!this.exactAttribution) {
+      throw new RevenueContinuityError('REVENUE_STORAGE_UNAVAILABLE', 503, 'Durable exact attribution store requires PostgreSQL');
+    }
+    const [rows, totals] = await Promise.all([
+      this.exactAttribution.listLatestByWorkspace(authed.workspaceId),
+      this.exactAttribution.readCurrencyConservationTotals(authed.workspaceId),
+    ]);
+    return Object.freeze({
+      modelVersion: 'exact-namespace-order-ref-v1',
+      records: Object.freeze(rows.map((r) => Object.freeze({
+        id: r.id,
+        orderId: r.orderId,
+        leadId: r.leadId,
+        lastQualifyingChannel: r.lastQualifyingChannel,
+        corroboratedRevenueMinor: r.corroboratedRevenueMinor.toString(),
+        currency: r.currency,
+        status: r.status,
+        unknownReason: r.unknownReason,
+        revisionSeq: r.revisionSeq,
+        computedAt: r.computedAt,
+      }))),
+      totalsByCurrency: Object.fromEntries(
+        Object.entries(totals).map(([cur, t]) => [
+          cur,
+          Object.freeze({
+            attributedMinor: t.attributedMinor.toString(),
+            unattributedMinor: t.unattributedMinor.toString(),
+            totalMinor: t.totalMinor.toString(),
+            attributedDecimal: t.attributedDecimal,
+            unattributedDecimal: t.unattributedDecimal,
+          }),
+        ]),
+      ),
     });
   }
 

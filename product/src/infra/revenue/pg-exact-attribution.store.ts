@@ -13,6 +13,10 @@ import {
   type ExactAttributionTouchpointInput,
   type ExactOrderAllocationRow,
 } from '../../domain/revenue/exact-attribution-contract';
+import type {
+  ExactAttributionStorePort,
+  ExactCurrencyConservationTotal,
+} from '../../ports/revenue-continuity';
 import type { PostgresService } from '../postgres/postgres.service';
 
 export interface PersistedExactAttributionRow {
@@ -142,8 +146,74 @@ function sanitizeChannel(raw: string | null): string {
  *
  * // OPEN: MM-1 — multi-touch / fractional attribution models remain explicitly deferred.
  */
-export class PgExactAttributionStore {
+export class PgExactAttributionStore implements ExactAttributionStorePort {
   constructor(private readonly db: PostgresService) {}
+
+  async recomputeForWorkspace(
+    actor: AuthContext,
+    options: {
+      readonly accountNamespace?: string;
+      readonly windowDays?: number;
+      readonly touchpoints?: readonly Record<string, unknown>[];
+    } = {},
+  ): Promise<{
+    readonly persistedRows: readonly PersistedExactAttributionRow[];
+    readonly totalsByCurrency: Readonly<Record<string, ExactCurrencyConservationTotal>>;
+  }> {
+    const accountNamespace = (options.accountNamespace ?? 'native_crm').trim() || 'native_crm';
+    const touchpoints: ExactAttributionTouchpointInput[] = Array.isArray(options.touchpoints)
+      ? (options.touchpoints as unknown as ExactAttributionTouchpointInput[])
+      : await this.deriveWorkspaceTouchpoints(actor.workspaceId, accountNamespace);
+    const result = await this.computeAndPersist(actor, {
+      accountNamespace,
+      windowDays: options.windowDays,
+      touchpoints,
+    });
+    const totalsByCurrency = await this.readCurrencyConservationTotals(actor.workspaceId);
+    return Object.freeze({ persistedRows: result.persistedRows, totalsByCurrency });
+  }
+
+  private async deriveWorkspaceTouchpoints(
+    workspaceId: string,
+    accountNamespace: string,
+  ): Promise<ExactAttributionTouchpointInput[]> {
+    const res = await this.db.query<{
+      order_id: string;
+      external_order_ref: string | null;
+      lead_id: string;
+      conversation_source: string | null;
+      lead_created_at: Date | string;
+      order_created_at: Date | string;
+    }>(
+      `SELECT o.id::text AS order_id, o.external_order_ref, l.id::text AS lead_id,
+              l.conversation_source, l.created_at AS lead_created_at, o.created_at AS order_created_at
+         FROM crm_order o
+         JOIN lead l ON l.id = o.lead_id AND l.workspace_id = o.workspace_id
+        WHERE o.workspace_id = $1
+        ORDER BY o.created_at ASC, o.id ASC`,
+      [workspaceId],
+    );
+    const out: ExactAttributionTouchpointInput[] = [];
+    for (const r of res.rows) {
+      const ch = sanitizeChannel(r.conversation_source);
+      if (ch === 'unknown') continue;
+      const leadMs = new Date(r.lead_created_at).getTime();
+      const orderMs = new Date(r.order_created_at).getTime();
+      const occurredAt = new Date(Math.min(leadMs, orderMs)).toISOString();
+      out.push({
+        workspaceId,
+        provider: ch,
+        accountNamespace,
+        eventId: `lead-tp:${r.lead_id}:${r.order_id}`,
+        nativeEventId: `lead:${r.lead_id}`,
+        orderReference: r.external_order_ref ?? r.order_id,
+        occurredAt,
+        channel: ch,
+        kind: 'touchpoint',
+      });
+    }
+    return out;
+  }
 
   async computeAndPersist(
     actor: AuthContext,

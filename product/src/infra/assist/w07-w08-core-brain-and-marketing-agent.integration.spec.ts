@@ -229,5 +229,23 @@ suite('W07-03 Core Brain Scope Revalidation & W08-03/W08-04 Marketing Intelligen
     const metrics = await runtimeSvc.getAgentOpsMetrics(manager);
     expect(metrics.totalRuns).toBeGreaterThanOrEqual(3);
     expect(metrics.proposalsByStatus.pending_review).toBe(2);
+
+    // I-08 regression: null-only Ads metric bucket MUST preserve null (UNKNOWN), never coerce to 0!
+    const nullOnlyAgent = new MarketingIntelligenceAgentService({
+      store: runtimeStore,
+      adsReader: {
+        listRecentObservations: async () => [{
+          provider: 'meta-ads', accountId: 'act_null_only', entityLevel: 'campaign',
+          entityId: 'cmp_null', entityName: 'Null Metrics Campaign', currency: 'VND', completeness: 'partial',
+          periodStart: '2026-12-15', periodEnd: '2026-12-15',
+          spend: null, impressions: null, clicks: null, leads: null,
+        }],
+      },
+    });
+    const nullRes = await nullOnlyAgent.runMarketingIntelligence(manager, { triggerKey: 'null-only-i08' });
+    expect(nullRes.bucketsByProviderCurrency).toHaveLength(1);
+    expect(nullRes.bucketsByProviderCurrency[0]).toMatchObject({
+      provider: 'meta-ads', currency: 'VND', totalSpend: null, totalImpressions: null, totalClicks: null, weightedCtrPct: null,
+    });
   });
 });

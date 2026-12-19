@@ -311,5 +311,47 @@ describePg('W01-W04 Composed Runtime Extensions: Calibration, Resumable Extended
     expect(verified.verifiedCount).toBe(2);
     const updatedProps = await gov.listRepairProposals(admin);
     expect(updatedProps.find((p) => p.proposalId === prop.proposalId)?.status).toBe('completed');
+
+    // 6. Negative B-01/B-02 QA residual assertions: GRANT_DATE_WINDOW_EXCEEDED, GRANT_DATA_CATEGORY_MISMATCH, FAILED async lease release
+    await expect(ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
+      routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
+      enforceGrantMetering: true, partitionStart: '2025-01-01', partitionEnd: '2025-01-02', workerId: 'w-neg-date',
+    })).rejects.toMatchObject({ status: 403, response: { code: 'GRANT_DATE_WINDOW_EXCEEDED' } });
+
+    await acq.upsertRoute(admin, {
+      routeId: 'tt-neg-rt', provider: 'tiktok-ads', accountOrResource: 'act_9099',
+      objectType: 'ads_reporting_observation', routeFamily: 'native_bulk_scheduled_export', acquisitionModes: ['backfill'],
+      authorityPrecedence: 95, fieldCoverage: ['spend'], allowedScope: ['ads.read'],
+      credentialId: null, retentionPolicy: 'immutable', costEstimate: 'low_api_quota',
+      rateLimitBehavior: 'backoff', replaySupport: 'cursor', contentPrivacyBoundary: 'full_authorized_content',
+      lastSuccessAt: null, lastFailureReason: null, qualificationState: 'QUALIFIED_LIVE',
+      freshnessTargetMinutes: 60, unavailableReason: null, connectionId: conn.id, authorizationGrantRef: grant.grantId,
+    });
+    await expect(ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
+      routeId: 'tt-neg-rt', connectionId: conn.id, baseUrl: loopbackBase, executionMode: 'offline_fixture',
+      enforceGrantMetering: true, taskKind: 'lead_task', pageId: 'tt-page-1', workerId: 'w-neg-cat',
+    })).rejects.toMatchObject({ status: 403, response: { code: 'GRANT_DATA_CATEGORY_MISMATCH' } });
+
+    // B-02: FAILED async report sets job status='failed' and releases lease (never completed!)
+    const failServer = http.createServer((req, res) => {
+      if (req.method === 'POST') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ report_run_id: 'meta-fail-1' })); return; }
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ async_status: 'Job Failed' }));
+    });
+    await new Promise<void>((r) => failServer.listen(0, '127.0.0.1', r));
+    const failBase = `http://127.0.0.1:${(failServer.address() as AddressInfo).port}`;
+    try {
+      const failedRun = await ctrl.runAdsAsync({ 'x-actor': 'admin' }, {
+        routeId: 'meta-async-rt', connectionId: conn.id, baseUrl: failBase, executionMode: 'offline_fixture',
+        partitionStart: '2026-12-16', partitionEnd: '2026-12-16', idempotencySalt: 'meta-fail-b02', workerId: 'w-fail-b02',
+      });
+      expect(failedRun.status).toBe('FAILED');
+      const jobsAfter = await acq.listJobs(admin, 20);
+      const failedJob = jobsAfter.find((j) => j.jobId === failedRun.jobId);
+      expect(failedJob?.status).toBe('failed');
+      expect(failedJob?.leaseOwner).toBeNull();
+      expect(failedJob?.lastError).toBe('ASYNC_REPORT_FAILED');
+    } finally {
+      await new Promise<void>((r) => failServer.close(() => r()));
+    }
   });
 });

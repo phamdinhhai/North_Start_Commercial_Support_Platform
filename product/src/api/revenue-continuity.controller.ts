@@ -203,4 +203,21 @@ export class RevenueContinuityController {
       });
     });
   }
+
+  @Get('attribution')
+  @Header('Cache-Control', 'no-store')
+  getExactAttribution(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.revenue.getExactAttributionSnapshot(ctx));
+  }
+
+  @Post('attribution/recompute')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 65_536 })
+  recomputeExactAttribution(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => this.revenue.recomputeExactAttribution(ctx, body));
+  }
 }

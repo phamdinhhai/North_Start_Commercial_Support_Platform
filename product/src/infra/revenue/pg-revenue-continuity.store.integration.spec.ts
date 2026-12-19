@@ -12,6 +12,11 @@ import { Migrator, loadMigrations } from '../postgres/migrator';
 import { PgPilotStore } from '../postgres/pg-pilot.store';
 import { PostgresService } from '../postgres/postgres.service';
 import { PgRevenueContinuityStore } from './pg-revenue-continuity.store';
+import { PgExactAttributionStore } from './pg-exact-attribution.store';
+import { RevenueContinuityService } from '../../application/revenue/revenue-continuity.service';
+import { RevenueContinuityController } from '../../api/revenue-continuity.controller';
+import { RbacService } from '../rbac/rbac.service';
+import { EXACT_ATTRIBUTION_MODEL_VERSION } from '../../domain/revenue/exact-attribution-contract';
 
 const suite = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 
@@ -595,5 +600,64 @@ suite('PgRevenueContinuityStore PostgreSQL integration (migration 049)', () => {
     await expect(
       db.query('DELETE FROM crm_quote_line_item WHERE quote_id = $1::uuid', [q1.id]),
     ).rejects.toMatchObject({ code: 'P0001' });
+  });
+
+  it('W05-06: wires PgExactAttributionStore into RevenueContinuityService & Controller for live write path, exact conservation & RBAC', async () => {
+    const ws = `rev-w0506-${randomUUID()}`;
+    await db.query('INSERT INTO workspace (id, name) VALUES ($1, $1)', [ws]);
+    const exactStore = new PgExactAttributionStore(db);
+    const rbac = new RbacService();
+    const service = new RevenueContinuityService(store, pilotLoop, rbac, () => new Date(), exactStore);
+    const adminCtx = { workspaceId: ws, userId: 'adm-w0506', role: 'admin' as const, isDemo: false };
+    const salesCtx = { workspaceId: ws, userId: 'sales-w0506', role: 'sales' as const, isDemo: false };
+    const ctrl = new RevenueContinuityController(
+      { resolve: ({ headers }) => (headers['x-role'] === 'sales' ? salesCtx : adminCtx) },
+      service,
+    );
+
+    const lead = await pilotLoop.ingestScenario({
+      workspaceId: ws, ownerUserId: salesCtx.userId, displayName: 'Exact Attribution Lead',
+      utterance: 'Want IELTS course', speaker: 'customer', connection: 'meta_ads',
+      externalRecordId: `ext-w0506-${randomUUID()}`, isSynthetic: false,
+    });
+    await db.query(`UPDATE lead SET conversation_source = 'meta_ads' WHERE workspace_id = $1 AND id = $2::uuid`, [ws, lead.lead.id]);
+
+    const { order } = await ctrl.createOrder({ 'x-role': 'sales' }, {
+      leadId: lead.lead.id, externalOrderRef: 'ORD-EXACT-1', sourceSystem: 'native_crm',
+      grossAmountMinor: 8_000_000, currency: 'VND',
+    });
+    const { payment } = await ctrl.recordPayment({ 'x-role': 'sales' }, order.id, {
+      entryKind: 'payment', amountMinor: 8_000_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'bank-exact-1',
+    });
+    // Live corroboratePaymentEvidence triggers PgExactAttributionStore write path automatically!
+    const corr = await ctrl.corroboratePayment({ 'x-role': 'admin' }, payment.id, {
+      evidenceRef: 'stmt-exact-1', windowDays: 30,
+    });
+    expect(corr.order.latestAttribution?.modelVersion).toBe(EXACT_ATTRIBUTION_MODEL_VERSION);
+    expect(corr.order.latestAttribution?.lastQualifyingChannel).toBe('meta_ads');
+    expect(corr.order.latestAttribution?.corroboratedRevenueMinor).toBe(8_000_000);
+
+    // Partial refund corroboration appends new revision with exact conservation (6_000_000 net)
+    const { payment: refPay } = await ctrl.recordPayment({ 'x-role': 'sales' }, order.id, {
+      entryKind: 'refund', amountMinor: 2_000_000, currency: 'VND',
+      paymentMethod: 'bank_transfer', evidenceRef: 'bank-refund-exact-1',
+    });
+    const corrRef = await ctrl.corroboratePayment({ 'x-role': 'admin' }, refPay.id, {
+      evidenceRef: 'stmt-refund-exact-1', windowDays: 30,
+    });
+    expect(corrRef.order.latestAttribution?.modelVersion).toBe(EXACT_ATTRIBUTION_MODEL_VERSION);
+    expect(corrRef.order.latestAttribution?.corroboratedRevenueMinor).toBe(6_000_000);
+
+    // Product readbacks (GET /v1/revenue/orders, /intelligence, /attribution) + RBAC (403 for sales)
+    const snap = await ctrl.getExactAttribution({ 'x-role': 'admin' });
+    expect(snap.totalsByCurrency.VND).toMatchObject({ attributedMinor: '6000000', unattributedMinor: '0', totalMinor: '6000000' });
+    const recomputed = await ctrl.recomputeExactAttribution({ 'x-role': 'admin' }, { windowDays: 30 });
+    expect(recomputed.persistedCount).toBe(1);
+    expect(recomputed.totalsByCurrency.VND?.attributedMinor).toBe('6000000');
+    const intel = await ctrl.getIntelligence({ 'x-role': 'admin' }, { window: '30d' });
+    expect(intel.acquisitionToRevenue.find((r) => r.channel === 'meta_ads')?.lastTouchVerifiedByCurrency.VND).toBe(6_000_000);
+    await expect(ctrl.getExactAttribution({ 'x-role': 'sales' })).rejects.toMatchObject({ status: 403 });
+    await expect(ctrl.recomputeExactAttribution({ 'x-role': 'sales' }, {})).rejects.toMatchObject({ status: 403 });
   });
 });

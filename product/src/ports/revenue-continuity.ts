@@ -15,6 +15,7 @@ import type {
 
 export const REVENUE_CONTINUITY_STORE = Symbol('REVENUE_CONTINUITY_STORE');
 export const REVENUE_CONTINUITY_SERVICE = Symbol('REVENUE_CONTINUITY_SERVICE');
+export const EXACT_ATTRIBUTION_STORE = Symbol('EXACT_ATTRIBUTION_STORE');
 
 export type RevenueContinuityErrorCode =
   | 'UNAUTHENTICATED'
@@ -188,4 +189,47 @@ export interface RevenueContinuityStore {
   acceptQuote(input: QuoteActionStoreInput): Promise<CrmQuote>;
 
   convertQuoteToOrder(input: QuoteActionStoreInput): Promise<ConvertQuoteResult>;
+}
+
+export interface ExactAttributionSnapshotRow {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly orderId: string;
+  readonly leadId: string | null;
+  readonly modelVersion: string;
+  readonly lastQualifyingChannel: string | null;
+  readonly firstTouchChannel: string | null;
+  readonly campaignRef: string | null;
+  readonly corroboratedRevenueMinor: bigint;
+  readonly currency: string;
+  readonly status: 'attributed' | 'unknown';
+  readonly unknownReason: string | null;
+  readonly revisionSeq: number;
+  readonly computedAt: string;
+}
+
+export interface ExactCurrencyConservationTotal {
+  readonly attributedMinor: bigint;
+  readonly unattributedMinor: bigint;
+  readonly totalMinor: bigint;
+  readonly attributedDecimal: string;
+  readonly unattributedDecimal: string;
+}
+
+export interface ExactAttributionStorePort {
+  recomputeForWorkspace(
+    actor: { readonly workspaceId: string; readonly userId: string; readonly role: string; readonly isDemo: boolean },
+    options?: {
+      readonly accountNamespace?: string;
+      readonly windowDays?: number;
+      readonly touchpoints?: readonly Record<string, unknown>[];
+    },
+  ): Promise<{
+    readonly persistedRows: readonly ExactAttributionSnapshotRow[];
+    readonly totalsByCurrency: Readonly<Record<string, ExactCurrencyConservationTotal>>;
+  }>;
+  listLatestByWorkspace(workspaceId: string): Promise<readonly ExactAttributionSnapshotRow[]>;
+  readCurrencyConservationTotals(
+    workspaceId: string,
+  ): Promise<Readonly<Record<string, ExactCurrencyConservationTotal>>>;
 }

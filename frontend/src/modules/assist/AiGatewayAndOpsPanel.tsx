@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NorthStartPermissionProvider, northStart, useSession } from '@/providers/north-start';
+import { ModelManagementCenterPanel } from './ModelManagementCenterPanel';
 
 interface GatewayProviderProfile {
   readonly providerFamily: string;
@@ -24,21 +25,6 @@ interface GatewayPolicyView {
   readonly perRequestBudgetUsd: number;
   readonly dataHandlingPolicy: string;
   readonly providers: readonly GatewayProviderProfile[];
-}
-
-interface ManagedConnection {
-  readonly connectionId: string;
-  readonly provider: string;
-  readonly displayName: string;
-  readonly baseUrl: string | null;
-  readonly status: string;
-  readonly models: readonly { readonly modelId: string; readonly displayName: string; readonly qualification: string }[];
-}
-
-interface ModelManagementView {
-  readonly connections: readonly ManagedConnection[];
-  readonly assignments: Readonly<Record<string, string>>;
-  readonly catalog: readonly { readonly provider: string; readonly displayName: string; readonly adapter: string }[];
 }
 
 interface AgentOpsView {
@@ -68,9 +54,6 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
   const [ops, setOps] = useState<AgentOpsView | null>(null);
   const [skills, setSkills] = useState<readonly CommercialSkillItem[]>([]);
   const [toggling, setToggling] = useState(false);
-  const [modelManagement, setModelManagement] = useState<ModelManagementView | null>(null);
-  const [modelNotice, setModelNotice] = useState('');
-  const [modelBusy, setModelBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -79,13 +62,11 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
       northStart.request<GatewayPolicyView>('/v1/ai-center/gateway', { signal: controller.signal, redirectOnForbidden: false }),
       northStart.request<AgentOpsView>('/v1/ai-center/agentops', { signal: controller.signal, redirectOnForbidden: false }),
       northStart.request<{ items?: readonly CommercialSkillItem[] }>('/v1/ai-center/skills', { signal: controller.signal, redirectOnForbidden: false }),
-      northStart.request<ModelManagementView>('/v1/ai-center/models', { signal: controller.signal, redirectOnForbidden: false }),
-    ]).then(([g, o, s, m]) => {
+    ]).then(([g, o, s]) => {
       if (!alive) return;
       if (g.status === 'fulfilled') setGateway(g.value);
       if (o.status === 'fulfilled') setOps(o.value);
       if (s.status === 'fulfilled') setSkills(s.value.items ?? []);
-      if (m.status === 'fulfilled') setModelManagement(m.value);
     });
     return () => { alive = false; controller.abort(); };
   }, [revision]);
@@ -102,45 +83,6 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
       setGateway(updated);
     } finally {
       setToggling(false);
-    }
-  }
-
-  async function runModelManagementJourney() {
-    if (!isAdmin || modelBusy) return;
-    setModelBusy(true);
-    setModelNotice('');
-    try {
-      const connection = await northStart.request<ManagedConnection>('/v1/ai-center/models/connections', {
-        method: 'POST',
-        body: JSON.stringify({ provider: 'openai_compatible', displayName: 'AI Lab loopback', baseUrl: 'http://127.0.0.1:41999' }),
-        redirectOnForbidden: false,
-      });
-      await northStart.request<ManagedConnection>(`/v1/ai-center/models/connections/${connection.connectionId}/models`, {
-        method: 'POST', body: JSON.stringify({ modelId: 'synthetic-model-v1', displayName: 'Synthetic model v1' }), redirectOnForbidden: false,
-      });
-      await northStart.request<ManagedConnection>(`/v1/ai-center/models/connections/${connection.connectionId}/test`, { method: 'POST', redirectOnForbidden: false });
-      const assigned = await northStart.request<ModelManagementView>('/v1/ai-center/models/assign', {
-        method: 'POST', body: JSON.stringify({ task: 'copilot_drafting', connectionId: connection.connectionId, modelId: 'synthetic-model-v1' }), redirectOnForbidden: false,
-      });
-      setModelManagement(assigned);
-      setModelNotice('Đã kiểm tra offline, đăng ký và gán model tổng hợp cho Copilot.');
-    } catch (cause: any) {
-      setModelNotice(cause?.message || 'Không thể hoàn tất cấu hình model offline.');
-    } finally {
-      setModelBusy(false);
-    }
-  }
-
-  async function disableManagedConnection(connectionId: string) {
-    if (!isAdmin || modelBusy) return;
-    setModelBusy(true);
-    try {
-      await northStart.request(`/v1/ai-center/models/connections/${connectionId}/disable`, { method: 'POST', redirectOnForbidden: false });
-      const updated = await northStart.request<ModelManagementView>('/v1/ai-center/models', { redirectOnForbidden: false });
-      setModelManagement(updated);
-      setModelNotice('Kết nối đã tắt. Các route gán vào kết nối này bị xóa và sẽ fail-closed.');
-    } finally {
-      setModelBusy(false);
     }
   }
 
@@ -261,25 +203,12 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
         </Card>
       )}
 
-      {isAdmin && modelManagement && (
-        <Card data-testid="ai-model-management-center">
-          <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm"><Cpu className="size-4 text-primary" aria-hidden="true" />Model Management Center</CardTitle>
-            <Button type="button" size="sm" variant="outline" disabled={modelBusy} onClick={() => void runModelManagementJourney()}>
-              {modelBusy ? 'Đang kiểm tra…' : 'Thêm kết nối tổng hợp'}
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <p className="text-muted-foreground">Kết nối thử nghiệm chỉ dùng loopback, không lưu credential và không kích hoạt provider thật.</p>
-            {modelNotice && <p className="rounded-md border border-teal-200 bg-teal-50 px-2.5 py-2 text-teal-900" role="status">{modelNotice}</p>}
-            {modelManagement.connections.length === 0 ? <p className="text-muted-foreground">Chưa có kết nối model trong workspace.</p> : modelManagement.connections.map((connection) => (
-              <div key={connection.connectionId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-2.5 py-2">
-                <span><strong>{connection.displayName}</strong> · {connection.provider} · {connection.status} · {connection.models.map((model) => model.modelId).join(', ') || 'chưa có model'}</span>
-                {connection.status !== 'disabled' && <Button type="button" size="sm" variant="ghost" disabled={modelBusy} onClick={() => void disableManagedConnection(connection.connectionId)}>Tắt</Button>}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      {isAdmin && (
+        <ModelManagementCenterPanel
+          revision={revision}
+          dailyBudgetUsd={gateway?.dailyBudgetUsd}
+          perRequestBudgetUsd={gateway?.perRequestBudgetUsd}
+        />
       )}
     </div>
   );
