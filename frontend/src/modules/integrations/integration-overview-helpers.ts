@@ -69,21 +69,47 @@ export function resolveConnectionDataOrigin(connection: Pick<ConnectionJobsSumma
   return (connection.route ?? '').toLowerCase().includes('synthetic') ? 'synthetic' : 'live';
 }
 
-export function resolveConnectionDisplayName(connection: Pick<ConnectionJobsSummary, 'resourceName' | 'displayName' | 'provider' | 'pageId'>): string {
+export function resolveConnectionDisplayName(
+  connection: Pick<ConnectionJobsSummary, 'resourceName' | 'displayName' | 'provider' | 'pageId'>,
+  fallbackIndex?: number,
+): string {
   const logical = connection.resourceName?.trim() || connection.displayName?.trim();
   if (logical) return logical;
-  return `${friendlyProviderLabel(connection.provider)} (${connection.pageId})`;
+  const rawId = (connection.pageId ?? '').trim();
+  const isOpaqueTechnicalId = /^(ttm_|ig_|pzl_|zalo_|wa_|web_|lc_)[-A-Za-z0-9_]{8,}$/.test(rawId) || rawId.length > 24;
+  if (isOpaqueTechnicalId) {
+    const isPancake = isPancakeProvider(connection.provider);
+    if (typeof fallbackIndex === 'number' && fallbackIndex >= 0) {
+      const seq = String(fallbackIndex + 1).padStart(2, '0');
+      return isPancake ? `Page ${seq}` : `${friendlyProviderLabel(connection.provider)} ${seq}`;
+    }
+    const suffix = rawId.slice(-4);
+    return isPancake ? `Page · ${suffix}` : `${friendlyProviderLabel(connection.provider)} · ${suffix}`;
+  }
+  return `${friendlyProviderLabel(connection.provider)} (${rawId})`;
 }
 
-export function resolveConnectionNativeChannel(connection: Pick<ConnectionJobsSummary, 'nativeChannel' | 'provider'>): string {
+export function resolveConnectionNativeChannel(
+  connection: Pick<ConnectionJobsSummary, 'nativeChannel' | 'provider'> & { readonly pageId?: string | null },
+): string {
   if (connection.nativeChannel?.trim()) return formatNativeChannelLabel(connection.nativeChannel);
   const p = connection.provider.toLowerCase();
+  const pid = (connection.pageId ?? '').trim();
+  if (p === 'pancake' || p === 'pancake-chat') {
+    if (pid.startsWith('ttm_')) return 'TikTok Business Messaging';
+    if (pid.startsWith('ig_')) return 'Instagram';
+    if (pid.startsWith('zalo_') || pid.startsWith('pzl_')) return 'Zalo OA';
+    if (pid.startsWith('wa_')) return 'WhatsApp';
+    if (pid.startsWith('web_') || pid.startsWith('lc_')) return 'Live Chat';
+    if (/^\d{8,}$/.test(pid)) return 'Facebook Messenger';
+    return 'Pancake đa kênh';
+  }
   if (p === 'meta-ads' || p === 'meta-lead-ads' || p === 'meta-page') return 'Facebook / Meta';
   if (p === 'tiktok-ads' || p === 'tiktok') return 'TikTok';
   if (p === 'google-ads') return 'Google Ads';
   if (p === 'zalo-oa') return 'Zalo OA';
   if (p === 'zalo-personal') return 'Zalo cá nhân';
-  if (p === 'pancake' || p === 'pancake-pos') return 'Pancake đa kênh';
+  if (p === 'pancake-pos') return 'Pancake POS';
   return friendlyProviderLabel(connection.provider);
 }
 

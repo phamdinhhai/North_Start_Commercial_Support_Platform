@@ -90,9 +90,11 @@ export function InboxPage() {
           <NativeConversationPanel />
         )
       ) : mode === 'attention' ? (
-        <AttentionReadPanel />
+        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+          <AttentionReadPanel />
+        </div>
       ) : (
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
           <Card>
             <CardHeader><CardTitle className="text-base">Quan sát đã lưu theo phạm vi Lead</CardTitle></CardHeader>
             <CardContent className="space-y-4">

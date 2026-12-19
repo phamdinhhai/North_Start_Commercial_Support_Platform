@@ -63,6 +63,17 @@ export function ConnectionsOverviewList({
     });
   }, [connections, originFilter, providerFilter]);
 
+  const providerOrdinal = useMemo(() => {
+    const seq = new Map<string, number>();
+    const byId = new Map<string, number>();
+    for (const c of connections) {
+      const n = seq.get(c.provider) ?? 0;
+      byId.set(c.id, n);
+      seq.set(c.provider, n + 1);
+    }
+    return byId;
+  }, [connections]);
+
   return (
     <div className="space-y-4" data-testid="connections-overview-list">
       {originFilter !== 'synthetic' && (
@@ -148,7 +159,7 @@ export function ConnectionsOverviewList({
                 const health = deriveConnectionHealth(conn, stream);
                 const dest = destinationForProvider(conn.provider);
                 const origin = resolveConnectionDataOrigin(conn);
-                const displayName = resolveConnectionDisplayName(conn);
+                const displayName = resolveConnectionDisplayName(conn, providerOrdinal.get(conn.id));
                 const nativeChannel = resolveConnectionNativeChannel(conn);
                 const activeRoutes = conn.activeRouteCount ?? buildConnectionRouteBindings(conn).filter((r) => r.active).length;
                 const typedCounts = buildConnectionTypedCounts(conn, stream?.localReceiptCount);

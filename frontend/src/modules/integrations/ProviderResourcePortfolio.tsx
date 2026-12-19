@@ -26,6 +26,7 @@ export function ProviderResourcePortfolio({
   const [accounts, setAccounts] = useState<readonly ParentAccountSummary[]>([]);
   const [webhooks, setWebhooks] = useState<readonly WebhookBindingLite[]>([]);
   const [expandedProvider, setExpandedProvider] = useState<'pancake' | 'meta' | 'tiktok' | null>('pancake');
+  const [webhookPickHint, setWebhookPickHint] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -69,6 +70,10 @@ export function ProviderResourcePortfolio({
     0,
   );
 
+  const hasActiveAutoSync = connections.some((c) => {
+    const s = (c as { readonly schedule?: { readonly enabled?: boolean; readonly paused?: boolean } }).schedule;
+    return Boolean(s?.enabled && !s?.paused);
+  });
   const summaryItems: readonly MetricStripItem[] = [
     { key: 'providers', label: 'Nền tảng', value: groups.length, hint: 'Nguồn dữ liệu được chọn' },
     {
@@ -88,9 +93,9 @@ export function ProviderResourcePortfolio({
     {
       key: 'auto-sync',
       label: 'Đồng bộ tự động',
-      value: 'Tạm dừng',
-      hint: 'Chờ quyền vận hành',
-      tone: 'warning',
+      value: hasActiveAutoSync ? 'Đang chạy' : 'Tạm dừng',
+      hint: hasActiveAutoSync ? 'Theo lịch đã phê duyệt' : 'Chờ quyền vận hành (O-SYNC)',
+      tone: hasActiveAutoSync ? 'success' : 'warning',
     },
   ];
 
@@ -188,85 +193,151 @@ export function ProviderResourcePortfolio({
       </div>
 
       {activeGroup && (
-        <section className="grid gap-4 rounded-[10px] border border-border bg-card p-4 shadow-[0_1px_2px_rgb(15_36_67/0.04)] lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <div className="flex items-center justify-between gap-2 pb-2">
-              <h3 className="text-sm font-bold text-[#18273A]">
-                Phương thức thu thập dữ liệu · {activeGroup.title}
-              </h3>
-              {onAddRoute && (
-                <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => onAddRoute(activeGroup.key)}>
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  Bổ sung tuyến
-                </Button>
-              )}
+        <section
+          data-testid={`provider-workspace-panel-${activeGroup.key}`}
+          className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgb(15_36_67/0.04)] sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[17px] font-bold tracking-tight text-[#111827]">{activeGroup.title}</h3>
+              <p className="mt-0.5 text-[13px] text-[#6B7280]">
+                {activeGroup.discovered} {activeGroup.unitLabel} được khám phá
+              </p>
             </div>
-            <ul className="divide-y divide-[#E7EDF3]">
-              {activeGroup.routes.map((route) => (
-                <li key={route.key} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-[#18273A]">{route.name}</p>
-                    <p className="text-xs text-[#52657A]">{route.description}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <StatusChip
-                      label={route.statusLabel}
-                      tone={route.tone === 'connected' ? 'success' : route.tone === 'unverified' ? 'info' : 'warning'}
-                    />
-                    {route.key !== 'webhook' && onAddRoute && (
-                      <button
-                        type="button"
-                        title={`Cấu hình ${route.name}`}
-                        aria-label={`Cấu hình ${route.name}`}
-                        onClick={() => onAddRoute(route.actionProvider, route.actionConnectorId)}
-                        className="inline-flex size-7 items-center justify-center rounded-md border border-[#DCE4ED] text-[#52657A] transition-colors hover:bg-[#F0F4F8] hover:text-[#18273A]"
-                      >
-                        <Settings className="size-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {onAddRoute && (
+              <button
+                type="button"
+                onClick={() => onAddRoute(activeGroup.key)}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#F3F4F6] hover:text-[#285BD1]"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span>Bổ sung tuyến</span>
+              </button>
+            )}
           </div>
 
-          <div className="border-t border-[#E7EDF3] pt-3 lg:col-span-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
-            <div className="flex items-center justify-between gap-2 pb-2">
-              <h3 className="text-sm font-bold text-[#18273A]">Tài nguyên đã chọn ({activeGroup.resources.length})</h3>
-              <span className="text-xs text-[#52657A]">Chọn từng tài nguyên để quản lý Webhook & đồng bộ</span>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+              <p className="text-xs text-[#6B7280]">
+                {activeGroup.key === 'pancake' ? 'Page đã kết nối' : 'Tài khoản đã kết nối'}
+              </p>
+              <p className="mt-1.5 text-[22px] font-bold leading-none tabular-nums text-[#111827]">
+                {activeGroup.connected}
+              </p>
             </div>
-            {activeGroup.resources.length === 0 ? (
-              <p className="py-4 text-xs text-[#52657A]">Chưa có tài nguyên nào được kích hoạt.</p>
-            ) : (
-              <ul className="max-h-60 divide-y divide-[#E7EDF3] overflow-y-auto pr-1">
-                {activeGroup.resources.map((res) => (
-                  <li key={res.connection.id}>
-                    <button
-                      type="button"
-                      onClick={() => onManage(res.connection.id)}
-                      data-testid={`portfolio-resource-${res.connection.id}`}
-                      className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-[#F4F7FB]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {activeGroup.key === 'pancake' ? (
-                          <MessageSquareText className="size-4 shrink-0 text-[#285BD1]" aria-hidden="true" />
-                        ) : (
-                          <TrendingUp className="size-4 shrink-0 text-[#146760]" aria-hidden="true" />
-                        )}
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-semibold text-[#18273A]">{res.name}</p>
-                          <p className="truncate text-xs text-[#52657A]">{res.channel}</p>
-                        </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+              <p className="text-xs text-[#6B7280]">Chưa khả dụng</p>
+              <p className="mt-1.5 text-[22px] font-bold leading-none tabular-nums text-[#111827]">
+                {activeGroup.unavailable}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+              <p className="text-xs text-[#6B7280]">
+                {activeGroup.key === 'pancake' ? 'Webhook bindings' : 'Tuyến đang hoạt động'}
+              </p>
+              <p className="mt-1.5 text-[22px] font-bold leading-none tabular-nums text-[#111827]">
+                {activeGroup.key === 'pancake'
+                  ? activeGroup.activeWebhooks
+                  : activeGroup.routes.filter((r) => r.tone === 'connected').length}
+              </p>
+            </div>
+          </div>
+
+          <div className="my-5 border-t border-[#E5E7EB]" />
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <h4 className="mb-1 text-sm font-semibold text-[#111827]">Phương thức thu thập dữ liệu</h4>
+              <ul className="divide-y divide-[#ECEFF3]">
+                {activeGroup.routes.map((route) => {
+                  const isWebhook = route.key === 'webhook';
+                  return (
+                    <li key={route.key} className="flex items-center justify-between gap-4 py-3.5">
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-[#111827]">{route.name}</p>
+                        <p className="mt-0.5 text-[13px] text-[#6B7280]">{route.description}</p>
                       </div>
-                      <span className="inline-flex shrink-0 items-center gap-1.5">
-                        <StatusChip label={res.stageLabel} tone={res.stageTone} />
-                        <ChevronRight className="size-4 text-[#52657A]" aria-hidden="true" />
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span
+                          className={`text-xs ${
+                            route.tone === 'connected' ? 'font-medium text-[#0F8A5F]' : 'font-normal text-[#6B7280]'
+                          }`}
+                        >
+                          {route.statusLabel}
+                        </span>
+                        <button
+                          type="button"
+                          title={isWebhook ? 'Chọn từng Page cụ thể để cấu hình Webhook' : `Cấu hình ${route.name}`}
+                          aria-label={`Cấu hình ${route.name}`}
+                          onClick={() => {
+                            if (isWebhook) {
+                              setWebhookPickHint(true);
+                              return;
+                            }
+                            setWebhookPickHint(false);
+                            onAddRoute?.(route.actionProvider, route.actionConnectorId);
+                          }}
+                          className="inline-flex size-7 items-center justify-center rounded-md text-[#6B7280] transition-colors hover:bg-[#F3F4F6] hover:text-[#111827]"
+                        >
+                          <Settings className="size-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
-            )}
+            </div>
+
+            <div className="border-t border-[#ECEFF3] pt-5 lg:col-span-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-[#111827]">Tài nguyên đã chọn</h4>
+                {webhookPickHint && activeGroup.key === 'pancake' && (
+                  <span className="text-xs font-medium text-[#285BD1]">
+                    Chọn một Page bên dưới để mở cấu hình Webhook
+                  </span>
+                )}
+              </div>
+              {activeGroup.resources.length === 0 ? (
+                <p className="py-4 text-xs text-[#6B7280]">Chưa có tài nguyên nào được kích hoạt.</p>
+              ) : (
+                <ul className="max-h-[300px] divide-y divide-[#F1F5F9] overflow-y-auto pr-1">
+                  {activeGroup.resources.map((res) => (
+                    <li key={res.connection.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWebhookPickHint(false);
+                          onManage(res.connection.id);
+                        }}
+                        data-testid={`portfolio-resource-${res.connection.id}`}
+                        title={res.connection.pageId}
+                        className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-[#F8FAFC] ${
+                          webhookPickHint && activeGroup.key === 'pancake' ? 'ring-1 ring-[#285BD1]/25' : ''
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          {activeGroup.key === 'pancake' ? (
+                            <MessageSquareText className="size-4 shrink-0 text-[#6B7280]" aria-hidden="true" />
+                          ) : (
+                            <TrendingUp className="size-4 shrink-0 text-[#6B7280]" aria-hidden="true" />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-[14px] font-semibold text-[#111827]">{res.name}</p>
+                            <p className="mt-0.5 truncate text-[13px] text-[#6B7280]">{res.channel}</p>
+                          </div>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[#6B7280]">
+                          <span className={res.stageTone === 'success' ? 'font-medium text-[#0F8A5F]' : ''}>
+                            {res.stageLabel}
+                          </span>
+                          <ChevronRight className="size-4 text-[#9CA3AF]" aria-hidden="true" />
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </section>
       )}

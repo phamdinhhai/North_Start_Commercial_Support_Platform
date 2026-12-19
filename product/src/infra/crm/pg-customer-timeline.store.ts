@@ -15,6 +15,8 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
   constructor(private readonly db: PostgresService) {}
 
   async getTimeline(actor: AuthContext, customerId: string): Promise<CustomerTimelineView> {
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    const isSales = actor.role === 'sales';
     const [notesRes, tagsRes, leadsRes, custRes] = await Promise.all([
       this.db.query<Record<string, unknown>>(
         `SELECT id::text, customer_id::text, body, author_user_id, created_at
@@ -30,32 +32,56 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
           ORDER BY created_at ASC LIMIT 100`,
         [actor.workspaceId, customerId],
       ),
-      this.db.query<{ lead_id: string }>(
-        `SELECT DISTINCT ON (lead_id) lead_id::text AS lead_id, action
-           FROM crm_customer_lead_link
-          WHERE workspace_id = $1 AND customer_id = $2::uuid
-          ORDER BY lead_id, created_at DESC`,
-        [actor.workspaceId, customerId],
-      ),
+      isPrivileged
+        ? this.db.query<{ lead_id: string }>(
+            `SELECT active_link.lead_id::text AS lead_id
+               FROM (
+                 SELECT DISTINCT ON (lead_id) lead_id, action
+                   FROM crm_customer_lead_link
+                  WHERE workspace_id = $1 AND customer_id = $2::uuid
+                  ORDER BY lead_id, recorded_at DESC, id DESC
+               ) active_link
+              WHERE active_link.action = 'link'`,
+            [actor.workspaceId, customerId],
+          )
+        : isSales
+          ? this.db.query<{ lead_id: string }>(
+              `SELECT active_link.lead_id::text AS lead_id
+                 FROM (
+                   SELECT DISTINCT ON (lead_id) lead_id, action
+                     FROM crm_customer_lead_link
+                    WHERE workspace_id = $1 AND customer_id = $2::uuid
+                    ORDER BY lead_id, recorded_at DESC, id DESC
+                 ) active_link
+                 JOIN lead l ON l.workspace_id = $1 AND l.id = active_link.lead_id
+                WHERE active_link.action = 'link'
+                  AND (
+                    l.owner_user_id = $3
+                    OR EXISTS (
+                      SELECT 1 FROM pilot_work_item aw
+                       WHERE aw.workspace_id = $1 AND aw.lead_id = l.id
+                         AND aw.actor = $3 AND aw.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
+                    )
+                  )`,
+              [actor.workspaceId, customerId, actor.userId],
+            )
+          : Promise.resolve({ rows: [] as { lead_id: string }[] }),
       this.db.query<{ custom_fields: Record<string, unknown> | null }>(
         `SELECT custom_fields FROM crm_customer WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
         [actor.workspaceId, customerId],
       ),
     ]);
 
-    const leadIds = leadsRes.rows
-      .filter((r) => (r as { action?: string }).action !== 'unlink')
-      .map((r) => r.lead_id);
+    const leadIds = leadsRes.rows.map((r) => r.lead_id);
     const cf = (custRes.rows[0]?.custom_fields ?? {}) as Record<string, unknown>;
     const pancakePageId = typeof cf.pancakePageId === 'string' && cf.pancakePageId.trim() ? cf.pancakePageId.trim() : null;
     const pancakePsid = typeof cf.pancakePsid === 'string' && cf.pancakePsid.trim() ? cf.pancakePsid.trim() : null;
     const pancakePageCustomerId = typeof cf.pancakePageCustomerId === 'string' && cf.pancakePageCustomerId.trim() ? cf.pancakePageCustomerId.trim() : null;
-    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
     const hasNativeIdentity = Boolean(pancakePageId && (pancakePsid || pancakePageCustomerId));
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
 
-    // UX-C360-02: Link conversations via BOTH manual lead links AND verified canonical native identity (no Lead-only join gap; I-01/I-06/I-09 preserved).
-    const convRes = (leadIds.length > 0 || (hasNativeIdentity && (isPrivileged || actor.role === 'sales')))
+    // UX-C360-02: Link conversations via BOTH authorized lead links AND verified canonical native identity (I-01/I-06/I-09 preserved).
+    const convRes = (leadIds.length > 0 || (hasNativeIdentity && (isPrivileged || isSales)))
       ? await this.db.query<Record<string, unknown>>(
           `SELECT r.conversation_id,
                   r.page_id,
@@ -76,16 +102,17 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
                   AND ($6::boolean = TRUE OR ($7::text = 'sales' AND e.raw_payload #>> '{original,assigneeUserId}' = $8))
                   AND (
                     ($4::text IS NOT NULL AND (
-                      e.raw_payload #>> '{original,from,id}' = $4
+                      e.raw_payload #>> '{original,fromPsid}' = $4
+                      OR e.raw_payload #>> '{original,from,id}' = $4
                       OR e.raw_payload #>> '{original,customer,id}' = $4
                       OR e.raw_payload #>> '{original,customers,0,id}' = $4
+                      OR e.raw_payload #>> '{original,protectedEvidencePayload,from,id}' = $4
                       OR r.observation->>'fromPsid' = $4
                       OR r.observation->'customerIdentity'->>'psid' = $4
-                      OR r.conversation_id LIKE '%' || $4 || '%'
                     ))
                     OR ($5::text IS NOT NULL AND (
-                      e.raw_payload #>> '{original,customer,id}' = $5
-                      OR e.raw_payload #>> '{original,pageCustomerId}' = $5
+                      e.raw_payload #>> '{original,pageCustomerId}' = $5
+                      OR e.raw_payload #>> '{original,customer,id}' = $5
                       OR r.observation->>'pageCustomerId' = $5
                       OR r.observation->'customerIdentity'->>'pageCustomerId' = $5
                     ))
@@ -120,6 +147,7 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
               (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes
          FROM media_asset_record
         WHERE workspace_id = $1
+          AND revoked_at IS NULL
           AND state <> 'revoked'
           AND (
             ($2::text[] <> '{}'::text[] AND owner_lead_id = ANY($2::text[]))
@@ -149,7 +177,7 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
       }))),
       mediaAssets: Object.freeze(mediaRes.rows.map((r) => {
         const state = String(r.state);
-        const canStream = Boolean(r.has_cached_bytes) || allowLazyFetch;
+        const canStream = Boolean(r.has_cached_bytes) || (allowLazyFetch && state === 'reference_only');
         return Object.freeze({
           assetId: String(r.asset_id),
           domain: String(r.domain),

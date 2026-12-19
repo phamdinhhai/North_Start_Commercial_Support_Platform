@@ -74,19 +74,18 @@ export function CustomerDirectoryPage() {
   const deals = useRemote<{ items?: CrmDealRecord[] }>(canBrowse ? '/v1/crm/deals' : null, revision);
 
   const items = canBrowse ? (customers.data?.items ?? customers.data?.customers ?? []) : [];
-  const listMatchedCustomer = activeCustomerId ? items.find(c => resolveCustomerId(c) === activeCustomerId) ?? null : null;
-  const directCustomer = useRemote<{ customer?: CrmCustomerRecord } & Partial<CrmCustomerRecord>>(
-    canBrowse && activeCustomerId && !listMatchedCustomer
-      ? `/v1/crm/customers/${encodeURIComponent(activeCustomerId)}`
-      : null,
+  const listMatched = activeCustomerId ? items.find(c => resolveCustomerId(c) === activeCustomerId) ?? null : null;
+  const directCustomer = useRemote<{ customer?: CrmCustomerRecord; contactPoints?: CrmCustomerRecord['contactPoints']; linkedLeadIds?: readonly string[] } & Partial<CrmCustomerRecord>>(
+    canBrowse && activeCustomerId && !listMatched ? `/v1/crm/customers/${encodeURIComponent(activeCustomerId)}` : null,
     revision,
   );
-  const resolvedDirect = directCustomer.data
-    ? (directCustomer.data.customer ?? (resolveCustomerId(directCustomer.data as CrmCustomerRecord) ? (directCustomer.data as CrmCustomerRecord) : null))
-    : null;
+  const directRaw = directCustomer.data;
+  const resolvedDirect: CrmCustomerRecord | null = directRaw?.customer
+    ? { ...directRaw.customer, contactPoints: directRaw.contactPoints ?? directRaw.customer.contactPoints, linkedLeadIds: directRaw.linkedLeadIds ?? directRaw.customer.linkedLeadIds }
+    : directRaw && resolveCustomerId(directRaw as CrmCustomerRecord) ? (directRaw as CrmCustomerRecord) : null;
   const leadById = useMemo(() => new Map((leads.data?.items ?? []).map(l => [l.leadId, l])), [leads.data?.items]);
   const allDeals = deals.data?.items ?? [];
-  const activeCustomer = listMatchedCustomer ?? resolvedDirect;
+  const activeCustomer = listMatched ?? resolvedDirect;
 
   async function createCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -170,7 +169,7 @@ export function CustomerDirectoryPage() {
         />
       )}
 
-      <ErrorNotice message={error || customers.error} />
+      <ErrorNotice message={error || customers.error || directCustomer.error} />
       {notice && (
         <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
           {notice}

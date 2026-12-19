@@ -104,12 +104,12 @@ export function buildProviderPortfolioGroups(
       routes: [
         { key: 'rest', name: 'REST API', description: 'Lịch sử, khách hàng, metadata', statusLabel: hasRest ? 'Đã kết nối' : 'Chưa thiết lập', tone: hasRest ? 'connected' : 'unconfigured', actionProvider: 'pancake', actionConnectorId: 'pancake-page-token-api' },
         { key: 'mcp', name: 'Remote MCP', description: 'Công cụ đọc bổ sung', statusLabel: hasMcp ? 'Đã kết nối' : 'Chưa xác minh', tone: hasMcp ? 'connected' : 'unverified', actionProvider: 'pancake', actionConnectorId: 'pancake-remote-mcp' },
-        { key: 'webhook', name: 'Webhook', description: 'Chọn từng Page cụ thể để cấu hình', statusLabel: activeWebhooks > 0 ? `Đang bật (${activeWebhooks})` : pausedWebhooks > 0 ? `Tạm dừng (${pausedWebhooks})` : 'Chưa thiết lập', tone: activeWebhooks > 0 ? 'connected' : 'unconfigured', actionProvider: 'pancake' },
+        { key: 'webhook', name: 'Webhook', description: 'Tiếp nhận sự kiện mới', statusLabel: activeWebhooks > 0 ? `Đang bật (${activeWebhooks})` : pausedWebhooks > 0 ? `Tạm dừng (${pausedWebhooks})` : 'Chưa thiết lập', tone: activeWebhooks > 0 ? 'connected' : 'unconfigured', actionProvider: 'pancake' },
         { key: 'export', name: 'Export / Backup', description: 'Đối soát và phục hồi', statusLabel: 'Chưa xác minh', tone: 'unverified', actionProvider: 'pancake' },
       ],
-      resources: pancakeConns.map((c) => {
+      resources: pancakeConns.map((c, idx) => {
         const st = classifyQualificationStage(c);
-        return { connection: c, name: resolveConnectionDisplayName(c), channel: resolveConnectionNativeChannel(c), stageLabel: st.label, stageTone: st.tone };
+        return { connection: c, name: resolveConnectionDisplayName(c, idx), channel: resolveConnectionNativeChannel(c), stageLabel: st.label, stageTone: st.tone };
       }),
     });
   }
@@ -137,9 +137,9 @@ export function buildProviderPortfolioGroups(
         { key: 'meta-mcp', name: 'Remote MCP', description: 'Báo cáo Insights đa cấp & đọc bổ sung', statusLabel: hasMcp ? 'Đã kết nối' : 'Chưa xác minh', tone: hasMcp ? 'connected' : 'unverified', actionProvider: 'meta', actionConnectorId: 'meta-ads-mcp' },
         { key: 'meta-csv', name: 'Export / CSV đối soát', description: 'Đối chiếu số liệu Ads Manager', statusLabel: 'Chưa xác minh', tone: 'unverified', actionProvider: 'meta' },
       ],
-      resources: metaConns.map((c) => {
+      resources: metaConns.map((c, idx) => {
         const st = classifyQualificationStage(c);
-        return { connection: c, name: resolveConnectionDisplayName(c), channel: 'Meta Ads · 3 cấp', stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label, stageTone: c.status === 'active' ? 'warning' : st.tone };
+        return { connection: c, name: resolveConnectionDisplayName(c, idx), channel: 'Meta Ads · 3 cấp', stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label, stageTone: c.status === 'active' ? 'warning' : st.tone };
       }),
     });
   }
@@ -167,9 +167,9 @@ export function buildProviderPortfolioGroups(
         { key: 'tt-mcp', name: 'Remote MCP', description: 'Đọc báo cáo tích hợp & danh mục thực thể', statusLabel: hasMcp ? 'Đã kết nối' : 'Chưa xác minh', tone: hasMcp ? 'connected' : 'unverified', actionProvider: 'tiktok', actionConnectorId: 'tiktok-ads-mcp' },
         { key: 'tt-csv', name: 'Export / CSV đối soát', description: 'Đối chiếu số liệu TikTok Ads Manager', statusLabel: 'Chưa xác minh', tone: 'unverified', actionProvider: 'tiktok' },
       ],
-      resources: tiktokConns.map((c) => {
+      resources: tiktokConns.map((c, idx) => {
         const st = classifyQualificationStage(c);
-        return { connection: c, name: resolveConnectionDisplayName(c), channel: 'TikTok Ads · 3 cấp', stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label, stageTone: c.status === 'active' ? 'warning' : st.tone };
+        return { connection: c, name: resolveConnectionDisplayName(c, idx), channel: 'TikTok Ads · 3 cấp', stageLabel: c.status === 'active' ? 'Cần đối soát' : st.label, stageTone: c.status === 'active' ? 'warning' : st.tone };
       }),
     });
   }
