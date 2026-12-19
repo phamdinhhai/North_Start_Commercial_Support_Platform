@@ -102,7 +102,7 @@ export function NativeConversationPanel() {
     setError('');
     if (!next) resetProtectedContext();
     try {
-      const q = new URLSearchParams({ limit: '100' });
+      const q = new URLSearchParams({ limit: '50' });
       if (next) q.set('cursor', next);
       const page = await northStart.request<{ items: ProtectedConversationItem[]; nextCursor: string | null }>(
         '/v1/source-integrations/conversations?' + q,

@@ -79,7 +79,11 @@ export function CustomerAvatar({
   readonly size?: 'sm' | 'md' | 'lg';
   readonly showPlatformBadge?: boolean;
 }) {
-  const safeUrl = isSafeRenderableMediaUrl(avatarUrl);
+  const rawSafeUrl = isSafeRenderableMediaUrl(avatarUrl);
+  // Enforce same-origin CSP (`img-src 'self' data: blob:`) so uncached external CDN refs fall back cleanly to initials
+  const safeUrl = rawSafeUrl && (rawSafeUrl.startsWith('/') || rawSafeUrl.startsWith('data:') || rawSafeUrl.startsWith('blob:'))
+    ? rawSafeUrl
+    : null;
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
