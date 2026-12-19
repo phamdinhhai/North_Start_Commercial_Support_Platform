@@ -386,11 +386,17 @@ async function main() {
 
     // Assert REAL playable WAV audio loaded from /v1/media/:id/stream has duration > 0.3s AND plays!
     const audioPlayback = await page.locator('[data-testid="media-audio-player-1"]').evaluate(async (el) => {
-      if (el.readyState < 1) await new Promise((res) => { el.addEventListener('loadedmetadata', res, { once: true }); setTimeout(res, 4000); });
+      if (el.readyState < 3) await new Promise((res) => { el.addEventListener('canplay', res, { once: true }); setTimeout(res, 4000); });
       const duration = el.duration;
       el.muted = true;
       await el.play().catch(() => undefined);
-      await new Promise((res) => setTimeout(res, 220));
+      if (el.currentTime <= 0) {
+        await new Promise((res) => {
+          const onTick = () => { if (el.currentTime > 0) { el.removeEventListener('timeupdate', onTick); res(); } };
+          el.addEventListener('timeupdate', onTick);
+          setTimeout(() => { el.removeEventListener('timeupdate', onTick); res(); }, 2000);
+        });
+      }
       const advanced = el.currentTime;
       el.pause();
       return { src: el.getAttribute('src'), duration, advanced };

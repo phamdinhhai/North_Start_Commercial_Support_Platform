@@ -43,10 +43,13 @@ export class PgManagerExceptionsReader implements ManagerExceptionsReader {
   const attentionColumns = includeAttention
    ? `,\n    ${ATTENTION_BREACHING_SQL} AS "attentionBreaching",\n    ${ATTENTION_RECONCILIATION_SQL} AS "attentionReconciliationRequired"`
    : `,\n    false AS "attentionBreaching",\n    false AS "attentionReconciliationRequired"`;
+  const effectiveLeadFilter = includeAttention
+   ? `(${effectiveLeadNotSupersededSql('l')} OR ${ATTENTION_RECONCILIATION_SQL})`
+   : effectiveLeadNotSupersededSql('l');
   const result=await this.db.query<ManagerExceptionRow>(`
    WITH page AS (SELECT l.*, CASE WHEN e.is_synthetic=true THEN 'synthetic' WHEN e.is_synthetic=false THEN 'real' ELSE 'unknown' END AS classification
     FROM lead l LEFT JOIN commercial_envelope e ON e.id=l.source_envelope_id AND e.workspace_id=l.workspace_id
-    WHERE l.workspace_id=$1 AND ${effectiveLeadNotSupersededSql('l')} AND ($2='all' OR CASE WHEN e.is_synthetic=true THEN 'synthetic' WHEN e.is_synthetic=false THEN 'real' ELSE 'unknown' END=$2)
+    WHERE l.workspace_id=$1 AND ${effectiveLeadFilter} AND ($2='all' OR CASE WHEN e.is_synthetic=true THEN 'synthetic' WHEN e.is_synthetic=false THEN 'real' ELSE 'unknown' END=$2)
     AND ($3::uuid IS NULL OR l.id>$3::uuid) ORDER BY l.id LIMIT $4)
    SELECT l.id AS "leadId",l.display_name AS "displayName",l.version,l.classification,
     (l.owner_user_id IS NULL OR btrim(l.owner_user_id)='') AS "ownerMissing",
