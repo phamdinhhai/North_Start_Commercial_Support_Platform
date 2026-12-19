@@ -112,7 +112,7 @@ export function parseNativeAdsExportCsv(csvText: string): readonly ComparableAds
     parsed.map((r) => Object.freeze({
       date: (r.date ?? r.date_start ?? r.day ?? r['reporting starts'] ?? '').slice(0, 10),
       entityId: r.campaign_id ?? r.entity_id ?? r['campaign id'] ?? '',
-      currency: (r.currency ?? r.account_currency ?? 'USD').toUpperCase(),
+      currency: ((r.currency || r.account_currency || '').trim().toUpperCase() || 'UNKNOWN'),
       spend: r.spend ?? r['amount spent'] ?? null,
       impressions: r.impressions ?? null,
       clicks: r.clicks ?? null,

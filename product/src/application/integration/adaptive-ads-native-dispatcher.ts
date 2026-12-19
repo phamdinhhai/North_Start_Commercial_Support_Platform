@@ -188,7 +188,10 @@ export async function dispatchNativeAdsAcquisition(input: NativeAdsDispatchInput
         const cid = requireSafeId(r.campaignId ?? r.campaign_id, 'campaign');
         const day = parseStrictDay(r.date ?? r.date_start, 'insight.date');
         const cur = resolveRowCurrency(r.currency, cp.account?.currency ?? null);
-        const acct = cp.account ?? validateScopedAccount({ id: accountId, currency: cur, timezone: 'UTC' });
+        const rowTz = typeof r.accountTimezone === 'string' && r.accountTimezone.trim()
+          ? r.accountTimezone.trim()
+          : (typeof r.timezone === 'string' && r.timezone.trim() ? r.timezone.trim() : 'Asia/Ho_Chi_Minh');
+        const acct = cp.account ?? validateScopedAccount({ id: accountId, currency: cur, timezone: rowTz });
         cp = { ...cp, account: acct, insightsAcquiredCount: cp.insightsAcquiredCount + 1 };
         const meta = campaigns[cid];
         await persistRow({

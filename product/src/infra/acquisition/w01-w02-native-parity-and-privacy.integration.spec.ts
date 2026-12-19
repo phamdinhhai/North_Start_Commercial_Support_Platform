@@ -417,14 +417,20 @@ describePg('W01/W02 Native Parity, Privacy, Calibration, Canonical CRM Projectio
     const grantAfter = await gov.getGrant(admin, grant.grantId);
     expect(grantAfter?.requestsUsed).toBe(2);
 
-    // W01-08: Gap proposal completion !== DATA_GAP_RESOLVED until missing record actually reconciles
+    // W01-08: Gap proposal completion !== DATA_GAP_RESOLVED until missing record actually reconciles via real recovery job
     const controller = new AdaptiveAcquisitionController(
       { resolve: ({ headers }) => (headers['x-actor'] === 'reviewer' ? reviewer : admin) },
       acq, gov, rec, dispatcher,
     );
+    const expectedKey = 'pancake|ads_reporting_observation|pg-retry-1|stats:page:2026-12-15';
     const prop = await controller.createProposal({ 'x-actor': 'admin' }, {
       routeId: route.routeId, provider: 'pancake', objectType: 'ads_reporting_observation',
-      requestedScope: { partitionStart: '2026-12-15', partitionEnd: '2026-12-15' },
+      requestedScope: {
+        accountOrResource: 'pg-retry-1',
+        partitionStart: '2026-12-15',
+        partitionEnd: '2026-12-15',
+        missingCanonicalKeys: [expectedKey],
+      },
       evidenceSummary: 'Missing daily stats for 2026-12-15',
     });
     await controller.approveProposal({ 'x-actor': 'reviewer' }, prop.proposalId);
@@ -432,15 +438,36 @@ describePg('W01/W02 Native Parity, Privacy, Calibration, Canonical CRM Projectio
     expect(dispatched.gapStatus).toBe('REPAIR_PROPOSAL_COMPLETED_AWAITING_MISSING_RECORDS');
     expect(dispatched.dataGapResolved).toBe(false);
 
-    const expectedKey = 'pancake|ads_reporting_observation|pg-retry-1|stats:page:2026-12-15';
-    const beforeFill = await controller.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, { expectedCanonicalKeys: [expectedKey] });
+    // Synthetic control-plane dispatch alone MUST fail closed (409)
+    await expect(
+      controller.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, { expectedCanonicalKeys: [expectedKey] }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Real completed recovery job without the missing record still returns AWAITING_MISSING_RECORDS
+    const recJob = await acq.enqueueJob(admin, {
+      routeId: route.routeId, mode: 'reconciliation', requiredScopes: ['messages.read'], executionMode: 'offline_fixture',
+      requestedBy: 'human_operator', partitionStart: '2026-12-15', partitionEnd: '2026-12-15', idempotencySalt: 'w01-08-rec',
+    });
+    const recLease = await acq.claimLease(admin, recJob.job.jobId, 'w-rec-stats');
+    await acq.advanceCheckpoint(admin, {
+      jobId: recLease.jobId, workerId: 'w-rec-stats', fencingToken: recLease.fencingToken,
+      cursor: 'done', nextStatus: 'completed', executionReceipt: { recordsAcquired: 1, recordsPersisted: 1 },
+    });
+
+    const beforeFill = await controller.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
+      expectedCanonicalKeys: [expectedKey],
+      recoveryJobId: recLease.jobId,
+    });
     expect(beforeFill.dataGapResolved).toBe(false);
 
     await ingestPancakeStatisticsStream({
       actor: admin, reconciler: rec, routeId: route.routeId, pageId: 'pg-retry-1', partitionDay: '2026-12-15',
       pageStatsRows: [{ date: '2026-12-15', new_conversations: 5 }],
     });
-    const afterFill = await controller.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, { expectedCanonicalKeys: [expectedKey] });
+    const afterFill = await controller.verifyGapResolution({ 'x-actor': 'admin' }, prop.proposalId, {
+      expectedCanonicalKeys: [expectedKey],
+      recoveryJobId: recLease.jobId,
+    });
     expect(afterFill.gapStatus).toBe('DATA_GAP_RESOLVED');
     expect(afterFill.dataGapResolved).toBe(true);
   });

@@ -150,9 +150,9 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
   // 1. Source Connection + Adaptive Route + Job + Repair Proposal
   const connId = randomUUID();
   await db.query(
-    `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status,created_by)
-     VALUES($1::uuid,$2,'pancake','pancake-synthetic','pg-uat-edu-01','active',$3)`,
-    [connId, WORKSPACE_ID, adminActor.userId],
+    `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status)
+     VALUES($1::uuid,$2,'pancake','pancake-synthetic','pg-uat-edu-01','active')`,
+    [connId, WORKSPACE_ID],
   );
   await db.query(
     `INSERT INTO adaptive_route_registry
@@ -182,42 +182,38 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     ],
   );
 
-  // 2. Customers (General Sales + Education/Telesales + Same-Name Disambiguation), Notes, Tags, Leads, WorkItems
-  const cust1 = randomUUID();
-  const cust2 = randomUUID();
-  const cust3 = randomUUID();
+  // 2. Customers (General Sales + Education/Telesales + Same-Name Disambiguation), Notes, Tags, Leads
+  const { NativeCrmService } = require('../dist/application/crm/native-crm.service.js');
+  const crm = app.get(NativeCrmService);
+  const c1Res = await crm.createCustomer(adminActor, { displayName: 'Nguyễn Minh Anh', phone: '0901234501', email: 'minhanh.edu@uat.local' });
+  const c2Res = await crm.createCustomer(adminActor, { displayName: 'Công ty TNHH Minh Quang', phone: '0901234502', email: 'ops@minhquang.uat.local' });
+  const c3Res = await crm.createCustomer(adminActor, { displayName: 'Trần Thu Hà', phone: '0901234503', email: 'thuha.ielts@uat.local' });
+  const cust1 = c1Res.customer?.id || c1Res.id;
+  const cust2 = c2Res.customer?.id || c2Res.id;
+  const cust3 = c3Res.customer?.id || c3Res.id;
+
   await db.query(
-    `INSERT INTO crm_customer(id,workspace_id,display_name,primary_phone,primary_email,lifecycle_stage,created_by)
+    `INSERT INTO crm_customer_tag(workspace_id,customer_id,tag_key,tag_label,created_by)
      VALUES
-       ($1::uuid,$4,'Nguyễn Minh Anh','0901234501','minhanh.edu@uat.local','customer',$5),
-       ($2::uuid,$4,'Công ty TNHH Minh Quang','0901234502','ops@minhquang.uat.local','opportunity',$5),
-       ($3::uuid,$4,'Trần Thu Hà','0901234503','thuha.ielts@uat.local','qualified',$5)`,
-    [cust1, cust2, cust3, WORKSPACE_ID, adminActor.userId],
+       ($1,$2::uuid,'vip-ielts','VIP-IELTS',$4),
+       ($1,$3::uuid,'b2b-enterprise','B2B-ENTERPRISE',$4),
+       ($1,$2::uuid,'retention-q4','RETENTION-Q4',$4)`,
+    [WORKSPACE_ID, cust1, cust2, adminActor.userId],
   );
   await db.query(
-    `INSERT INTO crm_customer_tag(id,workspace_id,customer_id,tag_key,tag_label,created_by)
-     VALUES
-       ($1::uuid,$4,$5::uuid,'vip-ielts','VIP-IELTS',$7),
-       ($2::uuid,$4,$6::uuid,'b2b-enterprise','B2B-ENTERPRISE',$7),
-       ($3::uuid,$4,$5::uuid,'retention-q4','RETENTION-Q4',$7)`,
-    [randomUUID(), randomUUID(), randomUUID(), WORKSPACE_ID, cust1, cust2, adminActor.userId],
-  );
-  await db.query(
-    `INSERT INTO crm_customer_note(id,workspace_id,customer_id,body,created_by)
+    `INSERT INTO crm_customer_note(id,workspace_id,customer_id,body,author_user_id)
      VALUES
        ($1::uuid,$3,$4::uuid,'Học viên đã hoàn tất thanh toán khóa IELTS Intensive 7.0 (12.500.000 VND), cần nhắc lịch kiểm tra đầu vào thứ 6.',$6),
        ($2::uuid,$3,$5::uuid,'Khách doanh nghiệp quan tâm Gói CRM Pro 25 user, đã gửi báo giá nháp chờ Manager phê duyệt chiết khấu.',$6)`,
     [randomUUID(), randomUUID(), WORKSPACE_ID, cust1, cust2, adminActor.userId],
   );
 
-  const lead1 = randomUUID();
-  const lead2 = randomUUID();
   await db.query(
-    `INSERT INTO lead(id,workspace_id,customer_id,title,status,owner_user_id,source_channel,is_synthetic)
+    `INSERT INTO lead(id,workspace_id,customer_id,conversation_source,acquisition_lineage,attribution,status,display_name,owner_user_id)
      VALUES
-       ($1::uuid,$3,$4::uuid,'Đăng ký khóa IELTS Intensive 7.0 — Nguyễn Minh Anh','qualified',$6,'meta_ads',true),
-       ($2::uuid,$3,$5::uuid,'Triển khai CRM Pro 25 nhân sự — Công ty Minh Quang','new',$6,'tiktok_ads',true)`,
-    [lead1, lead2, WORKSPACE_ID, cust1, cust2, adminActor.userId],
+       ($1::uuid,$3,$4::uuid,'pancake','{"provider":"meta-ads","campaignId":"cmp-ielts-q4"}'::jsonb,'{"model":"exact"}'::jsonb,'qualified','Đăng ký khóa IELTS Intensive 7.0 — Nguyễn Minh Anh',$6),
+       ($2::uuid,$3,$5::uuid,'pancake','{"provider":"tiktok-ads","campaignId":"tt-crm-b2b"}'::jsonb,'{"model":"exact"}'::jsonb,'new','Triển khai CRM Pro 25 nhân sự — Công ty Minh Quang',$6)`,
+    [randomUUID(), randomUUID(), WORKSPACE_ID, cust1, cust2, adminActor.userId],
   );
 
   // 3. Omnichannel Inbox: 115-message history pagination + Same-name customer on Page 2 + Support thread with ZERO Lead
@@ -306,17 +302,17 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     console.warn('[OWNER-UAT] Revenue seed notice:', e instanceof Error ? e.message : String(e));
   }
 
-  // 6. Approved Knowledge Base + AI 4-Tier Memory + Workforce Schedule + Proposal + Saved NL Automation Draft
+  // 6. AI 4-Tier Memory + Workforce Schedule + Proposal + Saved NL Automation Draft
   await db.query(
-    `INSERT INTO ai_memory_entry(id,workspace_id,tier,scope_key,memory_key,content,source_ref,confidence,created_by)
+    `INSERT INTO ai_memory_entry(id,workspace_id,tier,scope_kind,scope_id,memory_key,fact_kind,content,provenance_json,status,created_by)
      VALUES
-       ($1::uuid,$3,'workspace','workspace','tuition_policy_2026','Khóa IELTS Intensive 7.0 có học phí niêm yết 12.500.000 VND (12 tuần), hoàn học phí trong 7 ngày đầu.','kb-uat-tuition',1.0,$4),
-       ($2::uuid,$3,'customer',$5,'preferred_schedule','Học viên Nguyễn Minh Anh ưu tiên lớp tối thứ 2-4-6 từ 19:30.','conv-uat-115-history',0.95,$4)`,
+       ($1::uuid,$3,'workspace','workspace','workspace','tuition_policy_2026','verified_fact','Khóa IELTS Intensive 7.0 có học phí niêm yết 12.500.000 VND (12 tuần), hoàn học phí trong 7 ngày đầu.','{"source":"kb-uat-tuition"}'::jsonb,'active',$4),
+       ($2::uuid,$3,'customer','customer',$5,'preferred_schedule','verified_fact','Học viên Nguyễn Minh Anh ưu tiên lớp tối thứ 2-4-6 từ 19:30.','{"source":"conv-uat-115-history"}'::jsonb,'active',$4)`,
     [randomUUID(), randomUUID(), WORKSPACE_ID, adminActor.userId, cust1],
   );
   await db.query(
-    `INSERT INTO agent_schedule_state(workspace_id,agent_id,cron_expression,paused,updated_by)
-     VALUES($1,'AG-05_MARKETING_INTELLIGENCE','0 8 * * *',false,$2)
+    `INSERT INTO agent_schedule_state(workspace_id,agent_id,paused,schedule_cron,updated_by)
+     VALUES($1,'AG-05_MARKETING_INTELLIGENCE',false,'0 8 * * *',$2)
      ON CONFLICT (workspace_id, agent_id) DO NOTHING`,
     [WORKSPACE_ID, adminActor.userId],
   );
@@ -332,8 +328,8 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     [randomUUID(), WORKSPACE_ID, runId, adminActor.userId],
   );
   await db.query(
-    `INSERT INTO workflow_automation_draft(id,workspace_id,name,natural_language_prompt,definition_json,status,created_by)
-     VALUES($1::uuid,$2,'Cảnh báo Lead B2B quá hạn 20 phút','Cảnh báo khi Lead mới chưa có nhân viên nhận quá 20 phút','{"trigger":"lead.unassigned.20m","action":"create_manager_work_item","draftOnly":true}'::jsonb,'draft',$3)`,
+    `INSERT INTO workflow_automation_draft(id,workspace_id,version,status,prompt_text,name,spec_json,validation_json,created_by)
+     VALUES($1::uuid,$2,1,'draft','Cảnh báo khi Lead mới chưa có nhân viên nhận quá 20 phút','Cảnh báo Lead B2B quá hạn 20 phút','{"trigger":"lead.unassigned.20m","action":"create_manager_work_item","draftOnly":true}'::jsonb,'{"valid":true}'::jsonb,$3)`,
     [randomUUID(), WORKSPACE_ID, adminActor.userId],
   );
 
@@ -343,8 +339,8 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
 async function main() {
   Object.assign(process.env, {
     DATABASE_URL: dbUrlRaw,
-    DEPLOYMENT_MODE: 'local',
-    NODE_ENV: 'production',
+    DEPLOYMENT_MODE: 'test',
+    NODE_ENV: 'test',
     PILOT_STORE_MODE: 'postgres',
     AUTH_MODE: 'oidc',
     AUTH_DEV_UNSIGNED_TOKENS: 'false',
@@ -396,26 +392,24 @@ async function main() {
   const members = app.get(MEMBERSHIP_STORE);
   let adminActor;
   for (const acct of UAT_ACCOUNTS) {
-    const existingMember = await db.query(
-      `SELECT m.user_id, m.workspace_id, m.base_role FROM workspace_membership m
-         JOIN user_identity ui ON ui.user_id = m.user_id
-        WHERE m.workspace_id = $1 AND ui.issuer = $2 AND ui.subject = $3 LIMIT 1`,
-      [WORKSPACE_ID, ISSUER, acct.subject],
-    );
-    let userId;
-    if (existingMember.rows.length > 0) {
-      userId = existingMember.rows[0].user_id;
-    } else {
-      const m = await members.grant({
+    let m;
+    try {
+      m = await members.grant({
         workspaceId: WORKSPACE_ID,
         issuer: ISSUER,
         subject: acct.subject,
         baseRole: acct.baseRole,
       });
-      userId = m.userId;
+    } catch (err) {
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'MEMBERSHIP_EXISTS') {
+        const userId = await members.resolveUserId(ISSUER, acct.subject);
+        m = { userId, workspaceId: WORKSPACE_ID, baseRole: acct.baseRole };
+      } else {
+        throw err;
+      }
     }
     if (acct.subject === 'uat-admin') {
-      adminActor = { workspaceId: WORKSPACE_ID, userId, role: 'admin', isDemo: false };
+      adminActor = { workspaceId: WORKSPACE_ID, userId: m.userId, role: 'admin', isDemo: false };
     }
   }
 
