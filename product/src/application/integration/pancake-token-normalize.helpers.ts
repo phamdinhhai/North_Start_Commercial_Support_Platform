@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { sanitizeExternalAssetUrl } from './pancake-content-sanitizer';
+import { redactPiiRecursive } from './pancake-native-customer-context';
 
 const MAX_PROTECTED_EVIDENCE_BYTES = 16_384;
 const MAX_EVIDENCE_STRING_CHARS = 2048;
@@ -74,6 +76,9 @@ export interface PancakeConversationSummaryMetadata {
   readonly currentAssignUsers: readonly Readonly<Record<string, unknown>>[];
   readonly lastSentBy: Readonly<Record<string, unknown>> | null;
   readonly customerProfileSummary: Readonly<Record<string, unknown>> | null;
+  readonly unreadCount?: number | null;
+  readonly readWatermarks?: Readonly<Record<string, unknown>> | null;
+  readonly allowUseDataForTrainingAi?: boolean | null;
 }
 
 const isRec = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -166,17 +171,22 @@ export function extractPancakeConversationSummary(
   if (globalCustomerId) profileSummary.globalCustomerId = globalCustomerId;
   if (Array.isArray(r.notes) && r.notes.length > 0) {
     profileSummary.notesCount = r.notes.length;
+    const maskedPaths: string[] = [];
     const notesList = r.notes
       .filter(isRec)
       .slice(0, 10)
-      .map((n) => ({
-        ...(safeId(n.id) ? { id: safeId(n.id) } : {}),
-        message: safeStr(n.message ?? n.content, 400) ?? '',
-        ...(safeStr(isRec(n.created_by) ? n.created_by.fb_name ?? n.created_by.name : n.created_by, 100)
-          ? { createdBy: safeStr(isRec(n.created_by) ? n.created_by.fb_name ?? n.created_by.name : n.created_by, 100) }
-          : {}),
-        ...(normalizeTs(n.created_at ?? n.updated_at) ? { createdAt: normalizeTs(n.created_at ?? n.updated_at) } : {}),
-      }))
+      .map((n) => {
+        const safeNote = redactPiiRecursive(n, maskedPaths, 'summary.note');
+        const createdByRaw = isRec(safeNote.created_by) ? safeNote.created_by.fb_name ?? safeNote.created_by.name : safeNote.created_by;
+        const createdBy = safeStr(createdByRaw, 100);
+        const createdAt = normalizeTs(safeNote.created_at ?? safeNote.updated_at);
+        return {
+          ...(safeId(safeNote.id) ? { id: safeId(safeNote.id) } : {}),
+          message: safeStr(safeNote.message ?? safeNote.content, 400) ?? '',
+          ...(createdBy ? { createdBy } : {}),
+          ...(createdAt ? { createdAt } : {}),
+        };
+      })
       .filter((n) => n.message.length > 0);
     if (notesList.length > 0) profileSummary.notes = notesList;
   }
@@ -204,6 +214,17 @@ export function extractPancakeConversationSummary(
     if (clicksList.length > 0) profileSummary.adClicks = clicksList;
   }
 
+  const allowUseDataForTrainingAi = typeof r.allow_use_data_for_training_ai === 'boolean'
+    ? r.allow_use_data_for_training_ai
+    : typeof pageCustomer?.allow_use_data_for_training_ai === 'boolean'
+      ? pageCustomer.allow_use_data_for_training_ai
+      : null;
+  if (allowUseDataForTrainingAi !== null) profileSummary.allowUseDataForTrainingAi = allowUseDataForTrainingAi;
+  const unreadCount = typeof c.unread_count === 'number' && Number.isSafeInteger(c.unread_count) && c.unread_count >= 0
+    ? c.unread_count
+    : null;
+  const readWatermarks = isRec(r.read_watermarks) ? r.read_watermarks : isRec(c.read_watermarks) ? c.read_watermarks : null;
+
   return {
     conversationInsertedAt: normalizeTs(c.inserted_at),
     conversationUpdatedAt: normalizeTs(c.updated_at),
@@ -218,5 +239,104 @@ export function extractPancakeConversationSummary(
     currentAssignUsers: Object.freeze(currentAssignUsers),
     lastSentBy,
     customerProfileSummary: Object.keys(profileSummary).length > 0 ? Object.freeze(profileSummary) : null,
+    ...(unreadCount !== null ? { unreadCount } : {}),
+    ...(readWatermarks ? { readWatermarks: Object.freeze({ ...readWatermarks }) } : {}),
+    ...(allowUseDataForTrainingAi !== null ? { allowUseDataForTrainingAi } : {}),
   };
+}
+
+/**
+ * Checksum-preserving compaction when a Pancake SourceObservation approaches the 64 KB
+ * intake validation ceiling. Never silently discards commercial evidence: computes
+ * deterministic SHA-256 digests, preserves required identity/commercial fields, and
+ * records explicit `protectedEvidenceRef` + `fieldLossAccounting` metadata.
+ */
+export function compactOversizedPancakeOriginal(
+  original: Record<string, unknown>,
+  measureBytes: () => number,
+  ceilingBytes = 52_000,
+): void {
+  if (measureBytes() <= ceilingBytes) return;
+  const compactedFields: string[] = [];
+  const fullSerialized = JSON.stringify(original);
+  const originalTotalBytes = Buffer.byteLength(fullSerialized, 'utf8');
+  const fullEvidence = isRec(original.protectedEvidencePayload) ? original.protectedEvidencePayload : null;
+  const evidenceJson = JSON.stringify(fullEvidence ?? original);
+  const evidenceSha256 = createHash('sha256').update(evidenceJson).digest('hex');
+
+  if (fullEvidence) {
+    const fromObj = isRec(fullEvidence.from)
+      ? {
+          ...(safeId(fullEvidence.from.id) ? { id: safeId(fullEvidence.from.id) } : {}),
+          ...(safeStr(fullEvidence.from.name, 128) ? { name: safeStr(fullEvidence.from.name, 128) } : {}),
+          ...(safeId(fullEvidence.from.admin_id) ? { admin_id: safeId(fullEvidence.from.admin_id) } : {}),
+        }
+      : undefined;
+    original.protectedEvidencePayload = {
+      ...(safeId(fullEvidence.id) ? { id: safeId(fullEvidence.id) } : {}),
+      ...(safeId(fullEvidence.conversation_id) ? { conversation_id: safeId(fullEvidence.conversation_id) } : {}),
+      ...(safeStr(fullEvidence.inserted_at, 64) ? { inserted_at: safeStr(fullEvidence.inserted_at, 64) } : {}),
+      ...(safeStr(fullEvidence.updated_at, 64) ? { updated_at: safeStr(fullEvidence.updated_at, 64) } : {}),
+      ...(fromObj && Object.keys(fromObj).length > 0 ? { from: fromObj } : {}),
+      ...(typeof fullEvidence.is_removed === 'boolean' ? { is_removed: fullEvidence.is_removed } : {}),
+    };
+    compactedFields.push('protectedEvidencePayload');
+  }
+
+  if (measureBytes() > ceilingBytes && isRec(original.customerProfileSummary)) {
+    const prof = original.customerProfileSummary;
+    const profSha = createHash('sha256').update(JSON.stringify(prof)).digest('hex');
+    original.customerProfileSummary = {
+      ...(prof.psid ? { psid: prof.psid } : {}),
+      ...(prof.globalCustomerId ? { globalCustomerId: prof.globalCustomerId } : {}),
+      ...(prof.orderCount !== undefined ? { orderCount: prof.orderCount } : {}),
+      ...(prof.purchasedAmount !== undefined ? { purchasedAmount: prof.purchasedAmount } : {}),
+      ...(prof.levelName ? { levelName: prof.levelName } : {}),
+      ...(prof.avatarUrl ? { avatarUrl: prof.avatarUrl } : {}),
+      ...(prof.notesCount !== undefined ? { notesCount: prof.notesCount } : {}),
+      ...(prof.recentOrdersCount !== undefined ? { recentOrdersCount: prof.recentOrdersCount } : {}),
+      ...(prof.allowUseDataForTrainingAi !== undefined ? { allowUseDataForTrainingAi: prof.allowUseDataForTrainingAi } : {}),
+      compactedSha256: profSha,
+    };
+    compactedFields.push('customerProfileSummary');
+  }
+
+  let attachmentsTotalCount: number | undefined;
+  let attachmentsOmittedCount = 0;
+  let attachmentsManifestSha256: string | undefined;
+  if (measureBytes() > ceilingBytes && Array.isArray(original.attachments)) {
+    const allAtts = original.attachments as readonly unknown[];
+    attachmentsTotalCount = allAtts.length;
+    attachmentsManifestSha256 = createHash('sha256').update(JSON.stringify(allAtts)).digest('hex');
+    const minimal = allAtts.map((a) => (isRec(a)
+      ? { ...(a.type ? { type: a.type } : {}), ...(a.url ? { url: a.url } : {}), ...(a.mimeType ? { mimeType: a.mimeType } : {}) }
+      : a));
+    original.attachments = minimal;
+    compactedFields.push('attachments.metadata');
+    if (measureBytes() > ceilingBytes && minimal.length > 20) {
+      original.attachments = minimal.slice(0, 20);
+      attachmentsOmittedCount = minimal.length - 20;
+      compactedFields.push('attachments.overflow');
+    }
+  }
+
+  original.protectedEvidenceRef = Object.freeze({
+    storageMode: 'checksummed_summary_reference',
+    originalSha256: evidenceSha256,
+    originalByteLength: originalTotalBytes,
+    retainedByteLength: measureBytes(),
+    retentionPolicy: 'workspace_authorized_retention',
+    privacyClass: 'pii_redacted_evidence',
+    compactedFields: Object.freeze([...compactedFields]),
+    ...(attachmentsTotalCount !== undefined ? { attachmentsTotalCount, attachmentsOmittedCount, attachmentsManifestSha256 } : {}),
+  });
+  const priorAccounting = isRec(original.fieldLossAccounting) ? original.fieldLossAccounting : null;
+  const priorTrunc = Array.isArray(priorAccounting?.truncatedFields) ? (priorAccounting.truncatedFields as string[]) : [];
+  original.fieldLossAccounting = Object.freeze({
+    droppedFields: Array.isArray(priorAccounting?.droppedFields) ? priorAccounting.droppedFields : [],
+    truncatedFields: [...new Set([...priorTrunc, ...compactedFields])],
+    originalByteSize: Math.max(Number(priorAccounting?.originalByteSize ?? 0), originalTotalBytes),
+    retainedByteSize: measureBytes(),
+    evidenceOriginalSha256: evidenceSha256,
+  });
 }

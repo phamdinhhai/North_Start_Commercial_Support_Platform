@@ -3,6 +3,7 @@ import {
   CredentialBrokerError, type ConnectorCapability, type CredentialBrokerPort,
   type PageAccessTokenBundle, type ResolvedCredentialLease,
 } from '../../ports/connector-credential-bundle';
+import type { ConnectorCheckpointStorePort } from '../../ports/connector-destination';
 import type { IntegrationHistoryMode, IntegrationSyncDateCoverage } from '../../ports/integration-sync';
 import type { ProviderExecutionMode, RuntimeClassification } from '../../ports/runtime-policy';
 import { SourceIntegrationError, type SourceConnection, type SourceReceipt } from '../../ports/source-observation';
@@ -18,9 +19,10 @@ import {
 import { resolveScopedConnectorExecutionMode, resolveScopedPilotResourceBounds, type ScopedPilotReadOperation } from './provider-scoped-activation';
 import {
   DEFAULT_MAX_PANCAKE_PAGINATION_PAGES, defaultPancakeFetcher, discoverPancakePages, fetchPancakeConversations,
-  fetchPancakePageCustomers, generatePancakePageAccessTokenDetailed, MAX_PANCAKE_PAGINATION_PAGES,
+  fetchPancakePageCustomersDetailed, generatePancakePageAccessTokenDetailed, MAX_PANCAKE_PAGINATION_PAGES,
   PancakeTokenConnectorError, probePancakeEndpoint, resolveAllowedPancakeBaseUrl,
-  type DiscoveredPancakePage, type PancakeHttpFetcher, type PancakeTokenHint,
+  type DiscoveredPancakePage, type FailedConversationRecord, type PancakeHttpFetcher, type PancakeTokenHint,
+  type TruncatedConversationCursor,
 } from './pancake-token-http';
 import { buildPancakeSourceObservation, PANCAKE_BROKER_ERROR_MAP, PANCAKE_SOURCE_ERROR_MAP, resolveEnforcedPancakeSyncBounds } from './pancake-token-normalize';
 
@@ -73,7 +75,13 @@ export interface SyncPancakeConversationsInput {
   readonly untilDate?: string;
   readonly selectedDatasets?: readonly string[];
   readonly continuationCursor?: string | null;
+  readonly resumeFromCheckpoint?: boolean;
 }
+import {
+  buildPancakeDateCoverage, persistPancakeSyncCheckpoint, recordPancakeQuarantine,
+  type QuarantinedPancakeRecord,
+} from './pancake-token-sync.helpers';
+export type { QuarantinedPancakeRecord };
 export interface PancakeTokenConnectionResult {
   readonly connectionId: string; readonly provider: 'pancake'; readonly authStrategy: 'page-access-token';
   readonly pageId: string; readonly credentialVersion: number; readonly status: 'active' | 'revoked';
@@ -84,6 +92,12 @@ export interface PancakeConversationSyncResult {
   readonly executionMode: Exclude<ProviderExecutionMode, 'disabled'>;
   readonly fetchedConversations: number; readonly pagesProcessed?: number;
   readonly truncated?: boolean; readonly hasMore?: boolean; readonly continuationCursor?: string | null;
+  readonly truncatedConversationCursors?: readonly TruncatedConversationCursor[];
+  readonly failedConversations?: readonly FailedConversationRecord[];
+  readonly failedRecords?: number;
+  readonly quarantinedRecords?: readonly QuarantinedPancakeRecord[];
+  readonly customersProjected?: number;
+  readonly mediaRegistered?: number;
   readonly dateCoverage?: IntegrationSyncDateCoverage;
   readonly acquiredReceipts: number; readonly duplicateReceipts: number;
   readonly completeness: 'UNKNOWN' | 'PARTIAL'; readonly syncedAt: string; readonly receipts: readonly SourceReceipt[];
@@ -120,6 +134,7 @@ export class PancakeTokenConnectorService {
     private readonly env: NodeJS.ProcessEnv = process.env,
     private readonly projectCanonicalCustomer?: PancakeCanonicalCustomerProjectorPort | null,
     private readonly registerMediaReference?: PancakeMediaReferenceRegistrarPort | null,
+    private readonly checkpointStore?: ConnectorCheckpointStorePort | null,
   ) {}
 
   async discoverPages(ctx: AuthContext | null, input: DiscoverPancakePagesInput): Promise<PancakePageDiscoveryResult> {
@@ -314,15 +329,18 @@ export class PancakeTokenConnectorService {
     this.validateConnectionId(connectionId);
 
     const hasExplicitWindow = input.syncWindowDays !== undefined || input.sinceDate !== undefined;
-    const maxPages = input.maxPages ?? (hasExplicitWindow ? 25 : DEFAULT_MAX_PANCAKE_PAGINATION_PAGES);
+    const defaultMaxPagesForConversation = input.conversationId && input.maxMessages && input.maxMessages > 100
+      ? Math.min(MAX_PANCAKE_PAGINATION_PAGES, Math.ceil(input.maxMessages / 30) + 2)
+      : DEFAULT_MAX_PANCAKE_PAGINATION_PAGES;
+    const maxPages = input.maxPages ?? (hasExplicitWindow ? 25 : defaultMaxPagesForConversation);
     if (input.limit !== undefined && (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > MAX_CONVERSATIONS_PER_SYNC)) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CONVERSATIONS_PER_SYNC}`);
     }
     if (input.conversationId !== undefined && !PAGE_ID_RE.test(input.conversationId)) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'conversationId is invalid');
     }
-    if (input.maxMessages !== undefined && (!Number.isSafeInteger(input.maxMessages) || input.maxMessages < 1 || input.maxMessages > 100)) {
-      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be between 1 and 100');
+    if (input.maxMessages !== undefined && (!Number.isSafeInteger(input.maxMessages) || input.maxMessages < 1 || input.maxMessages > 1000)) {
+      throw new PancakeTokenConnectorError('INPUT_INVALID', 400, 'maxMessages must be between 1 and 1000');
     }
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > MAX_PANCAKE_PAGINATION_PAGES) {
       throw new PancakeTokenConnectorError('INPUT_INVALID', 400, `maxPages must be between 1 and ${MAX_PANCAKE_PAGINATION_PAGES}`);
@@ -349,16 +367,43 @@ export class PancakeTokenConnectorService {
     const effectiveSince = input.sinceDate ?? (input.syncWindowDays !== undefined
       ? subtractIsoDays(effectiveUntil, Math.max(1, Math.min(365, Math.trunc(input.syncWindowDays))) - 1)
       : undefined);
-    const { conversationCount, pagesProcessed, truncated, hasMore, continuationCursor, messages, conversationContexts } = await fetchPancakeConversations(
-      this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, limit, conversationId, maxMessages, maxPages,
-      { sinceDate: effectiveSince, untilDate: input.untilDate, continuationCursor: input.continuationCursor },
-    );
+
+    const checkpointKey = {
+      workspaceId: actor.workspaceId,
+      connectionId: connection.id,
+      connectorId: CONNECTOR_ID,
+      resourceScope: conversationId ? `${connection.pageId}:${conversationId}` : connection.pageId,
+    };
+    let effectiveCursor = input.continuationCursor ?? null;
+    if (!effectiveCursor && input.resumeFromCheckpoint === true && this.checkpointStore) {
+      const priorCp = await this.checkpointStore.getCheckpoint(checkpointKey).catch(() => null);
+      if (priorCp && !priorCp.cursorWatermark.startsWith('completed:')) {
+        effectiveCursor = priorCp.cursorWatermark;
+      }
+    }
+
+    const includeConversations = !input.selectedDatasets || input.selectedDatasets.length === 0
+      || input.selectedDatasets.includes('conversations') || input.selectedDatasets.includes('messages')
+      || conversationId !== undefined;
+    const includeCustomers = !input.selectedDatasets || input.selectedDatasets.length === 0
+      || input.selectedDatasets.includes('customers');
+
+    const fetched = includeConversations
+      ? await fetchPancakeConversations(
+          this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, limit, conversationId, maxMessages, maxPages,
+          { sinceDate: effectiveSince, untilDate: input.untilDate, continuationCursor: effectiveCursor },
+        )
+      : {
+          conversationCount: 0, pagesProcessed: 0, truncated: false, hasMore: false, continuationCursor: null,
+          messages: [], conversationContexts: [], truncatedConversationCursors: [], failedConversations: [],
+        };
 
     const observedAt = this.now().toISOString();
     const receipts: SourceReceipt[] = [];
+    const quarantinedRecords: QuarantinedPancakeRecord[] = [];
     let duplicateReceipts = 0;
 
-    for (const msg of messages) {
+    for (const msg of fetched.messages) {
       const observation = buildPancakeSourceObservation({
         connectorId: CONNECTOR_ID, pageId: connection.pageId, route, executionMode, observedAt, msg,
       });
@@ -369,52 +414,66 @@ export class PancakeTokenConnectorService {
         receipts.push(receipt);
         if (receipt.disposition === 'receipt_duplicate') duplicateReceipts += 1;
       } catch (err) {
-        // Isolate individual malformed/oversized provider records in live batch sync instead of aborting the whole page
-        if (err instanceof PancakeTokenConnectorError && err.code === 'INPUT_INVALID' && executionMode === 'live' && messages.length > 1) {
+        if (err instanceof PancakeTokenConnectorError && err.code === 'INPUT_INVALID' && fetched.messages.length > 1) {
+          quarantinedRecords.push(await recordPancakeQuarantine({
+            actor, connectionId: connection.id, connectorId: CONNECTOR_ID, pageId: connection.pageId,
+            route, executionMode, observedAt, msg, reason: err.message || err.code,
+            intake: (a, cid, obs, opts) => this.source.intake(a, cid, obs, opts),
+          }));
           continue;
         }
         throw err;
       }
     }
 
-    const includeCustomers = !input.selectedDatasets || input.selectedDatasets.includes('customers');
-    const pageCustomers = includeCustomers && !conversationId && this.projectCanonicalCustomer && executionMode === 'live'
-      ? await fetchPancakePageCustomers(this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, {
-          sinceDate: effectiveSince,
-          untilDate: effectiveUntil,
-          maxPages: 10,
-          pageSize: 100,
+    const pageCustomersResult = includeCustomers && !conversationId && this.projectCanonicalCustomer
+      && (executionMode === 'live' || !includeConversations)
+      ? await fetchPancakePageCustomersDetailed(this.fetcher, baseUrl, connection.pageId, lease.bundle.pageAccessToken, {
+          sinceDate: effectiveSince, untilDate: effectiveUntil, maxPages: 10, pageSize: 100,
         })
-      : [];
+      : { customers: [], pagesProcessed: 0, truncated: false, errorCode: null };
 
-    await projectPancakeSyncArtifacts({
-      actor,
-      pageId: connection.pageId,
-      messages,
-      conversationContexts,
-      pageCustomers,
-      includeCustomers,
-      projectCanonicalCustomer: this.projectCanonicalCustomer,
-      registerMediaReference: this.registerMediaReference,
+    const projectionOutcome = await projectPancakeSyncArtifacts({
+      actor, pageId: connection.pageId, messages: fetched.messages, conversationContexts: fetched.conversationContexts,
+      pageCustomers: pageCustomersResult.customers, includeCustomers,
+      projectCanonicalCustomer: this.projectCanonicalCustomer, registerMediaReference: this.registerMediaReference,
     });
 
-    const spanDays = effectiveSince
-      ? Math.max(1, Math.floor((Date.parse(`${effectiveUntil}T00:00:00.000Z`) - Date.parse(`${effectiveSince}T00:00:00.000Z`)) / 86_400_000) + 1)
-      : (input.syncWindowDays ?? 30);
-    const dateCoverage: IntegrationSyncDateCoverage | undefined = effectiveSince
-      ? Object.freeze({
-          historyMode: input.historyMode ?? (input.sinceDate || input.untilDate ? 'custom_range' : spanDays === 7 ? 'preset_7d' : spanDays === 90 ? 'preset_90d' : spanDays === 365 ? 'preset_365d' : 'preset_30d'),
-          requestedSince: input.sinceDate ?? effectiveSince, requestedUntil: input.untilDate ?? effectiveUntil,
-          effectiveSince, effectiveUntil, effectiveWindowDays: spanDays, boundedByProviderLimit: truncated,
-        })
-      : undefined;
+    const failedConversations = fetched.failedConversations ?? [];
+    const truncatedConversationCursors = fetched.truncatedConversationCursors ?? [];
+    const failedRecords = quarantinedRecords.length + failedConversations.length;
+    const effectiveTruncated = fetched.truncated || pageCustomersResult.truncated || failedRecords > 0;
+    const effectiveHasMore = fetched.hasMore || pageCustomersResult.truncated;
+    const newlyAdmitted = receipts.length - duplicateReceipts;
+
+    if (this.checkpointStore) {
+      await persistPancakeSyncCheckpoint({
+        checkpointStore: this.checkpointStore, workspaceId: actor.workspaceId, connectionId: connection.id,
+        connectorId: CONNECTOR_ID, resourceScope: checkpointKey.resourceScope, actorUserId: actor.userId,
+        continuationCursor: fetched.continuationCursor, truncated: effectiveTruncated,
+        newlyAdmitted, duplicateReceipts, observedAt, now: this.now(),
+      });
+    }
+
+    const dateCoverage = buildPancakeDateCoverage({
+      historyMode: input.historyMode, requestedSince: input.sinceDate, requestedUntil: input.untilDate,
+      effectiveSince, effectiveUntil, syncWindowDays: input.syncWindowDays, truncated: effectiveTruncated,
+    });
 
     return {
       connectionId: connection.id, provider: 'pancake', pageId: connection.pageId, executionMode,
-      fetchedConversations: conversationCount, pagesProcessed, truncated, hasMore, continuationCursor,
+      fetchedConversations: fetched.conversationCount,
+      pagesProcessed: fetched.pagesProcessed + pageCustomersResult.pagesProcessed,
+      truncated: effectiveTruncated, hasMore: effectiveHasMore, continuationCursor: fetched.continuationCursor,
+      ...(truncatedConversationCursors.length > 0 ? { truncatedConversationCursors } : {}),
+      ...(failedConversations.length > 0 ? { failedConversations } : {}),
+      failedRecords,
+      ...(quarantinedRecords.length > 0 ? { quarantinedRecords } : {}),
+      customersProjected: projectionOutcome.customersProjected,
+      mediaRegistered: projectionOutcome.mediaRegistered,
       ...(dateCoverage ? { dateCoverage } : {}),
-      acquiredReceipts: receipts.length - duplicateReceipts, duplicateReceipts,
-      completeness: truncated ? 'PARTIAL' : 'UNKNOWN', syncedAt: observedAt, receipts,
+      acquiredReceipts: newlyAdmitted, duplicateReceipts,
+      completeness: effectiveTruncated ? 'PARTIAL' : 'UNKNOWN', syncedAt: observedAt, receipts,
     };
   }
 

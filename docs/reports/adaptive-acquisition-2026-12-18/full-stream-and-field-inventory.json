@@ -1315,29 +1315,30 @@
         "outcome"
       ],
       "missingOrRestrictedFields": [
-        "upstream_endpoint_and_recording_access (UNSUPPORTED_UNKNOWN)"
+        "call_audio_recordings (strictly excluded — metadata-only under O-EXTRA/O-MEDIA; caller/callee PII redacted unless authorized)"
       ],
       "supportedRouteFamilies": [
+        "official_rest_sdk_mcp",
         "manual_structured_import"
       ],
-      "primaryRoute": "UNSUPPORTED_BY_CURRENT_CONNECTOR (manual structured import fallback only; not claimed provider-unavailable)",
+      "primaryRoute": "official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/sip_call_logs?id={sip_package_id}&page_number={n} per pinned openapi.yaml:2309-2404 via ingestPancakeCallLogsStream)",
       "fallbackRoute": "manual_structured_import",
-      "enrichmentOrReconciliationRoute": "None until verified API contract exists",
-      "authAndScopeRequirements": "UNKNOWN — telephony add-on scope unverified",
-      "webhookAvailabilityAndVerification": "UNKNOWN",
-      "historicalBackfillCapabilityAndLimits": "UNKNOWN",
-      "paginationAndCursorSemantics": "UNKNOWN",
-      "rateLimitAndQuotaProfile": "UNKNOWN",
-      "mediaOrAssetHandling": "Call recordings require separate explicit media & privacy approval",
-      "privacyAndRetentionConstraints": "High sensitivity voice PII; never scraped",
-      "currentVerificationStatus": "UNSUPPORTED_BY_CURRENT_CONNECTOR_PROVIDER_UNVERIFIED",
+      "enrichmentOrReconciliationRoute": "Metadata-only SIP call log reconciliation; audio recordings excluded",
+      "authAndScopeRequirements": "Page Access Token + active Pancake SIP package ID (O-EXTRA gated)",
+      "webhookAvailabilityAndVerification": "UNKNOWN — REST polling only",
+      "historicalBackfillCapabilityAndLimits": "Page-numbered pagination (page_number); requires SIP package id",
+      "paginationAndCursorSemantics": "page_number integer pagination",
+      "rateLimitAndQuotaProfile": "Bounded Page API rate limit; O-EXTRA gated",
+      "mediaOrAssetHandling": "Call recordings strictly NOT downloaded; metadata-only",
+      "privacyAndRetentionConstraints": "High sensitivity telephony PII recursively redacted when allowContactPii=false",
+      "currentVerificationStatus": "IMPLEMENTED_AND_PG16_VERIFIED_OFFLINE_O_EXTRA_HOLD",
       "gapsPreventingFullCoverage": [
-        "Current North Start Pancake connector has no call-log endpoint implemented; Pancake provider API availability for telephony/call logs has NOT been live-probed yet (do not conflate connector absence with provider unavailability)."
+        "Requires explicit O-EXTRA Owner approval and an active Pancake SIP package ID on the target Page for live qualification."
       ],
       "verificationLayers": {
-        "implementation": "NOT_IMPLEMENTED",
-        "contract": "NOT_VERIFIED",
-        "pg16": "NOT_VERIFIED",
+        "implementation": "IMPLEMENTED",
+        "contract": "VERIFIED_OFFLINE",
+        "pg16": "VERIFIED_OFFLINE_PG16",
         "composed": "NOT_VERIFIED",
         "live": "NOT_VERIFIED_OD04_HOLD"
       }

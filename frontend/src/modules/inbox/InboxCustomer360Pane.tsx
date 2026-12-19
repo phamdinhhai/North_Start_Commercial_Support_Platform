@@ -132,6 +132,11 @@ export function InboxCustomer360Pane({
                     Không thể nhắn trực tiếp
                   </Badge>
                 )}
+                {(profile as Record<string, unknown> | null)?.allowUseDataForTrainingAi === false && (
+                  <Badge variant="outline" className="border-slate-300 bg-slate-50 text-[10px] text-slate-700">
+                    Cấm dùng dữ liệu huấn luyện AI
+                  </Badge>
+                )}
               </div>
             </div>
           </div>

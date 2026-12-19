@@ -13,6 +13,10 @@ import {
   admitNativePancakeChatWebhook,
   PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
 } from '../../api/pancake-webhook.controller';
+import { PancakeWebhookAdminController } from '../../api/pancake-webhook-admin.controller';
+import { CompositeConnectorSyncDispatcher, PancakeTokenSyncHandler } from '../../application/integration/connector-sync-dispatcher';
+import { PgConnectorCheckpointStore } from '../sync/pg-connector-checkpoint.store';
+import { backfillUnprojectedPancakeCustomersFromReceipts } from '../crm/pg-pancake-customer-backfill';
 import {
   AesGcmCredentialBroker,
   PancakeTokenConnectorService,
@@ -173,7 +177,13 @@ suite('CP-UAT-01/02/04 Multi-Route Pancake Coexistence, Durable Webhook, CRM & M
     for (const m of mediaRows) {
       expect(m.storage_mode).toBe('reference_only');
       expect(m.cached_content_b64).toBeNull();
-      expect(m.redacted_source_url).toContain('?[REDACTED]');
+      expect(m.redacted_source_url).not.toContain('token=');
+      expect(m.redacted_source_url).not.toContain('sig=');
+      if (m.domain === 'conversation_attachment') {
+        expect(m.redacted_source_url).toContain('?[REDACTED]');
+      } else {
+        expect(m.redacted_source_url).toContain('https://pages.fm/api/v1/pages/');
+      }
     }
 
     // Verify Inbox read model exposes native page metadata & distinct channels (never 'Pancake · INBOX')
@@ -263,5 +273,116 @@ suite('CP-UAT-01/02/04 Multi-Route Pancake Coexistence, Durable Webhook, CRM & M
     expect(Number(remainingReceipts.c)).toBe(4);
     expect(Number(remainingCustomers.c)).toBe(2);
     expect((await sourceService.connection(admin, fbConn.connectionId)).status).toBe('active');
+  });
+
+  it('verifies actual register/rotate/pause/resume/revoke webhook lifecycle and real CompositeConnectorSyncDispatcher + PancakeTokenConnectorService + PG16 checkpoint advancement (§7)', async () => {
+    const sourceStore = new PgSourceIntegrationStore(db);
+    const sourceService = new SourceIntegrationService(sourceStore, async () => null, true);
+    const broker = new AesGcmCredentialBroker(custodyKey);
+    const mediaStore = new PgMediaAssetStore(db);
+    const checkpoints = new PgConnectorCheckpointStore(db);
+    const gov = new PgAdaptiveGovernanceStore(db);
+    const acq = new PgAdaptiveAcquisitionStore(db, () => new Date(), 8, gov);
+    const webhookStore = new PgPancakeWebhookAdmissionStore(db);
+    const webhookCtrl = new PancakeWebhookAdminController({ resolve: () => admin } as any, webhookStore, sourceService);
+
+    const realPageId = 'ttm_real_dispatch_9001';
+    let providerCalls = 0;
+    const realFetcher: PancakeHttpFetcher = async (rawUrl) => {
+      const u = new URL(rawUrl);
+      if (u.pathname.endsWith('/conversations')) {
+        providerCalls += 1;
+        return {
+          status: 200, ok: true,
+          json: async () => ({
+            success: true,
+            conversations: [{
+              id: 'conv-real-wh-1', type: 'INBOX', page_id: realPageId, updated_at: '2026-12-20T00:00:00.000Z',
+              customers: [{ id: 'pc-real-1', psid: 'psid-real-1', name: 'Tran Real Dispatcher' }],
+              from: { id: 'psid-real-1', name: 'Tran Real Dispatcher' },
+            }],
+          }),
+        };
+      }
+      if (u.pathname.includes('/messages')) {
+        return {
+          status: 200, ok: true,
+          json: async () => ({
+            success: true, page_id: realPageId, conversation_id: 'conv-real-wh-1',
+            page_customer: { id: 'pc-real-1', psid: 'psid-real-1', name: 'Tran Real Dispatcher' },
+            messages: [
+              { id: 'msg-real-1', inserted_at: '2026-12-20T00:00:00.000Z', from: { id: 'psid-real-1', name: 'Tran Real Dispatcher' }, message: 'Tin nhan qua real dispatcher' },
+            ],
+          }),
+        };
+      }
+      return { status: 200, ok: true, json: async () => ({ success: true, conversations: [] }) };
+    };
+
+    const connector = new PancakeTokenConnectorService(
+      sourceService, broker, realFetcher,
+      () => ({ deploymentMode: 'staging', providerExecutionMode: 'synthetic', liveProvidersAuthorized: false }),
+      () => new Date('2026-12-20T00:05:00.000Z'), {},
+      createPgPancakeCanonicalCustomerProjector(db),
+      createPgMediaReferenceRegistrar(db, mediaStore),
+      checkpoints,
+    );
+    const conn = await connector.validateAndConnect(admin, {
+      pageId: realPageId, pageAccessToken: 'tok_real_dispatch_0123456789',
+      baseUrl: 'http://127.0.0.1:49999', pageName: 'Real Dispatch Page', pagePlatform: 'tiktok_business_messaging',
+    });
+
+    // 1. Register -> Rotate -> Pause -> Resume -> Revoke via actual PancakeWebhookAdminController
+    const reg = await webhookCtrl.registerBinding({}, conn.connectionId, { pageId: realPageId });
+    expect(reg.binding.status).toBe('active');
+    const rot = await webhookCtrl.rotateBinding({}, conn.connectionId, { pageId: realPageId });
+    expect(rot.callbackPathSecret).not.toBe(reg.callbackPathSecret);
+    // Old secret rejected after rotation
+    await expect(admitNativePancakeChatWebhook({
+      store: webhookStore, connectionId: conn.connectionId, callbackSecret: reg.callbackPathSecret,
+      sourceIp: PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+      payload: { type: 'conversation', page_id: realPageId, id: 'conv-real-wh-1', version: 1, request_id: 'req-old-sec' },
+    })).rejects.toMatchObject({ code: 'INVALID_WEBHOOK_SECRET', status: 401 });
+
+    // Pause -> Resume
+    const paused = await webhookCtrl.pauseBinding({}, conn.connectionId);
+    expect(paused.binding.status).toBe('paused');
+    const resumed = await webhookCtrl.resumeBinding({}, conn.connectionId);
+    expect(resumed.binding.status).toBe('active');
+
+    // Admit webhook with rotated active secret
+    const admitted = await admitNativePancakeChatWebhook({
+      store: webhookStore, connectionId: conn.connectionId, callbackSecret: rot.callbackPathSecret,
+      sourceIp: PANCAKE_CHAT_OFFICIAL_SOURCE_IP,
+      payload: { type: 'conversation', page_id: realPageId, id: 'conv-real-wh-1', version: 2, request_id: 'req-real-disp-1' },
+    });
+    expect(admitted.accepted).toBe(true);
+    expect(admitted.queuedJobId).toBeTruthy();
+
+    // 2. Drain using REAL CompositeConnectorSyncDispatcher + REAL PancakeTokenSyncHandler + REAL PancakeTokenConnectorService!
+    const realDispatcher = new CompositeConnectorSyncDispatcher([new PancakeTokenSyncHandler(connector, broker)]);
+    const drainer = createPgAdaptiveQueuedJobDrainer(db, acq, realDispatcher, sourceService, workspaceId);
+    const drained = await drainer.drainQueuedJobs('real-worker-1', 5);
+    expect(drained).toBe(1);
+    expect(providerCalls).toBeGreaterThanOrEqual(1);
+
+    // Verify durable job completed, durable checkpoint advanced, canonical message & customer persisted!
+    const jobRow = (await db.query<{ status: string }>(`SELECT status FROM adaptive_acquisition_job WHERE workspace_id=$1 AND job_id=$2`, [workspaceId, admitted.queuedJobId])).rows[0]!;
+    expect(jobRow.status).toBe('completed');
+    const cp = await checkpoints.getCheckpoint({
+      workspaceId, connectionId: conn.connectionId, connectorId: 'pancake-page-token-api', resourceScope: realPageId,
+    });
+    expect(cp).not.toBeNull();
+    expect(cp!.recordsPersistedTotal).toBe(1);
+
+    // 3. Revoke -> resume must fail closed with 409 WEBHOOK_REVOKED_REQUIRES_REGISTER
+    const revoked = await webhookCtrl.revokeBinding({}, conn.connectionId);
+    expect(revoked.binding.status).toBe('revoked');
+    await expect(webhookCtrl.resumeBinding({}, conn.connectionId)).rejects.toMatchObject({ status: 409 });
+
+    // 4. Local idempotent backfill creates 0 duplicates when customers already projected
+    const bf = await backfillUnprojectedPancakeCustomersFromReceipts(db, admin);
+    expect(bf.projectedCreated).toBe(0);
+    expect(bf.leadsCreated).toBe(0);
   });
 });

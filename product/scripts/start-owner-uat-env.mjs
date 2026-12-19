@@ -441,7 +441,7 @@ async function main() {
     idpUrl: ISSUER,
     workspaceId: WORKSPACE_ID,
     executableSha: buildInfo.buildSha || 'unknown',
-    migrationHead: buildInfo.migrationHead || '096_connected_platform_product_closure',
+    migrationHead: buildInfo.migrationHead || '097_pancake_scale_indexes',
     roles: UAT_ACCOUNTS.map((a) => ({ account: a.subject, role: a.baseRole, email: a.email })),
     guardrails: {
       modelProviderMode: 'disabled',

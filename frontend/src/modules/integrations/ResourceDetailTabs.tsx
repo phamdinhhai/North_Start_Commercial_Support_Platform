@@ -130,10 +130,13 @@ export function ResourceDetailTabs({
     return () => { alive = false; controller.abort(); };
   }, [tab, isPancake, connection.id, revision]);
 
-  async function mutatePancakeWebhook(action: 'register' | 'pause' | 'rotate') {
+  async function mutatePancakeWebhook(action: 'register' | 'pause' | 'resume' | 'rotate' | 'revoke') {
     if (webhookBusy || connection.status !== 'active') return;
     if ((action === 'register' || action === 'rotate') && !webhookConfirmSafe) {
       setWebhookError('Vui lòng xác nhận đã kiểm tra và không ghi đè callback n8n/chatbot hiện có trước khi đăng ký.');
+      return;
+    }
+    if (action === 'revoke' && typeof window !== 'undefined' && !window.confirm('Thu hồi đường dẫn Webhook Pancake hiện tại? Bạn sẽ cần đăng ký lại để cấp secret mới.')) {
       return;
     }
     const ticket = northStart.generation;
@@ -144,12 +147,16 @@ export function ResourceDetailTabs({
     try {
       const endpoint = action === 'pause'
         ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/pause`
-        : action === 'rotate'
-          ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/rotate`
-          : `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/register`;
-      const body = action === 'pause'
-        ? '{}'
-        : JSON.stringify({ pageId: connection.pageId, confirmNoOverwrite: webhookConfirmSafe });
+        : action === 'resume'
+          ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/resume`
+          : action === 'revoke'
+            ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/revoke`
+            : action === 'rotate'
+              ? `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/rotate`
+              : `/v1/integrations/pancake/webhooks/${encodeURIComponent(connection.id)}/register`;
+      const body = action === 'register' || action === 'rotate'
+        ? JSON.stringify({ pageId: connection.pageId, confirmNoOverwrite: webhookConfirmSafe })
+        : '{}';
       const res = await northStart.request<{
         readonly binding?: {
           readonly status: 'active' | 'paused' | 'revoked';
@@ -168,15 +175,19 @@ export function ResourceDetailTabs({
         if (res.callbackPath) {
           const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${res.callbackPath}` : res.callbackPath;
           setGeneratedCallbackUrl(fullUrl);
-        } else if (action === 'pause') {
+        } else if (action === 'pause' || action === 'revoke') {
           setGeneratedCallbackUrl(null);
         }
         setWebhookNotice(
           action === 'pause'
             ? 'Đã tạm dừng nhận sự kiện Webhook Pancake cho kết nối này.'
-            : action === 'rotate'
-              ? 'Đã xoay vòng đường dẫn bí mật Webhook Pancake mới. Hãy dán URL mới vào cài đặt Trang trên Pancake (chỉ hiển thị 1 lần).'
-              : 'Đã đăng ký Webhook Pancake với đường dẫn bí mật riêng. Hãy sao chép và dán URL bên dưới vào Pancake (chỉ hiển thị 1 lần).',
+            : action === 'resume'
+              ? 'Đã tiếp tục nhận sự kiện Webhook Pancake cho kết nối này.'
+              : action === 'revoke'
+                ? 'Đã thu hồi Webhook Pancake. Secret cũ không còn hiệu lực; hãy đăng ký lại nếu cần cấp URL mới.'
+                : action === 'rotate'
+                  ? 'Đã xoay vòng đường dẫn bí mật Webhook Pancake mới. Hãy dán URL mới vào cài đặt Trang trên Pancake (chỉ hiển thị 1 lần).'
+                  : 'Đã đăng ký Webhook Pancake với đường dẫn bí mật riêng. Hãy sao chép và dán URL bên dưới vào Pancake (chỉ hiển thị 1 lần).',
         );
         onUpdated();
       }
@@ -373,9 +384,11 @@ export function ResourceDetailTabs({
                       ? 'Webhook đang bật'
                       : webhookBinding?.status === 'paused'
                         ? 'Webhook đang tạm dừng'
-                        : 'Chưa đăng ký Webhook'
+                        : webhookBinding?.status === 'revoked'
+                          ? 'Webhook đã thu hồi'
+                          : 'Chưa đăng ký Webhook'
                   }
-                  tone={webhookBinding?.status === 'active' ? 'success' : webhookBinding?.status === 'paused' ? 'warning' : 'neutral'}
+                  tone={webhookBinding?.status === 'active' ? 'success' : webhookBinding?.status === 'paused' ? 'warning' : webhookBinding?.status === 'revoked' ? 'danger' : 'neutral'}
                 />
               </div>
               {webhookBinding && (
@@ -403,9 +416,19 @@ export function ResourceDetailTabs({
                     <RotateCw className="mr-1.5 size-3.5" aria-hidden="true" />Xoay URL bí mật
                   </Button>
                 )}
-                <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active' || !webhookBinding || webhookBinding.status === 'paused'} onClick={() => void mutatePancakeWebhook('pause')} data-testid="pancake-webhook-pause-btn">
+                {webhookBinding?.status === 'paused' && (
+                  <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active'} onClick={() => void mutatePancakeWebhook('resume')} data-testid="pancake-webhook-resume-btn">
+                    <Play className="mr-1.5 size-3.5" aria-hidden="true" />Tiếp tục Webhook
+                  </Button>
+                )}
+                <Button type="button" size="sm" variant="outline" disabled={webhookBusy || connection.status !== 'active' || !webhookBinding || webhookBinding.status !== 'active'} onClick={() => void mutatePancakeWebhook('pause')} data-testid="pancake-webhook-pause-btn">
                   <Pause className="mr-1.5 size-3.5" aria-hidden="true" />Tạm dừng Webhook
                 </Button>
+                {webhookBinding && webhookBinding.status !== 'revoked' && (
+                  <Button type="button" size="sm" variant="outline" className="text-rose-700 hover:text-rose-800" disabled={webhookBusy || connection.status !== 'active'} onClick={() => void mutatePancakeWebhook('revoke')} data-testid="pancake-webhook-revoke-btn">
+                    <Trash2 className="mr-1.5 size-3.5" aria-hidden="true" />Thu hồi Webhook
+                  </Button>
+                )}
               </div>
               {generatedCallbackUrl && (
                 <div className="space-y-1.5 rounded-md border border-emerald-300 bg-emerald-50/70 p-2.5" data-testid="pancake-webhook-callback-box">

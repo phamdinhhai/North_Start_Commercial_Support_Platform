@@ -1,5 +1,9 @@
 import { sanitizeExternalAssetUrl } from './pancake-content-sanitizer';
-import { buildConversationsUrl, dateRangeToUnixBounds, inferPancakePagePlatform, type PancakeConversationsDateQuery, type PancakeEndpointStrategy } from './pancake-token-http.helpers';
+import {
+  buildConversationsUrl, dateRangeToUnixBounds, executeBoundedGet, fetchPancakePageCustomers,
+  fetchPancakePageCustomersDetailed, inferPancakePagePlatform, parseCurrentCountCursor,
+  type FetchPancakePageCustomersResult, type PancakeConversationsDateQuery, type PancakeEndpointStrategy,
+} from './pancake-token-http.helpers';
 import {
   defaultPancakeFetcher, deterministicPancakeReceiptId, extractCustomerId, extractDisplayName, extractSafeId,
   isJwtToken, isRecord, normalizeConversationMessages, PANCAKE_PAGE_CAPABILITIES, PancakeTokenConnectorError,
@@ -8,17 +12,22 @@ import {
 } from './pancake-token-normalize';
 
 export {
-  defaultPancakeFetcher, deterministicPancakeReceiptId, inferPancakePagePlatform, isJwtToken,
-  PancakeTokenConnectorError, redactSensitiveUrlTokens, resolveAllowedPancakeBaseUrl,
-  type DiscoveredPancakePage, type NormalizedPancakeMessage, type PancakeHttpFetcher, type PancakeHttpResponse, type PancakeTokenConnectorErrorCode,
+  defaultPancakeFetcher, deterministicPancakeReceiptId, fetchPancakePageCustomers, fetchPancakePageCustomersDetailed,
+  inferPancakePagePlatform, isJwtToken, PancakeTokenConnectorError, redactSensitiveUrlTokens, resolveAllowedPancakeBaseUrl,
+  type DiscoveredPancakePage, type FetchPancakePageCustomersResult, type NormalizedPancakeMessage,
+  type PancakeHttpFetcher, type PancakeHttpResponse, type PancakeTokenConnectorErrorCode,
 };
 
-const MAX_MESSAGES_PER_CONVERSATION = 300;
+const MAX_MESSAGES_PER_CONVERSATION = 1500;
 const PANCAKE_MESSAGES_PAGE_SIZE = 30;
 const MAX_DISCOVERED_PAGES = 200;
 const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_RATE_LIMIT_RETRIES = 2;
+const rateLimitBackoffMs = (url: string, attempt: number): number =>
+  (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') ? 10 : 450) * (attempt + 1);
+const sleepMs = async (ms: number): Promise<void> => { if (ms > 0) await new Promise((r) => setTimeout(r, ms)); };
 export const DEFAULT_MAX_PANCAKE_PAGINATION_PAGES = 5;
-export const MAX_PANCAKE_PAGINATION_PAGES = 30;
+export const MAX_PANCAKE_PAGINATION_PAGES = 60;
 
 export type PancakeTokenHint = 'page-token' | 'account-jwt';
 
@@ -35,6 +44,17 @@ export interface PancakeConversationContextEnvelope {
   readonly rawMessagesResponse: Record<string, unknown> | null;
 }
 
+export interface TruncatedConversationCursor {
+  readonly conversationId: string;
+  readonly nextOffset: number;
+  readonly fetchedCount: number;
+}
+
+export interface FailedConversationRecord {
+  readonly conversationId: string;
+  readonly reason: string;
+}
+
 export interface FetchPancakeConversationsResult {
   readonly conversationCount: number;
   readonly pagesProcessed: number;
@@ -43,6 +63,8 @@ export interface FetchPancakeConversationsResult {
   readonly continuationCursor: string | null;
   readonly messages: NormalizedPancakeMessage[];
   readonly conversationContexts?: readonly PancakeConversationContextEnvelope[];
+  readonly truncatedConversationCursors?: readonly TruncatedConversationCursor[];
+  readonly failedConversations?: readonly FailedConversationRecord[];
 }
 
 export interface PancakePageTokenGenerationOutcome {
@@ -178,7 +200,10 @@ export async function fetchPancakeConversations(
   if (maxMessages < 1) throw new PancakeTokenConnectorError('INPUT_INVALID', 400);
   const boundedMaxPages = Math.min(Math.max(1, Math.trunc(maxPages)), MAX_PANCAKE_PAGINATION_PAGES);
   if (conversationId) {
-    const exact = await fetchExactConversationMessages(fetcher, baseUrl, pageId, token, conversationId, maxMessages, boundedMaxPages);
+    const initialOffset = parseCurrentCountCursor(options?.continuationCursor);
+    const exact = await fetchExactConversationMessages(
+      fetcher, baseUrl, pageId, token, conversationId, maxMessages, boundedMaxPages, initialOffset,
+    );
     const displayName = extractDisplayName({}, conversationId, exact.rawResponse);
     const normalized = normalizeConversationMessages(exact.messages.slice(0, maxMessages), conversationId, pageId, displayName, undefined, undefined, exact.rawResponse);
     return {
@@ -186,14 +211,20 @@ export async function fetchPancakeConversations(
       continuationCursor: exact.truncated ? `current_count:${exact.nextOffset}` : null,
       messages: normalized.slice(0, maxMessages),
       conversationContexts: exact.rawResponse ? [{ conversationId, rawConversation: null, rawMessagesResponse: exact.rawResponse }] : [],
+      truncatedConversationCursors: exact.truncated
+        ? [{ conversationId, nextOffset: exact.nextOffset, fetchedCount: normalized.length }]
+        : [],
+      failedConversations: [],
     };
   }
 
   const dateQuery = dateRangeToUnixBounds(options?.sinceDate, options?.untilDate);
   const collected: Record<string, unknown>[] = [];
   const seenConvIds = new Set<string>();
+  const seenListCursors = new Set<string>();
   let offset = options?.continuationCursor?.startsWith('offset:') ? Math.max(0, Number.parseInt(options.continuationCursor.slice(7), 10) || 0) : 0;
   let lastConversationId: string | undefined = options?.continuationCursor && !options.continuationCursor.startsWith('offset:') ? options.continuationCursor : undefined;
+  if (lastConversationId) seenListCursors.add(lastConversationId);
   let pagesProcessed = 0;
   let truncated = false;
   let resolvedStrategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token-v2';
@@ -207,8 +238,11 @@ export async function fetchPancakeConversations(
     if (rawConversations.length === 0) break;
 
     let newlySeen = 0;
+    let consumedInPage = 0;
+    let stoppedMidPage = false;
     let batchLastId: string | undefined;
     for (const item of rawConversations) {
+      consumedInPage += 1;
       if (!isRecord(item)) continue;
       const convId = extractSafeId(item.id ?? item.conversation_id);
       if (!convId) continue;
@@ -221,16 +255,25 @@ export async function fetchPancakeConversations(
       newlySeen += 1;
       collected.push(item);
       if (collected.length >= limit) {
-        if (rawConversations.length > newlySeen || rawConversations.length >= 20) truncated = true;
+        if (consumedInPage < rawConversations.length || rawConversations.length >= 20) truncated = true;
+        stoppedMidPage = consumedInPage < rawConversations.length;
         break;
       }
     }
 
-    const nextOffset = offset + rawConversations.length;
-    if (newlySeen === 0 || nextOffset <= offset) break;
+    const advanceBy = stoppedMidPage ? consumedInPage : rawConversations.length;
+    const nextOffset = offset + advanceBy;
+    if (newlySeen === 0 || nextOffset <= offset) {
+      if (page > 0 && rawConversations.length >= 20 && collected.length < limit) truncated = true;
+      break;
+    }
     offset = nextOffset;
     if (strategy === 'page-token-v2') {
-      if (!batchLastId || batchLastId === lastConversationId) break;
+      if (!batchLastId || batchLastId === lastConversationId || seenListCursors.has(batchLastId)) {
+        if (rawConversations.length >= 20 && collected.length < limit) truncated = true;
+        break;
+      }
+      seenListCursors.add(batchLastId);
       lastConversationId = batchLastId;
     }
     if (page + 1 >= boundedMaxPages && collected.length < limit) truncated = true;
@@ -240,6 +283,8 @@ export async function fetchPancakeConversations(
   const maxThreadFetches = options?.maxThreadFetches !== undefined ? Math.max(1, Math.trunc(options.maxThreadFetches)) : bounded.length;
   const messages: NormalizedPancakeMessage[] = [];
   const conversationContexts: PancakeConversationContextEnvelope[] = [];
+  const truncatedConversationCursors: TruncatedConversationCursor[] = [];
+  const failedConversations: FailedConversationRecord[] = [];
   let threadFetchCount = 0;
   let lastFetchedConvId: string | null = lastConversationId ?? null;
 
@@ -259,11 +304,21 @@ export async function fetchPancakeConversations(
       if (threadResult.status === 'answered') {
         resolvedMsgs = threadResult.messages;
         rawMessagesResponse = threadResult.rawResponse;
-        if (threadResult.truncated) truncated = true;
+        if (threadResult.truncated) {
+          truncated = true;
+          truncatedConversationCursors.push({
+            conversationId: convId,
+            nextOffset: threadResult.nextOffset,
+            fetchedCount: threadResult.messages.length,
+          });
+        }
       } else if (threadResult.status === 'unimplemented_mock') {
         resolvedMsgs = inlineMsgs.filter(
           (m) => isRecord(m) && extractSafeId(m.id ?? m.message_id) !== null && (m.message !== undefined || m.original_message !== undefined || Array.isArray(m.attachments)),
         );
+      } else {
+        truncated = true;
+        failedConversations.push({ conversationId: convId, reason: threadResult.errorCode ?? 'THREAD_FETCH_FAILED' });
       }
     } else {
       truncated = true;
@@ -278,69 +333,19 @@ export async function fetchPancakeConversations(
   const continuationCursor = truncated
     ? (resolvedStrategy === 'page-token-v2' ? lastFetchedConvId : `offset:${offset}`)
     : null;
-  return { conversationCount: bounded.length, pagesProcessed, truncated, hasMore: truncated, continuationCursor, messages, conversationContexts };
-}
-
-/**
- * Fetches Pancake Page Customers directory via official
- * `GET /api/public_api/v1/pages/{page_id}/page_customers` (openapi.yaml L1815).
- * Gracefully returns an empty array if the endpoint is unavailable or unsupported by the token/mock.
- */
-export async function fetchPancakePageCustomers(
-  fetcher: PancakeHttpFetcher,
-  baseUrl: string,
-  pageId: string,
-  token: string,
-  options: { readonly sinceDate?: string; readonly untilDate?: string; readonly maxPages?: number; readonly pageSize?: number } = {},
-): Promise<readonly Record<string, unknown>[]> {
-  const dateQuery = dateRangeToUnixBounds(options.sinceDate, options.untilDate);
-  const nowSec = Math.floor(Date.now() / 1000);
-  const untilSec = dateQuery.untilSec ?? nowSec;
-  const sinceSec = dateQuery.sinceSec ?? Math.max(1, untilSec - 90 * 86_400);
-  const pageSize = Math.max(1, Math.min(100, Math.trunc(options.pageSize ?? 100)));
-  const maxPages = Math.max(1, Math.min(20, Math.trunc(options.maxPages ?? 10)));
-  const strategy: PancakeEndpointStrategy = isJwtToken(token) ? 'account-jwt' : 'page-token-v1';
-  const path = strategy === 'account-jwt'
-    ? `/api/v1/pages/${encodeURIComponent(pageId)}/page_customers`
-    : `/api/public_api/v1/pages/${encodeURIComponent(pageId)}/page_customers`;
-  const collected: Record<string, unknown>[] = [];
-  const seen = new Set<string>();
-
-  for (let pageNumber = 1; pageNumber <= maxPages; pageNumber += 1) {
-    try {
-      const url = new URL(path, baseUrl);
-      url.searchParams.set(strategy === 'account-jwt' ? 'access_token' : 'page_access_token', token);
-      url.searchParams.set('since', String(sinceSec));
-      url.searchParams.set('until', String(untilSec));
-      url.searchParams.set('page_number', String(pageNumber));
-      url.searchParams.set('page_size', String(pageSize));
-      const payload = await executeBoundedGet(fetcher, url.toString(), token);
-      if (!isRecord(payload) || payload.success === false) break;
-      const items = Array.isArray(payload.customers) ? payload.customers : Array.isArray(payload.data) ? payload.data : null;
-      if (!items || items.length === 0) break;
-      let added = 0;
-      for (const raw of items) {
-        if (!isRecord(raw)) continue;
-        const key = extractSafeId(raw.id ?? raw.page_customer_id ?? raw.fb_id ?? raw.psid ?? raw.customer_id);
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
-        collected.push(raw);
-        added += 1;
-      }
-      if (added === 0 || items.length < pageSize) break;
-    } catch {
-      break;
-    }
-  }
-  return collected;
+  return {
+    conversationCount: bounded.length, pagesProcessed, truncated, hasMore: truncated, continuationCursor,
+    messages, conversationContexts, truncatedConversationCursors, failedConversations,
+  };
 }
 
 async function fetchExactConversationMessages(
-  fetcher: PancakeHttpFetcher, baseUrl: string, pageId: string, token: string, conversationId: string, maxMessages: number, maxPages: number,
+  fetcher: PancakeHttpFetcher, baseUrl: string, pageId: string, token: string, conversationId: string,
+  maxMessages: number, maxPages: number, initialOffset = 0,
 ): Promise<{ messages: Record<string, unknown>[]; rawResponse: Record<string, unknown> | null; pagesProcessed: number; truncated: boolean; nextOffset: number }> {
   const collected: Record<string, unknown>[] = [];
   const seenMsgIds = new Set<string>();
-  let offset = 0;
+  let offset = Math.max(0, Math.trunc(initialOffset));
   let pagesProcessed = 0;
   let truncated = false;
   let preferredStrategy: PancakeEndpointStrategy | null = null;
@@ -356,7 +361,10 @@ async function fetchExactConversationMessages(
     if (rawMessages.length === 0) break;
 
     let newlySeen = 0;
+    let consumedInPage = 0;
+    let stoppedMidPage = false;
     for (const message of rawMessages) {
+      consumedInPage += 1;
       if (!isRecord(message)) continue;
       if (typeof message.page_id === 'string' && message.page_id !== pageId) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign page_id in exact message');
       if (typeof message.conversation_id === 'string' && message.conversation_id !== conversationId) throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Foreign conversation_id in exact message');
@@ -366,14 +374,20 @@ async function fetchExactConversationMessages(
       newlySeen += 1;
       collected.push(message);
       if (collected.length >= maxMessages) {
-        if (rawMessages.length > newlySeen) truncated = true;
+        if (consumedInPage < rawMessages.length || rawMessages.length >= PANCAKE_MESSAGES_PAGE_SIZE) truncated = true;
+        stoppedMidPage = consumedInPage < rawMessages.length;
         break;
       }
     }
 
-    const nextOffset = offset + rawMessages.length;
-    if (newlySeen === 0 || nextOffset <= offset) break;
+    const advanceBy = stoppedMidPage ? consumedInPage : rawMessages.length;
+    const nextOffset = offset + advanceBy;
+    if (newlySeen === 0 || nextOffset <= offset) {
+      if (page > 0 && rawMessages.length > 0 && collected.length < maxMessages) truncated = true;
+      break;
+    }
     offset = nextOffset;
+    if (collected.length >= maxMessages) break;
     if (page + 1 >= maxPages && collected.length < maxMessages) truncated = true;
   }
 
@@ -445,10 +459,17 @@ async function fetchConversationsPageWithFallback(
 async function fetchThreadMessagesGracefully(
   fetcher: PancakeHttpFetcher, baseUrl: string, pageId: string, convId: string, customerId: string | null,
   token: string, maxMessages: number, strategy: PancakeEndpointStrategy = 'account-jwt', maxPages = DEFAULT_MAX_PANCAKE_PAGINATION_PAGES,
-): Promise<{ readonly status: 'answered' | 'error' | 'unimplemented_mock'; readonly messages: unknown[]; readonly rawResponse: Record<string, unknown> | null; readonly truncated: boolean }> {
+): Promise<{
+  readonly status: 'answered' | 'error' | 'unimplemented_mock';
+  readonly messages: unknown[];
+  readonly rawResponse: Record<string, unknown> | null;
+  readonly truncated: boolean;
+  readonly nextOffset: number;
+  readonly errorCode?: string | null;
+}> {
   try {
     const cap = Math.min(Math.max(1, maxMessages), MAX_MESSAGES_PER_CONVERSATION);
-    const pageBudget = Math.max(1, Math.min(maxPages, Math.ceil(cap / PANCAKE_MESSAGES_PAGE_SIZE) + 1));
+    const pageBudget = Math.max(1, Math.min(Math.max(maxPages, Math.ceil(cap / PANCAKE_MESSAGES_PAGE_SIZE) + 1), MAX_PANCAKE_PAGINATION_PAGES));
     const collected: unknown[] = [];
     const seenIds = new Set<string>();
     let currentCount = 0;
@@ -465,62 +486,47 @@ async function fetchThreadMessagesGracefully(
       url.searchParams.set('current_count', String(currentCount));
       const payload = await executeBoundedGet(fetcher, url.toString(), token);
       if (!isRecord(payload) || payload.success === false) {
-        return page === 0 ? { status: 'error', messages: [], rawResponse: null, truncated: false } : { status: 'answered', messages: collected, rawResponse: firstRawResponse, truncated: true };
+        return page === 0
+          ? { status: 'error', messages: [], rawResponse: null, truncated: true, nextOffset: currentCount, errorCode: 'PROVIDER_REJECTED_THREAD' }
+          : { status: 'answered', messages: collected, rawResponse: firstRawResponse, truncated: true, nextOffset: currentCount, errorCode: 'PROVIDER_REJECTED_THREAD_PAGE' };
       }
       const rawArr = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload.data) ? payload.data : null;
       if (!rawArr) {
-        if (page === 0 && Array.isArray(payload.conversations)) return { status: 'unimplemented_mock', messages: [], rawResponse: null, truncated: false };
-        return page === 0 ? { status: 'error', messages: [], rawResponse: null, truncated: false } : { status: 'answered', messages: collected, rawResponse: firstRawResponse, truncated: false };
+        if (page === 0 && Array.isArray(payload.conversations)) return { status: 'unimplemented_mock', messages: [], rawResponse: null, truncated: false, nextOffset: 0 };
+        return page === 0
+          ? { status: 'error', messages: [], rawResponse: null, truncated: true, nextOffset: currentCount, errorCode: 'THREAD_RESPONSE_INVALID' }
+          : { status: 'answered', messages: collected, rawResponse: firstRawResponse, truncated: false, nextOffset: currentCount };
       }
       if (!firstRawResponse) firstRawResponse = payload;
       if (rawArr.length === 0) break;
       let newlyAdded = 0;
+      let consumedInPage = 0;
+      let stoppedMidPage = false;
       for (const item of rawArr) {
+        consumedInPage += 1;
         const msgId = isRecord(item) ? extractSafeId(item.id ?? item.message_id) : null;
         if (msgId && seenIds.has(msgId)) continue;
         if (msgId) seenIds.add(msgId);
         collected.push(item);
         newlyAdded += 1;
         if (collected.length >= cap) {
-          if (rawArr.length > newlyAdded || rawArr.length >= PANCAKE_MESSAGES_PAGE_SIZE) truncated = true;
+          if (consumedInPage < rawArr.length || rawArr.length >= PANCAKE_MESSAGES_PAGE_SIZE) truncated = true;
+          stoppedMidPage = consumedInPage < rawArr.length;
           break;
         }
       }
+      currentCount += stoppedMidPage ? consumedInPage : rawArr.length;
       if (collected.length >= cap) break;
-      if (newlyAdded === 0 || rawArr.length < PANCAKE_MESSAGES_PAGE_SIZE) break;
-      currentCount += rawArr.length;
+      if (newlyAdded === 0) {
+        if (rawArr.length >= PANCAKE_MESSAGES_PAGE_SIZE) truncated = true;
+        break;
+      }
+      if (rawArr.length < PANCAKE_MESSAGES_PAGE_SIZE) break;
       if (page + 1 >= pageBudget) truncated = true;
     }
-    return { status: 'answered', messages: collected.slice(0, cap), rawResponse: firstRawResponse, truncated };
-  } catch { return { status: 'error', messages: [], rawResponse: null, truncated: false }; }
-}
-
-const MAX_RATE_LIMIT_RETRIES = 2;
-const rateLimitBackoffMs = (url: string, attempt: number): number =>
-  (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') ? 10 : 450) * (attempt + 1);
-const sleepMs = async (ms: number): Promise<void> => { if (ms > 0) await new Promise((r) => setTimeout(r, ms)); };
-
-async function executeBoundedGet(fetcher: PancakeHttpFetcher, url: string, token: string): Promise<unknown> {
-  let response: PancakeHttpResponse | null = null;
-  for (let attempt = 0; attempt <= MAX_RATE_LIMIT_RETRIES; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
-    try { response = await fetcher(url, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', signal: controller.signal }); }
-    catch { throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint'); }
-    finally { clearTimeout(timer); }
-    if (response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) { await sleepMs(rateLimitBackoffMs(url, attempt)); continue; }
-    break;
+    return { status: 'answered', messages: collected.slice(0, cap), rawResponse: firstRawResponse, truncated, nextOffset: currentCount };
+  } catch (err) {
+    const code = err instanceof PancakeTokenConnectorError ? err.code : 'THREAD_FETCH_FAILED';
+    return { status: 'error', messages: [], rawResponse: null, truncated: true, nextOffset: 0, errorCode: code };
   }
-  if (!response) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, 'Unable to reach Pancake endpoint');
-  if (response.status === 429) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 429, 'Pancake rate limit exceeded (HTTP 429); retry shortly');
-  if (response.status === 401 || response.status === 403) throw new PancakeTokenConnectorError('TOKEN_VALIDATION_FAILED', 422, 'Pancake rejected the provided token');
-  if (!response.ok) throw new PancakeTokenConnectorError('PROVIDER_UNAVAILABLE', 502, `Pancake endpoint returned HTTP ${response.status}`);
-  let payload: unknown;
-  try { payload = await response.json(); }
-  catch { throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Invalid JSON from Pancake endpoint'); }
-  const serialized = JSON.stringify(payload);
-  if (serialized.includes(token) || serialized.includes(encodeURIComponent(token))) {
-    throw new PancakeTokenConnectorError('PROVIDER_RESPONSE_INVALID', 502, 'Provider response failed safety check');
-  }
-  return payload;
 }

@@ -118,8 +118,10 @@ export class MediaAssetController {
       const ctx = this.resolveAuth(headers);
       if (!UUID_RE.test(assetId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      // O-MEDIA governance gate: live external binary lazy-fetch requires explicit server authorization
+      const lazyFetchReference = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
       const { record, bytes } = await this.store.streamAuthorized(ctx, assetId, {
-        lazyFetchReference: true,
+        lazyFetchReference,
         allowLoopbackForSynthetic,
       });
       if (!bytes) {

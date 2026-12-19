@@ -129,18 +129,22 @@ export function mergeConversationMetadataFromRow(
   if (!group.threadType) group.threadType = optStr(orig.threadType);
   if (!group.pagePlatform) group.pagePlatform = optStr(orig.pagePlatform);
   if (!group.channel) group.channel = optStr(orig.pagePlatform) ?? optStr(orig.channel);
-  if (group.seen === null && typeof orig.seen === 'boolean') group.seen = orig.seen;
-  if (group.messageCount === null && typeof orig.messageCount === 'number' && Number.isSafeInteger(orig.messageCount)) group.messageCount = orig.messageCount;
-  if (group.hasPhone === null && typeof orig.hasPhone === 'boolean') group.hasPhone = orig.hasPhone;
-  if (!group.customerAvatarUrl) group.customerAvatarUrl = optStr(orig.customerAvatarUrl);
-  if (!group.referral && isObj(orig.referral)) group.referral = orig.referral;
+  // Mutable conversation context uses latest-observed semantics (rows iterate chronologically ASC)
+  if (typeof orig.seen === 'boolean') group.seen = orig.seen;
+  if (typeof orig.messageCount === 'number' && Number.isSafeInteger(orig.messageCount)) {
+    group.messageCount = group.messageCount === null ? orig.messageCount : Math.max(group.messageCount, orig.messageCount);
+  }
+  if (typeof orig.hasPhone === 'boolean') group.hasPhone = orig.hasPhone;
+  const nextAvatar = optStr(orig.customerAvatarUrl);
+  if (nextAvatar) group.customerAvatarUrl = nextAvatar;
+  if (isObj(orig.referral)) group.referral = orig.referral;
   if (isObj(orig.customerProfileSummary)) {
     group.customerProfile = group.customerProfile
       ? { ...group.customerProfile, ...orig.customerProfileSummary }
       : orig.customerProfileSummary;
   }
   if (!group.crmCustomerId) group.crmCustomerId = optStr(orig.crmCustomerId);
-  if (group.currentAssignUsers.length === 0 && Array.isArray(orig.currentAssignUsers)) {
+  if (Array.isArray(orig.currentAssignUsers) && orig.currentAssignUsers.length > 0) {
     group.currentAssignUsers = orig.currentAssignUsers.filter(isObj);
   }
   if (Array.isArray(orig.tags)) {
@@ -161,4 +165,35 @@ export function mergeConversationMetadataFromRow(
       }
     }
   }
+}
+
+/**
+ * Deduplicates canonical messages by messageId across multi-route deliveries (REST/MCP/Webhook)
+ * and supersedes earlier text with newer immutable edit/deletion revisions while keeping
+ * chronological timeline position.
+ */
+export function upsertCanonicalConversationMessage(
+  messages: SourceConversationMessage[],
+  incoming: SourceConversationMessage,
+): void {
+  if (!incoming.messageId) {
+    messages.push(incoming);
+    return;
+  }
+  const existingIdx = messages.findIndex((m) => m.messageId === incoming.messageId);
+  if (existingIdx === -1) {
+    messages.push(incoming);
+    return;
+  }
+  const prev = messages[existingIdx]!;
+  messages[existingIdx] = {
+    ...prev,
+    ...incoming,
+    // Keep original message timestamp if incoming revision omitted occurredAt
+    occurredAt: incoming.occurredAt ?? prev.occurredAt,
+    observedAt: incoming.occurredAt ? incoming.observedAt : prev.observedAt,
+    // If recalled/deleted in the newer revision, clear visible utterance honestly
+    utterance: incoming.isRemoved ? '' : (incoming.utterance ?? prev.utterance),
+    attachments: incoming.isRemoved ? undefined : (incoming.attachments ?? prev.attachments),
+  };
 }

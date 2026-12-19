@@ -15,6 +15,7 @@ import {
 } from './pancake-content-sanitizer';
 import {
   buildProtectedEvidencePayloadWithRedactor,
+  compactOversizedPancakeOriginal,
   extractPancakeConversationSummary,
   extractPancakeMessageActor,
   type PancakeConversationSummaryMetadata,
@@ -427,7 +428,7 @@ export function buildPancakeSourceObservation(input: {
 }): SourceObservation {
   const { connectorId, pageId, route, executionMode, observedAt, msg } = input;
   const isRemoved = msg.isRemoved === true || msg.lifecycle === 'deletion-labelled';
-  const revision = msg.revision ?? null;
+  const revision = msg.revision ?? (isRemoved ? 'deletion-labelled' : null);
   const safeDisplayName = sanitizeText(msg.displayName || `Pancake ${msg.conversationId}`, 128) || `Pancake ${msg.conversationId.slice(0, 64)}`;
   const original: Record<string, unknown> = {
     connector: connectorId,
@@ -489,19 +490,11 @@ export function buildPancakeSourceObservation(input: {
     },
   });
 
-  // Guard against SourceObservation 64KB validation ceiling on rich live Pancake payloads
-  let obs = buildObs();
-  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000) {
-    delete original.protectedEvidencePayload;
-    obs = buildObs();
-  }
-  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000) {
-    delete original.customerProfileSummary;
-    obs = buildObs();
-  }
-  if (Buffer.byteLength(JSON.stringify(obs), 'utf8') > 52_000 && Array.isArray(original.attachments)) {
-    original.attachments = (original.attachments as unknown[]).slice(0, 5);
-    obs = buildObs();
-  }
-  return obs;
+  // Checksum-preserving compaction against the 64 KB SourceObservation ceiling (zero silent evidence discard)
+  compactOversizedPancakeOriginal(
+    original,
+    () => Buffer.byteLength(JSON.stringify(buildObs()), 'utf8'),
+    52_000,
+  );
+  return buildObs();
 }

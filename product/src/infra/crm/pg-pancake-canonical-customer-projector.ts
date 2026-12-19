@@ -77,12 +77,21 @@ export function createPgPancakeCanonicalCustomerProjector(
       const existing = await tx.query<{ readonly id: string }>(
         `SELECT id FROM crm_customer
           WHERE workspace_id = $1
-            AND custom_fields->>'pancakeNativeKey' = $2
+            AND (
+              custom_fields->>'pancakeNativeKey' = $2
+              OR ($3::text IS NOT NULL AND custom_fields->>'pancakePageId' = $4 AND custom_fields->>'pancakePsid' = $3)
+            )
           ORDER BY created_at ASC
           LIMIT 1`,
-        [actor.workspaceId, pancakeNativeKey],
+        [actor.workspaceId, pancakeNativeKey, record.identity.psid ?? null, record.identity.pageId],
       );
       const richFields: Record<string, unknown> = {
+        ...(record.identity.pageCustomerId ? { pancakePageCustomerId: record.identity.pageCustomerId } : {}),
+        ...(record.identity.psid ? { pancakePsid: record.identity.psid } : {}),
+        ...(record.identity.globalCustomerId ? { pancakeGlobalCustomerId: record.identity.globalCustomerId } : {}),
+        ...(record.allowUseDataForTrainingAi !== undefined && record.allowUseDataForTrainingAi !== null
+          ? { allowUseDataForTrainingAi: record.allowUseDataForTrainingAi }
+          : {}),
         ...(record.gender !== undefined && record.gender !== null ? { gender: record.gender } : {}),
         ...(record.birthday !== undefined && record.birthday !== null ? { birthday: record.birthday } : {}),
         ...(record.livesIn !== undefined && record.livesIn !== null ? { livesIn: record.livesIn } : {}),

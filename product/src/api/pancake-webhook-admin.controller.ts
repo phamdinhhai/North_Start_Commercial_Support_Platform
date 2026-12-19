@@ -123,6 +123,35 @@ export class PancakeWebhookAdminController {
     return { binding: updated, singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE };
   }
 
+  @Post(':connectionId/resume')
+  @Header('Cache-Control', 'no-store')
+  async resumeBinding(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string) {
+    const actor = this.requireAdmin(headers);
+    this.requireUuid(connectionId);
+    if (!this.store?.updateBindingStatus || !this.store?.listWorkspaceBindings) {
+      throw new HttpException({ code: 'WEBHOOK_STORE_UNAVAILABLE' }, 503);
+    }
+    const existing = (await this.store.listWorkspaceBindings(actor.workspaceId)).find((b) => b.connectionId === connectionId);
+    if (!existing) throw new HttpException({ code: 'WEBHOOK_BINDING_NOT_FOUND' }, 404);
+    if (existing.status === 'revoked') {
+      throw new HttpException({ code: 'WEBHOOK_REVOKED_REQUIRES_REGISTER', message: 'Revoked webhook bindings require fresh registration with a new secret' }, 409);
+    }
+    const updated = await this.store.updateBindingStatus(actor.workspaceId, connectionId, 'active');
+    if (!updated) throw new HttpException({ code: 'WEBHOOK_BINDING_NOT_FOUND' }, 404);
+    return { binding: updated, singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE };
+  }
+
+  @Post(':connectionId/revoke')
+  @Header('Cache-Control', 'no-store')
+  async revokeBinding(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string) {
+    const actor = this.requireAdmin(headers);
+    this.requireUuid(connectionId);
+    if (!this.store?.updateBindingStatus) throw new HttpException({ code: 'WEBHOOK_STORE_UNAVAILABLE' }, 503);
+    const updated = await this.store.updateBindingStatus(actor.workspaceId, connectionId, 'revoked');
+    if (!updated) throw new HttpException({ code: 'WEBHOOK_BINDING_NOT_FOUND' }, 404);
+    return { binding: updated, singleSlotDisclosure: PANCAKE_CHAT_WEBHOOK_SINGLE_SLOT_DISCLOSURE };
+  }
+
   @Post(':connectionId/rotate')
   @Header('Cache-Control', 'no-store')
   async rotateBinding(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string, @Body() body: unknown) {

@@ -3,7 +3,7 @@
 - **Generated:** 2026-12-18T23:12:00+07:00
 - **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
 - **Branch:** `candidate/unified-runtime-closure`
-- **Summary:** 29/30 implemented & offline contract verified (only `pancake.call_logs` remains honestly `UNSUPPORTED_BY_CURRENT_CONNECTOR`), 27/30 PG16 verified, 8/30 composed offline verified, **0/30 live verified (`OD-04` HOLD)**; 2 separate avatar enrichment tracks (`page_avatar`, `customer_avatar`) implemented & composed offline, 0/2 live.
+- **Summary:** 30/30 implemented & offline contract verified (including `pancake.call_logs` via official `GET /api/public_api/v1/pages/{page_id}/sip_call_logs` per pinned `openapi.yaml:2309`, plus `pancake.customer_feedbacks` via `GET /statistics/customer_feedbacks`), 28/30 PG16 verified, 8/30 composed offline verified, **0/30 live formally L5-qualified (`OD-04` / `O-EXTRA` HOLD)**; 2 separate avatar enrichment tracks (`page_avatar`, `customer_avatar`) implemented & composed offline. Pancake Chat, Pancake POS, and Pancake CRM remain distinct commercial sources requiring separate authorization.
 - **Live Provider Verification:** **0/30 (`OD-04` HOLD)** — zero live provider API calls executed; offline native protocol verification uses controlled transport injection on the exact same live code path.
 
 | # | Stream ID | Platform | Impl | Contract | PG16 | Composed | Live | Primary Native Route |
@@ -33,7 +33,7 @@
 | 23 | `pancake.page_directory` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Account-First Resource Discovery) |
 | 24 | `pancake.customer_notes` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (`page_customers.notes` & `MessagesResponse.notes` via `ingestPancakeCustomerNotesStream`, recursive PII masking) |
 | 25 | `pancake.posts_and_comments` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/posts via `ingestPancakePostsStream`) |
-| 26 | `pancake.call_logs` | pancake | NOT_IMPLEMENTED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | UNSUPPORTED_BY_CURRENT_CONNECTOR (manual structured import fallback only) |
+| 26 | `pancake.call_logs` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/sip_call_logs metadata-only via `ingestPancakeCallLogsStream`; O-EXTRA gated, zero audio download) |
 | 27 | `pancake.staff_performance` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (GET /api/public_api/v1/pages/{page_id}/statistics/users via `ingestPancakeStaffPerformanceStream`) |
 | 28 | `pancake.ad_referrals` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | VERIFIED_OFFLINE_PG16 | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Extracted from conversation referral payload via extractPancakeConversationMetadata) |
 | 29 | `pancake.pos_catalog_inventory` | pancake | IMPLEMENTED | VERIFIED_OFFLINE | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED_OD04_HOLD | official_rest_sdk_mcp (Pancake POS Products/Variations API) |

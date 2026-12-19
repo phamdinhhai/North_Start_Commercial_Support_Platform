@@ -328,8 +328,10 @@ export function IntegrationsPage() {
               <ConnectionsOverviewList
                 connections={connectionList}
                 streams={syncReport?.items}
+                revision={revision}
                 onManage={(id) => setManagedConnectionId(id)}
                 onRefresh={() => setRevision(v => v + 1)}
+                onAddRoute={(providerId, connectorId) => openNewConnection({ providerId, connectorId })}
               />
             </div>
           )}

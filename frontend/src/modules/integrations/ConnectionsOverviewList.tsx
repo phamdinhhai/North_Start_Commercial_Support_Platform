@@ -7,6 +7,7 @@ import { StatusChip } from '@/design-system/components';
 import { destinationForProvider, type ConnectionJobsSummary } from './ConnectionJobsPanel';
 import { deriveConnectionHealth, type ConnectionStreamSnapshot } from './EpxConnectionWorkspace';
 import { CONNECTION_HEALTH_LABELS } from './epx-profiles';
+import { ProviderResourcePortfolio } from './ProviderResourcePortfolio';
 import {
   buildConnectionRouteBindings,
   buildConnectionTypedCounts,
@@ -20,13 +21,17 @@ type OriginFilter = 'all' | 'live' | 'synthetic';
 export function ConnectionsOverviewList({
   connections,
   streams,
+  revision = 0,
   onManage,
   onRefresh,
+  onAddRoute,
 }: {
   readonly connections: readonly ConnectionJobsSummary[];
   readonly streams?: readonly (ConnectionStreamSnapshot & { readonly connectionId?: string })[];
+  readonly revision?: number;
   readonly onManage: (connectionId: string) => void;
   readonly onRefresh: () => void;
+  readonly onAddRoute?: (providerId: string, connectorId?: string) => void;
 }) {
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
 
@@ -48,7 +53,15 @@ export function ConnectionsOverviewList({
   const activeCount = connections.filter((c) => c.status === 'active').length;
 
   return (
-    <div className="space-y-3" data-testid="connections-overview-list">
+    <div className="space-y-4" data-testid="connections-overview-list">
+      {originFilter !== 'synthetic' && (
+        <ProviderResourcePortfolio
+          connections={connections}
+          revision={revision}
+          onManage={onManage}
+          onAddRoute={onAddRoute}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-muted-foreground">

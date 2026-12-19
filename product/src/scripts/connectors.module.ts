@@ -249,12 +249,16 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
       } },
     {
       provide: PANCAKE_TOKEN_CONNECTOR_SERVICE,
-      inject: [SourceIntegrationService, CREDENTIAL_BROKER, PostgresService, MEDIA_ASSET_STORE],
-      useFactory: (s: SourceIntegrationService, b: CredentialBrokerPort, db: PostgresService, media: PgMediaAssetStore) =>
+      inject: [SourceIntegrationService, CREDENTIAL_BROKER, PostgresService, MEDIA_ASSET_STORE, CONNECTOR_CHECKPOINT_STORE],
+      useFactory: (
+        s: SourceIntegrationService, b: CredentialBrokerPort, db: PostgresService,
+        media: PgMediaAssetStore, checkpoints: ConnectorCheckpointStorePort,
+      ) =>
         new PancakeTokenConnectorService(
           s, b, undefined, undefined, undefined, process.env,
           resolvePilotStoreMode() === 'postgres' ? createPgPancakeCanonicalCustomerProjector(db) : null,
           resolvePilotStoreMode() === 'postgres' ? createPgMediaReferenceRegistrar(db, media) : null,
+          checkpoints,
         ),
     },
     {

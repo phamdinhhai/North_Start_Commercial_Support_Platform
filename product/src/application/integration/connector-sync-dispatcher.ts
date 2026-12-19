@@ -60,15 +60,16 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
         ...(request?.selectedDatasets !== undefined ? { selectedDatasets: request.selectedDatasets } : {}),
         ...(request?.continuationCursor !== undefined ? { continuationCursor: request.continuationCursor } : {}),
       });
+      const failedRecords = synced.failedRecords ?? 0;
       const counts: IntegrationSyncJobCounts = {
         pagesProcessed: synced.pagesProcessed ?? 1,
         recordsAcquired: synced.fetchedConversations,
         recordsPersisted: synced.receipts.length,
         newlyAdmitted: synced.acquiredReceipts,
         duplicates: synced.duplicateReceipts,
-        failedRecords: 0,
+        failedRecords,
       };
-      const isPartial = synced.truncated === true || synced.hasMore === true;
+      const isPartial = synced.truncated === true || synced.hasMore === true || failedRecords > 0;
       return {
         connectorId: this.connectorId,
         state: isPartial ? 'PARTIAL' : 'COMPLETED',

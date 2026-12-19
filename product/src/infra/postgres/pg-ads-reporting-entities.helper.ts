@@ -266,13 +266,37 @@ export async function listAdsReportingEntitiesPage(
         CASE WHEN (d.lm->>'clicks') ~ ${NUM_RE} THEN (d.lm->>'clicks')::numeric ELSE NULL END AS clk_val,
         CASE WHEN COALESCE(d.lm->>'inline_link_clicks', d.lm->>'link_clicks', d.lm->>'linkClicks') ~ ${NUM_RE}
           THEN COALESCE(d.lm->>'inline_link_clicks', d.lm->>'link_clicks', d.lm->>'linkClicks')::numeric ELSE NULL END AS link_clk_val,
-        CASE WHEN (d.lm->>'leads') ~ ${NUM_RE} THEN (d.lm->>'leads')::numeric ELSE NULL END AS leads_val,
+        CASE WHEN (d.lm->>'leads') ~ ${NUM_RE} THEN (d.lm->>'leads')::numeric
+             WHEN jsonb_typeof(d.lm->'actions') = 'array' THEN (
+               SELECT SUM((el->>'value')::numeric) FROM jsonb_array_elements(d.lm->'actions') el
+               WHERE el->>'action_type' IN ('lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead')
+                 AND (el->>'value') ~ ${NUM_RE}
+             )
+             ELSE NULL END AS leads_val,
         CASE WHEN COALESCE(d.lm->>'messaging_started', d.lm->>'messagingStarted') ~ ${NUM_RE}
-          THEN COALESCE(d.lm->>'messaging_started', d.lm->>'messagingStarted')::numeric ELSE NULL END AS msg_val,
-        CASE WHEN COALESCE(d.lm->>'conversions', d.lm->>'conversion') ~ ${NUM_RE}
-          THEN COALESCE(d.lm->>'conversions', d.lm->>'conversion')::numeric ELSE NULL END AS conv_val,
+          THEN COALESCE(d.lm->>'messaging_started', d.lm->>'messagingStarted')::numeric
+             WHEN jsonb_typeof(d.lm->'actions') = 'array' THEN (
+               SELECT SUM((el->>'value')::numeric) FROM jsonb_array_elements(d.lm->'actions') el
+               WHERE el->>'action_type' IN ('onsite_conversion.messaging_conversation_started_7d', 'onsite_conversion.messaging_first_reply')
+                 AND (el->>'value') ~ ${NUM_RE}
+             )
+             ELSE NULL END AS msg_val,
+        CASE WHEN COALESCE(d.lm->>'conversions', d.lm->>'conversion', d.lm->>'result') ~ ${NUM_RE}
+          THEN COALESCE(d.lm->>'conversions', d.lm->>'conversion', d.lm->>'result')::numeric
+             WHEN jsonb_typeof(d.lm->'actions') = 'array' THEN (
+               SELECT SUM((el->>'value')::numeric) FROM jsonb_array_elements(d.lm->'actions') el
+               WHERE el->>'action_type' IN ('purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase')
+                 AND (el->>'value') ~ ${NUM_RE}
+             )
+             ELSE NULL END AS conv_val,
         CASE WHEN COALESCE(d.lm->>'conversion_value', d.lm->>'conversionsValue', d.lm->>'conversions_value', d.lm->>'total_complete_payment_value') ~ ${NUM_RE}
-          THEN COALESCE(d.lm->>'conversion_value', d.lm->>'conversionsValue', d.lm->>'conversions_value', d.lm->>'total_complete_payment_value')::numeric ELSE NULL END AS conv_val_amt,
+          THEN COALESCE(d.lm->>'conversion_value', d.lm->>'conversionsValue', d.lm->>'conversions_value', d.lm->>'total_complete_payment_value')::numeric
+             WHEN jsonb_typeof(d.lm->'action_values') = 'array' THEN (
+               SELECT SUM((el->>'value')::numeric) FROM jsonb_array_elements(d.lm->'action_values') el
+               WHERE el->>'action_type' IN ('purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase')
+                 AND (el->>'value') ~ ${NUM_RE}
+             )
+             ELSE NULL END AS conv_val_amt,
         CASE WHEN (d.lm->>'engagements') ~ ${NUM_RE} THEN (d.lm->>'engagements')::numeric ELSE NULL END AS eng_val,
         CASE WHEN COALESCE(d.lm->>'video_views', d.lm->>'video_play_actions', d.lm->>'videoViews') ~ ${NUM_RE}
           THEN COALESCE(d.lm->>'video_views', d.lm->>'video_play_actions', d.lm->>'videoViews')::numeric ELSE NULL END AS vid_val,
