@@ -1,0 +1,109 @@
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Optional, Post, Query } from '@nestjs/common';
+import { RouteConfig } from '@nestjs/platform-fastify';
+import {
+  CustomerConsentAndScopeService,
+  type ConsentChannel,
+  type ConsentPurpose,
+  type ConsentStatus,
+  type ResourceScopeKind,
+} from '../application/governance/customer-consent-and-scope.service';
+import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+
+type H = Record<string, string | undefined>;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CHANNELS: readonly ConsentChannel[] = ['all', 'phone', 'email', 'facebook', 'tiktok', 'zalo', 'sms', 'ai'];
+const PURPOSES: readonly ConsentPurpose[] = ['marketing', 'sales_outreach', 'service_support', 'ai_training', 'ai_processing'];
+const STATUSES: readonly ConsentStatus[] = ['granted', 'opted_out', 'unknown'];
+const RESOURCE_KINDS: readonly ResourceScopeKind[] = ['page', 'branch', 'team', 'ad_account'];
+const SCOPE_ROLES = ['operator', 'lead_owner', 'supervisor'] as const;
+
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T => {
+  if (typeof v !== 'string' || !(allowed as readonly string[]).includes(v)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+  return v as T;
+};
+const reqStr = (v: unknown, max = 256): string => {
+  if (typeof v !== 'string' || v.trim().length < 1 || v.trim().length > max) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+  return v.trim();
+};
+
+/**
+ * Wave A (BG-29 & BG-30) Privacy Consent Ledger, Workspace Resource Scope & Offboarding HTTP Surface.
+ * Fail-closed when PostgreSQL is unavailable; never leaks across workspaces (I-09).
+ */
+@Controller('governance')
+export class GovernanceConsentController {
+  constructor(
+    @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
+    @Optional() @Inject(CustomerConsentAndScopeService) private readonly consent: CustomerConsentAndScopeService | null,
+  ) {}
+
+  private require(headers: H, roles: readonly AuthContext['role'][]): { ctx: AuthContext; svc: CustomerConsentAndScopeService } {
+    const ctx = this.auth.resolve({ headers });
+    if (!ctx) throw new HttpException({ code: 'UNAUTHENTICATED' }, 401);
+    if (ctx.isDemo || !roles.includes(ctx.role)) throw new HttpException({ code: 'FORBIDDEN' }, 403);
+    if (!this.consent) throw new HttpException({ code: 'CONSENT_STORE_REQUIRES_POSTGRES' }, 503);
+    return { ctx, svc: this.consent };
+  }
+
+  @Post('consent') @HttpCode(201) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })
+  async recordConsent(@Headers() h: H, @Body() body: unknown) {
+    const { ctx, svc } = this.require(h, ['admin', 'manager', 'sales']);
+    if (!isObj(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const customerId = reqStr(body.customerId, 64);
+    if (!UUID_RE.test(customerId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const record = await svc.recordConsentPreference(ctx, {
+      customerId,
+      channel: oneOf(body.channel, CHANNELS),
+      purpose: oneOf(body.purpose, PURPOSES),
+      status: oneOf(body.status, STATUSES),
+      reason: reqStr(body.reason, 500),
+      evidenceRef: body.evidenceRef === undefined || body.evidenceRef === null ? null : reqStr(body.evidenceRef, 256),
+    });
+    return Object.freeze({ consent: record });
+  }
+
+  @Get('consent/evaluate') @Header('Cache-Control', 'no-store')
+  async evaluateConsent(
+    @Headers() h: H,
+    @Query('customerId') customerId?: string,
+    @Query('channel') channel?: string,
+    @Query('purpose') purpose?: string,
+  ) {
+    const { ctx, svc } = this.require(h, ['admin', 'manager', 'sales']);
+    if (!customerId || !UUID_RE.test(customerId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    return svc.evaluateCommunicationPolicy(ctx.workspaceId, customerId, oneOf(channel, CHANNELS), oneOf(purpose, PURPOSES));
+  }
+
+  @Post('resources/assign') @HttpCode(200) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })
+  async assignResource(@Headers() h: H, @Body() body: unknown) {
+    const { ctx, svc } = this.require(h, ['admin', 'manager']);
+    if (!isObj(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const assignment = await svc.assignWorkspaceResource(ctx, {
+      userId: reqStr(body.userId, 128),
+      resourceKind: oneOf(body.resourceKind, RESOURCE_KINDS),
+      resourceId: reqStr(body.resourceId, 128),
+      scopeRole: body.scopeRole === undefined ? 'operator' : oneOf(body.scopeRole, SCOPE_ROLES),
+    });
+    return Object.freeze({ assignment });
+  }
+
+  @Post('resources/revoke') @HttpCode(200) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })
+  async revokeResource(@Headers() h: H, @Body() body: unknown) {
+    const { ctx, svc } = this.require(h, ['admin', 'manager']);
+    if (!isObj(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    const revoked = await svc.revokeWorkspaceResource(
+      ctx.workspaceId,
+      reqStr(body.userId, 128),
+      oneOf(body.resourceKind, RESOURCE_KINDS),
+      reqStr(body.resourceId, 128),
+    );
+    return Object.freeze({ revoked });
+  }
+
+  @Get('offboarding/preview') @Header('Cache-Control', 'no-store')
+  async previewOffboarding(@Headers() h: H, @Query('targetUserId') targetUserId?: string) {
+    const { ctx, svc } = this.require(h, ['admin', 'manager']);
+    return svc.previewOffboardingImpact(ctx.workspaceId, reqStr(targetUserId, 128));
+  }
+}

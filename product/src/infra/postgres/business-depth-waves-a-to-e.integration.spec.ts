@@ -4,6 +4,10 @@ import { PostgresService } from './postgres.service';
 import { loadMigrations, Migrator } from './migrator';
 import { createPgPancakeCanonicalCustomerProjector } from '../crm/pg-pancake-canonical-customer-projector';
 import { CustomerConsentAndScopeService } from '../../application/governance/customer-consent-and-scope.service';
+import { approvalTargetDigest, BusinessGovernanceService } from '../../application/governance/business-governance.service';
+import { CommercialDepthService } from '../../application/revenue/commercial-depth.service';
+import { PgBusinessGovernanceStore, PgBusinessTargetResolver } from '../governance/pg-business-governance.store';
+import { PgCommercialDepthStore } from '../revenue/pg-commercial-depth.store';
 import { PgDurableRagIndexStore } from '../assist/durable-rag-index.store';
 import { PgKnowledgeStore } from '../knowledge/pg-knowledge.store';
 import { chunkKnowledgeText } from '../../domain/knowledge/knowledge';
@@ -175,5 +179,125 @@ describePg('Business Depth Transformation Waves A–F PostgreSQL 16 Acceptance (
     );
     const revokedImpact = await consentSvc.previewOffboardingImpact(wsAlpha, salesUser);
     expect(revokedImpact.activeConversationAssignmentsCount).toBe(0);
+  });
+
+  it('Waves B/C PG16 (BG-05, BG-14, BG-15): durable approvals with live target staleness, deduplicated exceptions, handoff ledger, and append-only audit', async () => {
+    const leadId = randomUUID();
+    await db.query(
+      `INSERT INTO lead (id, workspace_id, display_name, status, owner_user_id, version)
+       VALUES ($1::uuid, $2, 'Lead Governance QA', 'New', 'u-sales-1', 1)`,
+      [leadId, wsAlpha],
+    );
+    const govSvc = new BusinessGovernanceService({
+      store: new PgBusinessGovernanceStore(db),
+      resolver: new PgBusinessTargetResolver(db),
+      leadAccess: async () => undefined,
+    });
+    const salesActor: AuthContext = { workspaceId: wsAlpha, userId: 'u-sales-1', role: 'sales', isDemo: false };
+    const mgrActor: AuthContext = { workspaceId: wsAlpha, userId: 'u-mgr-1', role: 'manager', isDemo: false };
+    const adminActor: AuthContext = { workspaceId: wsAlpha, userId: 'u-admin-1', role: 'admin', isDemo: false };
+
+    // BG-14: Approve fresh lead target -> succeeds, O-ACTIONS HOLD keeps canExecuteExternalAction=false
+    const d1 = approvalTargetDigest([leadId, 'New', 'u-sales-1', 1]);
+    const req1 = await govSvc.createApproval(salesActor, {
+      approvalKind: 'lead_reclaim_transfer', targetEntityType: 'lead', targetEntityId: leadId,
+      targetEntityVersion: 1, targetEntityDigest: d1, idempotencyKey: `appr-${leadId}`,
+    });
+    const replay1 = await govSvc.createApproval(salesActor, {
+      approvalKind: 'lead_reclaim_transfer', targetEntityType: 'lead', targetEntityId: leadId,
+      targetEntityVersion: 1, targetEntityDigest: d1, idempotencyKey: `appr-${leadId}`,
+    });
+    expect(replay1.idempotentReplay).toBe(true);
+    const decided = await govSvc.decideApproval(mgrActor, req1.approval.id, { decision: 'approve', reason: 'verified handoff' });
+    expect(decided.approval.status).toBe('approved');
+    expect(decided.canExecuteExternalAction).toBe(false);
+
+    // Mutate lead in DB -> stale approval request is refused and marked stale
+    const req2 = await govSvc.createApproval(salesActor, {
+      approvalKind: 'outcome_correction', targetEntityType: 'lead', targetEntityId: leadId,
+      targetEntityVersion: 1, targetEntityDigest: d1,
+    });
+    await db.query(`UPDATE lead SET status = 'Won', version = 2 WHERE workspace_id = $1 AND id = $2::uuid`, [wsAlpha, leadId]);
+    await expect(govSvc.decideApproval(mgrActor, req2.approval.id, { decision: 'approve', reason: 'stale attempt' }))
+      .rejects.toMatchObject({ code: 'TARGET_VERSION_OR_DIGEST_STALE', status: 409 });
+
+    // BG-15: Deduplicate open operational exception & route payment -> manager / identity -> admin
+    const ex1 = await govSvc.raiseException(adminActor, { sourceKind: 'payment', sourceEntityId: `ord-${leadId}`, summary: 'Partial payment mismatch' });
+    const ex2 = await govSvc.raiseException(adminActor, { sourceKind: 'payment', sourceEntityId: `ord-${leadId}`, summary: 'Duplicate alert' });
+    expect(ex1.deduplicated).toBe(false);
+    expect(ex2.deduplicated).toBe(true);
+    expect(ex2.exception.id).toBe(ex1.exception.id);
+
+    // BG-05: Append-only handoff lifecycle + audit_record persistence
+    await govSvc.proposeHandoff(mgrActor, leadId, { handoffId: 'ho-pg-1' });
+    const accepted = await govSvc.transitionHandoff(salesActor, leadId, 'ho-pg-1', { action: 'accept' });
+    expect(accepted.event.status).toBe('accepted');
+    const audits = await db.query<{ c: string }>(
+      `SELECT count(*)::text AS c FROM audit_record WHERE workspace_id = $1 AND entity_type IN ('business-approval', 'operational-exception', 'lead')`,
+      [wsAlpha],
+    );
+    expect(Number(audits.rows[0]?.c ?? 0)).toBeGreaterThanOrEqual(5);
+  });
+
+  it('Waves D/E PG16 (BG-17, BG-18, BG-22, BG-26): durable service cases, per-currency exclusive forecast, and catalog pricing', async () => {
+    const comSvc = new CommercialDepthService(new PgCommercialDepthStore(db), () => new Date('2026-12-20T08:00:00Z'));
+    const mgrActor: AuthContext = { workspaceId: wsAlpha, userId: 'u-mgr-1', role: 'manager', isDemo: false };
+    const salesActor: AuthContext = { workspaceId: wsAlpha, userId: 'u-sales-1', role: 'sales', isDemo: false };
+
+    const custId = randomUUID();
+    const leadId = randomUUID();
+    const prodId = randomUUID();
+    await db.query(
+      `INSERT INTO crm_customer (id, workspace_id, display_name, display_name_search, custom_fields, created_by)
+       VALUES ($1::uuid, $2, 'Khách Commerce QA', 'khach commerce qa', '{}'::jsonb, 'u-mgr-1')`,
+      [custId, wsAlpha],
+    );
+    await db.query(
+      `INSERT INTO lead (id, workspace_id, display_name, status, owner_user_id) VALUES ($1::uuid, $2, 'Lead Forecast QA', 'New', 'u-sales-1')`,
+      [leadId, wsAlpha],
+    );
+    await db.query(
+      `INSERT INTO crm_product_catalog (id, workspace_id, code, name, category, price_minor, currency, active, created_by)
+       VALUES ($1::uuid, $2, 'JLPT-N3-QA', 'Khóa JLPT N3', 'course', 10000000, 'VND', TRUE, 'u-mgr-1')`,
+      [prodId, wsAlpha],
+    );
+    await db.query(
+      `INSERT INTO crm_pricing_policy (workspace_id, policy_code, display_name, policy_kind, eligible_segment, discount_pct, max_sales_discount_pct, allow_stacking, effective_from, active, created_by)
+       VALUES ($1, 'SALES-CAP-5', 'Sales cap 5%', 'sales_discount_cap', 'all', 0, 5, FALSE, '2026-01-01T00:00:00Z', TRUE, 'u-mgr-1'),
+              ($1, 'VIP-10', 'VIP 10%', 'promotion', 'vip', 10, NULL, FALSE, '2026-01-01T00:00:00Z', TRUE, 'u-mgr-1')`,
+      [wsAlpha],
+    );
+    await db.query(
+      `INSERT INTO crm_deal (workspace_id, lead_id, customer_id, pipeline_id, stage_key, title, expected_value_minor, currency, sub_status_category, expected_close_date, alternative_group_id, created_by)
+       VALUES ($1, $2::uuid, $3::uuid, 'general_sales', 'proposal_sent', 'N3 Standard', 8000000, 'VND', 'active', '2026-12-25', 'alt-n3', 'u-sales-1'),
+              ($1, $2::uuid, $3::uuid, 'general_sales', 'proposal_sent', 'N3 Intensive', 12000000, 'VND', 'active', '2026-12-26', 'alt-n3', 'u-sales-1'),
+              ($1, $2::uuid, $3::uuid, 'general_sales', 'proposal_sent', 'Cancelled Deal', 9000000, 'VND', 'cancel', '2026-12-26', NULL, 'u-sales-1'),
+              ($1, $2::uuid, $3::uuid, 'general_sales', 'qualified', 'USD Consulting', 1000, 'USD', 'active', '2026-12-28', NULL, 'u-sales-1')`,
+      [wsAlpha, leadId, custId],
+    );
+
+    // BG-22: Service case response vs resolution SLA + reopen
+    const sc = await comSvc.createServiceCase(salesActor, { customerId: custId, title: 'Hỗ trợ lịch học', linkedConversationIds: ['c-1'] });
+    const replied = await comSvc.applyServiceCaseEvent(salesActor, sc.serviceCase.id, { type: 'human_first_reply' });
+    expect(replied.responseSlaSatisfied).toBe(true);
+    expect(replied.resolutionSlaSatisfied).toBe(false);
+    const resolved = await comSvc.applyServiceCaseEvent(salesActor, sc.serviceCase.id, { type: 'resolve_issue', resolutionNote: 'Đã đổi lịch' });
+    expect(resolved.serviceCase.status).toBe('resolved');
+    const reopened = await comSvc.applyServiceCaseEvent(mgrActor, sc.serviceCase.id, { type: 'reopen_after_failed_fix' });
+    expect(reopened.serviceCase.reopenCount).toBe(1);
+
+    // BG-18 / BG-26: Per-currency exclusive-alternative forecast (12M VND only, never 20M or cancelled 9M; USD separate)
+    const fc = await comSvc.getScopedForecast(mgrActor, { periodStartDate: '2026-12-01', periodEndDate: '2026-12-31' });
+    expect(fc.mixedCurrencySummed).toBe(false);
+    expect(fc.byCurrency).toEqual([
+      expect.objectContaining({ currency: 'USD', eligibleDealsCount: 1, unweightedExpectedMinor: 1000, weightedForecastMinor: 400 }),
+      expect.objectContaining({ currency: 'VND', eligibleDealsCount: 1, excludedDealsCount: 2, unweightedExpectedMinor: 12_000_000, weightedForecastMinor: 7_200_000 }),
+    ]);
+
+    // BG-17: Catalog pricing authority + manager approval threshold
+    const priced = await comSvc.evaluatePricing(salesActor, { productId: prodId, quantity: 1, customerSegment: 'vip', requestedManualDiscountPct: 7 });
+    expect(priced.appliedPromotions).toEqual(['VIP-10']);
+    expect(priced.requiresManagerApproval).toBe(true);
+    expect(priced.finalTotalMinor).toBe(8_300_000);
   });
 });
