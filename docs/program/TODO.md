@@ -2,7 +2,7 @@
 
 **Generated view.** Edit `TASK_REGISTER.json` and `EVIDENCE_MANIFEST.json`, then run `python tools/todo.py render`. Do not maintain a competing status register.
 
-Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `a9ed07c6ffd666e1bef16624f74dce54b8d895a0`. Pancake Deep Remediation & Connected Product Final Closure complete and independently verified on a9ed07c6ffd666e1bef16624f74dce54b8d895a0 (Hosted CI 50524670178 4/4 SUCCESS, 110/110 PG16 suites, 149/149 frontend contract tests, restore rehearsal 001..097, 37k/100k/1M PG16 scale benchmarks, live UAT composed browser acceptance 0 errors). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 3 Pancake 15m UAT schedules paused under O-SYNC HOLD; O-MEDIA lazy fetch fail-closed; Commercial Stable b426fba untouched.
+Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `546d36731782c83a248b3027d2fc0c388f3645c5`. Pancake Deep Remediation & Connected Product Final Closure complete and independently verified on a9ed07c6ffd666e1bef16624f74dce54b8d895a0 (Hosted CI 50524670178 4/4 SUCCESS, 110/110 PG16 suites, 149/149 frontend contract tests, restore rehearsal 001..097, 37k/100k/1M PG16 scale benchmarks, live UAT composed browser acceptance 0 errors). 92/95 engineering accepted, 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; 3 Pancake 15m UAT schedules paused under O-SYNC HOLD; O-MEDIA lazy fetch fail-closed; Commercial Stable b426fba untouched.
 
 ## Program status
 
@@ -1333,12 +1333,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Proposed p95 list/detail <=1s, useful initial content <=2s, ack under 5s or explicit agreed bounded exception — `docs/reports/pancake-deep-remediation-closure-2026-12-20/scale-benchmark-37k-100k-1m.json` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 2. 250+ messages, >100 rows, multi-account/concurrent workers — `docs/reports/pancake-deep-remediation-closure-2026-12-20/scale-benchmark-37k-100k-1m.json` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 3. No silent performance waiver; reproducible host/workload — `docs/reports/pancake-deep-remediation-closure-2026-12-20/scale-benchmark-37k-100k-1m.json` (EV-ADS-UX-SCALE-a9ed07c6)
-- **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6
-- **Reviewer / SHA:** independent-qa-a82c6330 / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
-- **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
+  - [x] 1. Proposed p95 list/detail <=1s, useful initial content <=2s, ack under 5s or explicit agreed bounded exception — `docs/program/evidence/scale-benchmark-m098-57044dd.json` (EV-SCALE-M098-57044dd)
+  - [x] 2. 250+ messages, >100 rows, multi-account/concurrent workers — `docs/program/evidence/scale-benchmark-m098-57044dd.json` (EV-SCALE-M098-57044dd)
+  - [x] 3. No silent performance waiver; reproducible host/workload — `docs/program/evidence/scale-benchmark-m098-57044dd.json` (EV-SCALE-M098-57044dd)
+- **Evidence:** EV-SCALE-M098-57044dd, EV-IMPECCABLE-CLOSURE-546d367, EV-CI-50585477239-546d367
+- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef / 546d36731782c83a248b3027d2fc0c388f3645c5
+- **Next:** Migration 098 1M-message PG16 benchmark PASS (82.17ms p50 / 96.15ms p95 <= 1s); Hosted CI 50585477239 4/4 SUCCESS on 546d367.
 
 ### [x] W10-04 — Full composed browser and role regression
 - **State:** `ENGINEERING_COMPLETE` | **Priority:** P1 | **Depends:** W09-04, W09-05, W09-06, W06-08, W06-06, W07-06
@@ -1375,12 +1375,12 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
-  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
-  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/reports/ux-excellence-2026-12-20/00-UX-EXCELLENCE-CLOSURE-REPORT.md` (EV-W10-05-06-b722d43e)
-- **Evidence:** EV-W10-05-06-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
-- **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
+  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/reports/ux-excellence-2026-12-20/IMPECCABLE-CLOSURE-AUDIT.md` (EV-IMPECCABLE-CLOSURE-546d367)
+  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/reports/ux-excellence-2026-12-20/IMPECCABLE-CLOSURE-AUDIT.md` (EV-IMPECCABLE-CLOSURE-546d367)
+  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/reports/ux-excellence-2026-12-20/IMPECCABLE-CLOSURE-AUDIT.md` (EV-IMPECCABLE-CLOSURE-546d367)
+- **Evidence:** EV-IMPECCABLE-BROWSER-cdbe6f5, EV-IMPECCABLE-CLOSURE-546d367, EV-CI-50585477239-546d367
+- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / 546d36731782c83a248b3027d2fc0c388f3645c5
+- **Next:** Impeccable Production UI/UX Remediation + Owner 56-Screenshot Waves 0-4 + Migration 098 closed on 546d367 (Hosted CI 50585477239 4/4 SUCCESS); Owner UAT & 17 Owner Gates strictly HOLD.
 
 ## Stop rules
 

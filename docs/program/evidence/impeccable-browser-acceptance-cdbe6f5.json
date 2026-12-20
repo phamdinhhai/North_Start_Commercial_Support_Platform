@@ -1,0 +1,518 @@
+{
+  "executedAt": "2026-12-20T04:58:12.246Z",
+  "targetUrl": "http://127.0.0.1:3500/v1/app/",
+  "runtimeSha": "cdbe6f54cea3",
+  "assertions": [
+    {
+      "id": "RUNTIME_EXACT_SHA",
+      "ok": true,
+      "detail": "runtimeSha=cdbe6f54cea3"
+    },
+    {
+      "id": "A11Y_VIETNAMESE_SKIP_LINK",
+      "ok": true,
+      "detail": "skipLink=\"Bỏ qua tới nội dung chính\""
+    },
+    {
+      "id": "NS01_NS02_OVERVIEW_DISTILLED",
+      "ok": true,
+      "detail": "hasI01Jargon=false, rainbowStripes=0"
+    },
+    {
+      "id": "NS03_TASKS_COLLAPSED_BRIEF",
+      "ok": true,
+      "detail": "briefCollapsed=true"
+    },
+    {
+      "id": "NS04_06_INBOX_CLEAN_PROVENANCE",
+      "ok": true,
+      "detail": "rawPsidVisible=false, provenanceOpened=true"
+    },
+    {
+      "id": "NS10_C360_ICON_ARIA_LABELS",
+      "ok": true,
+      "detail": "iconAriaOk=true"
+    },
+    {
+      "id": "NS13_REPEAT_EPISODE_ZERO_OVERLAP",
+      "ok": true,
+      "detail": "{\"ok\":true,\"overlapX\":-12,\"overlapY\":36}"
+    },
+    {
+      "id": "NS15_NS17_PIPELINE_LOCALIZED_AND_PICKER",
+      "ok": true,
+      "detail": "hasEnglishPipeline=false, dealPickerVisible=true"
+    },
+    {
+      "id": "NS19_PRODUCTS_NO_PIPELINE_KICKER",
+      "ok": true,
+      "detail": "pipelineKickerRemoved=true"
+    },
+    {
+      "id": "NS23_OPS_SLA_DISTINCT_CODES",
+      "ok": true,
+      "detail": "distinctSlaIdentifiers=true"
+    },
+    {
+      "id": "NS25_AUTOMATION_DISTILLED",
+      "ok": false,
+      "detail": "technicalTemplateCodesRemovedFromCards=true"
+    },
+    {
+      "id": "NS29_ADS_NO_RAINBOW_OR_RAW_PATHS",
+      "ok": true,
+      "detail": "adsRainbow=0, hasRawAdvertiserPath=false"
+    },
+    {
+      "id": "NS32_REPORTS_LOCALIZED",
+      "ok": true,
+      "detail": "localizedPipelineInReports=true"
+    },
+    {
+      "id": "NS34_REVENUE_TRUTHFUL_STYLING",
+      "ok": true,
+      "detail": "{\"greenUnknowns\":0,\"hasEnglishParen\":false}"
+    },
+    {
+      "id": "NS35_KNOWLEDGE_LIBRARY_FIRST",
+      "ok": true,
+      "detail": "kbLibraryFirst=true"
+    },
+    {
+      "id": "NS36_AI_NO_DUP_TOGGLE",
+      "ok": true,
+      "detail": "dupAdminToggle=0"
+    },
+    {
+      "id": "NS37_R04_PROPOSAL_COUNTER_PARITY",
+      "ok": true,
+      "detail": "tabCount=6, pendingApproveBtns=6"
+    },
+    {
+      "id": "NS38_AI_WORKFORCE_CUSTOMER_PICKER",
+      "ok": false,
+      "detail": "hasCustomerPicker=false"
+    },
+    {
+      "id": "NS50_R01_SYNC_HISTORY_PARITY_AND_NO_DUP_PARTIAL",
+      "ok": false,
+      "detail": "syncTab=\"Lịch sử đồng bộ\n19\", hasDupPartial=false"
+    },
+    {
+      "id": "NS54_SETTINGS_MEMBERS_TAB",
+      "ok": true,
+      "detail": "membersSearchVisible=true"
+    },
+    {
+      "id": "NS56_SETTINGS_SINGLE_SCROLL_AND_URL_TAB",
+      "ok": true,
+      "detail": "{\"urlHasAdvancedTab\":true,\"ok\":true,\"docOverflow\":0,\"cardBottom\":830,\"mainBottom\":1080}"
+    },
+    {
+      "id": "MULTI_VIEWPORT_ZERO_HORIZONTAL_OVERFLOW",
+      "ok": true,
+      "detail": "39/39 viewport checks passed"
+    },
+    {
+      "id": "ZERO_UNCAUGHT_PAGE_ERRORS",
+      "ok": true,
+      "detail": "pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "viewports": [
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/customers",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/ads",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/intelligence",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/customers",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/ads",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/operations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/pipeline",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/reports",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/intelligence",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/knowledge",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/tasks",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/products",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/leads",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/customers",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/customers",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/ads",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 24
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/customers",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0,
+      "mainOverflow": 0
+    }
+  ],
+  "screenshots": [
+    "after-01-overview.png",
+    "after-02-tasks.png",
+    "after-03-inbox.png",
+    "after-04-inbox-provenance.png",
+    "after-06-customers.png",
+    "after-07-repeat-episode-dialog.png",
+    "after-08-pipeline-create-deal.png",
+    "after-09-products.png",
+    "after-10-operations-sla.png",
+    "after-11-operations-automation.png",
+    "after-12-ads-explorer.png",
+    "after-13-reports-funnel.png",
+    "after-14-revenue.png",
+    "after-15-knowledge.png",
+    "after-16-ai-workspace.png",
+    "after-17-ai-proposals.png",
+    "after-18-ai-workforce.png",
+    "after-19-integrations-portfolio.png",
+    "after-20-integrations-sync-history.png",
+    "after-21-settings-general.png",
+    "after-22-settings-members.png",
+    "after-23-settings-advanced.png",
+    "vp-desktop-1440-inbox.png",
+    "vp-desktop-1440-ads.png",
+    "vp-desktop-1440-integrations.png",
+    "vp-desktop-1280-overview.png",
+    "vp-desktop-1280-inbox.png",
+    "vp-desktop-1280-customers.png",
+    "vp-desktop-1280-ads.png",
+    "vp-desktop-1280-integrations.png",
+    "vp-mobile-390-inbox.png",
+    "vp-mobile-390-integrations.png"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "summary": {
+    "totalAssertions": 23,
+    "passedAssertions": 20,
+    "failedAssertions": 3,
+    "viewportChecks": 39,
+    "viewportPassed": 39
+  }
+}

@@ -1,0 +1,332 @@
+{
+  "capturedAt": "2026-12-20T03:49:44.849Z",
+  "verifiedOnExecutableSha": "57044dd7a604a7596d9692f35964f575e9e9513c",
+  "capturedOnSiblingCodeSha": "5b25dd79eac464933b473ef087f25e634d4b0505",
+  "codeDeltaBetween5b25dd7And57044dd": "Test/E2E script only (health.controller.spec.ts, migrator.spec.ts, golden-journeys-abc-browser.mjs); zero runtime/UI source delta.",
+  "migrationHead": "098_conversation_head_read_model",
+  "runtimeHealth": {
+    "status": "ok",
+    "version": "0.1.0",
+    "timestamp": "2026-12-20T03:49:44.865Z"
+  },
+  "totalViewportRouteChecks": 128,
+  "routesCovered": [
+    "overview",
+    "integrations",
+    "inbox",
+    "customers",
+    "leads",
+    "leads-create",
+    "pipeline",
+    "products",
+    "tasks",
+    "operations",
+    "ads",
+    "intelligence",
+    "reports",
+    "knowledge",
+    "ai-center",
+    "settings"
+  ],
+  "viewportsCovered": [
+    "1920x1080",
+    "1440x900",
+    "1280x720",
+    "1024x768",
+    "768x1024",
+    "390x844",
+    "320x568",
+    "zoom200-640x400"
+  ],
+  "viewportFailuresCount": 0,
+  "errors": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "httpErrors": []
+  },
+  "priorityCopyCountsWords1440": {
+    "overview": 440,
+    "integrations": 166,
+    "inbox": 206,
+    "customers": 967,
+    "leads": 261,
+    "leads-create": 397,
+    "pipeline": 343,
+    "products": 222,
+    "tasks": 321,
+    "operations": 530,
+    "ads": 361,
+    "intelligence": 452,
+    "reports": 528,
+    "knowledge": 290,
+    "ai-center": 277,
+    "settings": 863
+  },
+  "accessibilitySummary1440": [
+    {
+      "route": "overview",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "integrations",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "inbox",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "customers",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "leads",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "leads-create",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "pipeline",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "products",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "tasks",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "operations",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "ads",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "intelligence",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "reports",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "knowledge",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "ai-center",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 2,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    },
+    {
+      "route": "settings",
+      "hasMain": true,
+      "hasNav": true,
+      "h1Count": 1,
+      "imgsMissingAlt": 0,
+      "rawSectionSpecRefs": []
+    }
+  ],
+  "functionalChecks": {
+    "integrationsNativeNamesVerified": {
+      "all3PancakeNativePageNamesRendered": true,
+      "metaNativeAccountNamesRendered": true,
+      "tiktokNativeAccountNamesRendered": true,
+      "genericPage01FallbackPresent": false,
+      "canonicalPortfolioRendered": true
+    },
+    "inboxDesktop": {
+      "hasQueueToggle": true,
+      "hasC360Toggle": true,
+      "avatarCount": 33,
+      "c360CollapsedSuccessfully": true
+    },
+    "inboxMobileTaskCompletion": {
+      "openedThread": true,
+      "redundantTopBarHidden": true,
+      "searchVisible": false,
+      "noteVisible": true,
+      "backToList": true
+    },
+    "customer360": {
+      "directoryHasEnrichedColumns": true,
+      "verifiedProfilesCount": 3,
+      "profiles": [
+        {
+          "index": 1,
+          "hasConversationHistorySection": true,
+          "hasStageStepper": false,
+          "zeroDealsNoFalseStepper": true
+        },
+        {
+          "index": 2,
+          "hasConversationHistorySection": true,
+          "hasStageStepper": false,
+          "zeroDealsNoFalseStepper": true
+        },
+        {
+          "index": 3,
+          "hasConversationHistorySection": true,
+          "hasStageStepper": false,
+          "zeroDealsNoFalseStepper": true
+        }
+      ]
+    },
+    "commercialWorkspaces": {
+      "hasTasksSearch": true,
+      "hasCsvLink": true,
+      "csvTabSelected": "true",
+      "catalogPreviewWorks": true,
+      "automationNlChipsCount": 3,
+      "adsSinglePlatformControl": {
+        "hasAllPill": true,
+        "legacySelectCount": 0
+      }
+    },
+    "aiNative": {
+      "hasSaveCronBtn": true,
+      "hasRawSpecCitationsInAiGov": false,
+      "hasEvalBadges": true,
+      "copilotRouteAwareOnAds": true,
+      "copilotClosedOnEscape": true,
+      "focusReturnedToTrigger": true
+    },
+    "errorStateRecovery": {
+      "errorNoticeRendered": true
+    },
+    "rbacAndPermissionDenied": {
+      "salesOpsDenied": true,
+      "salesCatalogReadOnly": true,
+      "salesC360Scoped": {
+        "status": 200,
+        "count": 0
+      }
+    }
+  },
+  "portfolioInventorySanitized": {
+    "status": 200,
+    "providers": [
+      {
+        "providerFamily": "pancake",
+        "counts": {
+          "discovered": 29,
+          "eligible": 3,
+          "ineligible": 26,
+          "unselected": 0,
+          "connected": 3,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 0,
+          "partial": 3,
+          "reconciled": 0,
+          "qualified": 0
+        },
+        "resourceCount": 29,
+        "connectedNativeNamesResolvedCount": 3
+      },
+      {
+        "providerFamily": "meta",
+        "counts": {
+          "discovered": 8,
+          "eligible": 8,
+          "ineligible": 0,
+          "unselected": 1,
+          "connected": 7,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 7,
+          "partial": 0,
+          "reconciled": 0,
+          "qualified": 0
+        },
+        "resourceCount": 8,
+        "connectedNativeNamesResolvedCount": 7
+      },
+      {
+        "providerFamily": "tiktok",
+        "counts": {
+          "discovered": 8,
+          "eligible": 8,
+          "ineligible": 0,
+          "unselected": 0,
+          "connected": 8,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 8,
+          "partial": 0,
+          "reconciled": 0,
+          "qualified": 0
+        },
+        "resourceCount": 8,
+        "connectedNativeNamesResolvedCount": 8
+      }
+    ]
+  },
+  "screenshotsCount": 30,
+  "privateScreenshotDir": "local-brain-artifact://ux-closure-5b25dd7"
+}

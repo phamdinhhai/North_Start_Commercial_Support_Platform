@@ -1,0 +1,270 @@
+{
+  "verifiedAt": "2026-12-20T04:41:11.367Z",
+  "executableSha": "84d1e789c8814b9245060c3c554213907f4eef87",
+  "migrationHead": "098_conversation_head_read_model",
+  "totalAssertions": 22,
+  "passedAssertions": 18,
+  "failedAssertions": 4,
+  "assertions": [
+    {
+      "id": "NS-41_reference_panel_no_nested_scroll",
+      "pass": true,
+      "detail": "{\"hasPanel\":true,\"nestedScroll\":false}"
+    },
+    {
+      "id": "NS-44_R01_resource_table_parity",
+      "pass": true,
+      "detail": "{\"rowCount\":19,\"adsHaveObs\":true,\"pancakeHaveConvs\":true}"
+    },
+    {
+      "id": "NS-50_R01_sync_tab_nonzero_count",
+      "pass": true,
+      "detail": "Lịch sử đồng bộ19"
+    },
+    {
+      "id": "NS-50_paused_schedule_honest_next_run",
+      "pass": true,
+      "detail": "{\"pausedCount\":3,\"totalSchedules\":19,\"adaptiveVisibleOutside\":false}"
+    },
+    {
+      "id": "NS-52_diagnostics_isolated_collapsed",
+      "pass": true,
+      "detail": "adaptiveVisibleOutside=false"
+    },
+    {
+      "id": "NS-10_C360_active_conversations_first",
+      "pass": true,
+      "detail": "{\"hasFirstRow\":true,\"hasActiveConv\":true}"
+    },
+    {
+      "id": "NS-13_R06_repeat_episode_zero_overlap",
+      "pass": true,
+      "detail": "{\"ok\":true,\"selectRight\":954,\"inputLeft\":966,\"gapPx\":12}"
+    },
+    {
+      "id": "NS-54_members_search_no_raw_issuer",
+      "pass": true,
+      "detail": "{\"hasSearch\":true,\"exposesIssuer\":false}"
+    },
+    {
+      "id": "NS-56_R06_settings_no_clipping_single_scroll",
+      "pass": true,
+      "detail": "{\"logoutVisible\":true,\"docOverflow\":0,\"logoutBottom\":830,\"viewportH\":1080}"
+    },
+    {
+      "id": "NS-07_R02_attention_vietnamese_sla_queue",
+      "pass": true,
+      "detail": "{\"hasVietnameseLabels\":true,\"hasOpenThreadLink\":true}"
+    },
+    {
+      "id": "NS-08_evidence_searchable_picker",
+      "pass": true,
+      "detail": "evHasPicker=true"
+    },
+    {
+      "id": "NS-01_overview_honest_trend",
+      "pass": true,
+      "detail": "overviewNoGiantZero=true"
+    },
+    {
+      "id": "NS-17_R06_create_deal_lead_picker",
+      "pass": false,
+      "detail": "dealHasPicker=false"
+    },
+    {
+      "id": "NS-19_products_no_pipeline_kicker",
+      "pass": true,
+      "detail": "prodNoKicker=true"
+    },
+    {
+      "id": "NS-25_automation_vietnamese_flow_nodes",
+      "pass": true,
+      "detail": "autoLocalized=true"
+    },
+    {
+      "id": "NS-29_R05_ads_native_results_column",
+      "pass": true,
+      "detail": "adsNativeCol=true"
+    },
+    {
+      "id": "NS-34_R03_revenue_direct_order_disclosure",
+      "pass": true,
+      "detail": "revDirectOrderNote=true"
+    },
+    {
+      "id": "NS-35_knowledge_library_first",
+      "pass": true,
+      "detail": "kbLibraryFirst=true"
+    },
+    {
+      "id": "NS-37_R04_ai_pending_count_nonzero",
+      "pass": false,
+      "detail": ""
+    },
+    {
+      "id": "NS-38_workforce_ag04_customer_picker",
+      "pass": false,
+      "detail": "ag04Picker=false"
+    },
+    {
+      "id": "WAVE4_responsive_zero_overflow",
+      "pass": true,
+      "detail": "10/10 pass"
+    },
+    {
+      "id": "WAVE4_zero_runtime_errors",
+      "pass": false,
+      "detail": "{\"pageErrors\":0,\"consoleErrors\":16,\"httpErrors\":[{\"status\":404,\"url\":\"/v1/integrations/connections/c814ed20-bd94-4875-be7f-8345276d62ad/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/459ac734-82e1-49c5-b854-439be5dc718c/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/2201b8aa-4b3d-4fbb-ab44-c427543dbfc1/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/4d77fad2-0d6e-4976-a105-d9e70d28372f/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/e091c694-e2e3-46a4-8559-1d2dfc25181b/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/c574f95d-1765-4e41-adae-c1448c224ca1/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/cdcb8290-20bb-4240-ab3a-f32d99f3c578/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/9de8d50e-ab9d-402c-a6de-b3205e022c50/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/0dd0e04e-f590-4777-ab92-6fc63ceba042/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/81672a1a-5d7d-4a85-a136-cb9f881093fe/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/9d58301a-b1c0-4bed-b1e1-3e40a3326e04/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/d7b6c4ef-e812-41b7-8015-c0b1adc25cd7/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/fb3b144c-07e1-4810-abb9-b4473570559b/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/9c798907-4475-48bf-ace6-f8f1f7e84afb/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/e3f59cc3-50d2-4a37-84f2-3cf8cf05d0df/schedule\"},{\"status\":404,\"url\":\"/v1/integrations/connections/a7ea133a-aea9-4e27-b5e4-10bc5b01fd15/schedule\"}]}"
+    }
+  ],
+  "responsiveChecks": [
+    {
+      "viewport": "390x844",
+      "route": "/integrations",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "/customers",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "/settings",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "/inbox",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "390x844",
+      "route": "/ai-center",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568",
+      "route": "/integrations",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568",
+      "route": "/customers",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568",
+      "route": "/settings",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568",
+      "route": "/inbox",
+      "overflowPx": 0,
+      "pass": true
+    },
+    {
+      "viewport": "320x568",
+      "route": "/ai-center",
+      "overflowPx": 0,
+      "pass": true
+    }
+  ],
+  "runtimeErrors": {
+    "pageErrors": [],
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "httpErrors": [
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/c814ed20-bd94-4875-be7f-8345276d62ad/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/459ac734-82e1-49c5-b854-439be5dc718c/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/2201b8aa-4b3d-4fbb-ab44-c427543dbfc1/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/4d77fad2-0d6e-4976-a105-d9e70d28372f/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/e091c694-e2e3-46a4-8559-1d2dfc25181b/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/c574f95d-1765-4e41-adae-c1448c224ca1/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/cdcb8290-20bb-4240-ab3a-f32d99f3c578/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/9de8d50e-ab9d-402c-a6de-b3205e022c50/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/0dd0e04e-f590-4777-ab92-6fc63ceba042/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/81672a1a-5d7d-4a85-a136-cb9f881093fe/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/9d58301a-b1c0-4bed-b1e1-3e40a3326e04/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/d7b6c4ef-e812-41b7-8015-c0b1adc25cd7/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/fb3b144c-07e1-4810-abb9-b4473570559b/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/9c798907-4475-48bf-ace6-f8f1f7e84afb/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/e3f59cc3-50d2-4a37-84f2-3cf8cf05d0df/schedule"
+      },
+      {
+        "status": 404,
+        "url": "/v1/integrations/connections/a7ea133a-aea9-4e27-b5e4-10bc5b01fd15/schedule"
+      }
+    ]
+  },
+  "screenshotsCount": 24
+}

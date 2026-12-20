@@ -1,0 +1,139 @@
+{
+  "capturedAt": "2026-12-20T03:18:18.270Z",
+  "migrationHead": "098_conversation_head_read_model",
+  "notes": "Uses rebuildable conversation_head_projection read model (O(log C + limit) index scan on idx_conv_head_ws_activity) + CROSS JOIN LATERAL bounded message fetch per conversation. Computational complexity is O(log C + K*log M), NOT claimed as O(1).",
+  "tiers": [
+    {
+      "dataset": "live-uat-37099-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 323.39,
+        "warmP50Ms": 287.89,
+        "warmP95Ms": 480.57
+      },
+      "cursorPage2": {
+        "p50Ms": 345.58,
+        "p95Ms": 667.5
+      },
+      "exactConversationContext": {
+        "p50Ms": 31.41,
+        "p95Ms": 33.32
+      },
+      "c360DirectoryEnriched50": {
+        "p50Ms": 18.8,
+        "p95Ms": 58.87
+      },
+      "concurrent5MixedOpsMs": 371.91,
+      "rssMb": 131.1,
+      "explainHeadScan": [
+        "Limit  (cost=0.42..47.86 rows=51 width=135) (actual time=0.153..0.364 rows=51 loops=1)",
+        "  Buffers: shared hit=148",
+        "  ->  Nested Loop  (cost=0.42..1470.19 rows=1580 width=135) (actual time=0.152..0.358 rows=51 loops=1)",
+        "        Join Filter: (c.id = h.connection_id)",
+        "        Rows Removed by Join Filter: 322",
+        "        Buffers: shared hit=148",
+        "        ->  Index Scan using idx_conv_head_ws_activity on conversation_head_projection h  (cost=0.28..1432.40 rows=1975 width=135) (actual time=0.083..0.223 rows=51 loops=1)",
+        "              Index Cond: (workspace_id = 'owner-uat-unified'::text)",
+        "              Buffers: shared hit=146",
+        "        ->  Materialize  (cost=0.14..8.17 rows=1 width=48) (actual time=0.001..0.002 rows=7 loops=51)"
+      ],
+      "rebuildHeads": {
+        "workspaceId": "owner-uat-unified",
+        "upsertedHeads": 1975,
+        "removedOrphans": 0,
+        "rebuiltAt": "2026-12-20T03:18:43.782Z",
+        "durationMs": 25075.2
+      }
+    },
+    {
+      "dataset": "synthetic-scale-100000-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 71.42,
+        "warmP50Ms": 50.63,
+        "warmP95Ms": 296.13
+      },
+      "cursorPage2": {
+        "p50Ms": 68.08,
+        "p95Ms": 278.16
+      },
+      "exactConversationContext": {
+        "p50Ms": 55.03,
+        "p95Ms": 62.76
+      },
+      "c360DirectoryEnriched50": {
+        "p50Ms": 67.31,
+        "p95Ms": 244.6
+      },
+      "concurrent5MixedOpsMs": 115.21,
+      "rssMb": 90,
+      "explainHeadScan": [
+        "Limit  (cost=0.43..11.78 rows=51 width=63) (actual time=0.051..0.085 rows=51 loops=1)",
+        "  Buffers: shared hit=8",
+        "  ->  Nested Loop  (cost=0.43..891.14 rows=4000 width=63) (actual time=0.050..0.080 rows=51 loops=1)",
+        "        Join Filter: (c.id = h.connection_id)",
+        "        Buffers: shared hit=8",
+        "        ->  Index Scan using idx_conv_head_ws_activity on conversation_head_projection h  (cost=0.28..807.97 rows=5000 width=63) (actual time=0.026..0.042 rows=51 loops=1)",
+        "              Index Cond: (workspace_id = 'ws-bench-m098'::text)",
+        "              Buffers: shared hit=6",
+        "        ->  Materialize  (cost=0.14..8.17 rows=1 width=48) (actual time=0.000..0.000 rows=1 loops=51)",
+        "              Buffers: shared hit=2"
+      ],
+      "rebuildHeads": {
+        "workspaceId": "ws-bench-m098",
+        "upsertedHeads": 5000,
+        "removedOrphans": 0,
+        "rebuiltAt": "2026-12-20T03:19:27.524Z",
+        "durationMs": 2835.09
+      }
+    },
+    {
+      "dataset": "synthetic-scale-1000000-msgs",
+      "returnedConversationsPage1": 50,
+      "queriesPerInboxPage": 4,
+      "queriesPerExactConversation": 4,
+      "inboxPage50": {
+        "coldMs": 275.03,
+        "warmP50Ms": 82.17,
+        "warmP95Ms": 96.15
+      },
+      "cursorPage2": {
+        "p50Ms": 86.72,
+        "p95Ms": 95.3
+      },
+      "exactConversationContext": {
+        "p50Ms": 14.97,
+        "p95Ms": 22.02
+      },
+      "c360DirectoryEnriched50": {
+        "p50Ms": 162.27,
+        "p95Ms": 206.97
+      },
+      "concurrent5MixedOpsMs": 232.9,
+      "rssMb": 71.7,
+      "explainHeadScan": [
+        "Limit  (cost=0.56..13.79 rows=51 width=64) (actual time=0.049..0.072 rows=51 loops=1)",
+        "  Buffers: shared hit=10",
+        "  ->  Nested Loop  (cost=0.56..5188.20 rows=20000 width=64) (actual time=0.048..0.068 rows=51 loops=1)",
+        "        Join Filter: (c.id = h.connection_id)",
+        "        Buffers: shared hit=10",
+        "        ->  Index Scan using idx_conv_head_ws_activity on conversation_head_projection h  (cost=0.41..4805.04 rows=25000 width=64) (actual time=0.032..0.041 rows=51 loops=1)",
+        "              Index Cond: (workspace_id = 'ws-bench-m098'::text)",
+        "              Buffers: shared hit=8",
+        "        ->  Materialize  (cost=0.14..8.17 rows=1 width=48) (actual time=0.000..0.000 rows=1 loops=51)",
+        "              Buffers: shared hit=2"
+      ],
+      "rebuildHeads": {
+        "workspaceId": "ws-bench-m098",
+        "upsertedHeads": 25000,
+        "removedOrphans": 0,
+        "rebuiltAt": "2026-12-20T03:32:39.012Z",
+        "durationMs": 78984.63
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "status": "PASS",
+  "generatedAt": "2026-12-20T03:55:31.609Z",
+  "gitHead": "57044dd7a604a7596d9692f35964f575e9e9513c",
+  "workingTreeDirty": true,
+  "port": 3410,
+  "database": "qa_browser_golden_abc_mxvbbp3v",
+  "assertions": {
+    "journeyA_adsHierarchyCreativeAg05": true,
+    "journeyA_revenueAttribution": true,
+    "journeyB_inboxPaginationDisambiguation": true,
+    "journeyB_customer360NotesTagsReload": true,
+    "journeyB_copilot4TierMemory": true,
+    "journeyC_managerCockpitChannelStats": true,
+    "journeyC_integrationCenterCsv": true,
+    "journeyC_automationPg16DraftReload": true,
+    "journeyC_workforceAndApprovalIntegrity": true,
+    "journeyC_modelManagementCenter": true
+  },
+  "screenshots": [
+    "journey-a-ads-hierarchy-creatives-ag05.png",
+    "journey-a-revenue-attribution.png",
+    "journey-b-inbox-pagination-disambiguation.png",
+    "journey-b-customer360-notes-tags.png",
+    "journey-b-copilot-4tier-memory.png",
+    "journey-c-manager-cockpit.png",
+    "journey-c-integration-center-csv.png",
+    "journey-c-automation-pg16-draft.png",
+    "journey-c-ai-workforce-approvals.png",
+    "journey-c-model-management-center.png"
+  ],
+  "pageErrors": [],
+  "privateScreenshotDir": "local-brain-artifact://golden-journeys-57044dd"
+}

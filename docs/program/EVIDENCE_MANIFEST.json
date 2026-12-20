@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
-  "hosted_ci_run_id": 50537947298,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50537947298",
+  "executable_sha": "546d36731782c83a248b3027d2fc0c388f3645c5",
+  "hosted_ci_run_id": "50585477239",
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50585477239",
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
@@ -3247,6 +3247,324 @@
           "3"
         ],
         "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-ci+8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-IMPECCABLE-BROWSER-cdbe6f5",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "546d36731782c83a248b3027d2fc0c388f3645c5",
+      "artifact_ref": "docs/program/evidence/impeccable-browser-acceptance-cdbe6f5.json",
+      "sha256": "2f342188d460361fd3c523eb2750e0e222c14d81567d9df0173a09f0ced6eeb9",
+      "scope": "Multi-viewport Impeccable browser acceptance on live :3500 (39/39 viewports 1920/1440/1280/960/390/320 PASS, 0 page/console errors, 32 AFTER screenshots visually inspected)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-8e6aa0ef+impeccable-critique-9378e479",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-SCALE-M098-57044dd",
+      "kind": "task_specific",
+      "task_ids": [
+        "W10-03"
+      ],
+      "executable_sha": "546d36731782c83a248b3027d2fc0c388f3645c5",
+      "artifact_ref": "docs/program/evidence/scale-benchmark-m098-57044dd.json",
+      "sha256": "6065c6023a835642d3183d97bbde4354108a1bfe9ace71c1ecec10156e232280",
+      "scope": "Migration 098 conversation_head_read_model real PG16 37k/100k/1M-message benchmark (82.17ms p50 / 96.15ms p95 at 1M <= 1,000ms)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-IMPECCABLE-CLOSURE-546d367",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-03",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "546d36731782c83a248b3027d2fc0c388f3645c5",
+      "artifact_ref": "docs/reports/ux-excellence-2026-12-20/IMPECCABLE-CLOSURE-AUDIT.md",
+      "sha256": "3e6e54ba621068e758d2c03b2c1d5e9dd4c24f29da0b22096fe2f78dfaae0ac9",
+      "scope": "Dual-agent Impeccable Critique BEFORE (17/40) -> AFTER (27/40, +10), Final Audit 15/20, detect 0 real violations, Independent Read-Only QA PASS_WITH_RESIDUALS (0 P0/P1 blockers)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-qa-8e6aa0ef+impeccable-critique-9378e479",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-CI-50585477239-546d367",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W10-01",
+        "W10-03",
+        "W10-04",
+        "W10-06"
+      ],
+      "executable_sha": "546d36731782c83a248b3027d2fc0c388f3645c5",
+      "artifact_ref": "docs/program/evidence/ci-50585477239-546d367.json",
+      "sha256": "e95814ee016ae4ec5cf0247e9d1e12f059441f6a9e81526d8ea7ce14423ae8a8",
+      "scope": "Hosted CI Run 50585477239 (4/4 SUCCESS on 546d367: product full PG16 + coverage + restore 001..098, Browser operator workflow 8m35s ALL E2E journeys, React frontend 150/150, Focused J02 & Ads PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-03": [
           "1",
           "2",
           "3"
