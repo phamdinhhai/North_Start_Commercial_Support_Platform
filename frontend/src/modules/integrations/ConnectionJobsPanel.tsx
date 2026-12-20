@@ -204,8 +204,17 @@ function ConnectionScheduleSection({
             </Button>
           )}
           {status === 'paused' && (
-            <Button type="button" size="sm" variant="outline" disabled={busy}
-              onClick={() => void mutateSchedule(`${scheduleBase}/resume`, 'POST', '{}', 'Không thể tiếp tục lịch đồng bộ.')}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              title={schedule?.pauseReason ? `Lịch đang tạm dừng: ${schedule.pauseReason}` : 'Tiếp tục lịch đồng bộ định kỳ'}
+              onClick={() => {
+                if (schedule?.pauseReason && !window.confirm(`Lịch đang tạm dừng (${schedule.pauseReason}). Chỉ tiếp tục khi Owner đã mở cổng O-SYNC. Tiếp tục?`)) return;
+                void mutateSchedule(`${scheduleBase}/resume`, 'POST', '{}', 'Không thể tiếp tục lịch đồng bộ.');
+              }}
+            >
               <Play className="mr-1 size-3" aria-hidden="true" /> Tiếp tục lịch
             </Button>
           )}
@@ -213,10 +222,17 @@ function ConnectionScheduleSection({
       )}
       <dl className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-2">
         <div><dt className="inline font-medium text-foreground">Chạy gần nhất: </dt><dd className="inline">{schedule?.lastRunAt ?? 'Chưa có'}</dd></div>
-        <div><dt className="inline font-medium text-foreground">Chạy tiếp theo: </dt><dd className="inline">{schedule?.nextRunAt ?? 'Chưa lên lịch'}</dd></div>
+        <div>
+          <dt className="inline font-medium text-foreground">Chạy tiếp theo: </dt>
+          <dd className="inline" data-testid="schedule-next-run">
+            {status === 'paused'
+              ? 'Đang tạm dừng (không tự chạy)'
+              : (schedule?.nextRunAt ?? 'Chưa lên lịch')}
+          </dd>
+        </div>
         <div><dt className="inline font-medium text-foreground">Lỗi liên tiếp: </dt><dd className="inline">{schedule?.consecutiveFailures ?? 0}</dd></div>
         {schedule?.pauseReason && (
-          <div><dt className="inline font-medium text-foreground">Lý do tạm dừng: </dt><dd className="inline text-destructive">{schedule.pauseReason}</dd></div>
+          <div><dt className="inline font-medium text-foreground">Lý do tạm dừng: </dt><dd className="inline text-amber-800">{schedule.pauseReason}</dd></div>
         )}
       </dl>
       {scheduleError && <div className="mt-2"><ErrorNotice message={scheduleError} /></div>}

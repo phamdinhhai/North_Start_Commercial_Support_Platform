@@ -253,9 +253,8 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
     <div className="space-y-4" data-testid="tasks-work-center">
       {!board && (
         <PageHeader
-          eyebrow="Vận hành hằng ngày"
           title="Trung tâm công việc"
-          description="Ưu tiên công việc đang cần xử lý (Quá hạn → Hôm nay → Sắp tới → Chưa đặt hạn), tiếp nhận bàn giao và hoàn thành ngay tại chỗ."
+          description="Ưu tiên công việc cần xử lý theo hạn, tiếp nhận bàn giao và hoàn thành ngay tại chỗ."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg border border-border/80 bg-muted/30 p-0.5" role="group" aria-label="Chế độ hiển thị công việc">
@@ -274,7 +273,16 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
         />
       )}
 
-      {!board && <SalesDailyIntelligenceCard />}
+      {!board && (
+        <details className="rounded-xl border border-border/80 bg-card px-4 py-2.5">
+          <summary className="cursor-pointer select-none text-xs font-semibold text-foreground">
+            Tóm tắt ưu tiên trong ngày (AI Daily Brief)
+          </summary>
+          <div className="mt-3">
+            <SalesDailyIntelligenceCard />
+          </div>
+        </details>
+      )}
 
       <ErrorNotice message={error} />
       {notice && (

@@ -81,7 +81,7 @@ export function AdsEntityReportingTable({
         <p className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-[11px] text-slate-600" data-testid="ads-non-additive-disclosure">
           <Info className="size-3.5 shrink-0 text-[#2457D6]" aria-hidden="true" />
           <span>
-            <strong>Reach &amp; Tần suất (Frequency)</strong> không tự cộng gộp trên nhiều ngày; các chỉ số tỷ lệ (CTR, CPC, CPM, CPL) được tính có trọng số từ tổng dữ liệu hợp lệ.
+            <strong>Reach &amp; Tần suất (Frequency)</strong> không tự cộng gộp trên nhiều ngày; các chỉ số tỷ lệ (CTR, CPC, CPM, Chi phí/KQ) được tính có trọng số. Kết quả gốc của nền tảng (Tin nhắn Meta, Chuyển đổi TikTok) không đồng nghĩa với Lead CRM.
           </span>
         </p>
       )}
@@ -97,7 +97,7 @@ export function AdsEntityReportingTable({
               <th scope="col" aria-sort={ariaSortFor('clicks')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('clicks', 'Lượt nhấp') : 'Lượt nhấp'}</th>
               <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-medium">CTR</th>
               <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-medium">CPC / CPM</th>
-              <th scope="col" aria-sort={ariaSortFor('leads')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('leads', 'Leads / CPL') : 'Leads / CPL'}</th>
+              <th scope="col" aria-sort={ariaSortFor('leads')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('leads', 'Kết quả gốc / Chi phí') : 'Kết quả gốc / Chi phí'}</th>
               <th scope="col" aria-sort={ariaSortFor('spend')} className="sticky right-0 z-10 whitespace-nowrap bg-slate-50 px-2.5 py-1.5 text-right font-medium shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
             </tr>
           </thead>
@@ -121,7 +121,7 @@ export function AdsEntityReportingTable({
                   const hasConv = item.conversions !== null && item.conversions > 0;
                   const hasMsg = (item.messagingStarted ?? 0) > 0;
                   const resultCount = hasLeads ? item.leads! : hasConv ? item.conversions! : hasMsg ? item.messagingStarted! : null;
-                  const resultTag = hasLeads ? 'Lead' : hasConv ? 'CĐ' : hasMsg ? 'Tin nhắn' : null;
+                  const resultTag = hasLeads ? 'Lead gốc' : hasConv ? 'Chuyển đổi' : hasMsg ? 'Tin nhắn' : null;
                   const costPerResult = resultCount && item.spend !== null ? formatCurrencyAmount(item.spend / resultCount, item.currency) : null;
                   const spendText = item.dayCount === 1 && item.exactSingleDaySpend?.includes('.')
                     ? item.exactSingleDaySpend

@@ -40,7 +40,8 @@ function computeDateWindow(preset: DateRangePreset): { from: string; to: string 
   return { from: new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString(), to: now.toISOString() };
 }
 
-function formatPct(value: number | null | undefined): string {
+function formatPct(value: number | null | undefined, denominator?: number | null): string {
+  if (typeof denominator === 'number' && denominator <= 0) return '— (chưa có mẫu số)';
   return typeof value === 'number' && Number.isFinite(value)
     ? `${value.toFixed(1)}%`
     : formatUnavailableState('incomplete_data');
@@ -353,12 +354,13 @@ export function CommercialFunnelReportsPanel() {
               {conversionRows.map((row) => {
                 const stageName = formatStageLabel(row.stageLabel ?? row.label ?? row.stageKey);
                 const pctVal = row.conversionPct ?? row.conversionFromStartPct ?? row.conversionRatePct;
+                const cohortDenom = row.cohortSize ?? data?.cohortSize ?? 0;
                 return (
                   <tr key={row.stageKey} className="border-b last:border-b-0">
-                    <StageCell row={row} visual={<ProportionBar pct={typeof pctVal === 'number' ? pctVal : 0} ariaLabel={`Tỷ lệ chuyển đổi giai đoạn ${stageName}: ${formatPct(pctVal)}`} />} />
+                    <StageCell row={row} visual={<ProportionBar pct={cohortDenom > 0 && typeof pctVal === 'number' ? pctVal : 0} ariaLabel={`Tỷ lệ chuyển đổi giai đoạn ${stageName}: ${formatPct(pctVal, cohortDenom)}`} />} />
                     <td className="py-2.5 px-2 text-right font-mono tabular-nums">{row.reachedCount ?? row.count ?? 0}</td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-muted-foreground">{row.cohortSize ?? data?.cohortSize ?? 0}</td>
-                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums">{formatPct(pctVal)}</td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-muted-foreground">{cohortDenom}</td>
+                    <td className="py-2.5 pl-2 text-right font-semibold tabular-nums">{formatPct(pctVal, cohortDenom)}</td>
                   </tr>
                 );
               })}

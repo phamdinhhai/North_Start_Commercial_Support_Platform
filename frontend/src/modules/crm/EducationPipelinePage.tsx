@@ -187,7 +187,6 @@ export function EducationPipelinePage() {
   return (
     <div className="min-w-0 max-w-full space-y-4" data-testid="education-pipeline-page">
       <PageHeader
-        eyebrow={activePipeline?.name ?? profile.data?.templateName ?? 'Quy trình kinh doanh'}
         title="Tiến độ bán hàng"
         description={
           crmActive
@@ -252,7 +251,13 @@ export function EducationPipelinePage() {
       </CompactToolbar>
 
       {viewMode === 'workitems' ? (
-        <TasksPage board />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/25 px-3.5 py-2 text-xs text-muted-foreground">
+            <span>Bảng cột này đồng bộ cùng dữ liệu với Trung tâm công việc hằng ngày.</span>
+            <Link to="/tasks" className="font-medium text-primary hover:underline">Mở Trung tâm công việc đầy đủ →</Link>
+          </div>
+          <TasksPage board />
+        </div>
       ) : (
         <>
           <PipelineForecastAndBulkBar

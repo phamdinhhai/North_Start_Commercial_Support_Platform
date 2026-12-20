@@ -61,7 +61,11 @@ export function InboxCustomer360Pane({
     : (item?.tags ?? []).filter(Boolean).map((text) => ({ text }));
   const pancakeNotes = profile?.notes?.filter((n) => Boolean(n?.message?.trim())) ?? [];
   const recentOrders = profile?.recentOrders ?? [];
-  const adClicks = profile?.adClicks ?? [];
+  const rawAdClicks = profile?.adClicks ?? [];
+  const adClicks = rawAdClicks.filter((click, idx, arr) => {
+    const key = `${click.adId ?? ''}|${click.postId ?? ''}|${click.insertedAt ?? ''}`;
+    return arr.findIndex((c) => `${c.adId ?? ''}|${c.postId ?? ''}|${c.insertedAt ?? ''}` === key) === idx;
+  });
   const referral = item?.referral ?? null;
   const genderLabel = formatProfileGender(profile?.gender);
 
@@ -340,12 +344,16 @@ export function InboxCustomer360Pane({
                 <dd className="font-medium text-foreground">{providerShortLabel(item.provider)}</dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Xác minh</dt>
-                <dd className="font-mono font-medium text-foreground">{verification}</dd>
+                <dt className="text-muted-foreground">Xác minh nguồn</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {verification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký'} ({verification})
+                </dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Độ đầy đủ</dt>
-                <dd className="font-mono font-medium text-foreground">{completeness}</dd>
+                <dt className="text-muted-foreground">Độ đầy đủ lịch sử</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {completeness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'} ({completeness})
+                </dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
                 <dt className="text-muted-foreground">Page ID</dt>

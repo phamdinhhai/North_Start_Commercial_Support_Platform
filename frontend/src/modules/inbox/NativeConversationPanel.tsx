@@ -121,58 +121,28 @@ export function NativeConversationPanel({
 
   async function openProtectedContext(target: ProtectedConversationItem) {
     const token = ++contextEpoch.current;
-    setSelectedCanonicalId(target.canonicalId);
-    setContextData(null);
-    setContextError('');
-    setContextLoading(true);
-    setInternalDraft('');
-    setDraftSavedNotice('');
-    setShowProvenance(false);
+    setSelectedCanonicalId(target.canonicalId); setContextData(null); setContextError(''); setContextLoading(true);
+    setInternalDraft(''); setDraftSavedNotice(''); setShowProvenance(false);
     try {
-      const path = buildProtectedConversationContextPath({
-        conversationId: target.conversationId,
-        connectionId: target.connectionId,
-        pageId: target.pageId,
-        provider: target.provider,
-      });
-      const response = await northStart.request<ProtectedConversationContextResponse>(path, {
-        redirectOnForbidden: false,
-      });
+      const path = buildProtectedConversationContextPath({ conversationId: target.conversationId, connectionId: target.connectionId, pageId: target.pageId, provider: target.provider });
+      const response = await northStart.request<ProtectedConversationContextResponse>(path, { redirectOnForbidden: false });
       if (token !== contextEpoch.current) return;
-      const verified = validateProtectedConversationContext(response, {
-        conversationId: target.conversationId,
-        canonicalId: target.canonicalId,
-        connectionId: target.connectionId,
-      });
+      const verified = validateProtectedConversationContext(response, { conversationId: target.conversationId, canonicalId: target.canonicalId, connectionId: target.connectionId });
       setContextData(verified);
       setOlderMessages([]);
       setOlderCursor(verified.item.messages[0]?.occurredAt ?? verified.item.messages[0]?.observedAt ?? null);
       setHasMoreOlder(Boolean(verified.item.messageHistoryTruncated || verified.item.messages.length >= 20));
       setMobilePane('thread');
     } catch (e: any) {
-      if (token === contextEpoch.current) {
-        setContextData(null);
-        setContextError(formatProtectedConversationContextError(e));
-      }
-    } finally {
-      if (token === contextEpoch.current) setContextLoading(false);
-    }
+      if (token === contextEpoch.current) { setContextData(null); setContextError(formatProtectedConversationContextError(e)); }
+    } finally { if (token === contextEpoch.current) setContextLoading(false); }
   }
 
   useEffect(() => {
-    listEpoch.current++;
-    contextEpoch.current++;
-    deepLinkedRef.current = '';
-    setItems([]);
-    setCursor(null);
-    setHasMore(false);
-    setChannelFilter('all');
-    setPageFilter('all');
-    setThreadTypeFilter('all');
-    setSelectedCanonicalId(null);
-    setContextData(null);
-    setContextError('');
-    setContextLoading(false);
+    listEpoch.current++; contextEpoch.current++; deepLinkedRef.current = '';
+    setItems([]); setCursor(null); setHasMore(false);
+    setChannelFilter('all'); setPageFilter('all'); setThreadTypeFilter('all');
+    setSelectedCanonicalId(null); setContextData(null); setContextError(''); setContextLoading(false);
     void load();
     return () => { listEpoch.current++; contextEpoch.current++; };
   }, [generation]);
@@ -263,6 +233,18 @@ export function NativeConversationPanel({
   const activeCompleteness = contextData?.completeness ?? selectedItem?.completeness ?? 'UNKNOWN';
   const activePageAvatar = isSafeRenderableMediaUrl(activeConv?.pageAvatarUrl);
   const activeAssignees = (activeConv?.currentAssignUsers ?? []).filter((u) => Boolean(u?.name?.trim() || u?.email?.trim()));
+
+  // NS-04: Always open a newly selected conversation at the newest message anchor while preserving scroll on load-older.
+  const activeThreadKey = contextItem?.canonicalId ?? selectedCanonicalId ?? '';
+  const baseMessageCount = baseMessages.length;
+  useEffect(() => {
+    if (!activeThreadKey || baseMessageCount === 0 || olderMessages.length > 0) return;
+    const scroller = threadScrollRef.current;
+    if (!scroller) return;
+    requestAnimationFrame(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+  }, [activeThreadKey, baseMessageCount, olderMessages.length]);
 
   async function loadOlderMessages(searchOverride?: string) {
     if (!activeConv || loadingOlder) return;
@@ -427,10 +409,28 @@ export function NativeConversationPanel({
                   </div>
                 </div>
                 {showProvenance && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-[#F4F7FB] px-2.5 py-1.5 font-mono text-[10px] text-[#52657A]">
-                    <span>verification: {activeVerification}</span><span>completeness: {activeCompleteness}</span>
-                    <span>pageId: {activeConv?.pageId ?? 'UNKNOWN'}</span><span className="truncate">conversationId: {activeConv?.conversationId}</span>
-                  </div>
+                  <dl className="grid gap-x-4 gap-y-1.5 rounded-lg border border-border/80 bg-[#F4F7FB] px-3 py-2 text-[11px] sm:grid-cols-2" data-testid="inbox-provenance-drawer">
+                    <div>
+                      <dt className="text-[#52657A]">Xác minh nguồn</dt>
+                      <dd className="font-medium text-[#18273A]">
+                        {activeVerification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký nguồn'} <span className="font-mono text-[10px] text-[#6B7280]">({activeVerification})</span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#52657A]">Độ đầy đủ lịch sử</dt>
+                      <dd className="font-medium text-[#18273A]">
+                        {activeCompleteness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'} <span className="font-mono text-[10px] text-[#6B7280]">({activeCompleteness})</span>
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[#52657A]">Page ID</dt>
+                      <dd className="break-all font-mono text-[10px] text-[#18273A]">{activeConv?.pageId ?? 'UNKNOWN'}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-[#52657A]">Conversation ID</dt>
+                      <dd className="break-all font-mono text-[10px] text-[#18273A]">{activeConv?.conversationId}</dd>
+                    </div>
+                  </dl>
                 )}
                 {!contextError && (
                   <div className={`${mobileShowSearch ? 'flex' : 'hidden lg:flex'} flex-wrap items-center justify-between gap-2`}>
@@ -469,7 +469,7 @@ export function NativeConversationPanel({
                   )}
                   <details className="text-[11px] text-[#52657A]">
                     <summary className="cursor-pointer select-none font-medium hover:text-[#18273A]">
-                      Nguồn &amp; độ tin cậy · <span className="font-mono text-[10px] font-normal text-[#6B7280]">Authority {activeVerification} · completeness {activeCompleteness}</span>
+                      Ghi chú độ tin cậy &amp; ranh giới danh tính
                     </summary>
                     <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 font-mono text-[10px]">
                       verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)

@@ -209,7 +209,6 @@ export function ProductCatalogPage() {
   return (
     <div className="min-w-0 max-w-full space-y-4" data-testid="product-catalog-page">
       <PageHeader
-        eyebrow={profile.data?.displayName ?? profile.data?.templateName ?? 'Danh mục thương mại'}
         title="Sản phẩm & Dịch vụ"
         description="Quản lý danh mục sản phẩm, khóa học và gói dịch vụ dùng chung cho tư vấn và đơn hàng."
         actions={
@@ -381,10 +380,16 @@ export function ProductCatalogPage() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="catalog-category">Nhóm *</Label>
-                  <Input id="catalog-category" list="catalog-category-suggestions" required maxLength={64} value={category} onChange={e => setCategory(e.target.value)} placeholder="VD: course, service, product" />
-                  <datalist id="catalog-category-suggestions">
-                    {CATEGORY_SUGGESTIONS.map(opt => <option key={opt} value={opt} />)}
-                  </datalist>
+                  <select
+                    id="catalog-category"
+                    value={CATEGORY_SUGGESTIONS.includes(category as typeof CATEGORY_SUGGESTIONS[number]) ? category : 'service'}
+                    onChange={e => setCategory(e.target.value)}
+                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  >
+                    {CATEGORY_SUGGESTIONS.map(opt => (
+                      <option key={opt} value={opt}>{CATEGORY_LABELS[opt] ?? opt}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
               <div className="grid gap-1.5">

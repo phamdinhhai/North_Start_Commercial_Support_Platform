@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ErrorNotice, useRemote } from '@/app/shared';
-import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
+import { ErrorNotice } from '@/app/shared';
+import { SearchableLeadPicker } from '@/design-system/EntityPicker';
+import { formatStageLabel } from '@/design-system/terminology';
+import { northStart } from '@/providers/north-start';
 import {
   formatVnd,
   type CrmCatalogItem,
@@ -39,7 +41,6 @@ export function CreateDealDialog({
   readonly onClose: () => void;
   readonly onCreated: (message: string) => void;
 }) {
-  const { session } = useSession();
   const [leadId, setLeadId] = useState('');
   const [dealTitle, setDealTitle] = useState('');
   const [catalogItemId, setCatalogItemId] = useState('');
@@ -47,11 +48,7 @@ export function CreateDealDialog({
   const [expectedValueMinor, setExpectedValueMinor] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const leads = useRemote<{ items: LeadRecord[] }>(
-    '/v1/pilot/leads?classification=' + workspaceClassification(session) + '&limit=50',
-    revision,
-  );
+  void revision;
 
   function handleSelectCourse(id: string) {
     setCatalogItemId(id);
@@ -105,49 +102,51 @@ export function CreateDealDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-lg" data-testid="create-deal-dialog">
+      <DialogContent className="max-h-[90svh] overflow-auto sm:max-w-xl" data-testid="create-deal-dialog">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GraduationCap className="size-4 text-primary" /> Tạo cơ hội mới
           </DialogTitle>
-          <DialogDescription>Gắn cơ hội kinh doanh với một hồ sơ khách tiềm năng hiện có.</DialogDescription>
+          <DialogDescription>Gắn cơ hội kinh doanh với một hồ sơ khách tiềm năng trong phạm vi quyền của bạn.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => void submit(event)}>
           <ErrorNotice message={error} />
-          <div className="grid gap-1.5">
-            <Label htmlFor="deal-lead-select">Chọn Lead *</Label>
-            {leads.data?.items?.length ? (
-              <select id="deal-lead-select" required value={leadId} onChange={e => setLeadId(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                <option value="">Chọn hồ sơ khách tiềm năng…</option>
-                {leads.data.items.map(l => <option key={l.leadId} value={l.leadId}>{l.displayName} ({l.leadId})</option>)}
-              </select>
-            ) : (
-              <Input id="deal-lead-select" required value={leadId} onChange={e => setLeadId(e.target.value)} placeholder="Nhập Lead ID..." />
-            )}
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="deal-lead-select">Chọn hồ sơ khách tiềm năng (Lead) *</Label>
+            <SearchableLeadPicker
+              id="deal-lead-select"
+              value={leadId}
+              onChange={setLeadId}
+              onSelectLead={lead => { if (!dealTitle.trim()) setDealTitle(`Cơ hội tư vấn — ${lead.displayName}`); }}
+              testId="deal-lead-picker"
+            />
           </div>
           {catalogItems.length > 0 && (
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="deal-course-select">Sản phẩm / Khóa học mục tiêu (tùy chọn)</Label>
-              <select id="deal-course-select" value={catalogItemId} onChange={e => handleSelectCourse(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
+              <select id="deal-course-select" value={catalogItemId} onChange={e => handleSelectCourse(e.target.value)} className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm">
                 <option value="">Không chọn từ danh mục</option>
                 {catalogItems.map(item => <option key={resolveCatalogId(item)} value={resolveCatalogId(item)}>{item.name} ({formatVnd(item.tuitionMinor ?? item.priceMinor)})</option>)}
               </select>
             </div>
           )}
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="deal-title-input">Tên cơ hội *</Label>
             <Input id="deal-title-input" required value={dealTitle} onChange={e => setDealTitle(e.target.value)} placeholder="VD: Khóa IELTS 6.5 kỳ Thu" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="deal-stage-select">Giai đoạn khởi tạo</Label>
-              <select id="deal-stage-select" value={stageKey} onChange={e => setStageKey(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                {stages.map(s => <option key={resolveStageKey(s)} value={resolveStageKey(s)}>{s.levelCode ? `[${s.levelCode}] ` : ''}{s.label}</option>)}
+              <select id="deal-stage-select" value={stageKey} onChange={e => setStageKey(e.target.value)} className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm">
+                {stages.map(s => <option key={resolveStageKey(s)} value={resolveStageKey(s)}>{s.levelCode ? `[${s.levelCode}] ` : ''}{formatStageLabel(s.label ?? resolveStageKey(s))}</option>)}
               </select>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="deal-value-input">Giá trị dự kiến (VND)</Label>
-              <Input id="deal-value-input" type="number" min={0} step={100000} value={expectedValueMinor} onChange={e => setExpectedValueMinor(e.target.value)} placeholder="12000000" />
+              <Input id="deal-value-input" type="number" min={0} step={100000} value={expectedValueMinor} onChange={e => setExpectedValueMinor(e.target.value)} placeholder="12000000" className="w-full min-w-0" />
+              {expectedValueMinor.trim() !== '' && Number.isFinite(Number(expectedValueMinor)) && Number(expectedValueMinor) >= 0 && (
+                <p className="text-[11px] font-medium text-teal-800">{formatVnd(Number(expectedValueMinor))}</p>
+              )}
             </div>
           </div>
           <div className="flex justify-end gap-2 border-t pt-3">

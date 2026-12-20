@@ -16,7 +16,17 @@ import type {
   AgentProposalStatus,
   ExecutedProposalWorkItemResponse,
 } from '@/api/ai-center-types';
+import { formatShortCode } from '@/design-system/terminology';
 import { ProposalDetailAndAuditDrawer } from './ProposalDetailAndAuditDrawer';
+
+function humanizeTemplateId(templateId: string): string {
+  if (!templateId) return 'Đề xuất vận hành';
+  const normalized = templateId.trim().toUpperCase();
+  if (normalized.includes('INCOMPLETE_DATA_RECONCILIATION')) return 'Rà soát chất lượng & đối soát dữ liệu';
+  if (normalized.includes('FOLLOW_UP') || normalized.includes('SLA')) return 'Nhắc chăm sóc & SLA';
+  if (normalized.includes('REENGAGE')) return 'Tái tiếp cận khách hàng';
+  return templateId;
+}
 
 type ProposalFilterValue = 'all' | 'pending_review' | 'approved' | 'executed' | 'rejected';
 
@@ -164,10 +174,10 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
             <ClipboardCheck className="size-4 text-teal-700" aria-hidden="true" />
-            Hộp thư duyệt đề xuất AI & Tự động hóa (AUT-T03 / AG-06)
+            Hộp thư duyệt đề xuất AI &amp; Tự động hóa
           </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Mọi đề xuất đều lưu vết kiểm toán, khóa lạc quan theo phiên bản và chỉ chuyển thành PilotWorkItem sau phê duyệt.
+            Mọi đề xuất đều lưu vết kiểm toán, kiểm tra phiên bản chống ghi đè và chỉ tạo công việc sau khi nhân sự phê duyệt.
           </p>
         </div>
         {canExecute && (
@@ -228,10 +238,10 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
                       </div>
                       <p className="text-muted-foreground">{p.rationale}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        {p.agentId} · {p.templateId} · v{p.version} · Đối tượng: <span className="font-medium text-foreground">{TARGET_LABELS[p.targetEntityType]}</span> (
-                        {href ? <Link to={href} className="font-mono text-primary hover:underline">{p.targetEntityId}</Link> : <span className="font-mono">{p.targetEntityId}</span>}
+                        {humanizeTemplateId(p.templateId)} · v{p.version} · Đối tượng: <span className="font-medium text-foreground">{TARGET_LABELS[p.targetEntityType]}</span> (
+                        {href ? <Link to={href} className="font-mono text-primary hover:underline" title={p.targetEntityId}>{formatShortCode(p.targetEntityId)}</Link> : <span className="font-mono" title={p.targetEntityId}>{formatShortCode(p.targetEntityId)}</span>}
                         ) · {formatDateTimeVi(p.createdAt)}
-                        {p.executedWorkItemId ? ` · WorkItem: ${p.executedWorkItemId}` : ''}
+                        {p.executedWorkItemId ? ` · WorkItem: ${formatShortCode(p.executedWorkItemId)}` : ''}
                       </p>
                       {p.reviewNote && (
                         <p className="rounded bg-muted/40 px-2 py-1 text-[11px] text-foreground">

@@ -3,6 +3,7 @@ import { Clock, Database, LockKeyhole, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { SearchableLeadPicker } from '@/design-system/EntityPicker';
 import { northStart, useSession, workspaceClassification } from '@/providers/north-start';
 import { type AccessibleLead, type SourceEvidence } from './inbox-model';
 import { NativeConversationPanel } from './NativeConversationPanel';
@@ -56,6 +57,7 @@ export function InboxPage() {
 
   function changeMode(next: 'evidence' | 'native' | 'attention') {
     epoch.current++; setMode(next); setEvidence([]); setLeads([]); setLeadId(''); setSelectedReceipt(''); setNotice(''); setLoading(false);
+    if (next === 'evidence') void loadLeads();
   }
 
   return (
@@ -97,19 +99,24 @@ export function InboxPage() {
       ) : (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
           <Card>
-            <CardHeader><CardTitle className="text-base">Quan sát đã lưu theo phạm vi Lead</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Bằng chứng nguồn theo Lead</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">Chọn Lead để xem các bản ghi và bằng chứng đã lưu từ nguồn.</p>
-              <div className="flex flex-wrap gap-3">
-                <Button variant="outline" onClick={loadLeads} disabled={loading}>
-                  <RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />Tải Lead được phép truy cập
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <SearchableLeadPicker
+                    id="inbox-evidence-lead-picker"
+                    value={leadId}
+                    onChange={(nextId) => void loadEvidence(nextId)}
+                    placeholder="Tìm Lead theo tên, kênh hoặc mã để xem bằng chứng nguồn…"
+                  />
+                </div>
+                <Button variant="outline" size="sm" className="h-9" onClick={loadLeads} disabled={loading}>
+                  <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} />Làm mới danh sách
                 </Button>
-                <select aria-label="Lead đọc bằng chứng" className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm" value={leadId} onChange={event => void loadEvidence(event.target.value)} disabled={!leads.length || loading}>
-                  <option value="">Chọn Lead...</option>
-                  {leads.map(lead => <option key={lead.leadId} value={lead.leadId}>{lead.displayName ?? lead.lead?.displayName ?? lead.leadId}</option>)}
-                </select>
               </div>
-              <p className="text-sm text-muted-foreground" role="status">{loading ? 'Đang đọc dữ liệu được phép truy cập...' : notice || 'Tải danh sách để chọn Lead.'}</p>
+              <p className="text-xs text-muted-foreground" role="status">
+                {loading ? 'Đang đọc dữ liệu được phép truy cập…' : notice || (leads.length === 0 ? 'Chưa có Lead nào trong phạm vi được phép truy cập.' : `Đang có ${leads.length} Lead khả dụng.`)}
+              </p>
             </CardContent>
           </Card>
           <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">

@@ -220,7 +220,7 @@ export function IntegrationsPage() {
   const tabs: readonly { readonly id: IntegrationTab; readonly label: string; readonly count?: number }[] = [
     { id: 'connections', label: 'Kết nối của tôi', count: truthfulConnectionCount },
     { id: 'discover', label: 'Khám phá' },
-    { id: 'sync', label: 'Lịch sử đồng bộ', count: syncReport?.items.length },
+    { id: 'sync', label: 'Lịch sử đồng bộ', count: connectionList.length > 0 ? connectionList.length : syncReport?.items.length },
   ];
 
   function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly targetResourceId?: string; readonly expandAll?: boolean }) {
@@ -360,11 +360,11 @@ export function IntegrationsPage() {
 
       {activeTab === 'sync' && (
         <section className="space-y-5" data-testid="epx-tab-sync">
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className={`grid gap-5 ${(syncReport?.items.length ?? 0) > 0 ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
             {admin && (
               <Card>
                 <CardHeader><div className="flex items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ</CardTitle>
+                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ ({connectionList.length})</CardTitle>
                   <Button type="button" variant="outline" size="sm" disabled={connections.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
                 </div></CardHeader>
                 <CardContent>
@@ -375,24 +375,25 @@ export function IntegrationsPage() {
                 </CardContent>
               </Card>
             )}
-            <Card>
-              <CardHeader><div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" aria-hidden="true" />Sức khỏe luồng đồng bộ</CardTitle>
-                {manage && <Button type="button" variant="outline" size="sm" disabled={sync.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>}
-              </div></CardHeader>
-              <CardContent>
-                {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
-                  : sync.error ? <ErrorNotice message={sync.error} />
-                    : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
-                      : !syncReport ? <p className="text-sm text-muted-foreground">Chưa có dữ liệu đồng bộ trong không gian này.</p>
-                        : syncReport.items.length ? syncReport.items.map(s => <SyncHealthRow key={s.streamId} stream={s} isAdmin={admin} onRefresh={() => setRevision(v => v + 1)} />)
-                          : <p className="text-sm text-muted-foreground">Chưa có luồng đồng bộ trong không gian làm việc.</p>}
-                {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
-              </CardContent>
-            </Card>
+            {((syncReport?.items.length ?? 0) > 0 || !admin || Boolean(sync.error)) && (
+              <Card>
+                <CardHeader><div className="flex items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" aria-hidden="true" />Sức khỏe luồng đồng bộ</CardTitle>
+                  {manage && <Button type="button" variant="outline" size="sm" disabled={sync.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>}
+                </div></CardHeader>
+                <CardContent>
+                  {!manage ? <p className="text-sm text-muted-foreground">Cần quyền Manager hoặc Admin để xem luồng đồng bộ.</p>
+                    : sync.error ? <ErrorNotice message={sync.error} />
+                      : sync.loading ? <p className="text-sm text-muted-foreground">Đang tải luồng đồng bộ…</p>
+                        : !syncReport ? <p className="text-sm text-muted-foreground">Chưa có dữ liệu đồng bộ trong không gian này.</p>
+                          : syncReport.items.length ? syncReport.items.map(s => <SyncHealthRow key={s.streamId} stream={s} isAdmin={admin} onRefresh={() => setRevision(v => v + 1)} />)
+                            : <p className="text-sm text-muted-foreground">Tất cả kết nối hiện đang chạy theo tác vụ bền vững ở bảng phía trên.</p>}
+                  {syncReport?.truncated && <p className="text-xs text-muted-foreground">Báo cáo đã giới hạn số luồng.</p>}
+                </CardContent>
+              </Card>
+            )}
           </div>
           {sourceEnabled && manage && <MetaPreLeadReview receiptRevision={revision} />}
-          <AdaptiveRouteCoverageSection />
           {sourceEnabled && manage && (
             <details className="rounded-xl border bg-card p-4" onToggle={event => setShowDiagnostics(event.currentTarget.open)}>
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -400,6 +401,10 @@ export function IntegrationsPage() {
               </summary>
               {showDiagnostics && (
                 <div className="mt-4 space-y-5">
+                  <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
+                    Khu vực cách ly dành cho Quản trị viên: dữ liệu mẫu (synthetic), chẩn đoán tuyến adaptive và công cụ thử nghiệm không tác động sang dữ liệu vận hành thật (Live).
+                  </p>
+                  <AdaptiveRouteCoverageSection />
                   <div className="grid gap-4 md:grid-cols-3">
                     {diagnosticMetrics.map(m => <Card key={m.label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{m.label}</p><p className="mt-2 text-xl font-semibold">{m.value}</p></CardContent></Card>)}
                   </div>

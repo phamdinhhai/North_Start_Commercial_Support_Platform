@@ -70,6 +70,14 @@ export function buildBucketScopeId(
   return parts.join('|');
 }
 
+function labelForQueryShape(shape?: string | null): string {
+  const s = (shape ?? '').toLowerCase();
+  if (s.includes('mcp')) return 'MCP';
+  if (s.includes('csv') || s.includes('export')) return 'CSV';
+  if (s.includes('graph') || s.includes('oauth') || s.includes('direct') || s.includes('api')) return 'Direct API';
+  return 'Báo cáo gốc';
+}
+
 export function formatBucketSeriesLabel(
   b: Pick<AdsMetricBucket, 'provider' | 'currency' | 'level' | 'dataOrigin' | 'timezone' | 'queryShape'>,
   includeDisambiguator = false,
@@ -78,7 +86,7 @@ export function formatBucketSeriesLabel(
   const levelLabel = labelForEntityLevel(b.level);
   const originLabel = b.dataOrigin === 'live' ? 'Live' : b.dataOrigin === 'synthetic' ? 'Synthetic' : null;
   const parts = [b.currency, levelLabel, ...(originLabel ? [originLabel] : [])];
-  if (includeDisambiguator) parts.push(b.timezone, b.queryShape);
+  if (includeDisambiguator) parts.push(b.timezone, labelForQueryShape(b.queryShape));
   return `${prov} (${parts.join(' · ')})`;
 }
 

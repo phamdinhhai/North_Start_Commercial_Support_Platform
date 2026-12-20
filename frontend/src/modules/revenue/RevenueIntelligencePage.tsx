@@ -129,7 +129,7 @@ export function RevenueIntelligencePage() {
           </span>
         </summary>
         <p className="mt-2 border-t border-[#BCE3CE]/80 pt-2 leading-5 text-[#18273A]">
-          Các đơn hàng và thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>; kết quả <em>Thắng (Won)</em> do nhân sự ghi nhận không tự động trở thành doanh thu đã xác minh.
+          Các đơn hàng và thanh toán chưa đối soát chứng từ giữ trạng thái <strong>UNKNOWN</strong>; kết quả <em>Thắng (Won)</em> do nhân sự ghi nhận không tự động trở thành doanh thu đã xác minh. Đơn hàng trực tiếp gắn với Khách hàng (không qua Deal Pipeline) vẫn được ghi nhận vào Doanh thu xác minh và tách riêng khỏi phễu Deal tuần tự.
         </p>
       </details>
 
@@ -279,6 +279,9 @@ export function RevenueIntelligencePage() {
             <CardTitle className="flex items-center gap-2 text-base">
               <BarChart3 className="size-4" /> Phễu chuyển đổi & Rò rỉ thương mại (Funnel Leakage)
             </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Thống kê toàn không gian làm việc trong kỳ đã chọn. Đơn hàng trực tiếp gắn Khách hàng không yêu cầu đi qua Deal Pipeline.
+            </p>
           </CardHeader>
           <CardContent>
             {funnelStages.length === 0 ? (

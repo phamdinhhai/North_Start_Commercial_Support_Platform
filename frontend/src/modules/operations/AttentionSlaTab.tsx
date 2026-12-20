@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { MetricStrip, StatusChip, type MetricStripItem } from '@/design-system/components';
-import { formatUnavailableState, type SemanticTone } from '@/design-system/terminology';
+import { formatShortCode, formatUnavailableState, type SemanticTone } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import {
   formatDateTimeVi,
@@ -43,7 +43,9 @@ function formatObligationState(state: string): { readonly label: string; readonl
     case 'BREACHING': return { label: 'Quá hạn SLA', tone: 'danger' };
     case 'OPEN_SCHEDULED': return { label: 'Đang theo dõi', tone: 'info' };
     case 'OPEN_UNSCHEDULED': return { label: 'Chưa có lịch hạn', tone: 'warning' };
-    case 'CLOSED': return { label: 'Đã hoàn thành', tone: 'success' };
+    case 'CLOSED_HUMAN':
+    case 'CLOSED': return { label: 'Đã phản hồi', tone: 'success' };
+    case 'CLOSED_ARCHIVED':
     case 'ARCHIVED': return { label: 'Đã lưu trữ', tone: 'neutral' };
     default: return { label: formatUnavailableState('unknown'), tone: 'neutral' };
   }
@@ -75,6 +77,7 @@ export function AttentionSlaTab() {
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [slaSubTab, setSlaSubTab] = useState<'queue' | 'settings'>('queue');
   const epochRef = useRef(0);
 
   useEffect(() => {
@@ -241,17 +244,25 @@ export function AttentionSlaTab() {
       : `Cảnh báo sớm: ${activePolicy.breachWarningRatioPercent}% mục tiêu · Múi giờ ${activePolicy.ianaTimezone}`)
     : 'Múi giờ mặc định: Asia/Ho_Chi_Minh';
 
+  const policyConfigured = policyResp?.ownerPolicyStatus === 'CONFIGURED';
+  const unscheduledCount = obligations.filter((o) => (o.effectiveLifecycleState ?? o.lifecycleState) === 'OPEN_UNSCHEDULED').length;
   const slaMetrics: MetricStripItem[] = [
     {
       key: 'policy-status',
       label: 'Trạng thái chính sách SLA',
-      value: loading ? '…' : policyResp?.ownerPolicyStatus === 'CONFIGURED'
+      value: loading ? '…' : policyConfigured
         ? <StatusChip label={`Đã cấu hình · Rev #${activePolicy?.policyRevision ?? 1}`} tone={activePolicy?.enabled ? 'success' : 'neutral'} />
-        : <StatusChip label={formatUnavailableState('not_configured')} tone="neutral" />,
+        : <StatusChip label={formatUnavailableState('not_configured')} tone="warning" />,
       hint: activeWarningSummary,
     },
-    { key: 'open-obligations', label: 'Nghĩa vụ đang mở', value: loading ? '…' : openActive.length, hint: 'Chỉ theo dõi tiến độ phản hồi, không tự đổi trạng thái Lead' },
-    { key: 'breaching-obligations', label: 'Quá hạn SLA', value: loading ? '…' : breaching.length, tone: breaching.length > 0 ? 'danger' : 'neutral', hint: 'Cần ưu tiên phản hồi của nhân sự phụ trách' },
+    { key: 'open-obligations', label: 'Nghĩa vụ đang mở', value: loading ? '…' : openActive.length, hint: unscheduledCount > 0 ? `${unscheduledCount} chờ cấu hình hạn SLA` : 'Trong hạn theo chính sách hiện hành' },
+    {
+      key: 'breaching-obligations',
+      label: 'Quá hạn SLA',
+      value: loading ? '…' : (!policyConfigured && breaching.length === 0 ? 'Chưa đo' : breaching.length),
+      tone: breaching.length > 0 ? 'danger' : !policyConfigured ? 'warning' : 'neutral',
+      hint: policyConfigured ? 'Cần ưu tiên phản hồi của nhân sự phụ trách' : 'Chưa bật chính sách SLA nên chưa tính quá hạn',
+    },
   ];
 
   return (
@@ -259,15 +270,40 @@ export function AttentionSlaTab() {
       <MetricStrip items={slaMetrics} />
       <ErrorNotice message={error} />
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <div className="inline-flex gap-2" role="tablist" aria-label="Phân mục Attention SLA">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={slaSubTab === 'queue'}
+            onClick={() => setSlaSubTab('queue')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${slaSubTab === 'queue' ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:text-foreground'}`}
+          >
+            Hàng đợi phản hồi ({obligations.length})
+          </button>
+          {canConfigure && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={slaSubTab === 'settings'}
+              onClick={() => setSlaSubTab('settings')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${slaSubTab === 'settings' ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:text-foreground'}`}
+            >
+              Cấu hình chính sách SLA
+            </button>
+          )}
+        </div>
+        <Button size="sm" variant="outline" disabled={loading} title={loading ? 'Đang tải danh sách nghĩa vụ phản hồi…' : 'Làm mới danh sách nghĩa vụ phản hồi'} onClick={() => setRevision((v) => v + 1)}>
+          <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
+        </Button>
+      </div>
+
+      {slaSubTab === 'queue' && (
         <Card className="border-border/80 shadow-panel">
           <CardHeader className="flex-row items-center justify-between gap-2 pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Clock className="size-4 text-primary" aria-hidden="true" /> Nghĩa vụ phản hồi đang mở &amp; quá hạn
+              <Clock className="size-4 text-primary" aria-hidden="true" /> Hàng đợi nghĩa vụ phản hồi
             </CardTitle>
-            <Button size="sm" variant="outline" disabled={loading} title={loading ? 'Đang tải danh sách nghĩa vụ phản hồi…' : 'Làm mới danh sách nghĩa vụ phản hồi'} onClick={() => setRevision((v) => v + 1)}>
-              <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
-            </Button>
           </CardHeader>
           <CardContent aria-busy={loading}>
             <div aria-live="polite" aria-atomic="true">
@@ -275,25 +311,32 @@ export function AttentionSlaTab() {
             </div>
             {!loading && obligations.length === 0 && (
               <EmptyState title="Chưa có nghĩa vụ phản hồi đang mở">
-                Nguồn dữ liệu ngoài chưa kết nối hoặc chưa đầy đủ cho tới khi đồng bộ xác nhận.
+                Nguồn dữ liệu ngoài chưa kết nối hoặc chưa phát sinh hội thoại chờ phản hồi.
               </EmptyState>
             )}
             {!loading && obligations.length > 0 && (
-              <ul className="space-y-2.5">
+              <ul className="divide-y divide-border/60">
                 {obligations.map((item) => {
                   const stateDisplay = formatObligationState(item.effectiveLifecycleState ?? item.lifecycleState);
                   const leadId = item.leadScope?.effectiveLeadId;
                   return (
-                    <li key={item.obligationId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 p-3 text-xs">
+                    <li key={item.obligationId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
                       <div className="min-w-0">
-                        <p className="break-all font-medium">{item.conversationRef.sourceSystem} · {item.conversationRef.nativeConversationId}</p>
-                        <p className="mt-1 text-muted-foreground">Hạn phản hồi: {item.dueAt ? formatDateTimeVi(item.dueAt) : formatUnavailableState('not_configured')}</p>
+                        <p className="font-semibold text-foreground">
+                          Hội thoại {item.conversationRef.sourceSystem === 'pancake' ? 'Pancake' : item.conversationRef.sourceSystem} · {formatShortCode(item.conversationRef.nativeConversationId)}
+                        </p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          Hạn phản hồi: {item.dueAt ? formatDateTimeVi(item.dueAt) : (policyConfigured ? 'Không áp dụng hạn' : 'Chưa cấu hình chính sách SLA')}
+                        </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <StatusChip label={stateDisplay.label} tone={stateDisplay.tone} />
+                        <Button size="sm" variant="outline" className="h-7 text-xs" render={<Link to={`/inbox?conversationId=${encodeURIComponent(item.conversationRef.nativeConversationId)}`} />}>
+                          Mở hội thoại <ArrowUpRight className="ml-1 size-3" />
+                        </Button>
                         {leadId && (
-                          <Button size="sm" variant="ghost" render={<Link to={`/leads/${encodeURIComponent(leadId)}/show`} />}>
-                            Mở hồ sơ <ArrowUpRight className="ml-1 size-3" />
+                          <Button size="sm" variant="ghost" className="h-7 text-xs" render={<Link to={`/leads/${encodeURIComponent(leadId)}/show`} />}>
+                            Mở Lead <ArrowUpRight className="ml-1 size-3" />
                           </Button>
                         )}
                       </div>
@@ -304,9 +347,10 @@ export function AttentionSlaTab() {
             )}
           </CardContent>
         </Card>
+      )}
 
-        {canConfigure && (
-          <Card className="border-border/80 shadow-panel" data-testid="attention-policy-form-card">
+      {slaSubTab === 'settings' && canConfigure && (
+        <Card className="border-border/80 shadow-panel" data-testid="attention-policy-form-card">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Cấu hình Múi giờ IANA &amp; Giờ làm việc SLA</CardTitle>
               <p className="text-xs text-muted-foreground">Sử dụng chuẩn múi giờ IANA (VD: Asia/Ho_Chi_Minh). Mỗi lần lưu tạo phiên bản mới có kiểm toán.</p>
@@ -426,8 +470,7 @@ export function AttentionSlaTab() {
               </form>
             </CardContent>
           </Card>
-        )}
-      </div>
+      )}
     </div>
   );
 }

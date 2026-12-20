@@ -12,6 +12,13 @@ const scopeRoutes = {
   Marketing: '/ads', 'Khách hàng': '/customers', 'Kho tri thức': '/knowledge', 'Vận hành': '/operations',
 } as const;
 
+const SCOPE_STARTER_PROMPTS: Readonly<Record<keyof typeof scopeRoutes, readonly string[]>> = {
+  Marketing: ['Tóm tắt chi tiêu và kết quả quảng cáo 30 ngày gần nhất', 'Liệt kê các chiến dịch đang thiếu dữ liệu đối soát'],
+  'Khách hàng': ['Tổng hợp khách hàng có tương tác gần đây chưa gắn Lead', 'Kiểm tra chất lượng dữ liệu hồ sơ Khách hàng 360'],
+  'Kho tri thức': ['Tra cứu kịch bản tư vấn và chính sách đã phê duyệt', 'Rà soát tài liệu bản nháp cần duyệt trong Kho tri thức'],
+  'Vận hành': ['Tóm tắt ngoại lệ SLA và công việc quá hạn cần xử lý', 'Liệt kê đề xuất AI đang chờ phê duyệt'],
+};
+
 /**
  * First-class W05 AI Workspace conversation & artifact surface (PDX-05).
  * Separated from AI Workforce Administration while linking directly to durable runs and proposals.
@@ -174,7 +181,7 @@ function ConversationWorkspace({
       </aside>
 
       {/* Main Workspace Canvas: Context Chip + Artifacts + Grounded Evidence + Composer */}
-      <section className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs lg:col-span-9">
+      <section className="flex min-h-[calc(100svh-14rem)] flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs lg:col-span-9">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -216,13 +223,26 @@ function ConversationWorkspace({
           </div>}
 
           {!activeThread || activeThread.turns.length === 0 ? (
-            <div className="grid min-h-56 place-items-center text-center">
-              <div className="max-w-md space-y-2">
+            <div className="grid min-h-64 place-items-center text-center">
+              <div className="max-w-lg space-y-3">
                 <Sparkles className="mx-auto size-7 text-[#0D9488]" />
-                <p className="text-sm font-semibold text-[#17233B]">Bắt đầu phiên làm việc với Trợ lý AI</p>
+                <p className="text-sm font-semibold text-[#17233B]">Bắt đầu phiên làm việc với Trợ lý AI ({contextScope})</p>
                 <p className="text-xs text-muted-foreground">
-                  Hỏi về hiệu suất quảng cáo, danh sách Lead cần ưu tiên, chính sách đã phê duyệt hoặc yêu cầu lập kế hoạch hành động có dẫn chứng.
+                  Phân tích trên dữ liệu thật được cấp quyền, có dẫn chứng nguồn và giữ ranh giới chỉ đọc (không tự thay đổi bản ghi).
                 </p>
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {SCOPE_STARTER_PROMPTS[contextScope].map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      disabled={busy || history.loading}
+                      onClick={() => setPrompt(starter)}
+                      className="rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-left text-xs text-foreground transition-colors hover:border-[#2457D6]/40 hover:bg-[#EEF4FF]/60"
+                    >
+                      {starter}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ) : (

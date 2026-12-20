@@ -287,19 +287,69 @@ export function Overview() {
         </div>
       </div>
 
-      {/* W01 Middle 2-Column Executive Row: Lead Trend Chart + Priority Exceptions & AI Executive Brief */}
+      {/* Role-aware Quick Actions strip — prioritized above secondary tables (NS-02) */}
+      <div data-testid="persona-quick-actions">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-[#17233B]">Lối tắt theo vai trò</h2>
+          <StatusChip label={formatRoleLabel(role)} tone="neutral" dot={false} />
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
+          {actions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <Link
+                key={action.to}
+                to={action.to}
+                className="flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 transition hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]/40"
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#EEF4FF] text-[#2457D6]">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-foreground">{action.label}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{action.hint}</p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* W01 Middle 2-Column Executive Row: Lead Trend (or compact cause-specific empty state) + Priority Exceptions */}
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="min-w-0 border-border bg-card shadow-xs lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-semibold text-[#17233B]">Xu hướng khách tiềm năng</CardTitle>
           </CardHeader>
           <CardContent>
-            <SparkLineChart
-              labels={trendLabels}
-              series={trendSeries}
-              ariaLabel="Biểu đồ số Lead mới theo ngày UTC"
-              footnote={`${windowKey === 'all' ? '30 ngày gần nhất' : windowLabel} · ngày UTC`}
-            />
+            {trend.some((p) => p.count > 0) ? (
+              <SparkLineChart
+                labels={trendLabels}
+                series={trendSeries}
+                ariaLabel="Biểu đồ số Lead mới theo ngày UTC"
+                footnote={`${windowKey === 'all' ? '30 ngày gần nhất' : windowLabel} · ngày UTC`}
+              />
+            ) : (
+              <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-4 text-xs" data-testid="overview-lead-trend-empty">
+                <div className="space-y-1">
+                  <p className="font-semibold text-foreground">Chưa phát sinh Lead mới trong kỳ {windowLabel}</p>
+                  <p className="text-muted-foreground">
+                    Hội thoại từ {activeConnections} nguồn kết nối chỉ tạo Lead khi tư vấn viên xác nhận tiếp nhận (bất biến I-01).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="default" className="h-7 text-xs" render={<Link to="/inbox" />}>
+                    Mở Hộp thư đa kênh
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7 text-xs" render={<Link to="/customers" />}>
+                    Khách hàng 360
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7 text-xs" render={<Link to="/ads" />}>
+                    Xem Quảng cáo
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -409,34 +459,6 @@ export function Overview() {
 
       {/* W06-07 Channel / Page / Staff Performance (honest I-08 UNKNOWN nulls) */}
       {(role === 'admin' || role === 'manager') && <PageTagStaffPerformanceCard />}
-
-      {/* Role-aware Quick Actions strip */}
-      <div data-testid="persona-quick-actions">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#17233B]">Lối tắt theo vai trò</h2>
-          <StatusChip label={formatRoleLabel(role)} tone="neutral" dot={false} />
-        </div>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
-          {actions.map((action) => {
-            const Icon = action.icon;
-            return (
-              <Link
-                key={action.to}
-                to={action.to}
-                className="flex items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 transition hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]/40"
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#EEF4FF] text-[#2457D6]">
-                  <Icon className="size-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-foreground">{action.label}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{action.hint}</p>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }

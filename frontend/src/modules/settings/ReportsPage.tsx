@@ -107,7 +107,7 @@ export function ReportsPage({ intelligence = false }: { intelligence?: boolean }
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Báo cáo & Điều hành" title={title} description={description} />
+      <PageHeader title={title} description={description} />
       {!allowed ? (
         <PermissionRecoveryNotice
           title="Cần quyền Manager hoặc Admin"

@@ -9,6 +9,7 @@ import { destinationForProvider, type ConnectionJobsSummary } from './Connection
 import { deriveConnectionHealth, type ConnectionStreamSnapshot } from './EpxConnectionWorkspace';
 import { CONNECTION_HEALTH_LABELS } from './epx-profiles';
 import { ProviderResourcePortfolio } from './ProviderResourcePortfolio';
+import type { PortfolioInventoryApiResponse, PortfolioInventoryResource } from './provider-portfolio-model';
 import {
   buildConnectionRouteBindings,
   buildConnectionTypedCounts,
@@ -19,6 +20,16 @@ import {
 
 type OriginFilter = 'all' | 'live' | 'synthetic';
 type ProviderFilter = 'all' | 'pancake' | 'meta' | 'tiktok';
+
+const INVENTORY_STAGE_MAP: Readonly<Record<string, { readonly label: string; readonly tone: 'success' | 'warning' | 'info' | 'neutral' }>> = {
+  qualified: { label: 'Đạt chuẩn', tone: 'success' },
+  reconciled: { label: 'Đã đối soát', tone: 'success' },
+  synced: { label: 'Đã đồng bộ · Cần đối soát', tone: 'info' },
+  partial: { label: 'Đồng bộ một phần (PARTIAL)', tone: 'warning' },
+  connected: { label: 'Đã kết nối · Chờ đồng bộ', tone: 'neutral' },
+  paused: { label: 'Đang tạm dừng', tone: 'warning' },
+  revoked: { label: 'Đã thu hồi', tone: 'neutral' },
+};
 
 function providerBucketOf(provider: string): ProviderFilter {
   if (provider === 'pancake') return 'pancake';
@@ -46,6 +57,19 @@ export function ConnectionsOverviewList({
 }) {
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
   const [providerFilter, setProviderFilter] = useState<ProviderFilter>('all');
+  const [inventory, setInventory] = useState<PortfolioInventoryApiResponse | null>(null);
+
+  const inventoryByConnId = useMemo(() => {
+    const map = new Map<string, PortfolioInventoryResource>();
+    if (!inventory) return map;
+    for (const provider of inventory.providers) {
+      for (const resource of provider.resources) {
+        if (resource.primaryConnectionId) map.set(resource.primaryConnectionId, resource);
+        for (const rt of resource.routes) map.set(rt.connectionId, resource);
+      }
+    }
+    return map;
+  }, [inventory]);
 
   const counts = useMemo(() => {
     let live = 0;
@@ -88,6 +112,7 @@ export function ConnectionsOverviewList({
           onManage={onManage}
           onAddRoute={onAddRoute}
           onAddRouteForResource={onAddRouteForResource}
+          onInventoryLoaded={setInventory}
         />
       )}
 
@@ -151,8 +176,8 @@ export function ConnectionsOverviewList({
             <TableHeader>
               <TableRow>
                 <TableHead>Tài nguyên</TableHead>
-                <TableHead>Nguồn & Tuyến</TableHead>
-                <TableHead>Trạng thái</TableHead>
+                <TableHead>Nguồn &amp; Tuyến</TableHead>
+                <TableHead>Trạng thái đồng bộ</TableHead>
                 <TableHead>Dữ liệu đã ghi nhận</TableHead>
                 <TableHead className="text-right">Thao tác</TableHead>
               </TableRow>
@@ -160,13 +185,32 @@ export function ConnectionsOverviewList({
             <TableBody>
               {filtered.map((conn) => {
                 const stream = streams?.find((s) => s.connectionId === conn.id);
-                const health = deriveConnectionHealth(conn, stream);
+                const invRes = inventoryByConnId.get(conn.id);
+                const enrichedConn: ConnectionJobsSummary = invRes
+                  ? {
+                      ...conn,
+                      resourceName: invRes.nameResolved ? invRes.displayName : conn.resourceName,
+                      typedCounts: {
+                        ...conn.typedCounts,
+                        conversations: invRes.typedCounts.conversations ?? conn.typedCounts?.conversations ?? null,
+                        adRecords: invRes.typedCounts.adRecords ?? conn.typedCounts?.adRecords ?? null,
+                        receipts: Math.max(invRes.typedCounts.receipts, conn.delivery?.receiptCount ?? 0),
+                      },
+                    }
+                  : conn;
+                const health = deriveConnectionHealth(enrichedConn, stream);
+                const canonicalStage = invRes ? INVENTORY_STAGE_MAP[invRes.stage] : null;
+                const statusLabel = canonicalStage?.label ?? CONNECTION_HEALTH_LABELS[health.state];
+                const statusTone = canonicalStage?.tone ?? health.tone;
+                const lastSyncAt = invRes?.routes.find((r) => r.connectionId === conn.id)?.lastSyncAt ?? null;
                 const dest = destinationForProvider(conn.provider);
                 const origin = resolveConnectionDataOrigin(conn);
-                const displayName = resolveConnectionDisplayName(conn, providerOrdinal.get(conn.id));
-                const nativeChannel = resolveConnectionNativeChannel(conn);
-                const activeRoutes = conn.activeRouteCount ?? buildConnectionRouteBindings(conn).filter((r) => r.active).length;
-                const typedCounts = buildConnectionTypedCounts(conn, stream?.localReceiptCount);
+                const displayName = resolveConnectionDisplayName(enrichedConn, providerOrdinal.get(conn.id));
+                const nativeChannel = invRes?.nativeChannel ?? resolveConnectionNativeChannel(conn);
+                const activeRoutes = invRes
+                  ? invRes.routes.filter((r) => r.status === 'active').length
+                  : (conn.activeRouteCount ?? buildConnectionRouteBindings(conn).filter((r) => r.active).length);
+                const typedCounts = buildConnectionTypedCounts(enrichedConn, stream?.localReceiptCount);
                 return (
                   <TableRow key={conn.id} data-testid={`connection-row-${conn.id}`}>
                     <TableCell className="whitespace-normal">
@@ -193,8 +237,10 @@ export function ConnectionsOverviewList({
                     </TableCell>
                     <TableCell className="max-w-[260px] whitespace-normal">
                       <div className="space-y-0.5">
-                        <StatusChip label={CONNECTION_HEALTH_LABELS[health.state]} tone={health.tone} />
-                        <p className="text-[11px] leading-snug text-[#52657A]">{health.freshness}</p>
+                        <StatusChip label={statusLabel} tone={statusTone} />
+                        <p className="text-[11px] leading-snug text-[#52657A]">
+                          {lastSyncAt ? `Lần đồng bộ gần nhất: ${new Date(lastSyncAt).toLocaleString('vi-VN')}` : health.freshness}
+                        </p>
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-normal">

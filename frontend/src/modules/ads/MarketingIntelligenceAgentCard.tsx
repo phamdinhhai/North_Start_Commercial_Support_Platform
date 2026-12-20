@@ -94,10 +94,14 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
         <div className="space-y-2.5 text-xs" data-testid="ag05-run-result">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary" className="gap-1">
-              <CheckCircle2 className="size-3 text-emerald-600" /> {result.run?.status ?? 'completed'}
+              <CheckCircle2 className="size-3 text-emerald-600" /> {result.run?.status === 'completed' ? 'Hoàn tất' : (result.run?.status ?? 'Hoàn tất')}
             </Badge>
-            {result.generationMode && <Badge variant="outline">{result.generationMode}</Badge>}
-            {result.run?.id && <span className="font-mono text-[10px] text-muted-foreground">Run {result.run.id.slice(0, 8)}</span>}
+            <Badge variant="outline">
+              {result.generationMode === 'DETERMINISTIC_RULES'
+                ? 'Quy tắc tất định (Không phải LLM)'
+                : (result.generationMode || 'Quy tắc tất định')}
+            </Badge>
+            {result.run?.id && <span className="font-mono text-[10px] text-muted-foreground">Phiên {result.run.id.slice(0, 8)}</span>}
           </div>
           {result.summary && <p className="rounded-lg border border-border bg-card p-2.5 text-foreground">{result.summary}</p>}
           {Array.isArray(result.bucketsByProviderCurrency) && result.bucketsByProviderCurrency.length > 0 && (
@@ -106,26 +110,46 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
                 <div key={`${b.provider}-${b.currency}-${idx}`} className="rounded-lg border border-border bg-card p-2.5">
                   <p className="font-semibold text-[#17233B]">{b.provider} · {b.currency} ({b.campaignsCount} chiến dịch)</p>
                   <p className="mt-1 text-muted-foreground">
-                    Chi tiêu: {b.totalSpend ?? 'UNKNOWN'} · Click: {b.totalClicks ?? 'UNKNOWN'} · Hiển thị: {b.totalImpressions ?? 'UNKNOWN'} · CTR: {b.weightedCtrPct !== null ? `${b.weightedCtrPct}%` : 'UNKNOWN'}
+                    Chi tiêu: {b.totalSpend ?? 'Chưa xác định'} · Click: {b.totalClicks ?? 'Chưa xác định'} · Hiển thị: {b.totalImpressions ?? 'Chưa xác định'} · CTR: {b.weightedCtrPct !== null ? `${b.weightedCtrPct}%` : 'Chưa xác định'}
                   </p>
                   {b.incompleteRowsCount > 0 && (
-                    <p className="mt-0.5 text-[11px] text-amber-800">{b.incompleteRowsCount} bản ghi thiếu dữ liệu (UNKNOWN)</p>
+                    <p className="mt-0.5 text-[11px] text-amber-800">{b.incompleteRowsCount} bản ghi thiếu dữ liệu cần đối soát</p>
                   )}
                 </div>
               ))}
             </div>
           )}
-          {Array.isArray(result.proposals) && result.proposals.length > 0 && (
-            <div className="rounded-lg border border-border bg-card p-2.5 space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#17233B]">Đề xuất chờ duyệt ({result.proposals.length})</span>
-                <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">Mở Hộp thư duyệt →</Link>
+          {Array.isArray(result.proposals) && result.proposals.length > 0 && (() => {
+            const grouped = new Map<string, { id: string; title: string; count: number; isDataQuality: boolean }>();
+            for (const p of result.proposals) {
+              const isDataQuality = /reconcil|incomplete|thiếu|đối soát|unknown/i.test(p.title);
+              const existing = grouped.get(p.title);
+              if (existing) existing.count += 1;
+              else grouped.set(p.title, { id: p.id, title: p.title, count: 1, isDataQuality });
+            }
+            const uniqueProposals = [...grouped.values()];
+            return (
+              <div className="rounded-lg border border-border bg-card p-2.5 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#17233B]">
+                    Đề xuất chờ duyệt ({result.proposals.length})
+                  </span>
+                  <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">Mở Hộp thư duyệt →</Link>
+                </div>
+                <ul className="space-y-1 text-muted-foreground">
+                  {uniqueProposals.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="text-[10px]">
+                        {p.isDataQuality ? 'Chất lượng dữ liệu' : 'Hiệu suất'}
+                      </Badge>
+                      <span className="text-foreground">{p.title}</span>
+                      {p.count > 1 && <span className="text-[10px] font-medium text-muted-foreground">(×{p.count})</span>}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="list-disc pl-4 text-muted-foreground">
-                {result.proposals.map((p) => <li key={p.id}>{p.title}</li>)}
-              </ul>
-            </div>
-          )}
+            );
+          })()}
         </div>
       )}
     </section>

@@ -250,7 +250,7 @@ export function ConnectWizard({
   void PANCAKE_PAGE_TOKEN_CONNECTOR_ID;
 
   return (
-    <section aria-labelledby="connect-wizard-title" className="mt-4 rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6" data-testid="epx-connect-wizard">
+    <section aria-labelledby="connect-wizard-title" className="mx-auto mt-4 max-w-3xl rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6" data-testid="epx-connect-wizard">
       <div role="status" aria-live="polite" className="sr-only">
         {pending ? 'Đang xử lý kết nối tích hợp…' : `Kết nối ${platformCopy.name}: bước ${activeStage}/3`}
       </div>

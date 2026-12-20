@@ -415,7 +415,7 @@ export function KnowledgePage() {
           </aside>
 
           <section className="min-w-0 rounded-[10px] border border-border bg-card p-5 shadow-[0_1px_2px_rgb(15_36_67/0.04)] lg:col-span-8" aria-label="Chi tiết tài liệu">
-            {editing || (!doc && !activeId && canManage) ? (
+            {editing ? (
               <Editor
                 key={(doc?.documentId ?? 'new') + ':' + editorEpoch}
                 document={id ? doc : undefined}

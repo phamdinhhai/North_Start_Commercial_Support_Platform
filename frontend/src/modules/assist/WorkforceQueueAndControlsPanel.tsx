@@ -3,6 +3,7 @@ import { Clock, Pause, Play, RefreshCw, RotateCcw, Save, XCircle } from 'lucide-
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchableCustomerPicker } from '@/design-system/EntityPicker';
 import { northStart, useSession } from '@/providers/north-start';
 import { formatDateTimeVi } from '@/api/w4-types';
 import type { AgentRunRecord, DurableAgentId } from '@/api/ai-center-types';
@@ -214,18 +215,18 @@ export function WorkforceQueueAndControlsPanel({
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">{notice}</p>}
       {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-rose-800">{error}</p>}
 
-      {/* Direct AG-04 Customer Intelligence Trigger */}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5">
-        <span className="font-medium text-[#17233B]">Chạy AG-04 Customer Intelligence:</span>
-        <Input
-          value={customerIdInput}
-          onChange={(e) => setCustomerIdInput(e.target.value)}
-          placeholder="Nhập Customer UUID…"
-          aria-label="Customer UUID cho AG-04"
-          className="h-7 max-w-xs text-xs"
-          data-testid="workforce-ag04-customer-input"
-        />
-        <Button type="button" size="sm" variant="secondary" className="h-7 gap-1 text-xs" disabled={busy || !customerIdInput.trim()} onClick={() => void runAg04()} data-testid="workforce-run-ag04-btn">
+      {/* Direct AG-04 Customer Intelligence Trigger — RBAC-scoped customer picker (NS-38) */}
+      <div className="flex flex-wrap items-start gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5">
+        <span className="pt-1.5 font-medium text-[#17233B]">Chạy phân tích Khách hàng 360 (AG-04):</span>
+        <div className="min-w-[240px] flex-1 max-w-md" data-testid="workforce-ag04-customer-input">
+          <SearchableCustomerPicker
+            id="workforce-ag04-customer-picker"
+            value={customerIdInput}
+            onChange={setCustomerIdInput}
+            placeholder="Tìm khách hàng theo tên, SĐT hoặc email…"
+          />
+        </div>
+        <Button type="button" size="sm" variant="secondary" className="h-9 gap-1 text-xs" disabled={busy || !customerIdInput.trim()} onClick={() => void runAg04()} data-testid="workforce-run-ag04-btn">
           <Play className="size-3" /> Chạy AG-04
         </Button>
       </div>

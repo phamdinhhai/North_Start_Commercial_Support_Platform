@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { FileText, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,7 +9,6 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import type { CrmCustomerRecord } from '@/api/crm-types';
-import { CustomerIntelligenceSection } from './CustomerIntelligenceSection';
 import {
   buildW1CommercePayload,
   canConvertW1Quote,
@@ -210,18 +210,21 @@ export function CustomerW1CommerceDialog({
           </Button>
         </div>
 
-        {canMutate && customerId && <CustomerIntelligenceSection customerId={customerId} />}
-
         {notice && <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{notice}</p>}
         {error && <ErrorNotice message={error} />}
 
         {canMutate && (
-          <form onSubmit={(e) => submitCreate(tab === 'orders' ? 'order' : 'quote', e)} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
+          <form onSubmit={(e) => submitCreate(tab === 'orders' ? 'order' : 'quote', e)} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
             <p className="text-xs font-semibold text-foreground">
-              {tab === 'orders' ? 'Tạo Đơn hàng trực tiếp mới (W1-1/W1-2)' : 'Tạo Báo giá mới (W1-3)'}
+              {tab === 'orders' ? 'Tạo đơn hàng trực tiếp mới' : 'Tạo báo giá nháp mới'}
             </p>
             {activeProducts.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Chưa có sản phẩm/khóa học đang hoạt động trong Danh mục.</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-border bg-card px-3 py-2.5 text-xs">
+                <span className="text-muted-foreground">Chưa có sản phẩm/dịch vụ đang hoạt động trong Danh mục.</span>
+                <Link to="/products" onClick={() => onOpenChange(false)} className="font-medium text-primary hover:underline">
+                  Mở Danh mục sản phẩm →
+                </Link>
+              </div>
             ) : (
               <>
                 <div className="space-y-2">

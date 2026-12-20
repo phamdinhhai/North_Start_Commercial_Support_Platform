@@ -79,6 +79,7 @@ export function WorkspaceMembersPanel() {
   const [directRole, setDirectRole] = useState<WorkspaceRole>('sales');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
+  const [memberSearch, setMemberSearch] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -198,12 +199,23 @@ export function WorkspaceMembersPanel() {
     }
   }
 
+  const activeAdminCount = useMemo(() => memberItems.filter(m => m.baseRole === 'admin' && m.status === 'active').length, [memberItems]);
+  const filteredMembers = useMemo(() => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return memberItems;
+    return memberItems.filter(item => {
+      const rawSubject = item.identity?.subject ?? item.subject ?? item.userId;
+      const label = formatWorkspaceMemberLabel(item, invitationNameBySubject.get(rawSubject));
+      return `${label} ${item.baseRole} ${roleLabel(item.baseRole)}`.toLowerCase().includes(q);
+    });
+  }, [memberItems, memberSearch, invitationNameBySubject]);
+
   const inviteAcceptLink = issuedInvite
     ? `${window.location.origin}/v1/app/#/invite/accept?token=${encodeURIComponent(issuedInvite.inviteToken)}`
     : '';
 
   return (
-    <Card id="workspace-members" className="max-w-4xl shadow-panel" data-testid="workspace-members-panel">
+    <Card id="workspace-members" className="w-full shadow-panel" data-testid="workspace-members-panel">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="size-4 text-primary" aria-hidden="true" /> Quản lý thành viên &amp; lời mời nhân sự
@@ -307,10 +319,21 @@ export function WorkspaceMembersPanel() {
         </div>
 
         {isAdmin && (
-          <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-              <Shield className="size-4 text-primary" aria-hidden="true" /> Thành viên đang hoạt động
-            </h3>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <Shield className="size-4 text-primary" aria-hidden="true" /> Thành viên đang hoạt động ({memberItems.length})
+              </h3>
+              <Input
+                type="search"
+                value={memberSearch}
+                onChange={e => setMemberSearch(e.target.value)}
+                placeholder="Tìm theo tên hoặc vai trò…"
+                aria-label="Tìm thành viên đang hoạt động"
+                className="h-8 w-56 text-xs"
+                data-testid="members-search-input"
+              />
+            </div>
             <div aria-live="polite" aria-atomic="true">
               {members.loading && memberItems.length === 0 && (
                 <p className="text-sm text-muted-foreground">Đang tải danh sách thành viên…</p>
@@ -318,24 +341,41 @@ export function WorkspaceMembersPanel() {
             </div>
             {members.error ? (
               <ErrorNotice message={members.error} />
-            ) : memberItems.length > 0 ? (
+            ) : filteredMembers.length > 0 ? (
               <ul className="divide-y rounded-lg border">
-                {memberItems.map(item => {
+                {filteredMembers.map(item => {
                   const rawSubject = item.identity?.subject ?? item.subject ?? item.userId;
                   const memberLabel = formatWorkspaceMemberLabel(item, invitationNameBySubject.get(rawSubject));
                   const displayIssuer = item.identity?.issuer ?? item.issuer ?? '';
+                  const isLastAdmin = item.baseRole === 'admin' && activeAdminCount <= 1;
                   return (
                     <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
                       <div className="min-w-0">
-                        <p className="font-medium break-all">{memberLabel}</p>
-                        {displayIssuer && <p className="truncate text-xs text-muted-foreground">{displayIssuer}</p>}
+                        <p className="font-medium break-all" title={displayIssuer ? `OIDC Issuer: ${displayIssuer}` : undefined}>{memberLabel}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Quyền hiệu lực: {roleLabel(item.baseRole)}{isLastAdmin ? ' · Quản trị viên duy nhất (không thể thu hồi)' : ''}
+                        </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusChip label={roleLabel(item.baseRole)} tone={ROLE_TONES[item.baseRole]} />
-                        <select aria-label={`Đổi vai trò cho ${memberLabel}`} value={item.baseRole} disabled={pending} onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)} className="h-8 rounded-md border bg-background px-2 text-xs">
+                        <select
+                          aria-label={`Đổi vai trò cho ${memberLabel}`}
+                          value={item.baseRole}
+                          disabled={pending || isLastAdmin}
+                          title={isLastAdmin ? 'Cần có ít nhất 1 Quản trị viên khác trước khi hạ quyền.' : undefined}
+                          onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)}
+                          className="h-8 rounded-md border bg-background px-2 text-xs disabled:opacity-50"
+                        >
                           {ADMIN_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                         </select>
-                        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void revokeMember(item.id, memberLabel)}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={pending || isLastAdmin}
+                          title={isLastAdmin ? 'Không thể thu hồi Quản trị viên duy nhất của không gian làm việc.' : undefined}
+                          onClick={() => void revokeMember(item.id, memberLabel)}
+                        >
                           Thu hồi
                         </Button>
                       </div>
@@ -344,7 +384,7 @@ export function WorkspaceMembersPanel() {
                 })}
               </ul>
             ) : !members.loading ? (
-              <p className="text-sm text-muted-foreground">Chưa có thành viên nào trong danh sách.</p>
+              <p className="text-sm text-muted-foreground">Không tìm thấy thành viên phù hợp.</p>
             ) : null}
           </div>
         )}

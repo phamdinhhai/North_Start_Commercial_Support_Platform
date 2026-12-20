@@ -293,7 +293,7 @@ export function Layout({ children }: { children?: ReactNode }) {
   const commercialStable = isCommercialStable(session);
 
   return (
-    <SidebarProvider className="overflow-x-hidden">
+    <SidebarProvider className="h-svh overflow-hidden">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
@@ -307,7 +307,7 @@ export function Layout({ children }: { children?: ReactNode }) {
         Skip to main content
       </a>
       <AppSidebar />
-      <div className="ml-auto flex h-svh w-full min-w-0 flex-col overflow-x-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
+      <div className="ml-auto flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">
         <header className="flex h-14 min-w-0 shrink-0 items-center gap-3 border-b border-[#DBE3ED] bg-card px-4 sm:px-6">
           <SidebarTrigger aria-label="Bật hoặc tắt điều hướng" className="text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]" />
           <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#627185]">
@@ -349,7 +349,7 @@ export function Layout({ children }: { children?: ReactNode }) {
           className={
             pathname.startsWith('/inbox')
               ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background px-3 py-3 sm:px-5 sm:py-4 focus:outline-none'
-              : 'min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background px-4 py-5 sm:px-6 focus:outline-none'
+              : 'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-background px-4 py-5 sm:px-6 focus:outline-none'
           }
         >
           <Suspense

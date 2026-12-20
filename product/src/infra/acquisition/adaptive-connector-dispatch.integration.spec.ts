@@ -112,7 +112,7 @@ describeIfPg('B.2 Adaptive Connector Dispatcher & Per-Request Atomic Grant Meter
       allowedOperations: ['backfill'], allowedDataCategories: ['conversation_metadata'],
       dateWindowStart: '2026-12-04', dateWindowEnd: '2026-12-17',
       maxRequests: 20, maxBytes: 5_000_000,
-      startsAt: '2026-12-18T00:00:00.000Z', expiresAt: '2026-12-20T00:00:00.000Z',
+      startsAt: '2025-01-01T00:00:00.000Z', expiresAt: '2035-01-01T00:00:00.000Z',
     });
 
     await acq.upsertRoute(admin, {
@@ -154,7 +154,7 @@ describeIfPg('B.2 Adaptive Connector Dispatcher & Per-Request Atomic Grant Meter
       allowedOperations: ['backfill'], allowedDataCategories: ['conversation_metadata'],
       dateWindowStart: '2026-12-04', dateWindowEnd: '2026-12-17',
       maxRequests: 2, maxBytes: 5_000_000,
-      startsAt: '2026-12-18T00:00:00.000Z', expiresAt: '2026-12-20T00:00:00.000Z',
+      startsAt: '2025-01-01T00:00:00.000Z', expiresAt: '2035-01-01T00:00:00.000Z',
     });
     await acq.upsertRoute(admin, {
       routeId: 'pk-b2-tight', provider: 'pancake', accountOrResource: 'page-b2-guard',
@@ -182,7 +182,7 @@ describeIfPg('B.2 Adaptive Connector Dispatcher & Per-Request Atomic Grant Meter
       allowedOperations: ['backfill'], allowedDataCategories: ['conversation_metadata'],
       dateWindowStart: '2026-12-04', dateWindowEnd: '2026-12-17',
       maxRequests: 20, maxBytes: 5_000_000,
-      startsAt: '2026-12-18T00:00:00.000Z', expiresAt: '2026-12-20T00:00:00.000Z',
+      startsAt: '2025-01-01T00:00:00.000Z', expiresAt: '2035-01-01T00:00:00.000Z',
     });
     await acq.upsertRoute(admin, {
       routeId: 'pk-b2-broad', provider: 'pancake', accountOrResource: 'page-b2-guard',

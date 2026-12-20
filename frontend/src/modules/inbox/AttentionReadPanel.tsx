@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Clock, RefreshCw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ArrowUpRight, Clock, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusChip } from '@/design-system/components';
+import { formatShortCode, type SemanticTone } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 
 interface AttentionItem {
@@ -20,12 +22,38 @@ interface AttentionItem {
   envelopeId?: string;
 }
 
-/** Read-only Attention obligations panel; fails closed when disabled or unauthorized. */
+function formatState(state: string): { readonly label: string; readonly tone: SemanticTone } {
+  switch (state) {
+    case 'BREACHING': return { label: 'Quá hạn phản hồi', tone: 'danger' };
+    case 'OPEN_SCHEDULED': return { label: 'Đang theo dõi', tone: 'info' };
+    case 'OPEN_UNSCHEDULED': return { label: 'Chưa có lịch hạn', tone: 'warning' };
+    case 'CLOSED_HUMAN':
+    case 'CLOSED': return { label: 'Đã phản hồi', tone: 'success' };
+    case 'CLOSED_ARCHIVED':
+    case 'ARCHIVED': return { label: 'Đã lưu trữ nội bộ', tone: 'neutral' };
+    default: return { label: 'Chưa xác định', tone: 'neutral' };
+  }
+}
+
+function formatDeadline(status: string): string {
+  switch (status) {
+    case 'POLICY_UNCONFIGURED': return 'Chưa cấu hình chính sách SLA';
+    case 'NOT_APPLICABLE': return 'Không áp dụng hạn';
+    case 'CHRONOLOGY_UNKNOWN': return 'Thiếu mốc thời gian nguồn';
+    case 'RECONCILIATION_REQUIRED': return 'Cần đối chiếu thủ công';
+    case 'ON_TRACK': return 'Trong hạn SLA';
+    case 'BREACHING': return 'Đã quá hạn SLA';
+    default: return 'Chưa xác định';
+  }
+}
+
+/** Attention obligations SLA queue; archive/reopen are workspace-internal and never mutate external channels. */
 export function AttentionReadPanel() {
   const { session, generation } = useSession();
   const canOperate = NorthStartPermissionProvider.canIntake(session);
   const canReconcile = NorthStartPermissionProvider.canManage(session);
   const [items, setItems] = useState<AttentionItem[]>([]);
+  const [filter, setFilter] = useState<'all' | 'open' | 'closed'>('open');
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -40,11 +68,11 @@ export function AttentionReadPanel() {
       const page = await northStart.request<{ items: AttentionItem[] }>('/v1/attention/obligations?limit=25');
       if (token !== epoch.current) return;
       setItems(page.items);
-      if (!page.items.length) setNotice('Chưa có nghĩa vụ phản hồi trong phạm vi được phép. Độ đầy đủ: UNKNOWN.');
+      if (!page.items.length) setNotice('Chưa có nghĩa vụ phản hồi trong phạm vi được phép.');
     } catch (error: any) {
       if (token !== epoch.current) return;
       setItems([]);
-      setNotice(error?.status === 404 ? 'Tính năng Attention đang tắt trên máy chủ.' : 'Không thể đọc danh sách Attention trong phạm vi hiện tại.');
+      setNotice(error?.status === 404 ? 'Tính năng theo dõi phản hồi SLA đang tắt trên máy chủ.' : 'Không thể đọc hàng đợi phản hồi trong phạm vi hiện tại.');
     } finally {
       if (token === epoch.current) setLoading(false);
     }
@@ -59,7 +87,7 @@ export function AttentionReadPanel() {
       });
       await load();
     } catch (error: any) {
-      setNotice(error?.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi xử lý.' : error?.status === 403 ? 'Bạn không có quyền xử lý nghĩa vụ này.' : 'Không thể cập nhật Attention. Trạng thái vẫn được giữ nguyên.');
+      setNotice(error?.status === 409 ? 'Dữ liệu đã thay đổi. Hãy tải lại trước khi xử lý.' : error?.status === 403 ? 'Bạn không có quyền xử lý nghĩa vụ này.' : 'Không thể cập nhật trạng thái nội bộ.');
     } finally { setBusyId(null); }
   }
 
@@ -88,39 +116,97 @@ export function AttentionReadPanel() {
     return () => { epoch.current++; };
   }, [generation]);
 
+  const filteredItems = useMemo(() => {
+    if (filter === 'all') return items;
+    if (filter === 'open') {
+      return items.filter((i) => !['CLOSED_HUMAN', 'CLOSED', 'CLOSED_ARCHIVED', 'ARCHIVED'].includes(i.effectiveLifecycleState));
+    }
+    return items.filter((i) => ['CLOSED_HUMAN', 'CLOSED', 'CLOSED_ARCHIVED', 'ARCHIVED'].includes(i.effectiveLifecycleState));
+  }, [items, filter]);
+
   return (
     <Card data-testid="attention-read-panel">
-      <CardHeader className="flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base"><Clock className="size-4" /> Nghĩa vụ phản hồi (chỉ đọc)</CardTitle>
-        <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">Không thay đổi trạng thái Lead (CE-1), không tự động phân bổ và không xác nhận nguồn đã hoàn chỉnh.</p>
-        {notice && <p role="status" className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground"><AlertCircle className="size-4 shrink-0" /> {notice}</p>}
-        {items.map((item) => (
-          <div key={item.obligationId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
-            <div className="min-w-0">
-              <div className="font-medium break-all">{item.conversationRef.sourceSystem} · {item.conversationRef.nativeConversationId}</div>
-              <div className="mt-1 text-muted-foreground">Due: {item.dueAt ?? 'UNKNOWN'} · Deadline: {item.deadlineStatus}</div>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline">{item.effectiveLifecycleState}</Badge>
-              <Badge variant="outline">{item.verification}</Badge>
-              <Badge variant="outline">{item.completeness}</Badge>
-              {canOperate && item.lifecycleState !== 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>Lưu trữ</Button>}
-              {canOperate && item.lifecycleState === 'ARCHIVED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>Mở lại</Button>}
-              {canReconcile && item.deadlineStatus === 'RECONCILIATION_REQUIRED' && <Button size="sm" variant="outline" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '', disposition: 'hold_unknown' })}>Xử lý đối chiếu</Button>}
-            </div>
-            {resolution?.obligationId === item.obligationId && <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3">
-              <label className="text-xs">Cách xử lý đối chiếu<select className="mt-1 w-full rounded border px-2 py-1" value={resolution.disposition} onChange={event => setResolution({ ...resolution, disposition: event.target.value as typeof resolution.disposition })}><option value="hold_unknown">Giữ UNKNOWN</option><option value="recompute_deadline">Tính lại hạn</option><option value="archive_superseded">Lưu trữ đã thay thế</option></select></label>
-              <label className="text-xs">Mã sự kiện đối chiếu<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.eventId} onChange={event => setResolution({ ...resolution, eventId: event.target.value })} /></label>
-              <label className="text-xs">Lý do<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.reason} onChange={event => setResolution({ ...resolution, reason: event.target.value })} /></label>
-              <div className="flex gap-2"><Button size="sm" disabled={busyId === item.obligationId} onClick={() => void resolve(item)}>Xác nhận đối chiếu</Button><Button size="sm" variant="ghost" onClick={() => setResolution(null)}>Hủy</Button></div>
-            </div>}
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 pb-3">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-base"><Clock className="size-4" /> Hàng đợi theo dõi phản hồi SLA</CardTitle>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Lưu trữ nội bộ chỉ ẩn khỏi hàng đợi North Start, không ghi ngược lên Pancake hay thay đổi trạng thái Lead.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg border bg-muted/40 p-0.5 text-xs" role="group" aria-label="Lọc hàng đợi phản hồi">
+            {([['open', 'Đang mở'], ['closed', 'Đã đóng'], ['all', `Tất cả (${items.length})`]] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${filter === key ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-        ))}
+          <Button size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} /> Làm mới
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2.5">
+        {notice && <p role="status" className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground"><AlertCircle className="size-4 shrink-0" /> {notice}</p>}
+        {!loading && filteredItems.length === 0 && !notice && (
+          <p className="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
+            Không có nghĩa vụ phản hồi nào trong bộ lọc hiện tại.
+          </p>
+        )}
+        {filteredItems.map((item) => {
+          const st = formatState(item.effectiveLifecycleState);
+          const sourceLabel = item.conversationRef.sourceSystem === 'pancake' ? 'Pancake' : item.conversationRef.sourceSystem;
+          return (
+            <div key={item.obligationId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-foreground">Hội thoại {sourceLabel} · {formatShortCode(item.conversationRef.nativeConversationId)}</span>
+                  <StatusChip label={st.label} tone={st.tone} />
+                </div>
+                <div className="mt-1 text-muted-foreground">
+                  {formatDeadline(item.deadlineStatus)} · Hạn phản hồi: {item.dueAt ? new Date(item.dueAt).toLocaleString('vi-VN') : 'Chưa đặt hạn'}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  to={`/inbox?conversationId=${encodeURIComponent(item.conversationRef.nativeConversationId)}`}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                >
+                  Mở hội thoại <ArrowUpRight className="size-3" aria-hidden="true" />
+                </Link>
+                {canOperate && item.lifecycleState !== 'ARCHIVED' && (
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'archive', { reason: 'operator-archive' })}>
+                    Lưu trữ nội bộ
+                  </Button>
+                )}
+                {canOperate && item.lifecycleState === 'ARCHIVED' && (
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busyId === item.obligationId} onClick={() => void mutate(item, 'reopen', { reason: 'operator-reopen' })}>
+                    Mở lại
+                  </Button>
+                )}
+                {canReconcile && item.deadlineStatus === 'RECONCILIATION_REQUIRED' && (
+                  <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busyId === item.obligationId} onClick={() => setResolution({ obligationId: item.obligationId, eventId: '', reason: '', disposition: 'hold_unknown' })}>
+                    Xử lý đối chiếu
+                  </Button>
+                )}
+              </div>
+              {resolution?.obligationId === item.obligationId && (
+                <div className="mt-2 grid w-full gap-2 rounded-lg bg-muted/50 p-3">
+                  <label className="text-xs">Cách xử lý đối chiếu<select className="mt-1 w-full rounded border px-2 py-1" value={resolution.disposition} onChange={event => setResolution({ ...resolution, disposition: event.target.value as typeof resolution.disposition })}><option value="hold_unknown">Giữ chưa xác định</option><option value="recompute_deadline">Tính lại hạn</option><option value="archive_superseded">Lưu trữ đã thay thế</option></select></label>
+                  <label className="text-xs">Mã sự kiện đối chiếu<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.eventId} onChange={event => setResolution({ ...resolution, eventId: event.target.value })} /></label>
+                  <label className="text-xs">Lý do<input className="mt-1 w-full rounded border px-2 py-1" value={resolution.reason} onChange={event => setResolution({ ...resolution, reason: event.target.value })} /></label>
+                  <div className="flex gap-2"><Button size="sm" disabled={busyId === item.obligationId} onClick={() => void resolve(item)}>Xác nhận đối chiếu</Button><Button size="sm" variant="ghost" onClick={() => setResolution(null)}>Hủy</Button></div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </CardContent>
     </Card>
   );

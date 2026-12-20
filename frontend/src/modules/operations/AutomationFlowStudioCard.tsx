@@ -6,14 +6,15 @@ import type { AutomationRunRecord } from '@/api/w4-types';
 
 const FLOW_NODES: ReadonlyArray<{
   readonly kind: string;
+  readonly label: string;
   readonly title: string;
   readonly isAi?: boolean;
 }> = [
-  { kind: 'TRIGGER', title: 'Lead chưa phân công / Công việc quá hạn' },
-  { kind: 'CONDITION', title: 'Đối chiếu ngưỡng quy tắc đã bật (xác định)' },
-  { kind: 'GUARDRAIL', title: 'Kiểm tra Kill-Switch & khử trùng lặp', isAi: true },
-  { kind: 'GOVERNANCE', title: 'Ghi nhận phát hiện kèm nhật ký kiểm toán' },
-  { kind: 'CANONICAL ACTION', title: 'Tạo công việc nội bộ có kiểm soát (không gửi ngoài)' },
+  { kind: 'TRIGGER', label: 'KÍCH HOẠT', title: 'Lead chưa phân công / Công việc quá hạn' },
+  { kind: 'CONDITION', label: 'ĐIỀU KIỆN', title: 'Đối chiếu ngưỡng quy tắc đã bật (tất định)' },
+  { kind: 'GUARDRAIL', label: 'BẢO VỆ', title: 'Kiểm tra công tắc dừng & khử trùng lặp', isAi: true },
+  { kind: 'GOVERNANCE', label: 'KIỂM TOÁN', title: 'Ghi nhận phát hiện kèm nhật ký kiểm toán' },
+  { kind: 'CANONICAL ACTION', label: 'HÀNH ĐỘNG NỘI BỘ', title: 'Tạo công việc nội bộ có kiểm soát (không gửi ngoài)' },
 ];
 
 /**
@@ -117,7 +118,7 @@ export function AutomationFlowStudioCard({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className={`text-[10px] font-semibold tracking-wider uppercase ${node.isAi ? 'text-[#0D9488]' : 'text-muted-foreground'}`}>
-                      {node.kind}
+                      {node.label}
                     </p>
                     {liveMeta && (
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${node.kind === 'GUARDRAIL' && killSwitchActive ? 'bg-rose-100 text-rose-800' : 'bg-muted text-muted-foreground'}`}>

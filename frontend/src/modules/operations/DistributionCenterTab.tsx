@@ -34,6 +34,7 @@ export function DistributionCenterTab() {
   const { session, generation } = useSession();
   const assigneeDirectory = useAssigneeDirectory();
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [subTab, setSubTab] = useState<'queue' | 'policy'>('queue');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [data, setData] = useState<DistributionProposalListResponse | null>(null);
@@ -97,22 +98,38 @@ export function DistributionCenterTab() {
 
   return (
     <div className="space-y-5" data-testid="distribution-center-tab">
-      {/* Governance invariant: I-03 / DIST-POL-04 (proposal-only distribution) */}
-      <div
-        className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-950"
-        data-testid="distribution-policy-notice"
-      >
-        <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-700" />
-        <div>
-          <p className="font-semibold">Nguyên tắc kiểm soát phân bổ (Chỉ tạo đề xuất)</p>
-          <p className="mt-1">
-            Đề xuất phân bổ không tự đổi người chịu trách nhiệm cho tới khi Sales xác nhận. Màn hình này chỉ cung cấp khả năng giám sát công bằng, công suất và hạn hiệu lực.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+        <div className="inline-flex gap-2" role="tablist" aria-label="Phân mục điều phối Lead">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'queue'}
+            onClick={() => setSubTab('queue')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${subTab === 'queue' ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:text-foreground'}`}
+          >
+            Hàng đợi đề xuất ({items.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'policy'}
+            onClick={() => setSubTab('policy')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${subTab === 'policy' ? 'bg-primary text-primary-foreground' : 'bg-muted/50 text-muted-foreground hover:text-foreground'}`}
+          >
+            Cấu hình chính sách phân bổ
+          </button>
         </div>
+        {/* Governance invariant: I-03 / DIST-POL-04 (proposal-only distribution) */}
+        <span className="inline-flex items-center gap-1.5 text-xs text-amber-800" data-testid="distribution-policy-notice">
+          <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
+          Đề xuất phân bổ không tự đổi người chịu trách nhiệm cho tới khi Sales xác nhận.
+        </span>
       </div>
 
-      <DistributionPolicyPanel />
-
+      {subTab === 'policy' ? (
+        <DistributionPolicyPanel />
+      ) : (
+        <>
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="p-4">
@@ -241,6 +258,8 @@ export function DistributionCenterTab() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }

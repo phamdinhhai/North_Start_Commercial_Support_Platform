@@ -315,7 +315,7 @@ export async function listCustomersQuery(
     salesUser,
   );
 
-  return customers.map((customer) => {
+  const enriched = customers.map((customer) => {
     const en = enrichByCustomer.get(customer.id);
     const cfTags = Array.isArray(customer.customFields?.tags)
       ? (customer.customFields.tags as unknown[]).filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map((t) => t.trim())
@@ -332,6 +332,15 @@ export async function listCustomersQuery(
       tags: Object.freeze(mergedTags),
       assigneeName: en?.assignee_name ?? null,
     });
+  });
+  return enriched.sort((a, b) => {
+    const aActive = (a.conversationCount ?? 0) > 0 ? 1 : 0;
+    const bActive = (b.conversationCount ?? 0) > 0 ? 1 : 0;
+    if (bActive !== aActive) return bActive - aActive;
+    if (a.lastInteractionAt && b.lastInteractionAt && a.lastInteractionAt !== b.lastInteractionAt) {
+      return b.lastInteractionAt.localeCompare(a.lastInteractionAt);
+    }
+    return 0;
   });
 }
 

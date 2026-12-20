@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { RefreshCcw, ShieldAlert } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { formatShortCode } from '@/design-system/terminology';
 import { northStart } from '@/providers/north-start';
 import {
   formatVnd,
@@ -124,48 +124,42 @@ export function RepeatEpisodeDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="max-h-[90svh] overflow-auto sm:max-w-lg" data-testid="repeat-episode-dialog">
+      <DialogContent className="max-h-[90svh] overflow-auto sm:max-w-xl" data-testid="repeat-episode-dialog">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RefreshCcw className="size-4 text-primary" /> Tạo cơ hội tái mua / gia hạn
           </DialogTitle>
           <DialogDescription>
-            Khách hàng 360: <strong>{customer.displayName}</strong> ({customerId})
+            Khách hàng 360: <strong>{customer.displayName}</strong> <span className="font-mono text-xs">{formatShortCode(customerId)}</span>
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-start gap-2 rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-950" data-testid="repeat-episode-invariant-notice">
-          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-teal-700" />
-          <div className="space-y-1">
-            <div className="flex flex-wrap gap-1.5">
-              <Badge variant="secondary">I-01 Customer ≠ Lead</Badge>
-              <Badge variant="outline">I-06 No Auto-Merge</Badge>
-              <Badge variant="outline">I-07 Stable Lead ID</Badge>
-            </div>
-            <p className="leading-5">
-              Thao tác này tạo một <strong>Lead &amp; Deal hoàn toàn mới</strong> liên kết có bằng chứng kiểm toán tới Khách hàng 360 — KHÔNG ghi đè lịch sử mua cũ và KHÔNG tự động gộp hồ sơ.
-            </p>
-          </div>
+        {/* Canonical safeguards: I-01 Customer ≠ Lead, I-06 No Auto-Merge, I-07 Stable Lead ID */}
+        <div className="flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-950" data-testid="repeat-episode-invariant-notice">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-teal-700" aria-hidden="true" />
+          <p className="leading-5">
+            Thao tác này tạo một <strong>Lead &amp; Cơ hội hoàn toàn mới</strong> liên kết có kiểm toán tới Khách hàng 360 — không ghi đè lịch sử mua cũ và không tự động gộp hồ sơ.
+          </p>
         </div>
 
         <form className="space-y-3" onSubmit={event => void submit(event)}>
           <ErrorNotice message={error} />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="repeat-episode-kind">Loại cơ hội *</Label>
               <select
                 id="repeat-episode-kind"
                 value={episodeKind}
                 onChange={e => setEpisodeKind(e.target.value as 'repeat_purchase' | 'renewal')}
-                className="h-10 rounded-md border bg-background px-3 text-sm"
+                className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
               >
-                <option value="repeat_purchase">Tái mua / Đăng ký khóa mới (Repeat Purchase)</option>
-                <option value="renewal">Gia hạn / Lên lộ trình tiếp theo (Renewal)</option>
+                <option value="repeat_purchase">Tái mua / Đăng ký mới</option>
+                <option value="renewal">Gia hạn / Lộ trình tiếp theo</option>
               </select>
             </div>
 
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="repeat-episode-value">Giá trị dự kiến (VND)</Label>
               <Input
                 id="repeat-episode-value"
@@ -175,18 +169,22 @@ export function RepeatEpisodeDialog({
                 value={expectedValueMinor}
                 onChange={e => setExpectedValueMinor(e.target.value)}
                 placeholder="15000000"
+                className="w-full min-w-0"
               />
+              {expectedValueMinor.trim() !== '' && Number.isFinite(Number(expectedValueMinor)) && Number(expectedValueMinor) >= 0 && (
+                <p className="text-[11px] font-medium text-teal-800">{formatVnd(Number(expectedValueMinor))}</p>
+              )}
             </div>
           </div>
 
           {catalogItems.length > 0 && (
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="repeat-episode-product">Sản phẩm / Khóa học (tùy chọn)</Label>
               <select
                 id="repeat-episode-product"
                 value={productId}
                 onChange={e => handleProductChange(e.target.value)}
-                className="h-10 rounded-md border bg-background px-3 text-sm"
+                className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
               >
                 <option value="">Chọn từ danh mục…</option>
                 {catalogItems.map(item => (

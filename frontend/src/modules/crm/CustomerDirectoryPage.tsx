@@ -19,6 +19,7 @@ import { OrganizationIdentityPanel } from './OrganizationIdentityPanel';
 import { PosOrdersContextPanel } from './PosOrdersContextPanel';
 import { RepeatEpisodeDialog } from './RepeatEpisodeDialog';
 import { CopyableContactChip } from './CopyableContactChip';
+import { SearchableLeadPicker } from '@/design-system/EntityPicker';
 import { Customer360RecordWorkspace } from './Customer360RecordWorkspace';
 import { canManageW1Commerce } from '../revenue/w1-commerce-contract';
 
@@ -420,7 +421,7 @@ export function CustomerDirectoryPage() {
 
       {linkDialog && canManageLinks && (
         <Dialog open onOpenChange={open => { if (!open && !busy) setLinkDialog(null); }}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="max-h-[90svh] overflow-auto sm:max-w-lg" data-testid="link-lead-dialog">
             <DialogHeader>
               <DialogTitle>{linkDialog.mode === 'link' ? 'Liên kết Lead thủ công' : 'Gỡ liên kết Lead'}</DialogTitle>
               <DialogDescription>
@@ -430,18 +431,9 @@ export function CustomerDirectoryPage() {
             <form className="space-y-3" onSubmit={event => void submitLinkAction(event)}>
               <ErrorNotice message={error} />
               {linkDialog.mode === 'link' ? (
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label htmlFor="link-lead-select">Chọn Lead cần liên kết *</Label>
-                  {leads.data?.items?.length ? (
-                    <select id="link-lead-select" required value={targetLeadId} onChange={e => setTargetLeadId(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
-                      <option value="">Chọn hồ sơ Lead…</option>
-                      {leads.data.items.map(l => (
-                        <option key={l.leadId} value={l.leadId}>{l.displayName} ({formatShortCode(l.leadId)})</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Input id="link-lead-select" required value={targetLeadId} onChange={e => setTargetLeadId(e.target.value)} placeholder="Nhập mã Lead…" />
-                  )}
+                  <SearchableLeadPicker id="link-lead-select" value={targetLeadId} onChange={setTargetLeadId} testId="link-lead-picker" />
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
