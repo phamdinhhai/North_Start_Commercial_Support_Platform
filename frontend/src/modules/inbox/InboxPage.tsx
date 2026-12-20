@@ -13,6 +13,7 @@ const emptyEvidence = 'Chưa có bằng chứng nguồn trên trang này. Chưa 
 export function InboxPage() {
   const { generation, session } = useSession();
   const [mode, setMode] = useState<'evidence' | 'native' | 'attention'>('native');
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [leads, setLeads] = useState<AccessibleLead[]>([]);
   const [leadId, setLeadId] = useState('');
   const [evidence, setEvidence] = useState<SourceEvidence[]>([]);
@@ -59,7 +60,7 @@ export function InboxPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="inbox-page">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+      <div className={`${mobileThreadOpen && mode === 'native' ? 'hidden lg:flex' : 'flex'} shrink-0 flex-wrap items-center justify-between gap-2.5`}>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em] text-[#18273A]">Hộp thư đa kênh</h1>
           <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-card p-0.5 shadow-2xs">
@@ -87,7 +88,7 @@ export function InboxPage() {
             </CardContent>
           </Card>
         ) : (
-          <NativeConversationPanel />
+          <NativeConversationPanel onMobileThreadOpenChange={setMobileThreadOpen} />
         )
       ) : mode === 'attention' ? (
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">

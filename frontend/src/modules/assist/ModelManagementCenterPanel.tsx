@@ -60,6 +60,8 @@ export function ModelManagementCenterPanel({
   readonly perRequestBudgetUsd?: number;
 }) {
   const [view, setView] = useState<ModelManagementView | null>(null);
+  const [loadingView, setLoadingView] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [provider, setProvider] = useState('openai_compatible');
@@ -83,7 +85,15 @@ export function ModelManagementCenterPanel({
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
-    refreshModels(controller.signal).catch(() => { if (alive) setView(null); });
+    setLoadingView(true);
+    setLoadError('');
+    refreshModels(controller.signal)
+      .catch((err: unknown) => {
+        if (!alive || (err as { name?: string })?.name === 'AbortError') return;
+        setView(null);
+        setLoadError(err instanceof Error ? err.message : 'Không thể tải cấu hình quản trị model.');
+      })
+      .finally(() => { if (alive) setLoadingView(false); });
     return () => { alive = false; controller.abort(); };
   }, [revision]);
 
@@ -205,7 +215,18 @@ export function ModelManagementCenterPanel({
     }
   }
 
-  if (!view) return null;
+  if (!view) {
+    return (
+      <Card data-testid="ai-model-management-center">
+        <CardContent className="py-5 text-xs text-muted-foreground">
+          {loadingView ? 'Đang tải Trung tâm Quản trị Model…' : (loadError || 'Không thể tải danh sách kết nối Model.')}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const connNameById = new Map(view.connections.map((c) => [c.connectionId, c.displayName]));
+  const taskLabelByKey = new Map<string, string>(COMMERCIAL_TASKS.map((t) => [t.key, t.label]));
 
   const qualifiedOptions = view.connections
     .filter((c) => c.status !== 'disabled')
@@ -315,7 +336,17 @@ export function ModelManagementCenterPanel({
           </div>
           {Object.keys(view.assignments).length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {Object.entries(view.assignments).map(([task, target]) => <Badge key={task} variant="secondary" className="font-mono text-[10px]">{task} → {target}</Badge>)}
+              {Object.entries(view.assignments).map(([task, target]) => {
+                const idx = target.indexOf(':');
+                const targetLabel = idx > 0
+                  ? `${connNameById.get(target.slice(0, idx)) ?? target.slice(0, idx)} / ${target.slice(idx + 1)}`
+                  : target;
+                return (
+                  <Badge key={task} variant="secondary" title={`${task} → ${target}`} className="text-[10px]">
+                    {taskLabelByKey.get(task) ?? task} → {targetLabel}
+                  </Badge>
+                );
+              })}
             </div>
           )}
         </form>

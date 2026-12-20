@@ -49,19 +49,27 @@ export interface ResourceExplorerStepProps {
   readonly initialPrincipalLabel?: string;
   readonly initialLifecycleState?: string;
   readonly initialResources?: readonly SelectableExternalResource[] | null;
+  readonly targetResourceId?: string | null;
   readonly onCompleted: (outcome: ExplorerActivationOutcome) => void;
   readonly onCancel: () => void;
 }
 
 export function ResourceExplorerStep({
   connectorId, providerFamily, platformName, parentAccountId, grantId,
-  initialPrincipalLabel, initialLifecycleState, initialResources = null, onCompleted, onCancel,
+  initialPrincipalLabel, initialLifecycleState, initialResources = null, targetResourceId = null, onCompleted, onCancel,
 }: ResourceExplorerStepProps) {
   const datasetOptions = useMemo(() => resolveDatasetsForConnector(connectorId, providerFamily), [connectorId, providerFamily]);
   const [principalLabel, setPrincipalLabel] = useState(initialPrincipalLabel || platformName);
   const [lifecycleState, setLifecycleState] = useState(initialLifecycleState || 'RESOURCE_SELECTION_REQUIRED');
   const [resources, setResources] = useState<readonly SelectableExternalResource[]>(() => initialResources ?? []);
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>(() => defaultSelectedIds(initialResources ?? []));
+  const pickInitialIds = useCallback((list: readonly SelectableExternalResource[]) => {
+    if (targetResourceId) {
+      const hit = list.find((r) => r.resourceId === targetResourceId || `act_${r.resourceId}` === targetResourceId);
+      if (hit && hit.isQueryable !== false) return [hit.resourceId];
+    }
+    return defaultSelectedIds(list);
+  }, [targetResourceId]);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>(() => pickInitialIds(initialResources ?? []));
   const [selectedDatasets, setSelectedDatasets] = useState<readonly string[]>(() => defaultSelectedDatasetIds(datasetOptions));
   const [historyMode, setHistoryMode] = useState<EpxHistoryMode>('preset_30d');
   const [syncWindowDays, setSyncWindowDays] = useState<number>(30);
@@ -92,7 +100,7 @@ export function ResourceExplorerStep({
       if (res.principalLabel) setPrincipalLabel(res.principalLabel);
       if (res.lifecycleState || res.discoveryState) setLifecycleState(res.lifecycleState ?? res.discoveryState ?? 'RESOURCE_SELECTION_REQUIRED');
       setResources(normalized);
-      setSelectedIds(defaultSelectedIds(normalized));
+      setSelectedIds(pickInitialIds(normalized));
     } catch (cause) {
       if (!mountedRef.current || ticket !== northStart.generation) return;
       const detail = extractErrorMessage(cause, 'Không tải được danh sách nguồn dữ liệu.');

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CreateBase, required } from 'ra-core';
 import { AlertTriangle, CheckCircle2, ExternalLink, FileSpreadsheet, GraduationCap, UserPlus } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { SimpleForm, FormToolbar } from '@/components/admin/simple-form';
 import { TextInput } from '@/components/admin/text-input';
 import { SaveButton } from '@/components/admin/form';
@@ -16,6 +16,7 @@ import { EmptyState, ErrorNotice, PageTitle, useRemote } from '@/app/shared';
 import { formatDefaultFieldLabel } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 import {
+  formatVnd,
   isCustomFieldRequiredAtIntake,
   resolveProfileCustomFields,
   type CrmCustomFieldDefinition,
@@ -161,7 +162,9 @@ function RealLeadIntakeForm() {
     return fields.filter(f => !f.deprecated);
   }, [profile.data]);
 
-  const [mode, setMode] = useState<'manual' | 'csv'>('manual');
+  const [searchParams] = useSearchParams();
+  const initialMode = canManage && searchParams.get('tab') === 'csv' ? 'csv' : 'manual';
+  const [mode, setMode] = useState<'manual' | 'csv'>(initialMode);
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -377,6 +380,11 @@ function RealLeadIntakeForm() {
                       onChange={e => setExpectedValueMinor(e.target.value)}
                       placeholder="VD: 12000000"
                     />
+                    {expectedValueMinor.trim() !== '' && Number.isFinite(Number(expectedValueMinor)) && Number(expectedValueMinor) >= 0 && (
+                      <p className="text-xs font-medium text-teal-800" data-testid="intake-expected-value-preview">
+                        Hiển thị: {formatVnd(Number(expectedValueMinor))}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">Giá trị dự kiến không phải doanh thu đã xác minh (Chưa xác nhận).</p>
                   </div>
                 )}

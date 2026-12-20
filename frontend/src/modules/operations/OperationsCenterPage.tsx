@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Clock, ShieldCheck, SlidersHorizontal, Workflow } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { EmptyState, PageTitle } from '@/app/shared';
-import { DisclosureSection } from '@/design-system/components';
+import { EmptyState } from '@/app/shared';
+import { DisclosureSection, PageHeader } from '@/design-system/components';
 import { NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import { DistributionCenterTab } from './DistributionCenterTab';
 import { AttentionSlaTab } from './AttentionSlaTab';
@@ -15,9 +15,10 @@ export function OperationsCenterPage() {
   const [tab, setTab] = useState<'distribution' | 'attention' | 'automation'>('distribution');
 
   return (
-    <div data-testid="operations-center-page">
-      <PageTitle
+    <div className="space-y-4" data-testid="operations-center-page">
+      <PageHeader
         title="Điều hành & SLA"
+        description="Phân bổ hồ sơ, theo dõi giờ làm việc SLA và quản trị quy tắc tự động hóa nội bộ có kiểm soát."
       />
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">

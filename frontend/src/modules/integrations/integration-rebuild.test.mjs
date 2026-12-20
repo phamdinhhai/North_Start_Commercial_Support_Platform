@@ -17,6 +17,7 @@ import {
   resolveConnectionDataOrigin,
   resolveConnectionDisplayName,
 } from './integration-overview-helpers.ts';
+import { buildProviderPortfolioGroupsFromInventory } from './provider-portfolio-model.ts';
 import { runBatchedActivationAndSync } from './resource-batching.ts';
 
 const here = import.meta.dirname;
@@ -167,8 +168,126 @@ test('Part A.3: Overview separates Live vs Synthetic, displays logical names & t
     'CapabilityDataPlanPicker.tsx', 'ConnectionBackfillBar.tsx', 'ConnectionsOverviewList.tsx',
     'ResourceDetailTabs.tsx', 'integration-overview-helpers.ts', 'ConnectionJobsPanel.tsx',
     'EpxConnectionWorkspace.tsx', 'IntegrationsPage.tsx', 'AdaptiveRepairAndCsvPanel.tsx',
+    'ProviderResourcePortfolio.tsx', 'provider-portfolio-model.ts',
   ]) {
     const lines = read(file).split(/\r?\n/).length;
     assert.ok(lines < 500, `${file} must stay < 500 lines (got ${lines})`);
   }
+});
+
+test('WS-2: >50-resource onboarding batching (60 eligible of 75) & canonical inventory union with native names and multi-route dedupe', async () => {
+  // 1. 75 resources (60 eligible + 15 ineligible) -> 2 batched activations (50 + 10)
+  const raw75 = [
+    ...Array.from({ length: 60 }, (_, i) => ({
+      resourceId: `ttm_page_${i + 1}`,
+      displayName: `Trang Kinh Doanh ${i + 1}`,
+      nativeChannel: 'tiktok',
+      isQueryable: true,
+    })),
+    ...Array.from({ length: 15 }, (_, i) => ({
+      resourceId: `fb_off_${i + 1}`,
+      displayName: `Fanpage Chua Kich Hoat ${i + 1}`,
+      nativeChannel: 'facebook',
+      isQueryable: false,
+      unavailableReason: 'Chưa kích hoạt trên Pancake',
+    })),
+  ];
+  const normalized = raw75.map(normalizeRawResource);
+  const summary = summarizeResourceEligibility(normalized, 'trang');
+  assert.equal(summary.total, 75);
+  assert.equal(summary.eligibleCount, 60);
+  assert.equal(summary.unavailableCount, 15);
+
+  const batchCalls = [];
+  const progressEvents = [];
+  const eligibleItems = normalized
+    .filter((r) => r.isQueryable)
+    .map((r) => ({ resourceId: r.resourceId, resourceName: r.displayName, selectedDatasets: ['conversations', 'customers'], syncWindowDays: 30 }));
+  const outcome = await runBatchedActivationAndSync({
+    request: async (reqPath, init) => {
+      const body = JSON.parse(init.body);
+      batchCalls.push({ path: reqPath, count: (body.resources ?? body.connectionIds ?? []).length });
+      if (reqPath.endsWith('/bindings')) {
+        return {
+          parentAccountId: 'acc-75',
+          connectorId: 'pancake-page-token-api',
+          activated: body.resources.map((r) => ({ resourceId: r.resourceId, displayName: r.resourceName, connectionId: `conn-${r.resourceId}` })),
+          failed: [],
+        };
+      }
+      return {
+        triggered: body.connectionIds.map((cid) => ({ connectionId: cid, resourceId: cid.replace('conn-', ''), syncJobId: `job-${cid}`, state: 'COMPLETED' })),
+        failed: [],
+      };
+    },
+    extractCode: () => null,
+    extractMessage: (_e, fb) => fb,
+    connectorId: 'pancake-page-token-api',
+    parentAccountId: 'acc-75',
+    grantId: null,
+    items: eligibleItems,
+    syncWindowDays: 30,
+    historyMode: 'preset_30d',
+    selectedDatasets: ['conversations', 'customers'],
+    isActive: () => true,
+    onProgress: (p) => progressEvents.push(p),
+  });
+  assert.ok(outcome);
+  assert.equal(outcome.activated.length, 60);
+  assert.equal(outcome.syncTriggered.length, 60);
+  const bindBatches = batchCalls.filter((c) => c.path.endsWith('/bindings')).map((c) => c.count);
+  assert.deepEqual(bindBatches, [50, 10]);
+  assert.ok(progressEvents.length >= 2);
+
+  // 2. Authoritative native pageName fallback in resolveConnectionDisplayName
+  assert.equal(
+    resolveConnectionDisplayName({ provider: 'pancake', pageId: 'ttm_-000QI_XpG1_EacQm4Z69rgQ6dRt4Q2_-xkH', pageName: 'Học tiếng Nhật cùng cô Yoko' }),
+    'Học tiếng Nhật cùng cô Yoko',
+  );
+
+  // 3. Canonical portfolio inventory projection preserves 10-stage counts & deduplicates multi-route resources
+  const groups = buildProviderPortfolioGroupsFromInventory({
+    workspaceId: 'ws-test',
+    generatedAt: '2026-12-20T00:00:00Z',
+    completeness: 'UNKNOWN',
+    providers: [
+      {
+        providerFamily: 'pancake',
+        counts: { discovered: 29, eligible: 4, ineligible: 25, unselected: 1, connected: 3, paused: 0, revoked: 0, synced: 2, partial: 1, reconciled: 1, qualified: 1 },
+        activeWebhooks: 1,
+        pausedWebhooks: 0,
+        hasRestRoute: true,
+        hasMcpRoute: true,
+        hasActiveAutoSync: false,
+        unavailableByChannel: [{ channel: 'Facebook Messenger', count: 24 }, { channel: 'Zalo cá nhân', count: 1 }],
+        resources: [
+          {
+            canonicalResourceKey: 'pancake:ttm_1',
+            providerFamily: 'pancake',
+            resourceId: 'ttm_1',
+            displayName: 'Học tiếng Nhật cùng cô Yoko',
+            nameResolved: true,
+            nativeChannel: 'TikTok Business Messaging',
+            avatarUrl: null,
+            primaryConnectionId: 'conn-1',
+            isQueryable: true,
+            unavailableReason: null,
+            stage: 'qualified',
+            routes: [
+              { connectionId: 'conn-1', connectorId: 'pancake-page-token-api', route: 'pancake-page-api', routeFamily: 'rest', status: 'active', credentialVersion: 1, credentialState: 'active', credentialExpiresAt: null, webhookStatus: 'active', lastSyncState: 'COMPLETED', lastSyncAt: null, scheduleEnabled: true, schedulePaused: true },
+              { connectionId: 'conn-1-mcp', connectorId: 'pancake-remote-mcp', route: 'pancake-remote-mcp', routeFamily: 'mcp', status: 'active', credentialVersion: 1, credentialState: 'active', credentialExpiresAt: null, webhookStatus: null, lastSyncState: 'COMPLETED', lastSyncAt: null, scheduleEnabled: false, schedulePaused: false },
+            ],
+            typedCounts: { receipts: 17440, quarantined: 0, conversations: 800, adRecords: null },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].discovered, 29);
+  assert.equal(groups[0].ineligible, 25);
+  assert.equal(groups[0].unselected, 1);
+  assert.equal(groups[0].connected, 3);
+  assert.equal(groups[0].resources[0].name, 'Học tiếng Nhật cùng cô Yoko');
+  assert.deepEqual(groups[0].resources[0].routeBadges, ['REST', 'MCP', 'Webhook']);
 });

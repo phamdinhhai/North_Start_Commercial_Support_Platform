@@ -285,22 +285,33 @@ export function RevenueIntelligencePage() {
               <p className="text-xs text-muted-foreground">Chưa đủ dữ liệu phễu chuyển đổi (trạng thái: UNKNOWN).</p>
             ) : (
               <ul className="space-y-2.5 text-xs">
-                {funnelStages.map(stage => (
-                  <li key={stage.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-                    <div>
-                      <p className="font-semibold">{stage.label}</p>
-                      {stage.note && (
-                        <p className="mt-0.5 text-muted-foreground">{stage.note}</p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary" className="tabular-nums">{stage.count}</Badge>
-                      {typeof stage.ratePct === 'number' && (
-                        <Badge variant="outline" className="tabular-nums">{stage.ratePct}%</Badge>
-                      )}
-                    </div>
-                  </li>
-                ))}
+                {(() => {
+                  const maxCount = Math.max(1, ...funnelStages.map(s => s.count));
+                  return funnelStages.map(stage => {
+                    const widthPct = stage.count > 0 ? Math.max(4, Math.round((stage.count / maxCount) * 100)) : 0;
+                    return (
+                      <li key={stage.key} className="space-y-2 rounded-lg border p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="font-semibold">{stage.label}</p>
+                            {stage.note && (
+                              <p className="mt-0.5 text-muted-foreground">{stage.note}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary" className="tabular-nums">{stage.count}</Badge>
+                            {typeof stage.ratePct === 'number' && (
+                              <Badge variant="outline" className="tabular-nums">{stage.ratePct}%</Badge>
+                            )}
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                          <div className="h-full rounded-full bg-[#2457D6] transition-all" style={{ width: `${widthPct}%` }} />
+                        </div>
+                      </li>
+                    );
+                  });
+                })()}
               </ul>
             )}
           </CardContent>

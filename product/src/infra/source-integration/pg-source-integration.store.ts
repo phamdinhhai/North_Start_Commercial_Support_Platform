@@ -19,6 +19,7 @@ import {
   buildConversationMessageFromRow, mergeConversationMetadataFromRow, resolveMessageTimeFields,
   upsertCanonicalConversationMessage, type GroupedConversationRow,
 } from './pg-source-integration.helpers';
+import { rebuildConversationHeads, type ConversationHeadRebuildResult } from './pg-conversation-head.helper';
 import { PostgresService, type SqlExecutor } from '../postgres/postgres.service';
 import { toEnvelope, type EnvelopeDbRow } from '../postgres/repositories/pilot-persistence.types';
 import type { SourceReceiptIntakeObserver } from '../attention/attention-receipt-intake-observer';
@@ -140,14 +141,60 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     });
   }
   async listConnections(workspaceId:string) {
-    const rows=await this.db.query<ConnectionRow & {receipt_count:number;quarantine_count:number;last_receipt_at:Date|string|null}>(`
+    const rows=await this.db.query<ConnectionRow & {receipt_count:number;quarantine_count:number;last_receipt_at:Date|string|null;resolved_page_name:string|null;resolved_page_platform:string|null;resolved_page_avatar_url:string|null}>(`
       WITH page AS MATERIALIZED (SELECT * FROM source_connection WHERE workspace_id=$1 ORDER BY created_at,id LIMIT 100)
-      SELECT c.*,r.* FROM page c CROSS JOIN LATERAL (
-        SELECT count(*) FILTER(WHERE COALESCE(message_id,'') NOT LIKE 'conv-meta:%')::int AS receipt_count,count(*) FILTER(WHERE quarantine_reason IS NOT NULL)::int AS quarantine_count,
-          max(created_at) AS last_receipt_at FROM source_receipt WHERE workspace_id=c.workspace_id AND connection_id=c.id
-      ) r ORDER BY c.created_at,c.id`,[workspaceId]);
-    return rows.rows.map(r=>({...connection(r),delivery:{receiptCount:r.receipt_count,quarantineCount:r.quarantine_count,
-      lastReceiptAt:r.last_receipt_at===null?null:new Date(r.last_receipt_at).toISOString()}}));
+      SELECT c.*, r.*,
+        COALESCE(
+          NULLIF(BTRIM(c.page_name), ''),
+          meta.display_name,
+          aem.entity_name
+        ) AS resolved_page_name,
+        COALESCE(
+          NULLIF(BTRIM(c.page_platform), ''),
+          meta.platform
+        ) AS resolved_page_platform,
+        COALESCE(
+          NULLIF(BTRIM(c.page_avatar_url), ''),
+          meta.avatar_url
+        ) AS resolved_page_avatar_url
+      FROM page c
+      CROSS JOIN LATERAL (
+        SELECT count(*) FILTER(WHERE COALESCE(message_id,'') NOT LIKE 'conv-meta:%')::int AS receipt_count,
+               count(*) FILTER(WHERE quarantine_reason IS NOT NULL)::int AS quarantine_count,
+               max(created_at) AS last_receipt_at
+          FROM source_receipt WHERE workspace_id=c.workspace_id AND connection_id=c.id
+      ) r
+      LEFT JOIN LATERAL (
+        SELECT NULLIF(BTRIM(COALESCE(idr.display_name, irb.display_name, '')), '') AS display_name,
+               NULLIF(BTRIM(COALESCE(idr.metadata_json->>'platform', idr.metadata_json->>'channel', '')), '') AS platform,
+               NULLIF(BTRIM(COALESCE(idr.metadata_json->>'avatarUrl', '')), '') AS avatar_url
+          FROM integration_resource_binding irb
+          LEFT JOIN integration_discovered_resource idr
+            ON idr.workspace_id=irb.workspace_id AND idr.parent_account_id=irb.parent_account_id AND idr.resource_id=irb.resource_id
+         WHERE irb.workspace_id=c.workspace_id AND irb.source_connection_id=c.id
+         ORDER BY irb.created_at DESC LIMIT 1
+      ) meta ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT NULLIF(BTRIM(entity_name), '') AS entity_name
+          FROM ads_entity_metadata
+         WHERE workspace_id=c.workspace_id AND entity_level='account'
+           AND (entity_id=c.page_id OR entity_id=regexp_replace(c.page_id, '^act_', ''))
+         ORDER BY updated_at DESC LIMIT 1
+      ) aem ON TRUE
+      ORDER BY c.created_at,c.id`,[workspaceId]);
+    return rows.rows.map(r=>({
+      ...connection({
+        ...r,
+        page_name: r.resolved_page_name ?? r.page_name,
+        page_platform: r.resolved_page_platform ?? r.page_platform,
+        page_avatar_url: r.resolved_page_avatar_url ?? r.page_avatar_url,
+      }),
+      delivery:{receiptCount:r.receipt_count,quarantineCount:r.quarantine_count,
+        lastReceiptAt:r.last_receipt_at===null?null:new Date(r.last_receipt_at).toISOString()},
+    }));
+  }
+  async rebuildConversationHeads(workspaceId?: string): Promise<ConversationHeadRebuildResult> {
+    return rebuildConversationHeads(this.db, workspaceId);
   }
   async intake(ctx:AuthContext,connectionId:string,o:SourceObservation,options:{claimResponsibility:boolean;retainWithoutLead?:boolean}={claimResponsibility:false}):Promise<SourceReceipt> {
     return this.db.withTransaction(async tx=>{
@@ -440,23 +487,39 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       ? 'TRUE'
       : `(${staffLeadlessClauseRanked} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl1.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`;
     const args:any[]=[workspaceId,actorRole,actorId],where=['r.workspace_id=$1','r.conversation_id IS NOT NULL',rbacPredicateKeys];
+    const headWhere:string[]=['h.workspace_id=$1'];
     const receiptTable = scopedConnectors ? 'scoped_receipts' : 'source_receipt';
-    if (scopedConnectors) args.push(scopedConnectors);
-    const receiptScope = scopedConnectors ? scopedPancakeReceipts(args.length) : '';
-    if(options.conversationId){args.push(options.conversationId);where.push(`r.conversation_id=$${args.length}`);}
-    if(options.pageId){args.push(options.pageId);where.push(`r.page_id=$${args.length}`);}
-    if(options.connectionId){args.push(options.connectionId);where.push(`r.connection_id=$${args.length}::uuid`);}
-    if(nativeSystem){args.push(nativeSystem);where.push(`r.native_system=$${args.length}`);}
+    let connectorParamIdx = 0;
+    if (scopedConnectors) { args.push(scopedConnectors); connectorParamIdx = args.length; }
+    const receiptScope = scopedConnectors ? scopedPancakeReceipts(connectorParamIdx) : '';
+    if(options.conversationId){args.push(options.conversationId);where.push(`r.conversation_id=$${args.length}`);headWhere.push(`h.conversation_id=$${args.length}`);}
+    if(options.pageId){args.push(options.pageId);where.push(`r.page_id=$${args.length}`);headWhere.push(`h.page_id=$${args.length}`);}
+    if(options.connectionId){args.push(options.connectionId);where.push(`r.connection_id=$${args.length}::uuid`);headWhere.push(`h.connection_id=$${args.length}::uuid`);}
+    if(nativeSystem){args.push(nativeSystem);where.push(`r.native_system=$${args.length}`);headWhere.push(`h.native_system=$${args.length}`);}
     const baseWhere=where.join(' AND ');
-    // AG-07 / B.3: Latest eligible source activity DESC + newest messages window chronologically ASC!
+    // AG-07 / B.3 / W10-03: O(log C + limit) read-model head scan for privileged roles; exact receipt RBAC for sales/viewer.
     const cursorWhere=position?`AND (k.sort_time,k.sort_id)<($${args.length+1}::timestamptz,$${args.length+2}::uuid)`:'';
+    const headSortTimeCol = scopedConnectors ? 'h.live_last_activity_at' : 'h.last_activity_at';
+    const headSortIdCol = scopedConnectors ? 'h.live_last_receipt_id' : 'h.last_receipt_id';
+    const headCursorWhere=position?`AND (${headSortTimeCol},${headSortIdCol})<($${args.length+1}::timestamptz,$${args.length+2}::uuid)`:'';
     if(position)args.push(position.time,position.id);
     const conversationLimitParam=args.length+1;args.push(limit+1);
     const messageHistoryLimit=100;
     const messageLimitParam=args.length+1;args.push(messageHistoryLimit+1);
     const historicalLifecycleScope = scopedConnectors ? '' : " AND c.status='active'";
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
-    const rows=await this.db.query<any>(`WITH ${receiptScope}keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} ${rbacJoinsKeys} WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam}), ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${effectiveTimeSql} AS effective_time,(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,COALESCE(c.page_name,rb.display_name) AS resolved_page_name,COALESCE(c.page_platform,rb.metadata_json->>'platform') AS resolved_page_platform,COALESCE(c.page_avatar_url,rb.metadata_json->>'avatarUrl') AS resolved_page_avatar_url,crm_l.customer_id AS resolved_crm_customer_id,e.raw_payload->'original' AS raw_original,ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id JOIN source_connection c ON c.workspace_id=k.workspace_id AND c.id=k.connection_id LEFT JOIN LATERAL (SELECT irb.display_name,idr.metadata_json FROM integration_resource_binding irb LEFT JOIN integration_discovered_resource idr ON idr.workspace_id=irb.workspace_id AND idr.parent_account_id=irb.parent_account_id AND idr.resource_id=irb.resource_id WHERE irb.workspace_id=c.workspace_id AND irb.source_connection_id=c.id ORDER BY irb.created_at DESC LIMIT 1) rb ON TRUE LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN LATERAL (SELECT CASE WHEN cll.action='link' THEN cll.customer_id::text ELSE NULL END AS customer_id FROM crm_customer_lead_link cll WHERE cll.workspace_id=r.workspace_id AND cll.lead_id=COALESCE(sl1.effective_lead_id,r.lead_id) ORDER BY cll.recorded_at DESC,cll.id DESC LIMIT 1) crm_l ON TRUE LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ${rbacPredicateRanked} ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time ASC,created_at ASC,id ASC`,args);
+    const selectedCte = isPrivilegedRole
+      ? scopedConnectors
+        ? `selected AS (SELECT DISTINCT ON (${headSortTimeCol},${headSortIdCol},h.connection_id,h.page_id,h.conversation_id) h.workspace_id,h.connection_id,NULLIF(h.native_system,'') AS native_system,NULLIF(h.page_id,'') AS page_id,h.conversation_id,${headSortTimeCol} AS sort_time,${headSortIdCol} AS sort_id FROM conversation_head_projection h JOIN source_connection c ON c.workspace_id=h.workspace_id AND c.id=h.connection_id ${retainedPancakeInboxBinding(connectorParamIdx)} WHERE ${headWhere.join(' AND ')} AND ($2::text IN ('admin','manager') AND $3::text IS NOT NULL) AND ${retainedPancakeInboxConnection} AND h.native_system='pancake' AND h.page_id=c.page_id AND h.live_last_activity_at IS NOT NULL AND h.live_connectors && $${connectorParamIdx}::text[] ${headCursorWhere} ORDER BY ${headSortTimeCol} DESC,${headSortIdCol} DESC,h.connection_id,h.page_id,h.conversation_id LIMIT $${conversationLimitParam})`
+        : `selected AS (SELECT h.workspace_id,h.connection_id,NULLIF(h.native_system,'') AS native_system,NULLIF(h.page_id,'') AS page_id,h.conversation_id,${headSortTimeCol} AS sort_time,${headSortIdCol} AS sort_id FROM conversation_head_projection h JOIN source_connection c ON c.workspace_id=h.workspace_id AND c.id=h.connection_id AND c.status='active' WHERE ${headWhere.join(' AND ')} AND ($2::text IN ('admin','manager') AND $3::text IS NOT NULL) ${headCursorWhere} ORDER BY ${headSortTimeCol} DESC,${headSortIdCol} DESC LIMIT $${conversationLimitParam})`
+      : `keys AS (SELECT r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,max(${effectiveTimeSql}) sort_time,max(r.id::text)::uuid sort_id FROM ${receiptTable} r JOIN source_connection c ON c.workspace_id=r.workspace_id AND c.id=r.connection_id${historicalLifecycleScope} ${rbacJoinsKeys} WHERE ${baseWhere} GROUP BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id), selected AS (SELECT * FROM keys k WHERE TRUE ${cursorWhere} ORDER BY k.sort_time DESC,k.sort_id DESC LIMIT $${conversationLimitParam})`;
+    const rankedJoin = isPrivilegedRole
+      ? `CROSS JOIN LATERAL (SELECT r.*, ${effectiveTimeSql} AS effective_time, ROW_NUMBER() OVER (ORDER BY ${effectiveTimeSql} DESC, r.created_at DESC, r.id DESC) AS message_rank FROM ${receiptTable} r WHERE r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.conversation_id=k.conversation_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id ORDER BY ${effectiveTimeSql} DESC, r.created_at DESC, r.id DESC LIMIT $${messageLimitParam}) r`
+      : `JOIN ${receiptTable} r ON r.workspace_id=k.workspace_id AND r.connection_id=k.connection_id AND r.native_system IS NOT DISTINCT FROM k.native_system AND r.page_id IS NOT DISTINCT FROM k.page_id AND r.conversation_id=k.conversation_id`;
+    const rankedSelectRank = isPrivilegedRole
+      ? `r.effective_time, r.message_rank`
+      : `${effectiveTimeSql} AS effective_time, ROW_NUMBER() OVER (PARTITION BY r.workspace_id,r.connection_id,r.native_system,r.page_id,r.conversation_id ORDER BY ${effectiveTimeSql} DESC,r.created_at DESC,r.id DESC) AS message_rank`;
+    const rows=await this.db.query<any>(`WITH ${receiptScope}${selectedCte}, ranked AS (SELECT k.sort_time,k.sort_id,to_char(k.sort_time AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_time_cursor,r.id,r.receipt_id,r.connection_id,r.native_system,r.page_id,r.conversation_id,r.message_id,r.created_at,${rankedSelectRank},(r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,r.observation->>'displayName' AS obs_display_name,COALESCE(c.page_name,rb.display_name) AS resolved_page_name,COALESCE(c.page_platform,rb.metadata_json->>'platform') AS resolved_page_platform,COALESCE(c.page_avatar_url,rb.metadata_json->>'avatarUrl') AS resolved_page_avatar_url,crm_l.customer_id AS resolved_crm_customer_id,e.raw_payload->'original' AS raw_original,COALESCE(e.raw_payload->>'utterance',NULL) utterance,COALESCE(e.raw_payload->>'speaker','unknown') speaker FROM selected k ${rankedJoin} JOIN source_connection c ON c.workspace_id=k.workspace_id AND c.id=k.connection_id LEFT JOIN LATERAL (SELECT irb.display_name,idr.metadata_json FROM integration_resource_binding irb LEFT JOIN integration_discovered_resource idr ON idr.workspace_id=irb.workspace_id AND idr.parent_account_id=irb.parent_account_id AND idr.resource_id=irb.resource_id WHERE irb.workspace_id=c.workspace_id AND irb.source_connection_id=c.id ORDER BY irb.created_at DESC LIMIT 1) rb ON TRUE LEFT JOIN LATERAL (SELECT effective_lead_id,action FROM source_episode_link sl1 WHERE sl1.workspace_id=r.workspace_id AND sl1.connection_id=r.connection_id AND sl1.receipt_id=r.receipt_id ORDER BY sl1.version DESC LIMIT 1) sl1 ON TRUE LEFT JOIN lead l ON l.workspace_id=r.workspace_id AND l.id=CASE WHEN sl1.action='link' THEN sl1.effective_lead_id ELSE r.lead_id END LEFT JOIN lead origin_l ON origin_l.workspace_id=r.workspace_id AND origin_l.id=r.lead_id LEFT JOIN LATERAL (SELECT CASE WHEN cll.action='link' THEN cll.customer_id::text ELSE NULL END AS customer_id FROM crm_customer_lead_link cll WHERE cll.workspace_id=r.workspace_id AND cll.lead_id=COALESCE(sl1.effective_lead_id,r.lead_id) ORDER BY cll.recorded_at DESC,cll.id DESC LIMIT 1) crm_l ON TRUE LEFT JOIN commercial_envelope e ON e.id=r.envelope_id AND e.workspace_id=r.workspace_id WHERE ${rbacPredicateRanked} ) SELECT * FROM ranked WHERE message_rank <= $${messageLimitParam} ORDER BY sort_time DESC,sort_id DESC,effective_time ASC,created_at ASC,id ASC`,args);
     const grouped = new Map<string, GroupedConversationRow>();
     for (const row of rows.rows) {
       const id = String(row.conversation_id);

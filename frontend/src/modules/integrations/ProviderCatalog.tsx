@@ -143,6 +143,7 @@ export function ProviderCatalog({
   initialProviderId,
   initialConnectorId,
   initialParentAccountId,
+  initialTargetResourceId,
   defaultExpandSecondary = false,
   focusSearchToken = 0,
   workspaceConnections,
@@ -156,6 +157,7 @@ export function ProviderCatalog({
   readonly initialProviderId?: string;
   readonly initialConnectorId?: string;
   readonly initialParentAccountId?: string;
+  readonly initialTargetResourceId?: string;
   readonly defaultExpandSecondary?: boolean;
   readonly focusSearchToken?: number;
   readonly workspaceConnections?: readonly ConnectionJobsSummary[];
@@ -176,7 +178,7 @@ export function ProviderCatalog({
   const [showSecondary, setShowSecondary] = useState(defaultExpandSecondary);
   const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [wizardState, setWizardState] = useState<{
-    readonly providerId: string; readonly connectorId?: string; readonly oauthGrantId?: string; readonly parentAccountId?: string;
+    readonly providerId: string; readonly connectorId?: string; readonly oauthGrantId?: string; readonly parentAccountId?: string; readonly targetResourceId?: string;
   }>();
   const [pendingOAuthReturn, setPendingOAuthReturn] = useState<{ readonly grantId: string; readonly connectorId: string } | null>(null);
   const [oauthReturnError, setOAuthReturnError] = useState<{ readonly code?: string; readonly detail: string } | null>(null);
@@ -201,9 +203,9 @@ export function ProviderCatalog({
     const normalized = normalizeProviderFamilyKey(initialProviderId);
     const matched = providers.find((p) => normalizeProviderFamilyKey(p.id) === normalized);
     if (!matched) return;
-    setWizardState({ providerId: matched.id, connectorId: initialConnectorId, parentAccountId: initialParentAccountId });
+    setWizardState({ providerId: matched.id, connectorId: initialConnectorId, parentAccountId: initialParentAccountId, targetResourceId: initialTargetResourceId });
     onInitialProviderHandled?.();
-  }, [initialProviderId, initialConnectorId, initialParentAccountId, providers, onInitialProviderHandled]);
+  }, [initialProviderId, initialConnectorId, initialParentAccountId, initialTargetResourceId, providers, onInitialProviderHandled]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -339,6 +341,7 @@ export function ProviderCatalog({
               initialConnectorId={wizardState?.connectorId}
               initialOAuthGrantId={wizardState?.oauthGrantId ?? null}
               initialParentAccountId={wizardState?.parentAccountId ?? null}
+              initialTargetResourceId={wizardState?.targetResourceId ?? null}
               environment={verified.environment}
               eligibility={eligibility}
               eligibilityLoading={eligibilityLoading}

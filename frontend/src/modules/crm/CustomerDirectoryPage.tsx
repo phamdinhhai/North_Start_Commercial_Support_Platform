@@ -280,22 +280,34 @@ export function CustomerDirectoryPage() {
                           </div>
                         </TableCell>
                         <TableCell className="whitespace-normal">
-                          <div className="flex flex-wrap gap-1">
-                            {customer.phone && <Badge variant="outline" className="text-[11px]">{customer.phone}</Badge>}
-                            {customer.email && <Badge variant="outline" className="text-[11px]">{customer.email}</Badge>}
-                            {contactPoints.slice(0, 4).map((cp, idx) => (
-                              <CopyableContactChip
-                                key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`}
-                                kind={cp.kind}
-                                value={cp.maskedValue ?? cp.value ?? ''}
-                              />
-                            ))}
-                            {(customer.channels ?? []).slice(0, 2).map((ch, idx) => (
-                              <StatusChip key={`${ch.channel}-${ch.handle}-${idx}`} label={`${ch.channel}: ${ch.handle}`} tone="info" />
-                            ))}
-                            {!customer.phone && !customer.email && !contactPoints.length && !(customer.channels?.length) && (
-                              <span className="text-xs text-[#52657A]">{formatUnavailableState('no_records')}</span>
+                          <div className="space-y-1">
+                            {(customer.pageName || (customer.conversationCount ?? 0) > 0) && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                {customer.pageName && <span className="font-medium text-[#18273A]">{customer.pageName}</span>}
+                                {(customer.conversationCount ?? 0) > 0 && (
+                                  <span className="rounded bg-[#E7EFFF] px-1.5 py-0.5 text-[10px] font-semibold text-[#244FA8] tabular-nums">
+                                    {customer.conversationCount} hội thoại
+                                  </span>
+                                )}
+                                {customer.assigneeName && <span className="text-[11px] text-[#52657A]">· {customer.assigneeName}</span>}
+                              </div>
                             )}
+                            <div className="flex flex-wrap gap-1">
+                              {customer.phone && <Badge variant="outline" className="text-[11px]">{customer.phone}</Badge>}
+                              {customer.email && <Badge variant="outline" className="text-[11px]">{customer.email}</Badge>}
+                              {contactPoints.slice(0, 4).map((cp, idx) => (
+                                <CopyableContactChip key={cp.id ?? `${cp.kind}-${cp.maskedValue ?? cp.value}-${idx}`} kind={cp.kind} value={cp.maskedValue ?? cp.value ?? ''} />
+                              ))}
+                              {(customer.channels ?? []).slice(0, 2).map((ch, idx) => (
+                                <StatusChip key={`${ch.channel}-${ch.handle}-${idx}`} label={`${ch.channel}: ${ch.handle}`} tone="info" />
+                              ))}
+                              {(customer.tags ?? []).slice(0, 3).map((tag) => (
+                                <span key={tag} className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#334155]">{tag}</span>
+                              ))}
+                              {!customer.pageName && !(customer.conversationCount ?? 0) && !customer.phone && !customer.email && !contactPoints.length && !(customer.channels?.length) && (
+                                <span className="text-xs text-[#52657A]">{formatUnavailableState('no_records')}</span>
+                              )}
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell className="whitespace-normal">

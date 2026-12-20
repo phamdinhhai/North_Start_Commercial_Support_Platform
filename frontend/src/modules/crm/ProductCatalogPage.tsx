@@ -395,6 +395,11 @@ export function ProductCatalogPage() {
                 <div className="grid gap-1.5">
                   <Label htmlFor="catalog-price-minor">Giá niêm yết (đơn vị nhỏ nhất) *</Label>
                   <Input id="catalog-price-minor" type="number" min={0} step={1} required value={priceMinorInput} onChange={e => setPriceMinorInput(e.target.value)} placeholder="VD: 12000000" />
+                  {priceMinorInput.trim() !== '' && Number.isSafeInteger(Number(priceMinorInput)) && Number(priceMinorInput) >= 0 && (
+                    <p className="text-[11px] font-medium text-teal-800" data-testid="catalog-price-preview">
+                      Hiển thị: {formatPriceMinorAmount(Number(priceMinorInput), currency)}
+                    </p>
+                  )}
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="catalog-currency">Tiền tệ *</Label>

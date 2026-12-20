@@ -230,6 +230,8 @@ export function WorkflowAutomationTab() {
     <div className="space-y-5" data-testid="workflow-automation-tab">
       <AutomationFlowStudioCard
         killSwitchActive={killSwitchActive}
+        enabledRulesCount={rules.filter((r) => r.enabled).length}
+        totalRulesCount={rules.length}
         busy={busy}
         loading={loading}
         lastDryRun={lastDryRun}

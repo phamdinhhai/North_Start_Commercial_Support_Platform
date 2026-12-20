@@ -98,7 +98,24 @@ export function AdsPage() {
           <h1 id="ads-title" className="text-lg font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
           <p className="text-xs text-muted-foreground">Hiệu suất chiến dịch &amp; chi tiêu theo tiền tệ gốc</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc nhanh theo nền tảng quảng cáo">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo nền tảng quảng cáo">
+          <button
+            type="button"
+            aria-pressed={!appliedProvider}
+            data-testid="ads-provider-pill-all"
+            onClick={() => {
+              setProvider('');
+              setAccountFilter('');
+              applyScope(periodStart, periodEnd, { provider: '', accountFilter: '' });
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              !appliedProvider
+                ? 'border-[#2457D6] bg-[#EEF4FF] text-[#2457D6] shadow-2xs'
+                : 'border-border bg-card text-foreground hover:border-[#2457D6]/40 hover:bg-slate-50'
+            }`}
+          >
+            <span>Tất cả</span>
+          </button>
           {(Object.entries(reportingProviders) as [ReportingProvider, string][]).map(([id, label]) => {
             const active = appliedProvider === id;
             return (
@@ -152,27 +169,7 @@ export function AdsPage() {
           )}
         </div>
 
-        <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1.1fr_1.2fr_1.3fr_1fr_1fr_auto]">
-          <label className="grid gap-0.5 text-xs font-medium">
-            Nền tảng
-            <select
-              aria-label="Lọc theo nền tảng quảng cáo"
-              className={fieldClass}
-              value={provider}
-              onChange={(e) => {
-                const next = e.target.value as ReportingProvider | '';
-                setProvider(next);
-                setAccountFilter('');
-                applyScope(periodStart, periodEnd, { provider: next, accountFilter: '' });
-              }}
-            >
-              <option value="">Tất cả nền tảng</option>
-              {Object.entries(reportingProviders).map(([id, label]) => (
-                <option key={id} value={id}>{label}</option>
-              ))}
-            </select>
-          </label>
-
+        <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1.3fr_1.4fr_1fr_1fr_auto]">
           <label className="grid gap-0.5 text-xs font-medium">
             Tài khoản / Nguồn
             <select

@@ -8,7 +8,10 @@ export interface ConnectionJobsSummary {
   readonly status: 'active' | 'revoked';
   readonly displayName?: string | null;
   readonly resourceName?: string | null;
+  readonly pageName?: string | null;
   readonly nativeChannel?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly pageAvatarUrl?: string | null;
   readonly dataOrigin?: 'live' | 'synthetic';
   readonly activeRouteCount?: number;
   readonly credentialVersion?: number | null;
@@ -70,10 +73,10 @@ export function resolveConnectionDataOrigin(connection: Pick<ConnectionJobsSumma
 }
 
 export function resolveConnectionDisplayName(
-  connection: Pick<ConnectionJobsSummary, 'resourceName' | 'displayName' | 'provider' | 'pageId'>,
+  connection: Pick<ConnectionJobsSummary, 'resourceName' | 'displayName' | 'pageName' | 'provider' | 'pageId'>,
   fallbackIndex?: number,
 ): string {
-  const logical = connection.resourceName?.trim() || connection.displayName?.trim();
+  const logical = connection.resourceName?.trim() || connection.displayName?.trim() || connection.pageName?.trim();
   if (logical) return logical;
   const rawId = (connection.pageId ?? '').trim();
   const isOpaqueTechnicalId = /^(ttm_|ig_|pzl_|zalo_|wa_|web_|lc_)[-A-Za-z0-9_]{8,}$/.test(rawId) || rawId.length > 24;
@@ -81,7 +84,7 @@ export function resolveConnectionDisplayName(
     const isPancake = isPancakeProvider(connection.provider);
     if (typeof fallbackIndex === 'number' && fallbackIndex >= 0) {
       const seq = String(fallbackIndex + 1).padStart(2, '0');
-      return isPancake ? `Page ${seq}` : `${friendlyProviderLabel(connection.provider)} ${seq}`;
+      return isPancake ? `Page ${seq} (chưa có tên gốc)` : `${friendlyProviderLabel(connection.provider)} ${seq}`;
     }
     const suffix = rawId.slice(-4);
     return isPancake ? `Page · ${suffix}` : `${friendlyProviderLabel(connection.provider)} · ${suffix}`;
@@ -90,9 +93,10 @@ export function resolveConnectionDisplayName(
 }
 
 export function resolveConnectionNativeChannel(
-  connection: Pick<ConnectionJobsSummary, 'nativeChannel' | 'provider'> & { readonly pageId?: string | null },
+  connection: Pick<ConnectionJobsSummary, 'nativeChannel' | 'pagePlatform' | 'provider'> & { readonly pageId?: string | null },
 ): string {
-  if (connection.nativeChannel?.trim()) return formatNativeChannelLabel(connection.nativeChannel);
+  const explicit = connection.nativeChannel?.trim() || connection.pagePlatform?.trim();
+  if (explicit) return formatNativeChannelLabel(explicit);
   const p = connection.provider.toLowerCase();
   const pid = (connection.pageId ?? '').trim();
   if (p === 'pancake' || p === 'pancake-chat') {

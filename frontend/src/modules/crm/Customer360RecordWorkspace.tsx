@@ -128,7 +128,7 @@ export function Customer360RecordWorkspace({
   const quotes = quotesRes.data?.items ?? [];
   const conversations = timelineRes.data?.conversations ?? [];
   const linkedLeadIds = new Set(linkedLeads.map((l) => l.leadId));
-  const relatedTasks = (queueRes.data?.items ?? []).filter((w) => !w.leadId || linkedLeadIds.has(w.leadId));
+  const relatedTasks = (queueRes.data?.items ?? []).filter((w) => Boolean(w.leadId && linkedLeadIds.has(w.leadId)));
   const primaryDeal = customerDeals[0];
   const primaryLead = linkedLeads[0] ? leadById.get(linkedLeads[0].leadId) : undefined;
   const ownerLabel = primaryDeal?.ownerUserId ?? primaryLead?.ownerUserId ?? null;
@@ -138,6 +138,11 @@ export function Customer360RecordWorkspace({
   const genderLabel = formatGenderLabel(customer.gender);
 
   const timelineEvents: readonly TimelineEventItem[] = [
+    ...conversations.map((cv): TimelineEventItem => ({
+      id: `conv-${cv.conversationId}`, kind: 'lead', badge: `${cv.messageCount} tin nhắn`,
+      title: cv.pageName || 'Hội thoại đồng bộ',
+      detail: `Hoạt động gần nhất: ${cv.lastActivityAt ? new Date(cv.lastActivityAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : 'Chưa rõ'}`,
+    })),
     ...linkedLeads.map((l): TimelineEventItem => ({
       id: `lead-${l.leadId}`, kind: 'lead', badge: 'Lead liên kết',
       title: l.displayName ?? formatShortCode(l.leadId),
@@ -451,7 +456,8 @@ export function Customer360RecordWorkspace({
             ) : (
               relatedTasks.map((t, idx) => {
                 const st = formatWorkItemStatus(t.status);
-                const leadStatus = linkedLeads[0]?.status ? formatLeadStatus(linkedLeads[0].status) : null;
+                const matchedLead = t.leadId ? leadById.get(t.leadId) : undefined;
+                const leadStatus = matchedLead?.status ? formatLeadStatus(matchedLead.status) : null;
                 return (
                   <div key={t.id ?? idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
                     <div>
@@ -466,7 +472,7 @@ export function Customer360RecordWorkspace({
           </div>
         )}
       </div>
-      <StageStepper steps={buildStageSteps(primaryDeal?.stageKey)} />
+      {customerDeals.length > 0 && <StageStepper steps={buildStageSteps(primaryDeal?.stageKey)} />}
     </div>
   );
 }

@@ -158,7 +158,7 @@ export function IntegrationsPage() {
   const [revision, setRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<IntegrationTab>(hasOAuthReturn ? 'discover' : 'connections');
   const [managedConnectionId, setManagedConnectionId] = useState<string | null>(null);
-  const [discoverSelection, setDiscoverSelection] = useState<{ readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly expandAll?: boolean }>({});
+  const [discoverSelection, setDiscoverSelection] = useState<{ readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly targetResourceId?: string; readonly expandAll?: boolean }>({});
   const [focusSearchToken, setFocusSearchToken] = useState(0);
   const [showGuideDrawer, setShowGuideDrawer] = useState(false);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
@@ -223,7 +223,7 @@ export function IntegrationsPage() {
     { id: 'sync', label: 'Lịch sử đồng bộ', count: syncReport?.items.length },
   ];
 
-  function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly expandAll?: boolean }) {
+  function openNewConnection(selection?: { readonly providerId?: string; readonly connectorId?: string; readonly parentAccountId?: string; readonly targetResourceId?: string; readonly expandAll?: boolean }) {
     setManagedConnectionId(null);
     setDiscoverSelection(selection ?? {});
     setActiveTab('discover');
@@ -331,6 +331,7 @@ export function IntegrationsPage() {
                 onManage={(id) => setManagedConnectionId(id)}
                 onRefresh={() => setRevision(v => v + 1)}
                 onAddRoute={(providerId, connectorId) => openNewConnection({ providerId, connectorId })}
+                onAddRouteForResource={(providerId, targetResourceId, connectorId) => openNewConnection({ providerId, connectorId, targetResourceId })}
               />
               <ParentAccountsStrip enabled={admin} revision={revision} onManageAccount={(a) => openNewConnection({ providerId: a.providerFamily, connectorId: a.connectorId, parentAccountId: a.id })} onRevoked={() => setRevision(v => v + 1)} />
             </div>
@@ -344,6 +345,7 @@ export function IntegrationsPage() {
           initialProviderId={discoverSelection.providerId}
           initialConnectorId={discoverSelection.connectorId}
           initialParentAccountId={discoverSelection.parentAccountId}
+          initialTargetResourceId={discoverSelection.targetResourceId}
           defaultExpandSecondary={Boolean(discoverSelection.expandAll)}
           focusSearchToken={focusSearchToken}
           workspaceConnections={connectionList}

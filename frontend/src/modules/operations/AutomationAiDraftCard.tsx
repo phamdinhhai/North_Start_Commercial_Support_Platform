@@ -48,6 +48,12 @@ interface ActivationReceiptResponse {
   readonly ruleKey: string;
 }
 
+const NL_STARTER_PROMPTS: readonly string[] = [
+  'Cảnh báo khẩn cấp nếu khách hàng nhắn tin quá 15 phút chưa được phản hồi SLA',
+  'Nhắc nhở nếu Lead chưa được phân công Sales quá 30 phút',
+  'Cảnh báo khi công việc nội bộ quá hạn quá 30 phút',
+];
+
 export function AutomationAiDraftCard() {
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -174,11 +180,24 @@ export function AutomationAiDraftCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 font-semibold text-foreground">
           <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-          Soạn bản nháp quy tắc tự động hóa bằng tiếng Việt (Draft-Only · §37)
+          Soạn bản nháp quy tắc tự động hóa bằng tiếng Việt (Chỉ tạo nháp)
         </p>
         <Badge variant="outline" className="text-[10px]">
           <ShieldAlert className="mr-1 size-3" aria-hidden="true" />Chưa kích hoạt tự động
         </Badge>
+      </div>
+      <div className="flex flex-wrap gap-1.5" data-testid="automation-nl-starter-chips">
+        {NL_STARTER_PROMPTS.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            disabled={busy}
+            onClick={() => setPrompt(chip)}
+            className="rounded-full border border-border bg-muted/30 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+          >
+            {chip}
+          </button>
+        ))}
       </div>
       <div className="flex flex-wrap gap-2">
         <Input
@@ -255,7 +274,20 @@ export function AutomationAiDraftCard() {
                   ? `Đã kích hoạt bản nháp v${saved.version} (${saved.matchedRuleKey}) — có thể tạm dừng hoặc tắt bằng Kill-Switch bất cứ lúc nào.`
                   : `Đã lưu bản nháp v${saved.version} (${saved.matchedRuleKey}) ở trạng thái chưa kích hoạt — cần Admin/Manager bật thủ công.`}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5" data-testid="automation-nl-starter-chips">
+        {NL_STARTER_PROMPTS.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            disabled={busy}
+            onClick={() => setPrompt(chip)}
+            className="rounded-full border border-border bg-muted/30 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+          >
+            {chip}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
                 {!saved.activated ? (
                   <Button
                     type="button"

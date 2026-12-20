@@ -78,48 +78,44 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
     const pancakePsid = typeof cf.pancakePsid === 'string' && cf.pancakePsid.trim() ? cf.pancakePsid.trim() : null;
     const pancakePageCustomerId = typeof cf.pancakePageCustomerId === 'string' && cf.pancakePageCustomerId.trim() ? cf.pancakePageCustomerId.trim() : null;
     const hasNativeIdentity = Boolean(pancakePageId && (pancakePsid || pancakePageCustomerId));
-    const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
 
-    // UX-C360-02: Link conversations via BOTH authorized lead links AND verified canonical native identity (I-01/I-06/I-09 preserved).
+    // UX-C360-02 / W10-03: O(log C) lookup via conversation_head_projection combining authorized lead links
+    // and verified page-scoped canonical native identity (I-01/I-06/I-09 preserved).
     const convRes = (leadIds.length > 0 || (hasNativeIdentity && (isPrivileged || isSales)))
       ? await this.db.query<Record<string, unknown>>(
-          `SELECT r.conversation_id,
-                  r.page_id,
-                  max(sc.page_name) AS page_name,
-                  max(sc.page_platform) AS page_platform,
-                  max(${effectiveTimeSql}) AS last_activity_at,
-                  count(*) FILTER (WHERE COALESCE(r.message_id, '') NOT LIKE 'conv-meta:%')::int AS message_count
-             FROM source_receipt r
-             LEFT JOIN source_connection sc ON sc.workspace_id = r.workspace_id AND sc.id = r.connection_id
-             LEFT JOIN commercial_envelope e ON e.workspace_id = r.workspace_id AND e.id = r.envelope_id
-            WHERE r.workspace_id = $1
-              AND r.conversation_id IS NOT NULL
-              AND (
-                ($2::uuid[] <> '{}'::uuid[] AND r.lead_id = ANY($2::uuid[]))
-                OR (
-                  $3::text IS NOT NULL
-                  AND r.page_id = $3
-                  AND ($6::boolean = TRUE OR ($7::text = 'sales' AND e.raw_payload #>> '{original,assigneeUserId}' = $8))
-                  AND (
-                    ($4::text IS NOT NULL AND (
-                      e.raw_payload #>> '{original,fromPsid}' = $4
-                      OR e.raw_payload #>> '{original,from,id}' = $4
-                      OR e.raw_payload #>> '{original,customer,id}' = $4
-                      OR e.raw_payload #>> '{original,customers,0,id}' = $4
-                      OR e.raw_payload #>> '{original,protectedEvidencePayload,from,id}' = $4
-                      OR r.observation->>'fromPsid' = $4
-                      OR r.observation->'customerIdentity'->>'psid' = $4
-                    ))
-                    OR ($5::text IS NOT NULL AND (
-                      e.raw_payload #>> '{original,pageCustomerId}' = $5
-                      OR e.raw_payload #>> '{original,customer,id}' = $5
-                      OR r.observation->>'pageCustomerId' = $5
-                      OR r.observation->'customerIdentity'->>'pageCustomerId' = $5
-                    ))
-                  )
+          `WITH lead_keys AS (
+             SELECT DISTINCT r.connection_id, COALESCE(r.native_system, '') AS native_system,
+                    COALESCE(r.page_id, '') AS page_id, r.conversation_id
+               FROM source_receipt r
+              WHERE r.workspace_id = $1 AND $2::uuid[] <> '{}'::uuid[]
+                AND r.lead_id = ANY($2::uuid[]) AND r.conversation_id IS NOT NULL
+           ),
+           native_keys AS (
+             SELECT h.connection_id, h.native_system, h.page_id, h.conversation_id
+               FROM conversation_head_projection h
+              WHERE h.workspace_id = $1
+                AND $3::text IS NOT NULL AND h.page_id = $3
+                AND ($6::boolean = TRUE OR ($7::text = 'sales' AND $8::text = ANY(h.assignee_user_ids)))
+                AND (
+                  ($4::text IS NOT NULL AND h.pancake_psid = $4)
+                  OR ($5::text IS NOT NULL AND h.pancake_page_customer_id = $5)
                 )
-              )
-            GROUP BY r.conversation_id, r.page_id
+           ),
+           matched AS (
+             SELECT * FROM lead_keys UNION SELECT * FROM native_keys
+           )
+           SELECT h.conversation_id,
+                  NULLIF(h.page_id, '') AS page_id,
+                  MAX(COALESCE(NULLIF(BTRIM(h.page_name), ''), NULLIF(BTRIM(sc.page_name), ''))) AS page_name,
+                  MAX(COALESCE(NULLIF(BTRIM(h.page_platform), ''), NULLIF(BTRIM(sc.page_platform), ''))) AS page_platform,
+                  MAX(h.last_activity_at) AS last_activity_at,
+                  SUM(h.message_count)::int AS message_count
+             FROM matched m
+             JOIN conversation_head_projection h
+               ON h.workspace_id = $1 AND h.connection_id = m.connection_id
+              AND h.native_system = m.native_system AND h.page_id = m.page_id AND h.conversation_id = m.conversation_id
+             LEFT JOIN source_connection sc ON sc.workspace_id = h.workspace_id AND sc.id = h.connection_id
+            GROUP BY h.conversation_id, NULLIF(h.page_id, '')
             ORDER BY last_activity_at DESC LIMIT 50`,
           [
             actor.workspaceId,

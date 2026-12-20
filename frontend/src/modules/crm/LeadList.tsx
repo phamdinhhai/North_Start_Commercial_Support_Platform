@@ -30,6 +30,10 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
   tiktok_ads: 'TikTok',
   pancake_chat: 'Pancake',
   google_ads: 'Google',
+  zalo: 'Zalo',
+  hotline: 'Hotline',
+  website: 'Website',
+  walk_in: 'Trực tiếp tại cơ sở',
   manual: 'Trực tiếp',
 };
 
@@ -291,6 +295,12 @@ function SearchableTable() {
           <option value="meta_ads">Meta</option>
           <option value="pancake_chat">Pancake</option>
           <option value="tiktok_ads">TikTok</option>
+          <option value="google_ads">Google</option>
+          <option value="zalo">Zalo</option>
+          <option value="hotline">Hotline</option>
+          <option value="website">Website</option>
+          <option value="walk_in">Trực tiếp tại cơ sở</option>
+          <option value="manual">Nhập thủ công</option>
         </select>
 
         <select
@@ -436,7 +446,7 @@ export function LeadList() {
         actions={
           canCreate && (
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" className="h-9 text-xs" render={<Link to="/leads/create" />}>
+              <Button variant="outline" size="sm" className="h-9 text-xs" render={<Link to="/leads/create?tab=csv" />} data-testid="lead-import-csv-link">
                 <Upload className="mr-1.5 size-3.5" aria-hidden="true" /> Nhập dữ liệu
               </Button>
               <Button size="sm" className="h-9 text-xs" render={<Link to="/leads/create" />} data-testid="lead-create-link">

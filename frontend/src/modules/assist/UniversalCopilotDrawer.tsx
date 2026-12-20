@@ -10,12 +10,23 @@ import { extractArtifactTable, resolveRouteContextLabel } from './copilot-thread
 import { useCopilotHistory } from './use-copilot-history';
 import { CopilotMemoryInspector } from './CopilotMemoryInspector';
 
-const QUICK_PROMPTS: readonly string[] = [
+const DEFAULT_QUICK_PROMPTS: readonly string[] = [
   'Hôm nay tôi nên làm gì?',
   'So sánh Meta và TikTok Ads trong 7 ngày',
   'Lead nào cần theo dõi gấp?',
   'Tóm tắt ngoại lệ vận hành & SLA',
 ];
+
+function resolveQuickPrompts(pathname: string): readonly string[] {
+  if (pathname.startsWith('/inbox')) return ['Tóm tắt hội thoại cần phản hồi gấp', 'Gợi ý câu trả lời nháp theo Kho tri thức', 'Kiểm tra lịch sử tương tác khách hàng'];
+  if (pathname.startsWith('/customers')) return ['Tóm tắt hồ sơ Khách hàng 360 gần nhất', 'Kiểm tra trùng lặp liên hệ cần đối chiếu', 'Lead nào chưa gắn hồ sơ khách hàng?'];
+  if (pathname.startsWith('/ads')) return ['So sánh Meta và TikTok Ads trong 7 ngày', 'Chiến dịch nào có chi tiêu cao nhưng chưa rõ kết quả?', 'Kiểm tra độ phủ dữ liệu quảng cáo hiện tại'];
+  if (pathname.startsWith('/leads') || pathname.startsWith('/pipeline')) return ['Lead nào cần theo dõi gấp?', 'Tóm tắt cơ hội có nguy cơ rò rỉ', 'Hôm nay tôi nên ưu tiên liên hệ ai?'];
+  if (pathname.startsWith('/operations') || pathname.startsWith('/tasks')) return ['Tóm tắt ngoại lệ vận hành & SLA', 'Công việc quá hạn nào cần xử lý ngay?', 'Kiểm tra đề xuất phân giao chờ tiếp nhận'];
+  if (pathname.startsWith('/revenue')) return ['Đối soát doanh thu đã xác minh và đơn chờ chứng từ', 'Kênh tiếp nhận nào mang lại nhiều đơn xác minh nhất?', 'Tỷ lệ chuyển đổi phễu hiện tại ra sao?'];
+  if (pathname.startsWith('/integrations')) return ['Kiểm tra trạng thái đồng bộ các kênh đang kết nối', 'Kênh nào còn tài nguyên cần đối soát?', 'Giải thích các giới hạn quyền hiện tại'];
+  return DEFAULT_QUICK_PROMPTS;
+}
 
 const SUFFICIENCY_TONE: Readonly<Record<string, string>> = {
   SUFFICIENT_APPROVED: 'border-emerald-300 bg-emerald-50 text-emerald-900',
@@ -264,22 +275,41 @@ function CopilotDrawer({ role }: { readonly role: string }) {
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <p className="font-medium text-muted-foreground">Gợi ý nhanh theo ngữ cảnh</p>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void askCopilot(prompt)}
-                    className="rounded-full border border-border bg-muted/30 px-2.5 py-1 text-[11px] text-foreground transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]"
-                  >
-                    {prompt}
-                  </button>
-                ))}
+            {turns.length === 0 ? (
+              <div className="space-y-1.5" data-testid="universal-copilot-quick-prompts">
+                <p className="font-medium text-muted-foreground">Gợi ý nhanh theo ngữ cảnh</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {resolveQuickPrompts(pathname).map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void askCopilot(prompt)}
+                      className="rounded-full border border-border bg-muted/30 px-2.5 py-1 text-[11px] text-foreground transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <details className="rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1.5" data-testid="universal-copilot-quick-prompts">
+                <summary className="cursor-pointer font-medium text-muted-foreground">Gợi ý nhanh theo ngữ cảnh ({contextLabel})</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {resolveQuickPrompts(pathname).map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void askCopilot(prompt)}
+                      className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] text-foreground transition-colors hover:border-[#2457D6]/50 hover:bg-[#EEF4FF]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {(error || history.error) && (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-rose-900" data-testid="universal-copilot-error">

@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Clock, Pause, Play, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clock, Pause, Play, RefreshCw, RotateCcw, Save, XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { northStart, useSession } from '@/providers/north-start';
+import { formatDateTimeVi } from '@/api/w4-types';
 import type { AgentRunRecord, DurableAgentId } from '@/api/ai-center-types';
+
+const CRON_PRESETS: ReadonlyArray<readonly [string, string]> = [
+  ['0 8 * * *', '08:00 hằng ngày'],
+  ['0 */4 * * *', 'Mỗi 4 giờ'],
+  ['0 9 * * 1', '09:00 thứ Hai'],
+];
 
 interface AgentScheduleDto {
   readonly agentId: string;
@@ -171,6 +178,13 @@ export function WorkforceQueueAndControlsPanel({
   }
 
   const activeRuns = runs.filter((r) => r.status === 'queued' || r.status === 'running');
+  const latestRunByAgent = useMemo(() => {
+    const map = new Map<string, AgentRunRecord>();
+    for (const r of runs) {
+      if (!map.has(r.agentId)) map.set(r.agentId, r);
+    }
+    return map;
+  }, [runs]);
 
   return (
     <section
@@ -242,24 +256,60 @@ export function WorkforceQueueAndControlsPanel({
           {MANAGED_AGENTS.map(([agentId, label]) => {
             const sched = schedules[agentId];
             const isPaused = Boolean(sched?.paused);
+            const lastRun = latestRunByAgent.get(agentId);
+            const cronDirty = (cronInputs[agentId] ?? '').trim() !== (sched?.scheduleCron ?? '');
             return (
               <div key={agentId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-testid={`agent-schedule-row-${agentId}`}>
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-[#17233B]">{label}</span>
-                  <Badge variant={isPaused ? 'destructive' : 'secondary'}>
-                    {isPaused ? 'Đang tạm dừng' : 'Sẵn sàng'}
-                  </Badge>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-[#17233B]">{label}</span>
+                    <Badge variant={isPaused ? 'destructive' : 'secondary'}>
+                      {isPaused ? 'Đang tạm dừng' : 'Sẵn sàng'}
+                    </Badge>
+                    {sched?.scheduleCron && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{sched.scheduleCron}</span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    {lastRun
+                      ? `Chạy gần nhất: ${formatDateTimeVi(lastRun.createdAt)} · ${lastRun.status}`
+                      : 'Chưa có phiên chạy gần đây'}
+                  </p>
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <select
+                      aria-label={`Chọn nhanh lịch cho ${label}`}
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) setCronInputs((prev) => ({ ...prev, [agentId]: e.target.value }));
+                      }}
+                      className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-muted-foreground"
+                    >
+                      <option value="">Mẫu lịch…</option>
+                      {CRON_PRESETS.map(([expr, text]) => (
+                        <option key={expr} value={expr}>{text}</option>
+                      ))}
+                    </select>
                     <Input
                       value={cronInputs[agentId] ?? ''}
                       onChange={(e) => setCronInputs((prev) => ({ ...prev, [agentId]: e.target.value }))}
                       placeholder="Cron (VD: 0 8 * * *)"
                       aria-label={`Cron lịch chạy cho ${label}`}
-                      className="h-7 w-36 font-mono text-[11px]"
+                      className="h-7 w-32 font-mono text-[11px]"
                       data-testid={`agent-cron-${agentId}`}
                     />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={cronDirty ? 'secondary' : 'outline'}
+                      className="h-7 gap-1 text-xs"
+                      disabled={busy || !cronDirty}
+                      onClick={() => void updateSchedule(agentId, isPaused)}
+                      data-testid={`agent-save-cron-${agentId}`}
+                    >
+                      <Save className="size-3" /> Lưu lịch
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

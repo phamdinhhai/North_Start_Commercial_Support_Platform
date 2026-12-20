@@ -43,6 +43,8 @@ import type { PancakePosConnectorService } from './pancake-pos-connector.service
 import type { PancakeTokenConnectorService } from './pancake-token-connector.service';
 import { UniversalMcpError, type UniversalHttpFetcher } from './universal-remote-mcp-helpers';
 import type { UniversalRemoteMcpService } from './universal-remote-mcp.service';
+import type { PortfolioInventoryResponse } from './portfolio-inventory.service';
+import { queryWorkspacePortfolioInventory } from './portfolio-inventory.query';
 
 export {
   ACTIVATION_BATCH_SIZE,
@@ -128,7 +130,7 @@ export class AccountFirstIntegrationService {
   private readonly directDeps: AccountFirstDirectTokenDeps;
 
   constructor(
-    db: AccountFirstSqlExecutor | null,
+    private readonly db: AccountFirstSqlExecutor | null,
     private readonly grantStore: ExchangedOAuthGrantStore | null,
     private readonly universalMcp: UniversalRemoteMcpService,
     private readonly oauthFlow: OAuthAuthorizationFlowService,
@@ -209,6 +211,18 @@ export class AccountFirstIntegrationService {
   }> {
     const items = await this.repo.listAccounts(actor.workspaceId);
     return Object.freeze({ items, accounts: items });
+  }
+
+  async getPortfolioInventory(actor: AuthContext): Promise<PortfolioInventoryResponse> {
+    if (!this.db) {
+      return Object.freeze({
+        workspaceId: actor.workspaceId,
+        generatedAt: new Date(this.now()).toISOString(),
+        completeness: 'UNKNOWN' as const,
+        providers: [],
+      });
+    }
+    return queryWorkspacePortfolioInventory(this.db, actor.workspaceId);
   }
 
   async getAccountResources(actor: AuthContext, accountId: string) {

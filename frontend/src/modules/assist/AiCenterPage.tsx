@@ -120,7 +120,7 @@ export function AiCenterPage() {
       }
       if (propsRes.status === 'fulfilled') {
         const items = propsRes.value.items ?? [];
-        setPendingProposals(items.filter((p) => (p.status ?? 'pending') === 'pending').length);
+        setPendingProposals(items.filter((p) => (p.status ?? 'pending_review') === 'pending_review' || p.status === 'pending').length);
       }
       setLoadingCatalog(false);
       setLoadingRuns(false);
@@ -474,6 +474,12 @@ export function AiCenterPage() {
                 <CardHeader><CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
                   <p><span className="font-semibold text-foreground">EVAL-01 (140 cases) &amp; EVAL-02 (Locked QA Corpus):</span> Kiểm thử trích xuất nhu cầu, an toàn I-03 và dẫn nguồn Kho tri thức.</p>
+                  <div className="flex flex-wrap items-center gap-1.5" data-testid="ai-center-eval-status-badges">
+                    <Badge variant="secondary" className="text-[10px]">Kiểm định offline: EVAL-01 / EVAL-02</Badge>
+                    <Badge variant="outline" className="text-[10px]">
+                      {generationMode === 'MODEL_ASSISTED' ? 'Live Model đang chạy' : 'Chế độ an toàn · Chờ phê duyệt O-AI'}
+                    </Badge>
+                  </div>
                   <div className="flex flex-wrap gap-3 pt-1">
                     <Link to="/knowledge" className="font-medium text-primary hover:underline">Mở Kho tri thức →</Link>
                     <Link to="/operations" className="font-medium text-primary hover:underline">Mở Tự động hóa & SLA →</Link>

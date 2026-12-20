@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Info, LockKeyhole, MessageSquareText, RefreshCw, Search, UserCheck, UserRound } from 'lucide-react';
+import { ArrowLeft, Info, LockKeyhole, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RefreshCw, Search, StickyNote, UserCheck, UserRound } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,9 @@ import { InboxMessageThreadView } from './InboxMessageThreadView';
 import { CustomerAvatar, NativePlatformBadge } from './InboxCustomerAvatar';
 import { isSafeRenderableMediaUrl, maskShortId, nativePlatformLabel, resolveConversationDisplayTitle, resolveNativePlatformKey, threadTypeLabel } from './inbox-display-helpers';
 
-export function NativeConversationPanel() {
+export function NativeConversationPanel({
+  onMobileThreadOpenChange,
+}: { readonly onMobileThreadOpenChange?: (open: boolean) => void } = {}) {
   const { generation, session } = useSession();
   const [searchParams] = useSearchParams();
   const deepLinkConvId = searchParams.get('conversationId')?.trim() || '';
@@ -48,6 +50,11 @@ export function NativeConversationPanel() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadSearch, setThreadSearch] = useState('');
   const [mobilePane, setMobilePane] = useState<'list' | 'thread' | 'c360'>('list');
+  const [collapseQueue, setCollapseQueue] = useState(false);
+  const [collapseC360, setCollapseC360] = useState(false);
+  const [mobileShowSearch, setMobileShowSearch] = useState(false);
+  const [mobileShowNote, setMobileShowNote] = useState(false);
+  useEffect(() => { onMobileThreadOpenChange?.(mobilePane !== 'list'); return () => onMobileThreadOpenChange?.(false); }, [mobilePane, onMobileThreadOpenChange]);
 
   const listEpoch = useRef(0);
   const contextEpoch = useRef(0);
@@ -56,17 +63,9 @@ export function NativeConversationPanel() {
 
   function resetProtectedContext() {
     contextEpoch.current++;
-    setSelectedCanonicalId(null);
-    setContextData(null);
-    setContextLoading(false);
-    setContextError('');
-    setOlderMessages([]);
-    setOlderCursor(null);
-    setHasMoreOlder(false);
-    setThreadSearch('');
-    setInternalDraft('');
-    setDraftSavedNotice('');
-    setShowProvenance(false);
+    setSelectedCanonicalId(null); setContextData(null); setContextLoading(false); setContextError('');
+    setOlderMessages([]); setOlderCursor(null); setHasMoreOlder(false);
+    setThreadSearch(''); setInternalDraft(''); setDraftSavedNotice(''); setShowProvenance(false);
   }
 
   async function load(next?: string | null) {
@@ -360,8 +359,8 @@ export function NativeConversationPanel() {
         )}
       </div>
 
-      <div className="grid min-h-0 flex-1 overflow-hidden rounded-[10px] border border-border bg-card shadow-[0_1px_2px_rgb(15_36_67/0.04)] lg:grid-cols-[296px_minmax(0,1fr)_300px]" aria-busy={loading}>
-        <div className={`min-h-0 overflow-hidden lg:border-r lg:border-border ${mobilePane === 'list' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+      <div className={`grid min-h-0 flex-1 overflow-hidden rounded-[10px] border border-border bg-card shadow-[0_1px_2px_rgb(15_36_67/0.04)] ${collapseQueue && collapseC360 ? 'lg:grid-cols-1' : collapseQueue ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : collapseC360 ? 'lg:grid-cols-[296px_minmax(0,1fr)]' : 'lg:grid-cols-[296px_minmax(0,1fr)_300px]'}`} aria-busy={loading}>
+        <div className={`min-h-0 overflow-hidden lg:border-r lg:border-border ${mobilePane === 'list' ? 'flex flex-col' : 'hidden'} ${collapseQueue ? 'lg:hidden' : 'lg:flex lg:flex-col'}`}>
           <InboxConversationQueue
             items={filteredItems} selectedCanonicalId={selectedCanonicalId} queueSearch={queueSearch} queueFilter={queueFilter}
             threadTypeFilter={threadTypeFilter} pageFilter={pageFilter} pageOptions={pageOptions} loading={loading} hasMore={hasMore}
@@ -403,12 +402,24 @@ export function NativeConversationPanel() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline" className="gap-1 rounded-[5px] border-[#DCE4ED] bg-[#F4F7FB] text-[10px] font-semibold text-[#344E73]">
+                    <button type="button" onClick={() => setCollapseQueue((p) => !p)} title={collapseQueue ? 'Mở danh sách hội thoại' : 'Thu gọn danh sách hội thoại'} aria-label={collapseQueue ? 'Mở danh sách hội thoại' : 'Thu gọn danh sách hội thoại'} data-testid="inbox-toggle-queue-pane" className="hidden size-6 items-center justify-center rounded-md border border-border text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A] lg:inline-flex">
+                      {collapseQueue ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
+                    </button>
+                    <Badge variant="outline" className="hidden gap-1 rounded-[5px] border-[#DCE4ED] bg-[#F4F7FB] text-[10px] font-semibold text-[#344E73] sm:inline-flex">
                       <LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa
                     </Badge>
+                    <button type="button" onClick={() => setMobileShowSearch((p) => !p)} aria-expanded={mobileShowSearch} title="Tìm trong hội thoại" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-[#52657A] hover:bg-[#F0F4F8] lg:hidden">
+                      <Search className="size-3" aria-hidden="true" /> Tìm
+                    </button>
+                    <button type="button" onClick={() => setMobileShowNote((p) => !p)} aria-expanded={mobileShowNote} title="Ghi chú nội bộ" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-[#52657A] hover:bg-[#F0F4F8] lg:hidden">
+                      <StickyNote className="size-3" aria-hidden="true" /> Ghi chú
+                    </button>
                     <button type="button" onClick={() => setShowProvenance((prev) => !prev)} aria-expanded={showProvenance} title="Xem chi tiết nguồn & độ tin cậy"
                       className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]">
                       <Info className="size-3" aria-hidden="true" /> Nguồn
+                    </button>
+                    <button type="button" onClick={() => setCollapseC360((p) => !p)} title={collapseC360 ? 'Mở hồ sơ 360' : 'Thu gọn hồ sơ 360'} aria-label={collapseC360 ? 'Mở hồ sơ 360' : 'Thu gọn hồ sơ 360'} data-testid="inbox-toggle-c360-pane" className="hidden size-6 items-center justify-center rounded-md border border-border text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A] lg:inline-flex">
+                      {collapseC360 ? <PanelRightOpen className="size-3.5" /> : <PanelRightClose className="size-3.5" />}
                     </button>
                     <button type="button" onClick={() => setMobilePane('c360')} className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-semibold text-[#285BD1] lg:hidden">
                       <UserRound className="size-3" aria-hidden="true" /> 360
@@ -422,7 +433,7 @@ export function NativeConversationPanel() {
                   </div>
                 )}
                 {!contextError && (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className={`${mobileShowSearch ? 'flex' : 'hidden lg:flex'} flex-wrap items-center justify-between gap-2`}>
                     <div className="relative min-w-[160px] flex-1">
                       <Search className="absolute left-2.5 top-2 size-3.5 text-[#52657A]" aria-hidden="true" />
                       <Input type="search" value={threadSearch} onChange={(e) => setThreadSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void loadOlderMessages(threadSearch); }}
@@ -446,7 +457,7 @@ export function NativeConversationPanel() {
               </div>
 
               {!contextError && (
-                <div className="shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5">
+                <div className={`${mobileShowNote ? 'block' : 'hidden lg:block'} shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5`}>
                   <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
                   {contextItem && (
                     <details className="rounded-lg border border-border/80 bg-[#F4F7FB]/60 px-2.5 py-1.5 text-xs">
@@ -470,7 +481,7 @@ export function NativeConversationPanel() {
           )}
         </section>
 
-        <div className={`min-h-0 overflow-hidden ${mobilePane === 'c360' ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+        <div className={`min-h-0 overflow-hidden ${mobilePane === 'c360' ? 'flex flex-col' : 'hidden'} ${collapseC360 ? 'lg:hidden' : 'lg:flex lg:flex-col'}`}>
           <InboxCustomer360Pane
             item={activeConv} leads={activeLeads} verification={activeVerification} completeness={activeCompleteness}
             onMobileBack={() => setMobilePane('thread')}

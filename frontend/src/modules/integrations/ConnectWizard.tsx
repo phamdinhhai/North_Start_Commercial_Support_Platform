@@ -39,6 +39,7 @@ export interface ConnectWizardProps {
   readonly initialConnectorId?: string;
   readonly initialOAuthGrantId?: string | null;
   readonly initialParentAccountId?: string | null;
+  readonly initialTargetResourceId?: string | null;
   readonly environment: 'isolated-synthetic' | 'pilot' | 'production';
   readonly eligibility?: IntegrationEligibilityResponse | null;
   readonly eligibilityLoading?: boolean;
@@ -48,7 +49,7 @@ export interface ConnectWizardProps {
 }
 
 export function ConnectWizard({
-  provider, initialConnectorId, initialOAuthGrantId = null, initialParentAccountId = null,
+  provider, initialConnectorId, initialOAuthGrantId = null, initialParentAccountId = null, initialTargetResourceId = null,
   environment, eligibility = null, eligibilityLoading = false, onRecheckEligibility, onClose, onConnected,
 }: ConnectWizardProps) {
   const { session } = useSession();
@@ -255,7 +256,14 @@ export function ConnectWizard({
       </div>
 
       <div className="flex items-center justify-between gap-3 pb-4">
-        <h3 id="connect-wizard-title" className="text-sm font-semibold text-foreground">Thiết lập {platformCopy.name}</h3>
+        <div>
+          <h3 id="connect-wizard-title" className="text-sm font-semibold text-foreground">Thiết lập {platformCopy.name}</h3>
+          {initialTargetResourceId && (
+            <p className="mt-0.5 text-xs text-[#285BD1]" data-testid="wizard-target-resource-notice">
+              Bổ sung tuyến cho tài nguyên đã chọn (không tạo bản ghi trùng lặp)
+            </p>
+          )}
+        </div>
         <Button type="button" variant="ghost" size="sm" onClick={handleClose}>Đóng</Button>
       </div>
 
@@ -318,6 +326,7 @@ export function ConnectWizard({
               parentAccountId={activeParentAccountId} grantId={activeGrantId}
               initialPrincipalLabel={authResult?.principalLabel} initialLifecycleState={authResult?.lifecycleState}
               initialResources={authResult ? authResult.resources : null}
+              targetResourceId={initialTargetResourceId}
               onCompleted={handleExplorerCompleted} onCancel={handleBackToPrerequisites}
             />
           ) : (

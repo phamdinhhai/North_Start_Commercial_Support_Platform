@@ -82,8 +82,8 @@ export const RESTORE_TABLES = Object.freeze([
   'adaptive_acquisition_route', 'adaptive_acquisition_job', 'adaptive_route_receipt', 'adaptive_reconciled_record',
   'media_asset_record', 'lead_form_schema_revision', 'lead_form_submission_receipt',
   'adaptive_acquisition_grant', 'adaptive_kill_switch', 'adaptive_repair_proposal',
-  // Migration 090–096: AI model management, customer notes/tags, 4-tier memory, agent schedules, NL drafts & connected platform closure
-  'ai_model_connection', 'ai_model_definition', 'ai_model_assignment', 'crm_customer_note', 'crm_customer_tag', 'ai_memory_entry', 'agent_schedule_state', 'workflow_automation_draft', 'ads_entity_metadata', 'pancake_webhook_binding',
+  // Migration 090–098: AI model management, customer notes/tags, 4-tier memory, agent schedules, NL drafts, connected platform closure & conversation-head read model
+  'ai_model_connection', 'ai_model_definition', 'ai_model_assignment', 'crm_customer_note', 'crm_customer_tag', 'ai_memory_entry', 'agent_schedule_state', 'workflow_automation_draft', 'ads_entity_metadata', 'pancake_webhook_binding', 'conversation_head_projection',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

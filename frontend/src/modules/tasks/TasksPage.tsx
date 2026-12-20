@@ -1,12 +1,13 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import {
   ArrowUpRight, CalendarClock, CheckCircle2, Clock, LayoutGrid,
-  ListChecks, RefreshCw, TableProperties, UserCheck,
+  ListChecks, RefreshCw, Search, TableProperties, UserCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ErrorNotice, EmptyState, useRemote } from '@/app/shared';
-import { NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
+import { northStart, NorthStartPermissionProvider, useSession, workspaceClassification } from '@/providers/north-start';
 import { CompactToolbar, PageHeader, StatusChip } from '@/design-system/components';
 import { formatWorkItemStatus, stripInlineUuid } from '@/design-system/terminology';
 import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
@@ -37,33 +38,19 @@ type WorkViewTab =
   | 'all';
 
 const STATUS_FILTER_OPTIONS: ReadonlyArray<readonly [string, string]> = [
-  ['proposed', 'Chờ tiếp nhận'],
-  ['accepted', 'Đã tiếp nhận'],
-  ['open', 'Đang thực hiện'],
-  ['completed', 'Đã hoàn thành'],
-  ['rescheduled', 'Đã dời lịch'],
-  ['cancelled', 'Đã hủy'],
+  ['proposed', 'Chờ tiếp nhận'], ['accepted', 'Đã tiếp nhận'], ['open', 'Đang thực hiện'],
+  ['completed', 'Đã hoàn thành'], ['rescheduled', 'Đã dời lịch'], ['cancelled', 'Đã hủy'],
   ['awaiting-external', 'Chờ phản hồi bên ngoài'],
 ];
 
 const BOARD_COLUMNS: ReadonlyArray<readonly [string, string]> = [
-  ['proposed', 'Chờ tiếp nhận'],
-  ['accepted', 'Đã tiếp nhận'],
-  ['open', 'Đang thực hiện'],
-  ['completed', 'Đã hoàn thành'],
+  ['proposed', 'Chờ tiếp nhận'], ['accepted', 'Đã tiếp nhận'], ['open', 'Đang thực hiện'], ['completed', 'Đã hoàn thành'],
 ];
 
 const BASE_VIEW_TABS: ReadonlyArray<readonly [WorkViewTab, string]> = [
-  ['actionable', 'Cần xử lý'],
-  ['mine', 'Của tôi'],
-  ['overdue', 'Quá hạn'],
-  ['today', 'Hôm nay'],
-  ['upcoming', 'Sắp tới'],
-  ['unscheduled', 'Chưa đặt hạn'],
-  ['pending', 'Chờ tiếp nhận'],
-  ['manager_queue', 'Hàng chờ Quản lý'],
-  ['completed', 'Đã hoàn thành'],
-  ['all', 'Tất cả'],
+  ['actionable', 'Cần xử lý'], ['mine', 'Của tôi'], ['overdue', 'Quá hạn'], ['today', 'Hôm nay'],
+  ['upcoming', 'Sắp tới'], ['unscheduled', 'Chưa đặt hạn'], ['pending', 'Chờ tiếp nhận'],
+  ['manager_queue', 'Hàng chờ Quản lý'], ['completed', 'Đã hoàn thành'], ['all', 'Tất cả'],
 ];
 
 function isUnresolved(item: WorkQueueItem): boolean {
@@ -120,9 +107,13 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
   const currentUserId = session.context?.userId;
 
   const [status, setStatus] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [viewTab, setViewTab] = useState<WorkViewTab>('actionable');
   const [displayMode, setDisplayMode] = useState<'table' | 'cards'>('table');
   const [revision, setRevision] = useState(0);
+  const [extraItems, setExtraItems] = useState<WorkQueueItem[]>([]);
+  const [extraCursor, setExtraCursor] = useState<string | null | undefined>(undefined);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [notice, setNotice] = useState('');
   const [activeAction, setActiveAction] = useState<{
     readonly workId: string;
@@ -135,28 +126,33 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
     [canManage],
   );
 
-  const { data, error, loading } = useRemote<{ items?: WorkQueueItem[]; nextCursor?: string }>(
+  const baseQueueUrl =
     '/v1/pilot/queue?classification=' +
-      workspaceClassification(session) +
-      '&limit=100' +
-      (status ? '&status=' + encodeURIComponent(status) : ''),
-    revision,
-  );
-  const items = data?.items ?? [];
+    workspaceClassification(session) +
+    '&limit=100' +
+    (status ? '&status=' + encodeURIComponent(status) : '');
+  const { data, error, loading } = useRemote<{ items?: WorkQueueItem[]; nextCursor?: string }>(baseQueueUrl, revision);
+  useEffect(() => { setExtraItems([]); setExtraCursor(undefined); }, [baseQueueUrl, revision]);
+  const items = useMemo(() => [...(data?.items ?? []), ...extraItems], [data?.items, extraItems]);
+  const nextCursor = extraCursor !== undefined ? extraCursor : (data?.nextCursor ?? null);
   const now = useMemo(() => new Date(), [items, revision]);
+
+  async function loadMoreTasks() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await northStart.request<{ items?: WorkQueueItem[]; nextCursor?: string }>(
+        `${baseQueueUrl}&cursor=${encodeURIComponent(nextCursor)}`,
+      );
+      setExtraItems(prev => [...prev, ...(res.items ?? [])]);
+      setExtraCursor(res.nextCursor ?? null);
+    } finally { setLoadingMore(false); }
+  }
 
   const tabCounts = useMemo(() => {
     const counts: Record<WorkViewTab, number> = {
-      actionable: 0,
-      mine: 0,
-      overdue: 0,
-      today: 0,
-      upcoming: 0,
-      unscheduled: 0,
-      pending: 0,
-      manager_queue: 0,
-      completed: 0,
-      all: items.length,
+      actionable: 0, mine: 0, overdue: 0, today: 0, upcoming: 0,
+      unscheduled: 0, pending: 0, manager_queue: 0, completed: 0, all: items.length,
     };
     for (const item of items) {
       const open = isUnresolved(item);
@@ -175,7 +171,12 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
   }, [items, currentUserId, canManage, now]);
 
   const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const filtered = items.filter(item => {
+      if (q) {
+        const assignee = resolveAssigneeDisplayName(item.actor, assigneeDirectory, { currentUserId });
+        if (!`${item.action} ${item.lead?.displayName ?? ''} ${assignee}`.toLowerCase().includes(q)) return false;
+      }
       if (board) return true;
       if (effectiveTab === 'all') return true;
       if (effectiveTab === 'actionable') return isUnresolved(item);
@@ -196,7 +197,7 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
       return [...filtered].sort((a, b) => compareActionableWork(a, b, now));
     }
     return filtered;
-  }, [items, board, effectiveTab, currentUserId, canManage, now]);
+  }, [items, board, effectiveTab, currentUserId, canManage, now, searchQuery, assigneeDirectory]);
 
   function handleStatusFilterChange(nextStatus: string) {
     setStatus(nextStatus);
@@ -325,17 +326,31 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
           </p>
         )}
 
-        <select
-          aria-label="Lọc trạng thái công việc"
-          className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
-          value={status}
-          onChange={e => handleStatusFilterChange(e.target.value)}
-        >
-          <option value="">Tất cả trạng thái</option>
-          {STATUS_FILTER_OPTIONS.map(([val, label]) => (
-            <option key={val} value={val}>{label}</option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-44">
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Tìm công việc"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Tìm công việc, khách…"
+              className="h-8 pl-8 text-xs"
+              data-testid="tasks-search-input"
+            />
+          </div>
+          <select
+            aria-label="Lọc trạng thái công việc"
+            className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
+            value={status}
+            onChange={e => handleStatusFilterChange(e.target.value)}
+          >
+            <option value="">Tất cả trạng thái</option>
+            {STATUS_FILTER_OPTIONS.map(([val, label]) => (
+              <option key={val} value={val}>{label}</option>
+            ))}
+          </select>
+        </div>
       </CompactToolbar>
 
       {board ? (
@@ -451,11 +466,18 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground" data-testid="tasks-scope-caption">
-        {data?.nextCursor
-          ? `Hiển thị ${filteredItems.length} công việc trong trang hiện tại (${items.length} mục đã tải — còn dữ liệu ở trang sau, tối đa 100 mục/trang).`
-          : `Hiển thị ${filteredItems.length} công việc trong trang hiện tại (${items.length} mục thuộc phạm vi quyền truy cập).`}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground" data-testid="tasks-scope-caption">
+          {nextCursor
+            ? `Hiển thị ${filteredItems.length} công việc (${items.length} mục đã tải — còn dữ liệu ở trang sau).`
+            : `Hiển thị ${filteredItems.length} công việc (${items.length} mục thuộc phạm vi quyền truy cập).`}
+        </p>
+        {nextCursor && (
+          <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={loadingMore} onClick={() => void loadMoreTasks()} data-testid="tasks-load-more-btn">
+            {loadingMore ? 'Đang tải thêm…' : 'Tải thêm công việc'}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

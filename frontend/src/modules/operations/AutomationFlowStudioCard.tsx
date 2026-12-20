@@ -22,6 +22,8 @@ const FLOW_NODES: ReadonlyArray<{
  */
 export function AutomationFlowStudioCard({
   killSwitchActive,
+  enabledRulesCount,
+  totalRulesCount,
   busy,
   loading,
   lastDryRun,
@@ -31,6 +33,8 @@ export function AutomationFlowStudioCard({
   onToggleKillSwitch,
 }: {
   readonly killSwitchActive: boolean;
+  readonly enabledRulesCount?: number;
+  readonly totalRulesCount?: number;
   readonly busy: string | null;
   readonly loading: boolean;
   readonly lastDryRun: AutomationRunRecord | null;
@@ -94,25 +98,41 @@ export function AutomationFlowStudioCard({
         <section className="rounded-xl border border-border bg-card p-5 shadow-xs lg:col-span-7" aria-label="Luồng xử lý tự động hóa">
           <h3 className="mb-4 text-sm font-semibold text-[#17233B]">Mẫu quy trình tham khảo</h3>
           <ol className="mx-auto flex max-w-sm flex-col items-center gap-1.5">
-            {FLOW_NODES.map((node, idx) => (
+            {FLOW_NODES.map((node, idx) => {
+              const liveMeta = node.kind === 'CONDITION' && typeof enabledRulesCount === 'number' && typeof totalRulesCount === 'number'
+                ? `${enabledRulesCount}/${totalRulesCount} quy tắc đang bật`
+                : node.kind === 'GUARDRAIL'
+                  ? (killSwitchActive ? 'Kill-Switch đang bật (Chặn thực thi)' : 'Kill-Switch tắt · Đang bảo vệ')
+                  : null;
+              return (
               <li key={node.kind} className="flex w-full flex-col items-center">
                 <div
                   className={`w-full rounded-xl border px-4 py-3 ${
-                    node.isAi
-                      ? 'border-teal-300 bg-[#ECFDF5]/60'
-                      : 'border-border bg-card'
+                    node.kind === 'GUARDRAIL' && killSwitchActive
+                      ? 'border-rose-300 bg-rose-50/70'
+                      : node.isAi
+                        ? 'border-teal-300 bg-[#ECFDF5]/60'
+                        : 'border-border bg-card'
                   }`}
                 >
-                  <p className={`text-[10px] font-semibold tracking-wider uppercase ${node.isAi ? 'text-[#0D9488]' : 'text-muted-foreground'}`}>
-                    {node.kind}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`text-[10px] font-semibold tracking-wider uppercase ${node.isAi ? 'text-[#0D9488]' : 'text-muted-foreground'}`}>
+                      {node.kind}
+                    </p>
+                    {liveMeta && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${node.kind === 'GUARDRAIL' && killSwitchActive ? 'bg-rose-100 text-rose-800' : 'bg-muted text-muted-foreground'}`}>
+                        {liveMeta}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-sm font-semibold text-[#17233B]">{node.title}</p>
                 </div>
                 {idx < FLOW_NODES.length - 1 && (
                   <ArrowDown className="my-1 size-4 text-muted-foreground/60" aria-hidden="true" />
                 )}
               </li>
-            ))}
+              );
+            })}
           </ol>
         </section>
 

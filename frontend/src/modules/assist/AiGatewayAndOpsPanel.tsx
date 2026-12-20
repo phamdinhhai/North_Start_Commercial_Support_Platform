@@ -93,7 +93,7 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
           <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Cpu className="size-4 text-primary" aria-hidden="true" />
-              AI Model Gateway & Quản trị Chi phí (§17–§18)
+              AI Model Gateway & Quản trị Chi phí
             </CardTitle>
             {isAdmin && gateway && (
               <Button
@@ -141,7 +141,7 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Activity className="size-4 text-teal-700" aria-hidden="true" />
-              Giám sát AgentOps & An toàn Thực thi (§44)
+              Giám sát AgentOps & An toàn Thực thi
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
@@ -183,7 +183,7 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <Wrench className="size-4 text-primary" aria-hidden="true" />
-              Danh mục Kỹ năng Thương mại Tái sử dụng ({skills.length} skills · §25)
+              Danh mục Kỹ năng Thương mại Tái sử dụng ({skills.length} kỹ năng)
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">

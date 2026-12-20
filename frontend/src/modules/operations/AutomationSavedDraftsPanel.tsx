@@ -99,7 +99,7 @@ export function AutomationSavedDraftsPanel({
       data-testid="automation-saved-drafts-panel"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold text-[#17233B]">Bản nháp quy tắc bền vững trong PostgreSQL ({items.length})</p>
+        <p className="font-semibold text-[#17233B]">Bản nháp quy tắc đã lưu ({items.length})</p>
         <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => void load()} disabled={loading}>
           <RefreshCw className={`size-3 ${loading ? 'animate-spin' : ''}`} /> Tải lại
         </Button>

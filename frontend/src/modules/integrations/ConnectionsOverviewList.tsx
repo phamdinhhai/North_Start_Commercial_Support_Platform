@@ -34,6 +34,7 @@ export function ConnectionsOverviewList({
   onManage,
   onRefresh,
   onAddRoute,
+  onAddRouteForResource,
 }: {
   readonly connections: readonly ConnectionJobsSummary[];
   readonly streams?: readonly (ConnectionStreamSnapshot & { readonly connectionId?: string })[];
@@ -41,6 +42,7 @@ export function ConnectionsOverviewList({
   readonly onManage: (connectionId: string) => void;
   readonly onRefresh: () => void;
   readonly onAddRoute?: (providerId: string, connectorId?: string) => void;
+  readonly onAddRouteForResource?: (providerId: string, resourceId: string, connectorId?: string) => void;
 }) {
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
   const [providerFilter, setProviderFilter] = useState<ProviderFilter>('all');
@@ -85,6 +87,7 @@ export function ConnectionsOverviewList({
           onSelectProviderFilter={setProviderFilter}
           onManage={onManage}
           onAddRoute={onAddRoute}
+          onAddRouteForResource={onAddRouteForResource}
         />
       )}
 

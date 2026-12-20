@@ -116,6 +116,12 @@ export interface CrmCustomer {
   readonly updatedAt: string;
   readonly contactPoints?: readonly CrmContactPoint[];
   readonly linkedLeadIds?: readonly string[];
+  readonly pageName?: string | null;
+  readonly pagePlatform?: string | null;
+  readonly conversationCount?: number;
+  readonly lastInteractionAt?: string | null;
+  readonly tags?: readonly string[];
+  readonly assigneeName?: string | null;
 }
 
 // ADR-012 (ID-1) — Customer-Lead association is manual, evidence-backed, append-audited, and reversible.

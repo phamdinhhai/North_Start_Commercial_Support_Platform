@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../ports/auth';
 import type { MediaAssetStorePort, MediaAssetView } from '../ports/adaptive-runtime-ports';
+import { MediaTransportError } from '../infra/media/pinned-ip-media-fetcher';
 import { MediaAssetController } from './media-asset.controller';
 
 const ASSET_AVATAR = '11111111-1111-4111-8111-111111111101';
@@ -115,5 +116,32 @@ describe('MediaAssetController multi-type authorized transport & O-MEDIA fail-cl
       if (prevLive !== undefined) process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH = prevLive;
       if (prevLoopback !== undefined) process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK = prevLoopback;
     }
+  });
+
+  it('returns truthful 410/403 errors for expired, revoked, and RBAC-denied media assets', async () => {
+    const expiredId = '11111111-1111-4111-8111-111111111107';
+    const revokedId = '11111111-1111-4111-8111-111111111108';
+    const deniedId = '11111111-1111-4111-8111-111111111109';
+    const streamSpy = vi.fn(async (_ctx, id) => {
+      if (id === expiredId) throw new MediaTransportError('MEDIA_EXPIRED', 410, 'Media retention expired');
+      if (id === revokedId) throw new MediaTransportError('MEDIA_REVOKED', 410, 'Media access revoked by source');
+      throw new MediaTransportError('MEDIA_ACCESS_DENIED', 403, 'Lead-scoped RBAC denial (I-09)');
+    });
+    const ctrl = buildController(streamSpy);
+
+    const rExp = makeReply();
+    await ctrl.stream({}, expiredId, rExp.reply as any);
+    expect(rExp.status).toBe(410);
+    expect(rExp.body).toEqual({ code: 'MEDIA_EXPIRED', message: 'MEDIA_EXPIRED: Media retention expired' });
+
+    const rRev = makeReply();
+    await ctrl.stream({}, revokedId, rRev.reply as any);
+    expect(rRev.status).toBe(410);
+    expect(rRev.body).toEqual({ code: 'MEDIA_REVOKED', message: 'MEDIA_REVOKED: Media access revoked by source' });
+
+    const rDen = makeReply();
+    await ctrl.stream({}, deniedId, rDen.reply as any);
+    expect(rDen.status).toBe(403);
+    expect(rDen.body).toEqual({ code: 'MEDIA_ACCESS_DENIED', message: 'MEDIA_ACCESS_DENIED: Lead-scoped RBAC denial (I-09)' });
   });
 });

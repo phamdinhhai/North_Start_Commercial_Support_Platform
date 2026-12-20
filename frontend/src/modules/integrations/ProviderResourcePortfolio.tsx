@@ -6,7 +6,12 @@ import { MetricStrip, StatusChip, type MetricStripItem } from '@/design-system/c
 import { northStart } from '@/providers/north-start';
 import type { ConnectionJobsSummary } from './ConnectionJobsPanel';
 import type { ParentAccountSummary } from './ParentAccountsStrip';
-import { buildProviderPortfolioGroups, type WebhookBindingLite } from './provider-portfolio-model';
+import {
+  buildProviderPortfolioGroups,
+  buildProviderPortfolioGroupsFromInventory,
+  type PortfolioInventoryApiResponse,
+  type WebhookBindingLite,
+} from './provider-portfolio-model';
 
 export function ProviderResourcePortfolio({
   connections,
@@ -15,6 +20,7 @@ export function ProviderResourcePortfolio({
   onSelectProviderFilter,
   onManage,
   onAddRoute,
+  onAddRouteForResource,
 }: {
   readonly connections: readonly ConnectionJobsSummary[];
   readonly revision: number;
@@ -22,7 +28,9 @@ export function ProviderResourcePortfolio({
   readonly onSelectProviderFilter?: (provider: 'all' | 'pancake' | 'meta' | 'tiktok') => void;
   readonly onManage: (connectionId: string) => void;
   readonly onAddRoute?: (providerId: string, connectorId?: string) => void;
+  readonly onAddRouteForResource?: (providerId: string, resourceId: string, connectorId?: string) => void;
 }) {
+  const [inventory, setInventory] = useState<PortfolioInventoryApiResponse | null>(null);
   const [accounts, setAccounts] = useState<readonly ParentAccountSummary[]>([]);
   const [webhooks, setWebhooks] = useState<readonly WebhookBindingLite[]>([]);
   const [expandedProvider, setExpandedProvider] = useState<'pancake' | 'meta' | 'tiktok' | null>('pancake');
@@ -32,6 +40,12 @@ export function ProviderResourcePortfolio({
     let alive = true;
     const controller = new AbortController();
     Promise.all([
+      northStart
+        .request<PortfolioInventoryApiResponse>('/v1/integrations/portfolio-inventory', {
+          signal: controller.signal,
+          redirectOnForbidden: false,
+        })
+        .catch(() => null),
       northStart
         .request<{ items?: readonly ParentAccountSummary[]; accounts?: readonly ParentAccountSummary[] }>(
           '/v1/integrations/accounts',
@@ -44,8 +58,9 @@ export function ProviderResourcePortfolio({
           { signal: controller.signal, redirectOnForbidden: false },
         )
         .catch(() => ({ items: [] })),
-    ]).then(([accRes, whRes]) => {
+    ]).then(([invRes, accRes, whRes]) => {
       if (!alive) return;
+      setInventory(invRes && Array.isArray(invRes.providers) && invRes.providers.length > 0 ? invRes : null);
       setAccounts(accRes.items ?? accRes.accounts ?? []);
       setWebhooks(whRes.items ?? []);
     });
@@ -56,8 +71,11 @@ export function ProviderResourcePortfolio({
   }, [revision]);
 
   const groups = useMemo(
-    () => buildProviderPortfolioGroups(connections, accounts, webhooks),
-    [connections, accounts, webhooks],
+    () =>
+      inventory
+        ? buildProviderPortfolioGroupsFromInventory(inventory)
+        : buildProviderPortfolioGroups(connections, accounts, webhooks),
+    [inventory, connections, accounts, webhooks],
   );
 
   if (groups.length === 0) return null;
@@ -69,13 +87,10 @@ export function ProviderResourcePortfolio({
     (s, g) => s + g.resources.filter((r) => r.stageTone === 'warning').length,
     0,
   );
+  const hasActiveAutoSync = groups.some((g) => g.hasActiveAutoSync);
 
-  const hasActiveAutoSync = connections.some((c) => {
-    const s = (c as { readonly schedule?: { readonly enabled?: boolean; readonly paused?: boolean } }).schedule;
-    return Boolean(s?.enabled && !s?.paused);
-  });
   const summaryItems: readonly MetricStripItem[] = [
-    { key: 'providers', label: 'Nền tảng', value: groups.length, hint: 'Nguồn dữ liệu được chọn' },
+    { key: 'providers', label: 'Nền tảng', value: groups.length, hint: 'Hợp nhất tài nguyên chuẩn' },
     {
       key: 'resources',
       label: 'Tài nguyên kết nối',
@@ -87,7 +102,7 @@ export function ProviderResourcePortfolio({
       key: 'attention',
       label: 'Cần xử lý',
       value: attentionCount,
-      hint: 'Đối soát hoặc thiếu quyền',
+      hint: 'Đối soát, một phần hoặc tạm dừng',
       tone: attentionCount > 0 ? 'warning' : 'neutral',
     },
     {
@@ -148,8 +163,11 @@ export function ProviderResourcePortfolio({
 
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <StatusChip label={group.stageLabel} tone={group.stageTone} />
-                  {group.unavailable > 0 && (
-                    <span className="text-xs text-[#52657A]">{group.unavailable} chưa chọn/khả dụng</span>
+                  {group.ineligible > 0 && (
+                    <span className="text-xs text-[#52657A]">{group.ineligible} chưa khả dụng</span>
+                  )}
+                  {group.unselected > 0 && (
+                    <span className="text-xs text-[#52657A]">{group.unselected} chưa chọn</span>
                   )}
                 </div>
 
@@ -183,10 +201,6 @@ export function ProviderResourcePortfolio({
                   <ChevronDown className={`size-3.5 transition-transform ${expandedProvider === group.key ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
               </div>
-
-              <span className="sr-only">
-                {group.routes.map((r) => r.name).join(' · ')} · Tài nguyên đã chọn
-              </span>
             </section>
           );
         })}
@@ -201,7 +215,9 @@ export function ProviderResourcePortfolio({
             <div>
               <h3 className="text-[17px] font-bold tracking-tight text-[#111827]">{activeGroup.title}</h3>
               <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                {activeGroup.discovered} {activeGroup.unitLabel} được khám phá
+                {activeGroup.discovered} {activeGroup.unitLabel} được khám phá · {activeGroup.eligible} khả dụng
+                {activeGroup.unselected > 0 ? ` · ${activeGroup.unselected} chưa chọn` : ''}
+                {activeGroup.revoked > 0 ? ` · ${activeGroup.revoked} đã thu hồi` : ''}
               </p>
             </div>
             {onAddRoute && (
@@ -224,11 +240,21 @@ export function ProviderResourcePortfolio({
               <p className="mt-1.5 text-[22px] font-bold leading-none tabular-nums text-[#111827]">
                 {activeGroup.connected}
               </p>
+              <p className="mt-1 text-[11px] text-[#6B7280]">
+                Đồng bộ {activeGroup.synced} · Đối soát {activeGroup.reconciled} · Đạt chuẩn {activeGroup.qualified}
+              </p>
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
               <p className="text-xs text-[#6B7280]">Chưa khả dụng</p>
               <p className="mt-1.5 text-[22px] font-bold leading-none tabular-nums text-[#111827]">
-                {activeGroup.unavailable}
+                {activeGroup.ineligible}
+              </p>
+              <p className="mt-1 truncate text-[11px] text-[#6B7280]">
+                {activeGroup.unavailableByChannel.length > 0
+                  ? activeGroup.unavailableByChannel.map((u) => `${u.count} ${u.channel}`).join(' · ')
+                  : activeGroup.unselected > 0
+                    ? `${activeGroup.unselected} khả dụng chưa chọn`
+                    : 'Tất cả nguồn đã sẵn sàng'}
               </p>
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
@@ -239,6 +265,9 @@ export function ProviderResourcePortfolio({
                 {activeGroup.key === 'pancake'
                   ? activeGroup.activeWebhooks
                   : activeGroup.routes.filter((r) => r.tone === 'connected').length}
+              </p>
+              <p className="mt-1 text-[11px] text-[#6B7280]">
+                {activeGroup.partial > 0 ? `${activeGroup.partial} đồng bộ một phần` : activeGroup.paused > 0 ? `${activeGroup.paused} đang tạm dừng` : 'Quản lý theo từng tài nguyên'}
               </p>
             </div>
           </div>
@@ -258,11 +287,7 @@ export function ProviderResourcePortfolio({
                         <p className="mt-0.5 text-[13px] text-[#6B7280]">{route.description}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2.5">
-                        <span
-                          className={`text-xs ${
-                            route.tone === 'connected' ? 'font-medium text-[#0F8A5F]' : 'font-normal text-[#6B7280]'
-                          }`}
-                        >
+                        <span className={`text-xs ${route.tone === 'connected' ? 'font-medium text-[#0F8A5F]' : 'font-normal text-[#6B7280]'}`}>
                           {route.statusLabel}
                         </span>
                         <button
@@ -290,11 +315,9 @@ export function ProviderResourcePortfolio({
 
             <div className="border-t border-[#ECEFF3] pt-5 lg:col-span-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-[#111827]">Tài nguyên đã chọn</h4>
+                <h4 className="text-sm font-semibold text-[#111827]">Tài nguyên đã chọn ({activeGroup.resources.length})</h4>
                 {webhookPickHint && activeGroup.key === 'pancake' && (
-                  <span className="text-xs font-medium text-[#285BD1]">
-                    Chọn một Page bên dưới để mở cấu hình Webhook
-                  </span>
+                  <span className="text-xs font-medium text-[#285BD1]">Chọn một Page bên dưới để mở cấu hình Webhook</span>
                 )}
               </div>
               {activeGroup.resources.length === 0 ? (
@@ -302,16 +325,17 @@ export function ProviderResourcePortfolio({
               ) : (
                 <ul className="max-h-[300px] divide-y divide-[#F1F5F9] overflow-y-auto pr-1">
                   {activeGroup.resources.map((res) => (
-                    <li key={res.connection.id}>
+                    <li key={res.canonicalKey} className="flex items-center justify-between gap-2 py-2.5">
                       <button
                         type="button"
+                        disabled={!res.connectionId}
                         onClick={() => {
                           setWebhookPickHint(false);
-                          onManage(res.connection.id);
+                          if (res.connectionId) onManage(res.connectionId);
                         }}
-                        data-testid={`portfolio-resource-${res.connection.id}`}
-                        title={res.connection.pageId}
-                        className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-[#F8FAFC] ${
+                        data-testid={`portfolio-resource-${res.connectionId ?? res.resourceId}`}
+                        title={res.resourceId}
+                        className={`flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#F8FAFC] ${
                           webhookPickHint && activeGroup.key === 'pancake' ? 'ring-1 ring-[#285BD1]/25' : ''
                         }`}
                       >
@@ -323,16 +347,36 @@ export function ProviderResourcePortfolio({
                           )}
                           <div className="min-w-0">
                             <p className="truncate text-[14px] font-semibold text-[#111827]">{res.name}</p>
-                            <p className="mt-0.5 truncate text-[13px] text-[#6B7280]">{res.channel}</p>
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 truncate text-[12px] text-[#6B7280]">
+                              <span>{res.channel}</span>
+                              {res.routeBadges.length > 0 && (
+                                <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#334155]">
+                                  {res.routeBadges.join(' · ')}
+                                </span>
+                              )}
+                            </p>
                           </div>
                         </div>
-                        <span className="inline-flex shrink-0 items-center gap-2 text-xs text-[#6B7280]">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-[#6B7280]">
                           <span className={res.stageTone === 'success' ? 'font-medium text-[#0F8A5F]' : ''}>
                             {res.stageLabel}
                           </span>
                           <ChevronRight className="size-4 text-[#9CA3AF]" aria-hidden="true" />
                         </span>
                       </button>
+                      {res.canAddRoute && onAddRouteForResource && (
+                        <button
+                          type="button"
+                          title={`Bổ sung tuyến cho ${res.name}`}
+                          aria-label={`Bổ sung tuyến cho ${res.name}`}
+                          data-testid={`resource-add-route-${res.resourceId}`}
+                          onClick={() => onAddRouteForResource(activeGroup.key, res.resourceId, res.nextSuggestedConnectorId)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-1 text-[11px] font-medium text-[#374151] hover:border-[#285BD1]/40 hover:bg-[#EFF6FF] hover:text-[#285BD1]"
+                        >
+                          <Plus className="size-3" aria-hidden="true" />
+                          <span>Tuyến</span>
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -93,6 +93,12 @@ export class AccountFirstIntegrationController {
     return this.execute(headers, (ctx) => this.accounts.listAccounts(ctx));
   }
 
+  @Get('portfolio-inventory')
+  @Header('Cache-Control', 'no-store')
+  getPortfolioInventory(@Headers() headers: Record<string, string | undefined>) {
+    return this.execute(headers, (ctx) => this.accounts.getPortfolioInventory(ctx));
+  }
+
   @Get('accounts/:accountId/resources')
   @Header('Cache-Control', 'no-store')
   getAccountResources(

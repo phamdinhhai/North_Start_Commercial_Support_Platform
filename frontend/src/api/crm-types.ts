@@ -385,6 +385,8 @@ export interface CrmCustomerRecord {
   readonly linkedLeads?: readonly CrmCustomerLinkedLead[];
   readonly linkedLeadIds?: readonly string[];
   readonly notes?: string | null;
+  readonly pageName?: string | null; readonly pagePlatform?: string | null; readonly conversationCount?: number;
+  readonly lastInteractionAt?: string | null; readonly tags?: readonly string[]; readonly assigneeName?: string | null;
   readonly createdAt?: string; readonly updatedAt?: string;
 }
 

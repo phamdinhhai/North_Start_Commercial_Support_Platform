@@ -219,19 +219,16 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-foreground">{p.title}</span>
-                        <Badge variant="outline" className="font-mono text-[10px]">{p.templateId}</Badge>
-                        <Badge variant="secondary" className="font-mono text-[10px]">{p.agentId}</Badge>
                         <Badge variant={p.status === 'pending_review' ? 'secondary' : 'outline'} className="text-[10px]">
                           {PROPOSAL_STATUS_LABELS[p.status]}
                         </Badge>
-                        <Badge variant="outline" className="font-mono text-[10px]">v{p.version}</Badge>
                         <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
                           <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 Không tự gửi
                         </Badge>
                       </div>
                       <p className="text-muted-foreground">{p.rationale}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        Đối tượng: <span className="font-medium text-foreground">{TARGET_LABELS[p.targetEntityType]}</span> (
+                        {p.agentId} · {p.templateId} · v{p.version} · Đối tượng: <span className="font-medium text-foreground">{TARGET_LABELS[p.targetEntityType]}</span> (
                         {href ? <Link to={href} className="font-mono text-primary hover:underline">{p.targetEntityId}</Link> : <span className="font-mono">{p.targetEntityId}</span>}
                         ) · {formatDateTimeVi(p.createdAt)}
                         {p.executedWorkItemId ? ` · WorkItem: ${p.executedWorkItemId}` : ''}
