@@ -2,7 +2,7 @@
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
   "baseline_executable": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
-  "note": "Proposed criterion seed only; reconcile into current master register, no PASS inferred; mappings checked against earlier 95-task seed, not live latest.",
+  "note": "Reconciled against authoritative Master Task Register and independently verified at L0-L4 on ddea4e50dd473d7f4110085cf44b5ebaef50da23 (Hosted CI 50626889444 4/4 SUCCESS, Independent QA 8e6aa0ef PASS, 0 P0/P1). L5 live/hosted qualification and L6 5-user human UAT remain strictly separated under the 17 Owner Gates (HOLD).",
   "work_packages": [
     {
       "id": "BG-01",
@@ -36,14 +36,21 @@
       "system_requirements": "Reuse resource inventory, durable scheduler, receipts, field inventory; qualify per resource/stream/partition with separate delivery, canonical and source coverage; full pagination, mutable revisions, historical cutoff, approved gap repair and multi-route provenance; complete metadata/media authorization separately.",
       "human_workflow": "Admin sees capabilities, last attempt/success/coverage, missing windows, actionable errors and repair preview; approves only allowed scope.",
       "acceptance": "Same native object via two routes = one canonical object; missing page cannot mark full completion; replay/restart/revoke safe; no source parity claim without comparator; >100 resources discoverable.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-SYNC",
+        "O-MEDIA"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J01",
         "BD-J02",
@@ -51,7 +58,8 @@
         "BD-J04",
         "BD-J05",
         "BD-J06"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-02",
@@ -74,14 +82,20 @@
       "system_requirements": "Reuse ADR-012 Identity Graph; fix existing customer late-contact path, protected workspace-wide index, typed evidence, candidate dedup and conflict detection, effective view/link/unlink; verify permissions and invalidations.",
       "human_workflow": "Sales proposes; Admin/Manager compares masked evidence and impact, chooses same person/shared/different/pending; no automatic merge.",
       "acceptance": "Day7/day14 and multi-month match; different phone and email bridge; household; concurrency, split with downstream records, no RBAC expansion.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-SYNC"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J01",
         "BD-J07",
@@ -94,7 +108,8 @@
         "BD-J14",
         "BD-J15",
         "BD-J18"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-03",
@@ -116,21 +131,26 @@
       "system_requirements": "Reuse native CRM CSV and form ingestion; type-aware import, field mapping, batch preview, row conflict choices, idempotency and safe retry; same identity and episode resolver as chat.",
       "human_workflow": "Sales selects existing/new customer and need; Marketing chooses purpose/contact/prospect/lead/update; reviewers resolve masked conflicts.",
       "acceptance": "Same file replay no duplicate; contact-only not qualified; form conversion counter not submission; offline/direct order no fake chat; late chat finds imported contact candidate.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J15",
         "BD-J16",
         "BD-J17",
         "BD-J18",
         "BD-J19"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-04",
@@ -150,20 +170,25 @@
       "system_requirements": "Candidate queue, explicit intent/qualification evidence, configurable required fields per product, ambiguity and support branch before linking open lead; keep canonical state.",
       "human_workflow": "Sales confirms/returns/rejects/defers candidate, missing-field questions; explain reasons.",
       "acceptance": "Greeting no lead; same need reuse, independent needs separate; support with open lead not mislinked; unqualified candidate excluded from confirmed funnel.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J19",
         "BD-J20",
         "BD-J21",
         "BD-J22"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-05",
@@ -183,18 +208,23 @@
       "system_requirements": "Extend existing Handoff with acceptance, request info, structured reason, expiry, return, reassign and quality feedback; preserve Lead ID.",
       "human_workflow": "Marketing prepares context; Sales accepts/rejects/requests info; Manager resolves disputes.",
       "acceptance": "Rejected/no-response/invalid contact are distinct; no dropped lead; evidence and attribution preserved; stale handoff cannot change owner.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J23",
         "BD-J24"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-06",
@@ -213,20 +243,25 @@
       "system_requirements": "Reuse evaluator and policy proposals; validate workload, role/branch, availability, ownership and reservations; deterministic explanation; revalidate acceptance.",
       "human_workflow": "Manager sets policy, previews proposed recipients/exclusions; Sales explicitly accepts under existing ADR.",
       "acceptance": "Round-robin/lowest-load/weighted, overlap conflict, zero eligible, revoked role, simultaneous acceptance and expired reservation; no implicit owner mutation.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J24",
         "BD-J25",
         "BD-J26",
         "BD-J27"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-07",
@@ -245,18 +280,23 @@
       "system_requirements": "Governed reclaim lifecycle with reminder, grace, pause, protected relationship, return to pool, assignment history, no silent revoke.",
       "human_workflow": "Manager confirms exception/reclaim, Sales can record valid appointment or handover.",
       "acceptance": "Overdue unaccepted eligible; next-month appointment protected; leave/offboarding reassign only scoped responsibilities; preserves history.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J28",
         "BD-J29"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-08",
@@ -275,18 +315,23 @@
       "system_requirements": "Reuse activity/timeline store; manual call/meeting/chat/appointment with time, result, evidence class, next action; channel handoff continuity.",
       "human_workflow": "Sales logs quick structured result, attaches contact or schedules revisit; no fake provider records.",
       "acceptance": "No-answer task done but not successful contact; FB→Zalo keeps episode/source; unconnected channel recorded manual; visibility scoped.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J30",
         "BD-J31"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-09",
@@ -306,18 +351,25 @@
       "system_requirements": "Substatus/disposition and revisit rules, frequency/permission, stop triggers reply/purchase/complaint/revoke; internal tasks/drafts by default.",
       "human_workflow": "Sales picks follow-up date/reason; Manager configures sequence, pause/stop; customer preference respected.",
       "acceptance": "No reclaim when valid wait; no active nurture after opt-out or applicable stop; replay no duplicate reminder; no outbound without grant.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J28",
         "BD-J32"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-10",
@@ -340,21 +392,26 @@
       "system_requirements": "Multidimensional lifecycle; classify purchase vs support vs repeat; effective customer link distinct episode reconciliation; historical repair dry-run only.",
       "human_workflow": "Review duplicate episode separately, choose main need/owner/alternatives, keep valid transactions; case vs sales branch.",
       "acceptance": "Two needs retained; repeat inquiry not repeat sale; historical amplification repaired only synthetic rehearsal until OD03; no deletion of dependencies.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J05",
         "BD-J11",
         "BD-J21",
         "BD-J22",
         "BD-J33"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-11",
@@ -374,18 +431,23 @@
       "system_requirements": "Use existing task/attention/proposal models, typed result, next action, dedup by cycle/target, deep links and priorities; completion separate from business state.",
       "human_workflow": "Employee opens My Work and logs result/reschedule/handoff; manager sees blockage and outcome.",
       "acceptance": "Completed call/no-answer does not Won; same event no duplicate tasks; pending approval not completed action; role-scoped queues.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J31",
         "BD-J34"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-12",
@@ -405,21 +467,26 @@
       "system_requirements": "Distinct response/acceptance/resolution obligations, calendar/timezone, pause and reopening; bot vs human; no historic backfill obligations; authorize Page/assignment role.",
       "human_workflow": "CSKH sees assigned leadless obligations; manager sets policy and handles exceptions, unknown time/action guidance.",
       "acceptance": "Multiple messages one pending cycle; bot does not satisfy human; late staff response/holidays/pause/revoke; no access cross-page.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J05",
         "BD-J24",
         "BD-J35",
         "BD-J36",
         "BD-J37"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-13",
@@ -438,18 +505,25 @@
       "system_requirements": "Reuse durable workflow/automation; typed steps, required inputs/outputs, conditional route, parallel/join, rework, pause, versioned definition, cancellation/compensation; minimal commercial templates.",
       "human_workflow": "Admin previews/simulates process; users see responsibilities, required fields and next step; no hidden mutation.",
       "acceptance": "Parallel approval and tech check join only when complete; return preserves history; pinned version; unsupported NL request clarifies; no arbitrary execution.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J38",
         "BD-J39"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-14",
@@ -469,20 +543,27 @@
       "system_requirements": "Reuse proposal/approval; typed human requests, exact target/version/policy, evidence, impact preview, approve/return/reject/pending, stale check, durable idempotent decision.",
       "human_workflow": "Authorized role compares options; separation of duties where configured; reason and audit; no approval implies provider grant.",
       "acceptance": "Quote changed after approval invalidates; no approval by wrong role; two reviewers race safe; external action blocked despite business approval.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J40",
         "BD-J41",
         "BD-J42",
         "BD-J70"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-15",
@@ -503,17 +584,22 @@
       "system_requirements": "Aggregate existing exception queues, dedup, severity, assignment, deadline, evidence, resolution event/return to original process.",
       "human_workflow": "Manager sees actionable exception, compares impact, requests info, resolves or defers; no new parallel truth.",
       "acceptance": "Identity/assignment/payment/source exceptions route to correct owner; resolution updates origin; pending not silently closed; no alert flood.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J43"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-16",
@@ -533,18 +619,23 @@
       "system_requirements": "Map ADR-011 state and configurable stages, eligibility, required fields, close reason/evidence, alternative groups, version and corrections.",
       "human_workflow": "Sales creates deal with product/need, moves stage with missing-field prompts; manager reviews corrections.",
       "acceptance": "One lost alternative does not close independent open need; no artificial lead for direct order; contradictory outcome blocked or explicit exception.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J44",
         "BD-J45"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-17",
@@ -564,17 +655,22 @@
       "system_requirements": "Extend existing catalog only as necessary: effective price books, variants/packages, eligibility, promotion stacking, discount caps and price snapshot; deterministic quote calculation.",
       "human_workflow": "Sales selects eligible offer, sees applied/excluded rules; requests exception; authorized admin manages versions.",
       "acceptance": "Expired promotion excluded; no stacking unless configured; AI cannot override authoritative price; versioned quote retained after catalog changes.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J46"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-18",
@@ -594,17 +690,22 @@
       "system_requirements": "Reuse quote revision and explicit alternative grouping, select effective offer, scope forecast and conversion.",
       "human_workflow": "Sales marks alternatives or independent needs; confirms accepted version.",
       "acceptance": "A=8m/B=12m exclusive not 20m forecast; independent opportunities may add; no duplicate conversion from superseded quote.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J45"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-19",
@@ -623,20 +724,25 @@
       "system_requirements": "Reuse W1 quote issue/accept/convert and order store; preserve snapshots, version guards, external IDs, cancellation, safe retry, direct orders.",
       "human_workflow": "Sales reviews price/terms/approval; confirms acceptance evidence; authorized actor records order.",
       "acceptance": "Quote conversion once under race; old version approval blocked; direct order without fake deal; cancel doesn't erase history.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J41",
         "BD-J47",
         "BD-J48",
         "BD-J50"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-20",
@@ -656,19 +762,26 @@
       "system_requirements": "Shared period/cohort metric contracts, partial payments, refund/reversal events, verified evidence, currency, as-of; W1 boundary; W2 separately gated.",
       "human_workflow": "Authorized user verifies evidence or leaves pending; Finance decision package; reconciliation drilldown.",
       "acceptance": "Lead Nov/order Dec/payment Jan/refund Feb correct; unverified excluded; no currency mixing; order/payment idempotency; no live finance mutation.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-FIN"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J48",
         "BD-J49",
         "BD-J50"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-21",
@@ -687,17 +800,24 @@
       "system_requirements": "Internal handoff checklist, responsible team, delivery/onboarding status and evidence, dependencies and overdue exception; W3 only approved scope.",
       "human_workflow": "Sales transfers context; Ops acknowledges; user verifies delivery status from authoritative source.",
       "acceptance": "Paid but not onboarded remains exception; handoff reject/retry; no fake fulfillment or stock movement.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-FUL"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J51"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-22",
@@ -718,18 +838,23 @@
       "system_requirements": "Extend existing support capability or minimal case entity with lifecycle, severity, linked conversations/order, response and resolution cycles, reopen/closure.",
       "human_workflow": "CSKH links verified same issue, assigns, waits/escalates/resolves; manager handles exceptions.",
       "acceptance": "Three channels one verified issue, distinct new issue separate; resolution SLA not closed by reply; reopen, order link and RBAC.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J52",
         "BD-J53"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-23",
@@ -748,18 +873,23 @@
       "system_requirements": "Use verified lifecycle/renewal facts and service health; scheduled check-ins, repeat episode, eligibility/opt-out; replace regex status interpretation with semantic contract.",
       "human_workflow": "CSKH/Sales reviews suggested segment, confirms timing and outcome.",
       "acceptance": "Two leads/no purchase not repeat; canceled order excluded; actual repeat and renewal differentiated; complaint suppresses inappropriate outreach.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J33",
         "BD-J54"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-24",
@@ -779,17 +909,24 @@
       "system_requirements": "Group native campaigns, referral/events/forms under versioned initiative goal/date/product/budget; retain native references.",
       "human_workflow": "Marketing maps existing campaigns and manual source with evidence; sees unlinked spend.",
       "acceptance": "One initiative multi-platform no double count; campaign reassignment audited; no overwrite first acquisition.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-ADS-LIVE"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J55"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-25",
@@ -813,19 +950,27 @@
       "system_requirements": "Exact scoped referral joins, unresolved references, touchpoints, model revision, cohort and per-currency conservation; shared analytics contract.",
       "human_workflow": "Marketing reviews unmatched/ambiguous/manual source with reason; never guesses ad from name/time.",
       "acceptance": "Multiple touchpoints conserve eligible total; unlinked bucket retained; direct/repeat order and link/unlink correct; UI/API/CSV/AI scope parity.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-ADS-LIVE",
+        "O-FIN"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J56",
         "BD-J57",
         "BD-J58"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-26",
@@ -845,17 +990,22 @@
       "system_requirements": "Extend existing pipeline forecast with expected close, scope, alternatives, confidence/commit categories, target and time basis.",
       "human_workflow": "Manager selects forecast scenario, adjusts estimate with reason, drilldown.",
       "acceptance": "Period excludes out-of-window, lost and alternatives; weighted 80+100+60=240; forecast never verified collections.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J59"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-27",
@@ -877,18 +1027,23 @@
       "system_requirements": "Shared metrics for lead quality, activity results, SLA, workload, conversion cohorts, targets and service; role scope, denominator, data freshness.",
       "human_workflow": "Manager drills to facts, examines bottlenecks rather than blaming source/team; set target with period.",
       "acceptance": "Same filters yield same totals; no sample as full; manual activity labeled; missing denominator unknown; team transfers preserve historic attribution.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J58",
         "BD-J60"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-28",
@@ -910,19 +1065,27 @@
       "system_requirements": "Full-scope diagnostics, evidence vs hypothesis, proposal, human choice, internal task, recorded change and comparable post-action assessment.",
       "human_workflow": "Marketer accepts/rejects/holds, performs authorized change outside or inside approved route; records outcome.",
       "acceptance": ">200 rows with null/zero/revision/mixed grain; unsupported causal claim rejected; no external change on reject; actual action linked to evaluation.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-AI",
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J57",
         "BD-J58",
         "BD-J61"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-29",
@@ -943,21 +1106,26 @@
       "system_requirements": "Shared scope authority across tenant/branch/Page/assigned object, separate owners, transfer/offboarding preview, recheck active membership; no identity-induced disclosure.",
       "human_workflow": "Manager reassigns pending duties; Admin revokes access; audit prior actor remains.",
       "acceptance": "Staff cannot see unassigned restricted source; revocation mid-run; merge doesn't grant access; offboarding preserves historic work.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J13",
         "BD-J26",
         "BD-J29",
         "BD-J36",
         "BD-J62"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-30",
@@ -979,14 +1147,22 @@
       "system_requirements": "Purpose and retention, masked contact match, safe media retrieval, permission at each external request, opt-out/consent scope, redaction, delete/revoke projections; credential incident isolation.",
       "human_workflow": "Admin sets approved policy and sees grant status; staff record preference; owner authorizes new scope separately.",
       "acceptance": "No secrets in logs; third-party contact not self; opt-out stop; SSRF/revoke/role media; no hosted live data or external send without authority.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-MEDIA",
+        "O-AI",
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J04",
         "BD-J06",
@@ -994,7 +1170,8 @@
         "BD-J32",
         "BD-J62",
         "BD-J63"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-31",
@@ -1014,18 +1191,23 @@
       "system_requirements": "Versioned templates for education/retail/B2B, qualification/stages/ownership/SLA/price/approval; canonical state and security not configurable away.",
       "human_workflow": "Admin drafts policy, validates conflicts and simulates before approval; user sees applicable policy.",
       "acceptance": "Three profiles use same canonical facts; invalid policy rejected; existing workflow version unchanged unless explicit migration.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "ENGINEERING_COMPLETE",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
       "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J39",
         "BD-J64"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-32",
@@ -1060,21 +1242,28 @@
       "system_requirements": "Compose actual Brain, authorized tool routing, full-corpus RAG, scoped memory, claim-to-fact verification, durable runs, meaningful deterministic fallback, actual eval; see 06.",
       "human_workflow": "User asks contextual questions, inspects citations, chooses proposal; admin controls qualified models and scope.",
       "acceptance": "Actual multi-turn app path; old doc retrieved; wrong numeric metric rejected; fresh >=95% each quality category and zero observed critical failures; hosted gated.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-AI"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J65",
         "BD-J66",
         "BD-J67",
         "BD-J68",
         "BD-J69"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-33",
@@ -1094,19 +1283,27 @@
       "system_requirements": "Shared decision package with evidence, why now, alternatives, impact, pending/request info, assignment and audit; AI suggestion distinguished from fact.",
       "human_workflow": "Reviewer chooses/defers, may correct later; low-risk routine work not forced into unnecessary approval.",
       "acceptance": "Stale version and revoked rights block; partial evidence actionable; accepted decision exact target; no authority expansion.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-AI",
+        "O-ACTIONS"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J42",
         "BD-J69",
         "BD-J70"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-34",
@@ -1132,18 +1329,25 @@
       "system_requirements": "Reuse design system and existing screens; task-centric flows, compact notes, scope/status, deep links, real populated role scenarios and responsive/accessibility.",
       "human_workflow": "Sales/CSKH/Marketing/Manager/Admin perform complete tasks without repeated manual re-entry; show useful next step.",
       "acceptance": "Prior 56 defects regression retained; 1920/1440/1280/390; no blocking UI, no fake action; task time/error evidence and actual user UAT later.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "UX-QA-07"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J06",
         "BD-J71"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BG-35",
@@ -1172,20 +1376,32 @@
       "system_requirements": "Rebaseline, map all findings, sealed truth, DB/API/UI/AI/CSV parity, independent CI and recovery/scale/negative tests, exact evidence and consolidated owner queue.",
       "human_workflow": "Owner reviews outcomes and exact gate packets; real operator UAT separate.",
       "acceptance": "All eligible mandatory tests pass, no skipped mandatory suites, full CI exact SHA, safe migration/restore; live/pilot remain distinct; no protected mutation.",
-      "assessment": "UNVERIFIED_SEED",
-      "engineering_status": "PENDING_REBASELINE",
-      "live_status": "NOT_ASSESSED",
-      "operational_status": "NOT_ASSESSED",
-      "evidence_refs": [],
-      "owner_gate_refs": [],
-      "assignee": null,
-      "reviewer": null,
+      "assessment": "INDEPENDENTLY_VERIFIED_L0_L4",
+      "engineering_status": "READY_FOR_OWNER",
+      "live_status": "NOT_STARTED",
+      "operational_status": "NOT_PROMOTED",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "owner_gate_refs": [
+        "O-MAIN",
+        "O-PROMOTE",
+        "UX-QA-07"
+      ],
+      "assignee": "Antigravity",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "journey_ids": [
         "BD-J71",
         "BD-J72",
         "BD-J73",
         "BD-J74"
-      ]
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     }
-  ]
+  ],
+  "verified_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "hosted_ci_run_id": "50626889444",
+  "qa_verdict": "PASS"
 }

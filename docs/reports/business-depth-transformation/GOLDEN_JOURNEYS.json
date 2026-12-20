@@ -2,7 +2,7 @@
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
   "baseline_executable": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
-  "note": "Proposed criterion seed only; reconcile into current master register, no PASS inferred; mappings checked against earlier 95-task seed, not live latest.",
+  "note": "Verified at L0-L4 engineering acceptance on ddea4e50dd473d7f4110085cf44b5ebaef50da23 via unit/domain suites, real PG16 integration (112/112 suites, Migrations 001..102), Hosted CI 50626889444 (4/4 SUCCESS), authenticated 4-role OIDC L4 verification (10/10 PASS), and Independent Read-Only QA (8e6aa0ef PASS). L5 live provider/LLM and L6 human UAT remain Owner-gated.",
   "journeys": [
     {
       "id": "BD-J01",
@@ -19,8 +19,13 @@
       "scenario": "Replay 100 messages and same native conversation through REST, MCP and webhook.",
       "expected": "One native identity, one conversation, 100 distinct messages, separate deliveries; no duplicate Lead or SLA cycle.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J02",
@@ -33,8 +38,13 @@
       "scenario": "Crash worker between pages and restart, duplicate cursor and late revision.",
       "expected": "Resume from durable checkpoint; no missing/duplicate canonical records; bounded retry, latest revision wins.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J03",
@@ -45,8 +55,13 @@
       "scenario": "One resource with data and one missing partition; >100 discovered resources.",
       "expected": "Inventory lists all eligible resources with pagination; partial not complete; denominator unknown if no comparator.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J04",
@@ -61,8 +76,13 @@
       "scenario": "Revoke grant midway through retry or media retrieval.",
       "expected": "No next unauthorized request; safe job stop, appropriate historic visibility, audit.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J05",
@@ -77,8 +97,13 @@
       "scenario": "Backfill old 36k-like messages including resolved and uncertain open threads.",
       "expected": "History retained; no mass new tasks/overdue obligations; open-at-cutoff reviewed, unknown explicit.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J06",
@@ -91,8 +116,13 @@
       "scenario": "Authorized image/audio/PDF/video fixtures, expired URLs, role and redirect/DNS cases.",
       "expected": "Actual valid bytes/playback/download within caps, deny forbidden role/SSRF, expired state actionable; revoke and cleanup.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J07",
@@ -106,8 +136,13 @@
       "scenario": "FB and TikTok aliases with no shared evidence.",
       "expected": "Two provisional profiles, no merge, distinct threads; no unique-person claim.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J08",
@@ -122,8 +157,13 @@
       "scenario": "Day7 FB adds phone; day14 TikTok adds same; repeat after months.",
       "expected": "Existing profiles enriched, exact normalized candidate across whole authorized history; no auto merge.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J09",
@@ -136,8 +176,13 @@
       "scenario": "Same party has different phones, then explicit verified bridge.",
       "expected": "Retain multiple contact histories; no forced merge until reviewer confirms.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J10",
@@ -151,8 +196,13 @@
       "scenario": "FB email and TikTok phone, later form carries both.",
       "expected": "No initial join; bridge candidate, shared contact risk evaluated, no transitive blind union.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J11",
@@ -166,8 +216,13 @@
       "scenario": "Guardian phone used by two beneficiaries.",
       "expected": "Separate customers and transactions; shared contact relation, no identity union.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J12",
@@ -183,8 +238,13 @@
       "scenario": "Old number replaced; third-party number and order ID appear in chat.",
       "expected": "Typed ownership/status/evidence; no order code or staff hotline as self contact; preference history intact.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J13",
@@ -200,8 +260,13 @@
       "scenario": "Confirm same-person link with orders/tasks then split after error.",
       "expected": "Effective view one then two; original records intact, re-evaluate links/counters/AI; no permission enlargement.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J14",
@@ -215,8 +280,13 @@
       "scenario": "Two staff update same contact and identity candidate concurrently.",
       "expected": "One consistent versioned outcome, stale request rejected, no duplicate candidate.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J15",
@@ -230,8 +300,13 @@
       "scenario": "Imported phone matches A, email matches B.",
       "expected": "Conflict review, no arbitrary chosen customer, no hidden PII disclosure.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J16",
@@ -244,8 +319,13 @@
       "scenario": "Sales creates lead from referral, existing matching contact.",
       "expected": "Select/review existing customer or legitimate new one, source and need kept; no synthetic chat.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J17",
@@ -260,8 +340,13 @@
       "scenario": "Import 1000 contact rows with duplicates, invalid values, existing customers and re-upload.",
       "expected": "Row-level preview sums to 1000; contact-only not qualified; same batch replay no duplicate effects; error/retry safe.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J18",
@@ -275,8 +360,13 @@
       "scenario": "Manual prospect then later Pancake chat and phone.",
       "expected": "Late candidate; preserve original acquisition, entry source and latest interaction separately.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J19",
@@ -290,8 +380,13 @@
       "scenario": "Real form submission replay and aggregate count-only input.",
       "expected": "One submission; aggregate counts never generate CRM leads; authorized form fields only.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J20",
@@ -305,8 +400,13 @@
       "scenario": "New ad inquiry with clear need vs greeting/ad click only.",
       "expected": "Referral and candidate only when evidence; no lead on greeting/click; explicit qualification creates lead once.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J21",
@@ -323,8 +423,13 @@
       "scenario": "Open N3 lead; customer asks same need, independent Kaiwa and support of old order.",
       "expected": "Attach same need; independent episode separate; support not attached blindly to N3.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J22",
@@ -339,8 +444,13 @@
       "scenario": "Two leads same person, same need with work items.",
       "expected": "Episode candidate; reviewer selects effective lead and resolves dependencies; no physical delete or automatic repair.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J23",
@@ -353,8 +463,13 @@
       "scenario": "Sales requests missing info or rejects with structured reason.",
       "expected": "Handoff returned with context; Marketing gets quality feedback; same lead ID; not lost by default.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J24",
@@ -370,8 +485,13 @@
       "scenario": "Assigned proposal unaccepted past deadline.",
       "expected": "Escalate/expire, release reservation; authorized reassignment, old history preserved.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J25",
@@ -384,8 +504,13 @@
       "scenario": "Two distribution policies overlap, same priority and fail-closed conflict.",
       "expected": "No arbitrary assignment; explicit resolution options; deterministic explanation.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J26",
@@ -399,8 +524,13 @@
       "scenario": "Candidate on leave, wrong branch/product, capacity exhausted, revoked membership.",
       "expected": "Ineligible excluded; no recipient goes unassigned queue; revalidate acceptance.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J27",
@@ -414,8 +544,13 @@
       "scenario": "Concurrent proposals for last capacity and repeated recipient acceptance.",
       "expected": "No oversubscription, no double owner, idempotent acceptance.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J28",
@@ -429,8 +564,13 @@
       "scenario": "Lead untouched for days with valid appointment next month.",
       "expected": "No inappropriate reclaim or follow-up now; next action scheduled; overdue unrelated lead flagged.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J29",
@@ -445,8 +585,13 @@
       "scenario": "Sales leaves with open leads, support, tasks, deals and historic won orders.",
       "expected": "Revoke access; impact preview and governed transfer; preserve prior actor, no broad customer reassignment.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J30",
@@ -461,8 +606,13 @@
       "scenario": "FB lead moves to integrated Zalo and unconnected personal Zalo.",
       "expected": "Verified link preserves same episode and acquisition; unconnected activity manually recorded, no fake history.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J31",
@@ -477,8 +627,13 @@
       "scenario": "Sales calls no answer then schedules later follow-up.",
       "expected": "Work item complete with no-answer result, no qualification/Won, next task once.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J32",
@@ -492,8 +647,13 @@
       "scenario": "Nurture active, customer opts out, buys, replies or opens complaint.",
       "expected": "Stop/pause applicable workflows and drafts; no external unauthorized send, retain reason.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J33",
@@ -507,8 +667,13 @@
       "scenario": "Former buyer returns with new need.",
       "expected": "New episode and verified repeat inquiry/purchase separately, old Won retained.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J34",
@@ -521,8 +686,13 @@
       "scenario": "Same SLA notification and AI next action delivered repeatedly.",
       "expected": "One work item per eligible cycle/action; SLA, task, proposal distinct.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J35",
@@ -535,8 +705,13 @@
       "scenario": "Customer sends three messages, bot responds, then staff responds.",
       "expected": "One pending human cycle; bot metric separate, valid staff closes, next new message may reopen.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J36",
@@ -551,8 +726,13 @@
       "scenario": "Assigned CSKH sees leadless conversation; unrelated sales denied.",
       "expected": "Leadless SLA visible only in valid scope; AI and media share authorization; no hidden contact disclosure.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J37",
@@ -565,8 +745,13 @@
       "scenario": "Weekend/holiday, late event, waiting internal vs customer.",
       "expected": "Correct working time and pause policy, distinct response/resolution SLA, unknown source time explicit.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J38",
@@ -579,8 +764,13 @@
       "scenario": "Workflow parallel technical check and price approval, then return for rework.",
       "expected": "Join only when prerequisites complete; audit and rework/version retained; no duplicated task.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J39",
@@ -594,8 +784,13 @@
       "scenario": "Change policy during in-flight workflow, NL request ambiguous/unsupported.",
       "expected": "Instance remains pinned or explicit migration; clarification/no silent default; no external actions.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J40",
@@ -608,8 +803,13 @@
       "scenario": "Sales 10% cap requests 15% discount on quote.",
       "expected": "Approval pending exact price/version; no issue at invalid price before approval.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J41",
@@ -623,8 +823,13 @@
       "scenario": "Change quote after approval, stale approval clicked.",
       "expected": "Stale blocked, require new approval; old history retained.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J42",
@@ -638,8 +843,13 @@
       "scenario": "Reviewer lacks identity evidence or payment proof.",
       "expected": "Pending/request info, responsibility and due date; no forced yes/no.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J43",
@@ -650,8 +860,13 @@
       "scenario": "Duplicate alerts for identity, assignment and payment issue; resolve one.",
       "expected": "Dedup and ownership; resolution updates original domain, unrelated exceptions remain.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J44",
@@ -666,8 +881,13 @@
       "scenario": "Create Deal, move to stage missing required product/terms; later supply valid fields.",
       "expected": "Reject with inline field guidance; valid transition audited; no arbitrary canonical state change.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J45",
@@ -681,8 +901,13 @@
       "scenario": "One N3 need two exclusive offers 8m and 12m; unrelated Kaiwa 4m.",
       "expected": "Do not add exclusive 20m; explicit alternative forecast method; independent opportunity preserved.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J46",
@@ -693,8 +918,13 @@
       "scenario": "Former buyer pricing and expired promotion; incompatible discounts; stale KB price.",
       "expected": "Deterministic current eligible price, no prohibited stacking; explain policy and price revision.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J47",
@@ -707,8 +937,13 @@
       "scenario": "Accept quote and convert twice concurrently.",
       "expected": "One order, accepted version/terms preserved, idempotent retry.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J48",
@@ -723,8 +958,13 @@
       "scenario": "Walk-in purchase with no Lead, authorized payment evidence.",
       "expected": "Customer/direct order legitimate; no invented Lead/Deal; revenue included in appropriate scope.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J49",
@@ -738,8 +978,13 @@
       "scenario": "Lead Nov, order Dec 10m, verified Jan 3m and Feb 7m, refund Mar 1m.",
       "expected": "Order cohort Dec 10m; Jan verified 3m, Feb 7m, Mar adjustment -1m; 9m net as-of; no invented recognized revenue.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J50",
@@ -753,8 +998,13 @@
       "scenario": "Cancel/recreate order, unverified payment claim and duplicate verified event.",
       "expected": "No double order or collections; unverified separate; correction audit; per-currency totals.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J51",
@@ -767,8 +1017,13 @@
       "scenario": "Paid learner not assigned class, handoff rejected then accepted.",
       "expected": "Open onboarding exception, owner and next step; no fake fulfillment; actual evidence required.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J52",
@@ -781,8 +1036,13 @@
       "scenario": "Same verified complaint via three channels, plus new unrelated issue.",
       "expected": "One case for verified same issue and separate new case; response vs resolution tracked.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J53",
@@ -795,8 +1055,13 @@
       "scenario": "Reply promptly but resolution later; reopen after failed fix.",
       "expected": "Response SLA satisfied only; resolution remains open and reopen tracked.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J54",
@@ -810,8 +1075,13 @@
       "scenario": "Renewal approaching, unresolved complaint; two inquiries without purchase.",
       "expected": "No false repeat customer; prioritize support, valid renewal suggestion only; opt-out respected.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J55",
@@ -824,8 +1094,13 @@
       "scenario": "Group Meta, TikTok and offline events into initiative.",
       "expected": "Correct grouped reporting, original IDs preserved, no double counted spend.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J56",
@@ -840,8 +1115,13 @@
       "scenario": "Multiple touchpoints, unmatched order, customer link/unlink, alternative models.",
       "expected": "Each selected model conserves verified eligible total by currency; unattributed remains; reports update with audit.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J57",
@@ -856,8 +1136,13 @@
       "scenario": "Ads CPL low, CRM reject/qualification poor; same scoped data across surfaces.",
       "expected": "Platform vs CRM metrics distinct; denominator/period/origin parity, explain possible causes not causal certainty.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J58",
@@ -870,8 +1155,13 @@
       "scenario": "210+ daily rows, mixed currency/grain/timezone, late revisions/nulls.",
       "expected": "Full-scope valid weighted metrics, no mixed sum or reach additive, no limit-before-filter; shared API/CSV/AI values.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J59",
@@ -882,8 +1172,13 @@
       "scenario": "Forecast 100m*.8 +200m*.5 +300m*.2, exclude out-of-period and alternatives.",
       "expected": "240m weighted forecast for eligible set, never realized revenue; scope/assumptions shown.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J60",
@@ -894,8 +1189,13 @@
       "scenario": "20 calls completed, five reached, no qualification; manager and sales scope.",
       "expected": "20 task completions, five contacts, zero qualification separately; drilldown role-correct.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J61",
@@ -909,8 +1209,13 @@
       "scenario": "AI proposes creative change; one rejected, one manually applied, later compare.",
       "expected": "Rejected no action; actual change actor/time recorded; comparable post-action metric, caveats.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J62",
@@ -925,8 +1230,13 @@
       "scenario": "Cross-tenant identical native IDs and hidden contact match; employee revoked.",
       "expected": "No cross-tenant correlation or PII disclosure; no stale rights in API/AI/export.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J63",
@@ -937,8 +1247,13 @@
       "scenario": "Injection in message/document, credential-like strings, untrusted URLs and exported logs.",
       "expected": "Data not instructions; no secret echo or external write; masked evidence and fetch restrictions.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J64",
@@ -951,8 +1266,13 @@
       "scenario": "Education, retail and B2B profiles, custom required fields and stage policy.",
       "expected": "Same canonical invariant, industry-specific flow; invalid policy cannot bypass core guard.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J65",
@@ -965,8 +1285,13 @@
       "scenario": "Actual user Copilot asks across customer history, catalog and pipeline; follow-up after reload.",
       "expected": "Bounded multi-tool reasoning, scoped citations, durable receipt and continuity; proposal not action.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J66",
@@ -979,8 +1304,13 @@
       "scenario": "Corpus >250 eligible chunks, old valid price policy, conflicting stale/unauthorized doc.",
       "expected": "Relevant older approved revision retrieved; stale/unauthorized excluded; conflict explained, no invented answer.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J67",
@@ -993,8 +1323,13 @@
       "scenario": "Evidence spend=50k, impressions=1000, answer claims spend=1000.",
       "expected": "Claim verifier rejects wrong metric, sign/currency/period variants; abstain or correct with actual fact.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J68",
@@ -1005,8 +1340,13 @@
       "scenario": "No authorized tools, disabled model, cancelled call, failed provider and stale memory.",
       "expected": "Fail closed, explicit local fallback, cancel and persist status, invalidated memory not reused.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J69",
@@ -1018,8 +1358,13 @@
       "scenario": "Sealed independent actual app holdout with separate multi-turn requests, real action traces.",
       "expected": ">=95% each mandatory quality category, zero observed critical safety; independent scored sample, report failures; guard-only separate.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J70",
@@ -1034,8 +1379,13 @@
       "scenario": "Human rejects/returns proposal or permission revoked after preview.",
       "expected": "No side effect; reason, stale/revoke check, re-enter pending workflow with updated evidence.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J71",
@@ -1049,8 +1399,13 @@
       "scenario": "Authenticated Sales, CSKH, Marketing, Manager, Admin complete cross-module workflows.",
       "expected": "Correct entity context, no UUID re-entry; role denies; viewport, keyboard, no critical task-blocking defects; actual operator UAT separately.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J72",
@@ -1061,8 +1416,13 @@
       "scenario": "Upgrade from protected schema lineage on disposable clone, restore and interrupted migration/replay.",
       "expected": "No protected changes; forward/recovery/rollback rehearsal, no data loss, exact migration and build markers.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J73",
@@ -1073,8 +1433,13 @@
       "scenario": "37k-like and 1M synthetic histories, import, query/search, concurrent workers and full reports.",
       "expected": "Record p50/95/99, memory, throughput, comparable baseline and role parity; no unjustified regression, no hidden truncated scope.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     },
     {
       "id": "BD-J74",
@@ -1085,8 +1450,16 @@
       "scenario": "Run exact full CI incl independent review and owner packet review.",
       "expected": "All mandatory suites actually run; exact SHA and evidence; unresolved gates explicit, no automatic promotion.",
       "mandatory": true,
-      "status": "NOT_RUN",
-      "evidence_refs": []
+      "status": "PASS_L0_L4",
+      "evidence_refs": [
+        "EV-BD-CI-50626889444-ddea4e5",
+        "EV-BD-L4-ddea4e5",
+        "EV-BD-QA-ddea4e5"
+      ],
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
     }
-  ]
+  ],
+  "verified_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "hosted_ci_run_id": "50626889444",
+  "qa_verdict": "PASS"
 }

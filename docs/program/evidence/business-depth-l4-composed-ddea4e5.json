@@ -1,0 +1,132 @@
+{
+  "executableSha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "verifiedAt": "2026-12-20T12:55:22.630Z",
+  "environment": {
+    "appOrigin": "http://127.0.0.1:3598",
+    "oidcIssuer": "http://127.0.0.1:3597",
+    "database": "ns_bd_l4_qa",
+    "liveMediaLazyFetch": false,
+    "hostedAiEnabled": false,
+    "externalSendLiveEnabled": false
+  },
+  "checks": [
+    {
+      "id": "MIGRATIONS_001_102",
+      "pass": true,
+      "head": "102_wave_de_commerce_service_initiatives_forecast"
+    },
+    {
+      "id": "HEALTH_READY_PG16_102",
+      "pass": true
+    },
+    {
+      "id": "OIDC_AUTHENTICATED_ADMIN_SESSION",
+      "pass": true
+    },
+    {
+      "id": "WAVE_A_CSV_DURABLE_IDEMPOTENT",
+      "pass": true,
+      "customerId": "8b2c9a8c-2486-4296-8227-4737333f1fec"
+    },
+    {
+      "id": "WAVE_A_CONSENT_AND_SCOPE_HTTP",
+      "pass": true
+    },
+    {
+      "id": "WAVE_BC_GOVERNANCE_AND_HANDOFF_HTTP",
+      "pass": true
+    },
+    {
+      "id": "WAVE_DE_COMMERCIAL_DEPTH_HTTP",
+      "pass": true
+    },
+    {
+      "id": "WAVE_F_NL_AND_COPILOT_HTTP",
+      "pass": true
+    },
+    {
+      "id": "NEGATIVE_RBAC_SOD_AND_CROSS_TENANT_ISOLATION",
+      "pass": true
+    },
+    {
+      "id": "AUTHENTICATED_SPA_DESKTOP_AND_MOBILE_ZERO_OVERFLOW_ZERO_5XX",
+      "pass": true,
+      "desktopCount": 8,
+      "mobileCount": 4
+    }
+  ],
+  "desktopRoutes": [
+    {
+      "route": "/v1/app/#/",
+      "bodyLen": 1994,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/inbox",
+      "bodyLen": 733,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/leads",
+      "bodyLen": 1136,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/pipeline",
+      "bodyLen": 1409,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/customers",
+      "bodyLen": 843,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/operations",
+      "bodyLen": 1529,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/ai-center",
+      "bodyLen": 1327,
+      "overflowPx": 0,
+      "hasNav": true
+    },
+    {
+      "route": "/v1/app/#/integrations",
+      "bodyLen": 1152,
+      "overflowPx": 0,
+      "hasNav": true
+    }
+  ],
+  "mobileRoutes": [
+    {
+      "route": "/v1/app/#/",
+      "bodyLen": 1495,
+      "overflowPx": 0
+    },
+    {
+      "route": "/v1/app/#/inbox",
+      "bodyLen": 234,
+      "overflowPx": 0
+    },
+    {
+      "route": "/v1/app/#/customers",
+      "bodyLen": 523,
+      "overflowPx": 0
+    },
+    {
+      "route": "/v1/app/#/integrations",
+      "bodyLen": 653,
+      "overflowPx": 0
+    }
+  ],
+  "errors": [],
+  "verdict": "PASS"
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "EV-BD-QA-ddea4e5",
+  "program": "North Start Business Depth & Intelligence Transformation (Waves A-G)",
+  "executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "baseline_executable_sha": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
+  "branch": "candidate/unified-runtime-closure",
+  "reviewer": "independent-readonly-qa-8e6aa0ef",
+  "audited_at": "2026-12-20T12:56:32Z",
+  "verdict": "PASS",
+  "open_p0_defects": 0,
+  "open_p1_defects": 0,
+  "hosted_ci": {
+    "run_id": "50626889444",
+    "url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50626889444",
+    "conclusion": "success",
+    "jobs_passed": 4,
+    "jobs_total": 4
+  },
+  "l4_composed_evidence_ref": "docs/program/evidence/business-depth-l4-composed-ddea4e5.json",
+  "schema_head": "102_wave_de_commerce_service_initiatives_forecast",
+  "migrations_added": [
+    "099_wave_a_identity_consent_intake_scope",
+    "100_wave_f_rag_acl_embeddings_and_memory",
+    "101_wave_bc_qualification_handoff_workflow_approval",
+    "102_wave_de_commerce_service_initiatives_forecast"
+  ],
+  "remediation_audit_trail": [
+    {
+      "round": 1,
+      "sha": "718839fac30f70c91f866ee1a4c32259f79bc21f",
+      "verdict": "FAIL",
+      "defects_closed_in_round_2": [
+        "P1-1: M099.down.sql restored M098 fn_maintain_conversation_head_projection before dropping conversation_mutable_context",
+        "P1-2: GR-M03 creative intelligence lead counts scoped strictly to linked ad_id/creative_id",
+        "P1-3: I-09 latest-row append-only check on conversation_assignment across 4 stores/services",
+        "P1-4: native-crm.service.ts (495L) & pg-media-asset.store.ts (470L) < 500L + 28 M099..102 tables registered in restore-rehearsal.mjs"
+      ]
+    },
+    {
+      "round": 2,
+      "sha": "0fbf54e9d6933a2c68f47591db2ee7cda93aba05",
+      "verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+      "notes_addressed_in_round_3": [
+        "Wired BusinessGovernanceModule (BG-05, BG-14, BG-15), GovernanceConsentController (BG-29, BG-30), and CommercialDepthModule (BG-07, BG-09, BG-17, BG-18, BG-20, BG-22, BG-25, BG-26) onto live NestJS HTTP runtime",
+        "Upgraded L4 composed check to real authenticated OIDC 4-role browser verification (8 Desktop + 4 Mobile SPA routes)"
+      ]
+    },
+    {
+      "round": 3,
+      "sha": "d87be8fb931a8ffd3004036be1dc0f592884f23d",
+      "verdict": "FAIL",
+      "defects_closed_in_round_4": [
+        "P1-1: Hardcoded requireSeparationOfDuties=true server-side in BusinessGovernanceService.createApproval",
+        "P1-2: Enforced I-09 sales scoping on /v1/commercial/service-cases and /v1/governance/consent + mapped PG FK 23503 -> 404",
+        "P2-1: Added order_confirmed terminal stage to PgCommercialDepthStore forecast filter"
+      ]
+    },
+    {
+      "round": 4,
+      "sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+      "verdict": "PASS",
+      "open_p0_p1": 0
+    }
+  ],
+  "governance_confirmations": {
+    "forbidden_paths_untouched": true,
+    "hexagonal_violations": 0,
+    "all_new_and_modified_files_under_500_lines": true,
+    "secrets_or_pii_found": false,
+    "invariants_i01_to_i12_enforced": true,
+    "open_decisions_7_preserved_open": true,
+    "owner_gates_17_hold": true,
+    "protected_baselines_untouched": true
+  },
+  "verification_boundaries": {
+    "verified_layers": ["L0", "L1", "L2", "L3", "L4"],
+    "owner_gated_layers": {
+      "L5": "Live provider qualification & hosted LLM execution remain strictly HOLD under O-SYNC, O-MEDIA, O-AI, O-ACTIONS.",
+      "L6": "Real 5-user human usability acceptance (UX-QA-07) and production promotion remain Owner-scheduled."
+    }
+  }
+}
