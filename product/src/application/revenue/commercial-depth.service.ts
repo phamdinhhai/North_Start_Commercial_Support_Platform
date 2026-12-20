@@ -83,7 +83,9 @@ export class CommercialDepthService {
       title: str(body.title, 'title', 1, 300),
       category: body.category === undefined ? 'general_support' : str(body.category, 'category', 1, 80),
       severity: body.severity === undefined ? 'normal' : oneOf(body.severity, SEVERITIES, 'severity'),
-      ownerUserId: body.ownerUserId === undefined || body.ownerUserId === null ? a.userId : str(body.ownerUserId, 'ownerUserId', 1, 128),
+      ownerUserId: a.role === 'sales'
+        ? a.userId
+        : (body.ownerUserId === undefined || body.ownerUserId === null ? a.userId : str(body.ownerUserId, 'ownerUserId', 1, 128)),
       linkedConversationIds: convs.map((c) => String(c).trim()),
       responseSlaDueAt: isoOrNull(body.responseSlaDueAt, 'responseSlaDueAt'),
       resolutionSlaDueAt: isoOrNull(body.resolutionSlaDueAt, 'resolutionSlaDueAt'),
@@ -107,6 +109,7 @@ export class CommercialDepthService {
     const items = await this.store.listServiceCases(a.workspaceId, {
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(status ? { status } : {}),
+      ...(a.role === 'sales' ? { scopedSalesUserId: a.userId } : {}),
       limit: Math.min(Math.max(Math.trunc(query.limit ?? 50), 1), 200),
     });
     return Object.freeze({ items });
@@ -119,6 +122,10 @@ export class CommercialDepthService {
     const eventType = oneOf(body.type, CASE_EVENTS, 'type');
     const existing = await this.store.getServiceCase(a.workspaceId, caseId);
     if (!existing) throw new CommercialDepthError('SERVICE_CASE_NOT_FOUND', 404);
+    // QA P1-2 (I-09): Sales can only mutate their own service cases.
+    if (a.role === 'sales' && existing.ownerUserId !== a.userId && existing.createdBy !== a.userId) {
+      throw new CommercialDepthError('FORBIDDEN', 403);
+    }
 
     const state: ServiceCaseState = {
       caseId: existing.id,

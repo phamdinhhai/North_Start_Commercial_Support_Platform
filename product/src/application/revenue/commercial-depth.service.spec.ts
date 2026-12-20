@@ -51,7 +51,10 @@ describe('CommercialDepthService — Waves B/D/E Runtime Wiring', () => {
     expect(reopened.serviceCase.reopenCount).toBe(1);
     expect(reopened.resolutionSlaSatisfied).toBe(false);
 
-    // Tenant & role isolation
+    // Tenant, role & cross-sales I-09 isolation (QA P1-2)
+    const otherSales = mk('u-sales-2', 'sales');
+    expect((await svc.listServiceCases(otherSales, {})).items).toHaveLength(0);
+    expect((await reject(svc.applyServiceCaseEvent(otherSales, created.serviceCase.id, { type: 'resolve_issue' })))?.code).toBe('FORBIDDEN');
     expect((await reject(svc.applyServiceCaseEvent(foreign, created.serviceCase.id, { type: 'resolve_issue' })))?.code).toBe('SERVICE_CASE_NOT_FOUND');
     expect((await reject(svc.createServiceCase(viewer, { customerId: CUST, title: 'x' })))?.code).toBe('FORBIDDEN');
   });

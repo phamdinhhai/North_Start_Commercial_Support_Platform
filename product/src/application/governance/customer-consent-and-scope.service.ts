@@ -230,4 +230,41 @@ export class CustomerConsentAndScopeService {
       historicAuditPreserved: true,
     });
   }
+
+  /** QA P1-2 (I-09): Verifies a customer exists in workspace and whether a sales actor is authorized to access it. */
+  async checkCustomerConsentAccess(
+    actor: AuthContext,
+    customerId: string,
+  ): Promise<'ok' | 'not_found' | 'forbidden'> {
+    const cust = await this.db.query<{ created_by: string }>(
+      `SELECT created_by FROM crm_customer WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
+      [actor.workspaceId, customerId],
+    );
+    if (!cust.rows[0]) return 'not_found';
+    if (actor.role === 'admin' || actor.role === 'manager') return 'ok';
+    if (actor.role !== 'sales') return 'forbidden';
+    if (cust.rows[0].created_by === actor.userId) return 'ok';
+    const linked = await this.db.query<{ ok: number }>(
+      `SELECT 1 AS ok
+         FROM crm_customer_lead_link cll
+         JOIN lead l ON l.workspace_id = cll.workspace_id AND l.id = cll.lead_id
+        WHERE cll.workspace_id = $1 AND cll.customer_id = $2::uuid AND cll.action = 'link'
+          AND NOT EXISTS (
+            SELECT 1 FROM crm_customer_lead_link u
+             WHERE u.workspace_id = cll.workspace_id AND u.lead_id = cll.lead_id
+               AND u.action = 'unlink' AND u.recorded_at > cll.recorded_at
+          )
+          AND (
+            l.owner_user_id = $3
+            OR EXISTS (
+              SELECT 1 FROM pilot_work_item w
+               WHERE w.workspace_id = l.workspace_id AND w.lead_id = l.id
+                 AND w.actor = $3 AND w.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
+            )
+          )
+        LIMIT 1`,
+      [actor.workspaceId, customerId, actor.userId],
+    );
+    return linked.rows.length > 0 ? 'ok' : 'forbidden';
+  }
 }

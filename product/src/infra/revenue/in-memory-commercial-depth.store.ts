@@ -53,10 +53,14 @@ export class InMemoryCommercialDepthStore implements CommercialDepthStore {
 
   async listServiceCases(
     workspaceId: string,
-    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly limit: number },
+    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly scopedSalesUserId?: string; readonly limit: number },
   ): Promise<readonly ServiceCaseRecord[]> {
     return [...this.cases.values()]
-      .filter((c) => c.workspaceId === workspaceId && (!filter.customerId || c.customerId === filter.customerId) && (!filter.status || c.status === filter.status))
+      .filter((c) =>
+        c.workspaceId === workspaceId
+        && (!filter.customerId || c.customerId === filter.customerId)
+        && (!filter.status || c.status === filter.status)
+        && (!filter.scopedSalesUserId || c.ownerUserId === filter.scopedSalesUserId || c.createdBy === filter.scopedSalesUserId))
       .slice(0, filter.limit);
   }
 

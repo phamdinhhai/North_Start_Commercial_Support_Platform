@@ -46,7 +46,7 @@ function mapCase(r: Row): ServiceCaseRecord {
   });
 }
 
-const TERMINAL_STAGE_RE = /(won|lost|closed|cancelled|enrolled)/i;
+const TERMINAL_STAGE_RE = /(won|lost|closed|cancelled|enrolled|order_confirmed)/i;
 const stageProbability = (stageKey: string): number => {
   const k = stageKey.toLowerCase();
   if (k.includes('proposal') || k.includes('quote') || k.includes('l6')) return 60;
@@ -88,15 +88,16 @@ export class PgCommercialDepthStore implements CommercialDepthStore {
 
   async listServiceCases(
     workspaceId: string,
-    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly limit: number },
+    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly scopedSalesUserId?: string; readonly limit: number },
   ): Promise<readonly ServiceCaseRecord[]> {
     const r = await this.db.query<Row>(
       `SELECT * FROM crm_service_case
         WHERE workspace_id=$1
           AND ($2::uuid IS NULL OR customer_id=$2::uuid)
           AND ($3::text IS NULL OR status=$3)
-        ORDER BY updated_at DESC, id DESC LIMIT $4`,
-      [workspaceId, filter.customerId ?? null, filter.status ?? null, filter.limit],
+          AND ($4::text IS NULL OR owner_user_id=$4 OR created_by=$4)
+        ORDER BY updated_at DESC, id DESC LIMIT $5`,
+      [workspaceId, filter.customerId ?? null, filter.status ?? null, filter.scopedSalesUserId ?? null, filter.limit],
     );
     return r.rows.map(mapCase);
   }

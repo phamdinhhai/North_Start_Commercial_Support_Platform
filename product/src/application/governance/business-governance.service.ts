@@ -106,7 +106,8 @@ export class BusinessGovernanceService {
       targetEntityDigest: digest,
       impactPreview: impact,
       evidenceRefs: evidence as string[],
-      requireSeparationOfDuties: body.requireSeparationOfDuties !== false,
+      // QA P1-1: Separation of duties is strictly server-enforced; caller payload can NEVER disable it.
+      requireSeparationOfDuties: true,
       idempotencyKey: body.idempotencyKey === undefined || body.idempotencyKey === null ? null : str(body.idempotencyKey, 'idempotencyKey', 1, 128),
     });
     return Object.freeze({ approval: result.record, idempotentReplay: !result.created });

@@ -85,7 +85,7 @@ export interface CommercialDepthStore {
   getServiceCase(workspaceId: string, caseId: string): Promise<ServiceCaseRecord | null>;
   listServiceCases(
     workspaceId: string,
-    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly limit: number },
+    filter: { readonly customerId?: string; readonly status?: ServiceCaseStatus; readonly scopedSalesUserId?: string; readonly limit: number },
   ): Promise<readonly ServiceCaseRecord[]>;
   updateServiceCase(ctx: AuthContext, input: UpdateServiceCaseStoreInput): Promise<ServiceCaseRecord | null>;
 

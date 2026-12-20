@@ -48,10 +48,11 @@ describe('BusinessGovernanceService — BG-14 business approval', () => {
     expect(out.canExecuteExternalAction).toBe(false);
   });
 
-  it('forbids self-approval (separation of duties) and keeps the request pending', async () => {
+  it('forbids self-approval (separation of duties) even when caller passes requireSeparationOfDuties: false', async () => {
     const { svc, resolver } = setup();
     resolver.set(WS, 'lead', LEAD, { version: 1, digest: digest1 });
-    const { approval } = await svc.createApproval(mgr, body());
+    const { approval } = await svc.createApproval(mgr, body({ requireSeparationOfDuties: false }));
+    expect(approval.requireSeparationOfDuties).toBe(true);
     expect((await reject(svc.decideApproval(mgr, approval.id, { decision: 'approve', reason: 'self' })))?.code).toBe('SEPARATION_OF_DUTIES_VIOLATION');
     expect((await svc.listApprovals(mgr, { status: 'pending' })).items).toHaveLength(1);
   });
