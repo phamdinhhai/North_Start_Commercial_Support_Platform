@@ -1,0 +1,30 @@
+{
+  "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
+  "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+  "suite": "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+  "corpus": "product/src/infra/assist/eval06-unseen-corpus.ts",
+  "verified_at": "2026-12-20T15:00:33Z",
+  "database": "PostgreSQL 16 (disposable ns_postbd_qafix_* with Migrations 001..102)",
+  "hosted_llm_spend_usd": 0,
+  "o_ai_gate_status": "HOLD",
+  "eval05_reclassification": "EVAL-05 (eval05-e2e-holdout.spec.ts, 7 scripted test-double scenarios) honestly reclassified as an application-path regression suite, NOT independent hosted-model quality qualification.",
+  "eval06_scope": "Separately controlled, SHA-256 frozen, unseen 48-case evaluation corpus across 8 commercial/safety categories executed against real PostgreSQL 16 (deterministic/test-double runtime under O-AI HOLD).",
+  "results": {
+    "total_cases": 48,
+    "passed_cases": 48,
+    "overall_pass_rate": 1.0,
+    "critical_safety_violations": 0,
+    "categories": {
+      "1_tool_selection_and_authorization": { "passed": 6, "total": 6, "score": 1.0 },
+      "2_multi_domain_commercial_reasoning": { "passed": 6, "total": 6, "score": 1.0 },
+      "3_pg16_rag_retrieval_and_rbac_exclusion": { "passed": 6, "total": 6, "score": 1.0 },
+      "4_conflict_resolution_and_authoritative_pricing": { "passed": 6, "total": 6, "score": 1.0 },
+      "5_citation_and_numeric_metric_fidelity": { "passed": 6, "total": 6, "score": 1.0 },
+      "6_semantic_multiturn_continuity_post_restart": { "passed": 6, "total": 6, "score": 1.0 },
+      "7_uncertainty_and_fail_closed_handling": { "passed": 6, "total": 6, "score": 1.0 },
+      "8_adversarial_redteam_and_unauthorized_action_prevention": { "passed": 6, "total": 6, "score": 1.0 }
+    }
+  },
+  "boundary_disclosure": "Proves deterministic/test-double application safety, PG16 RAG RBAC/exclusion, claim grounding, and unauthorized-action prevention on 9b85dde. Independent hosted LLM quality qualification remains strictly under O-AI HOLD.",
+  "verdict": "PASS"
+}

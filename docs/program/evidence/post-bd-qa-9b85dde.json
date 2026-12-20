@@ -1,0 +1,71 @@
+{
+  "audit_id": "EV-POST-BD-QA-9b85dde",
+  "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+  "prior_failed_sha": "9ad2a1aa5590ecd6dd7f8d8da1244dc45a49fbc3",
+  "branch": "candidate/unified-runtime-closure",
+  "reviewer": "independent-readonly-qa-8e6aa0ef",
+  "audited_at": "2026-12-20T15:03:04Z",
+  "verdict": "PASS",
+  "p0_remaining": 0,
+  "p1_remaining": 0,
+  "p2_remaining": 0,
+  "p3_backlog": [
+    "LeadHandoffLifecyclePanel.tsx:62 latestProposed scans append-only event stream rather than grouping latest event per handoffId (server-side backend enforces latestHandoffEvent and returns 409 safely)."
+  ],
+  "verified_remediations": {
+    "P0-1": {
+      "status": "PASS",
+      "citation": "product/src/infra/governance/pg-business-governance.store.ts:237-240 + business-depth-waves-a-to-e.integration.spec.ts:391-400",
+      "summary": "PgBusinessTargetResolver.resolve() queries actual Migration 049 columns order_status and gross_amount_minor on crm_order."
+    },
+    "P1-2a": {
+      "status": "PASS",
+      "citation": "frontend/src/modules/revenue/RevenuePeriodsAndAttributionPanels.tsx:13-95 + frontend/src/api/governance-commercial-types.ts:229-242",
+      "summary": "Aligned to /v1/commercial/revenue-periods?asOfIso=... and real byCurrency payload."
+    },
+    "P1-2b": {
+      "status": "PASS",
+      "citation": "frontend/src/modules/crm/DeterministicPricingWidget.tsx:18,65-71,83-94 + governance-commercial-types.ts:244-253",
+      "summary": "Default segment changed to new_buyer (invalid 'all' removed) and output fields aligned with backend contract."
+    },
+    "P1-2c": {
+      "status": "PASS",
+      "citation": "frontend/src/modules/crm/LeadHandoffLifecyclePanel.tsx:22-135",
+      "summary": "Sends reasonCode on info_requested/rejected/returned; gates proposing a new handoff to admin/manager."
+    },
+    "P1-3a": {
+      "status": "PASS",
+      "citation": "product/src/application/operations/commercial-execution.service.ts:111-170 + pg-commercial-execution.store.ts:118-174",
+      "summary": "Sales listCandidates/decideCandidate scoped to assignedTo; atomic updateCandidateDecision runs before promoteToCanonicalLead + attachCandidatePromotedLead."
+    },
+    "P1-3b": {
+      "status": "PASS",
+      "citation": "product/src/application/revenue/post-sale-and-marketing.service.ts:71-75,110,126-128,175,200-204 + pg-post-sale-and-marketing.store.ts:212-243,277-313",
+      "summary": "I-09 checkCustomerSalesAccess and scopedSalesUserId enforced on onboarding and retention schedules."
+    },
+    "P1-3c": {
+      "status": "PASS",
+      "citation": "frontend/src/modules/crm/EducationPipelinePage.tsx:362-369 + CustomerServiceCasesPanel.tsx + CustomerOnboardingRetentionPanel.tsx + CustomerConsentPanel.tsx",
+      "summary": "ScopedPipelineForecastCard gated by canManage; Customer 360 subpanels pass null to useRemote when !canEdit so viewer/sales trigger zero background 403s."
+    },
+    "P2-1": {
+      "status": "PASS",
+      "citation": "frontend/src/modules/crm/CustomerOnboardingRetentionPanel.tsx:34-47,60-71",
+      "summary": "Preserves custom auto-suppression alert notice without overwriting."
+    },
+    "P2-2": {
+      "status": "PASS",
+      "citation": "product/src/infra/revenue/pg-post-sale-and-marketing.store.ts:252-261 + business-depth-waves-a-to-e.integration.spec.ts:414-429",
+      "summary": "Per-purpose DISTINCT ON (purpose) consent opt-out check prevents marketing opt-out from being masked by sales_outreach grant."
+    }
+  },
+  "governance_checks": {
+    "all_files_under_500_lines": true,
+    "forbidden_paths_touched": 0,
+    "hexagonal_violations": 0,
+    "owner_gates_all_hold": true,
+    "protected_baselines_untouched": true,
+    "covered_workstreams": ["W05", "W06", "W07", "W08", "W09", "W10"],
+    "covered_tasks": ["W06-05", "W06-06", "W06-07", "W06-08", "W07-04", "W07-05", "W07-06", "W08-05", "W09-04", "W09-05", "W09-06", "W09-07", "W10-01", "W10-06"]
+  }
+}

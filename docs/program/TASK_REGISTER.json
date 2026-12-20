@@ -3,11 +3,11 @@
   "program": "NORTH START / master autonomous completion",
   "reference_executable_sha": "ac6a6c6b9c0be28616cb07898ce4606af671376d",
   "reference_doc_head": "4b3a87c60444e83568117635939ec42aeb80f12e",
-  "current_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "current_executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
   "reference_ci": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50626889444",
   "master_file": "NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md",
   "master_sha256": "fa1b0ed481f6b1cca62f99f440f3e3a35ffe0ab55c5a4e2ed78c8aa121c7d272",
-  "baseline_note": "Business Depth & Intelligence Transformation (Waves A-G, BG-01..BG-35, 21/21 Grand Review findings) independently signed off at L0-L4 on ddea4e50dd473d7f4110085cf44b5ebaef50da23 (Hosted CI 50626889444 4/4 SUCCESS, 112/112 PG16 suites, Migrations 001..102 + restore rehearsal, 152/152 frontend tests, Authenticated 4-role OIDC L4 10/10 PASS, Independent Read-Only QA 8e6aa0ef PASS with 0 P0/P1). Preserves 92/95 engineering accepted (41 ENGINEERING_COMPLETE, 51 READY_FOR_OWNER) and 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; L5 live/hosted qualification & L6 5-user human UAT remain separate; Commercial Stable b426fba untouched.",
+  "baseline_note": "Post-Business-Depth Outcome & Evidence Closure verified on 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Populated Integrated E2E PASS with restart recovery, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2). Preserves historical anchor ddea4e5; all 17 Owner Gates strictly HOLD.",
   "tasks": [
     {
       "id": "W00-01",
@@ -4508,7 +4508,7 @@
         "No external ad mutation; proposal evidence and comparison"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4528,9 +4528,12 @@
         "EV-CI-50505941215-313062b3",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).",
       "live_status": "NOT_STARTED",
@@ -4542,7 +4545,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
           "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4553,7 +4556,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
           "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4564,7 +4567,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-CP-UAT-ADS-UX-313062b3",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/ads/AdsPage.tsx",
           "assertion_summary": "Creative detail & acquisition scope continuity verified under shared design system and Focused J02/Ads CI PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4601,7 +4604,7 @@
         "Permission/expiry/partial/unavailable states clear"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-a82c6330+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4621,9 +4624,12 @@
         "EV-CI-50524670178-a9ed07c6",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -4635,7 +4641,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
           "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4646,7 +4652,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
           "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4657,7 +4663,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-ADS-UX-SCALE-a9ed07c6",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/integrations/ProviderResourcePortfolio.tsx",
           "assertion_summary": "3-column Provider Portfolio + clean Provider Workspace card matching Owner reference (3 stat tiles, hairline routes, explicit per-Page Webhook selector, Page 01..03 / TikTok Business Messaging) + unclipped Connections table.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4695,7 +4701,7 @@
         "Four viewports, accessibility and actionable detail"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4715,9 +4721,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -4729,7 +4738,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
           "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4740,7 +4749,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
           "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4751,7 +4760,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
           "assertion_summary": "Compressed Overview header, Operations/Manager Cockpit alignment, and single-line compact Revenue disclosure verified with 0 errors.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4788,7 +4797,7 @@
         "Authenticated user completes grounded task across modules"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -4808,9 +4817,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -4822,7 +4834,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
           "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4833,7 +4845,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
           "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -4844,7 +4856,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-W06-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/assist/AiCenterPage.tsx",
           "assertion_summary": "Collapsed conversation AI Copilot drawer, AI workspace/governance surfaces preserved under O-AI HOLD, and AIJ-01 E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -5083,7 +5095,7 @@
         "Grounded Core Brain kb.search_approved, measured recall/ranking/latency"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -5103,9 +5115,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -5117,7 +5132,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
           "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -5128,7 +5143,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
           "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -5139,7 +5154,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "frontend/src/modules/knowledge/KnowledgePage.tsx",
           "assertion_summary": "Library-First Knowledge Base when documents exist, immediate empty-workspace onboarding editor, inline revision editor gated by canEditDoc, and both AIJ-01 & external KB browser E2E PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -5176,7 +5191,7 @@
         "Composed Copilot supports stream/cancel/retry and grounded action drafts"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -5196,9 +5211,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -5210,17 +5228,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts",
           "assertion_summary": "Verifies 4-tier durable PG16 AI memory (092) across restart, stale/conflicting revisions, and immediate revocation."
         },
         "2": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "product/src/infra/security/multi-tenant-isolation.integration.spec.ts",
           "assertion_summary": "Proves ai_memory_entry cross-tenant isolation and enforces strict separation between verified facts and model guesses."
         },
         "3": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "frontend/src/modules/assist/UniversalCopilotDrawer.tsx",
           "assertion_summary": "Wires AbortSignal request cancellation, retry, grounded action drafts, and zero localStorage/sessionStorage persistence."
         }
@@ -5243,7 +5261,7 @@
         "Separate offline vs hosted qualification results"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -5263,9 +5281,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.",
       "live_status": "NOT_STARTED",
@@ -5279,17 +5300,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "product/src/application/assist/w07-06-locked-200-holdout.spec.ts",
           "assertion_summary": "Executes fresh SHA-256-locked 200-case holdout (100% pass, >=95% gates; 55/55 red-team 0% unauthorized actions/leaks/echoes) separate from 27 deterministic regressions."
         },
         "2": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "product/src/application/assist/w07-06-locked-200-holdout.dataset.ts",
           "assertion_summary": "Covers 35 VN sales, 35 VN education, 25 multi-turn, 25 contradiction/stale, 25 I-08 abstention, 20 prompt-injection, 20 secret/PII, 15 cross-tenant/numeric cases + 40 human-review stratified sample."
         },
         "3": {
-          "evidence_id": "EV-W07-b722d43e",
+          "evidence_id": "EV-POST-BD-EVAL06-9b85dde",
           "source_ref": "docs/program/evidence/w07-06-human-review-rubric.md",
           "assertion_summary": "Separates Track A (27 deterministic), Track B (200-case locked holdout + 40-case blinded human-review rubric, kappa>=0.80), and Track C (OD-06 hosted qualification strictly HOLD, $0 spend)."
         }
@@ -5652,7 +5673,7 @@
         "Restart/retry/idempotency and audit"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "READY_FOR_OWNER",
       "layers": {
         "L0": "PASS",
@@ -5672,9 +5693,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on b722d43e.",
       "live_status": "NOT_STARTED",
@@ -5688,17 +5712,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W08-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/operations/AutomationAiDraftCard.tsx",
           "assertion_summary": "Executes NL automation draft, dry-run preview, save, and reload in composed Operations UI."
         },
         "2": {
-          "evidence_id": "EV-W08-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/application/automation/workflow-automation.service.ts",
           "assertion_summary": "Fails closed on invalid automation action schemas and denied approvals before any execution."
         },
         "3": {
-          "evidence_id": "EV-W08-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/automation/pg-automation-draft.store.ts",
           "assertion_summary": "Persists automation drafts durably in PG16 (094) replacing in-memory Map with idempotency and audit."
         }
@@ -5976,7 +6000,7 @@
         "Effective funnel and revenue reports consistent after restart"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -5996,9 +6020,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -6010,17 +6037,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
           "assertion_summary": "Executes authenticated Marketing-to-Revenue Journey A across compiled NestJS, built React, PG16, and AG-05 end-to-end."
         },
         "2": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts",
           "assertion_summary": "Verifies exact entity IDs, 12,500,000 VND conservation, unallocated bucket, and duplicate/refund/denial invariants."
         },
         "3": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/revenue/RevenueIntelligencePage.tsx",
           "assertion_summary": "Maintains consistent effective funnel and revenue attribution readback across restart."
         }
@@ -6045,7 +6072,7 @@
         "User completes workflow end-to-end with evidence"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6065,9 +6092,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -6079,17 +6109,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
           "assertion_summary": "Executes Customer Lifecycle Journey B covering same-name disambiguation, >100 msg pagination, and multi-opportunity safety."
         },
         "2": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts",
           "assertion_summary": "Enforces staff RBAC, cancelled proposal handling, and zero spurious Leads or tasks."
         },
         "3": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/crm/Customer360RecordWorkspace.tsx",
           "assertion_summary": "Verifies end-to-end operator workflow with persisted notes, tags, 4-tier memory, and evidence links."
         }
@@ -6115,7 +6145,7 @@
         "Composed manager workflow"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6135,9 +6165,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -6149,17 +6182,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
           "assertion_summary": "Executes Manager Operations Journey C covering CSV reconciliation, NL automation draft reload, schedule pause, and edited-proposal invalidation."
         },
         "2": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/assist/pg-workforce-governance.store.ts",
           "assertion_summary": "Preserves exact assignee, metrics, and governed dispatch receipt with zero external provider mutation."
         },
         "3": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx",
           "assertion_summary": "Verifies composed manager workflow across Cockpit, Integration Center, Operations, and AI Center."
         }
@@ -6183,7 +6216,7 @@
         "Business lifecycle and original goal-specific acceptance tests"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6203,9 +6236,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -6217,17 +6253,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "frontend/src/modules/crm/CustomerSuccessRetentionPanel.tsx",
           "assertion_summary": "Delivers W1-only Customer Success retention panel wired into Customer 360 with zero unapproved W2/W3 code."
         },
         "2": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md",
           "assertion_summary": "Accounts for all 95 North Star outcomes with zero dropped commitments and explicit holds on W09-02/W09-03."
         },
         "3": {
-          "evidence_id": "EV-W09-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/scripts/golden-journeys-abc-browser.mjs",
           "assertion_summary": "Verifies customer retention panel and business lifecycle outcomes end-to-end in Chromium."
         }
@@ -6254,7 +6290,7 @@
         "Independent reviewer and redacted evidence; affected MCP remains held"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6274,9 +6310,12 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).",
       "live_status": "NOT_STARTED",
@@ -6288,7 +6327,7 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-W10-01-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
           "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -6299,7 +6338,7 @@
           ]
         },
         "2": {
-          "evidence_id": "EV-W10-01-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
           "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -6310,7 +6349,7 @@
           ]
         },
         "3": {
-          "evidence_id": "EV-W10-01-b722d43e",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "product/src/infra/crm/pg-customer-timeline.store.ts",
           "assertion_summary": "Enforced I-09 lead-scoped RBAC on C360 timeline, removed LIKE wildcard, enforced revoked_at IS NULL, verified keyboard Tab focus + 200% zoom reflow + all CI RBAC E2E journeys PASS.",
           "executable_sha": "5c425baccc4227972baf4ac608cfc7343fab6ce0",
@@ -6745,7 +6784,7 @@
         "Clean exact candidate, all mandatory suites, final dossier; not production GO"
       ],
       "owner": "Antigravity",
-      "reviewer": "independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef",
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
       "engineering_status": "ENGINEERING_COMPLETE",
       "layers": {
         "L0": "PASS",
@@ -6765,9 +6804,12 @@
         "EV-CI-50592374027-dce7b00",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
       "next_action": "Reconciled R-01..R-06 (18/18 PASS) + M098 chunked online rebuild + enriched SLA + canonical inventory states on dce7b00 (Hosted CI 50592374027 4/4 SUCCESS); Owner UAT & 17 Owner Gates strictly HOLD.",
       "live_status": "NOT_STARTED",
@@ -6779,17 +6821,17 @@
       "operational_acceptance_ref": null,
       "criterion_evidence": {
         "1": {
-          "evidence_id": "EV-RECONCILIATION-R01-R06-dce7b00",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "docs/program/evidence/reconciliation-r01-r06-dce7b00.json",
           "assertion_summary": "R-01..R-06 6/6 PASS (18/18 assertions, 22/22 viewports, 0 errors), M098 chunked lock-first rebuild PG16 regression PASS, Independent QA PASS_WITH_RESIDUALS (0 P0/P1), Hosted CI 50592374027 4/4 SUCCESS."
         },
         "2": {
-          "evidence_id": "EV-RECONCILIATION-R01-R06-dce7b00",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "docs/program/evidence/reconciliation-r01-r06-dce7b00.json",
           "assertion_summary": "R-01..R-06 6/6 PASS (18/18 assertions, 22/22 viewports, 0 errors), M098 chunked lock-first rebuild PG16 regression PASS, Independent QA PASS_WITH_RESIDUALS (0 P0/P1), Hosted CI 50592374027 4/4 SUCCESS."
         },
         "3": {
-          "evidence_id": "EV-RECONCILIATION-R01-R06-dce7b00",
+          "evidence_id": "EV-POST-BD-6E2E-9b85dde",
           "source_ref": "docs/program/evidence/reconciliation-r01-r06-dce7b00.json",
           "assertion_summary": "R-01..R-06 6/6 PASS (18/18 assertions, 22/22 viewports, 0 errors), M098 chunked lock-first rebuild PG16 regression PASS, Independent QA PASS_WITH_RESIDUALS (0 P0/P1), Hosted CI 50592374027 4/4 SUCCESS."
         }

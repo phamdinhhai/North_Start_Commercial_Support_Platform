@@ -1,8 +1,8 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
-  "hosted_ci_run_id": "50626889444",
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50626889444",
+  "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+  "hosted_ci_run_id": "50641202776",
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50641202776",
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
@@ -4632,6 +4632,342 @@
           "3"
         ],
         "W10-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POST-BD-6E2E-9b85dde",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W09-07",
+        "W10-01",
+        "W10-06"
+      ],
+      "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "artifact_ref": "docs/program/evidence/post-bd-6-integrated-e2e-9b85dde.json",
+      "sha256": "868215f4b9ea791ea464c4b3c0b2de99f2af53f0bd53bee02d4daea750cf6a19",
+      "scope": "6 Populated Integrated E2E Journeys on 9b85dde (real OIDC 4 roles + PG16 + Chromium + process restart recovery + 0 viewer/sales background 403s + 0 pageErrors/5xx)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POST-BD-EVAL06-9b85dde",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W07-04",
+        "W07-05",
+        "W07-06"
+      ],
+      "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "artifact_ref": "docs/program/evidence/post-bd-eval06-9b85dde.json",
+      "sha256": "3db11ebc23a67ddbc1e9010a6fcf6136f452fc79ef32e2c1faf0c12ea1aad66e",
+      "scope": "EVAL-06 separately controlled frozen 48-case unseen PG16 corpus (48/48 PASS across 8 categories, 0 critical safety violations, $0 hosted spend under O-AI HOLD) + EVAL-05 honest reclassification",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POST-BD-CI-9b85dde",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W09-07",
+        "W10-01",
+        "W10-06"
+      ],
+      "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "artifact_ref": "docs/program/evidence/post-bd-hosted-ci-9b85dde.json",
+      "sha256": "21f7a58e424181f01d98c6ccb970cd2a3bc6656a1450f6c385ae3052cc3dd496",
+      "scope": "Hosted CI Run 50641202776 (4/4 SUCCESS on 9b85dde: product 113/113 PG16 incl. EVAL-06 + >=80% coverage + restore 001..102, Browser operator workflow 9m41s, React frontend 153/153, Focused J02 & Ads PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-ci+8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POST-BD-QA-9b85dde",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W09-07",
+        "W10-01",
+        "W10-06"
+      ],
+      "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "artifact_ref": "docs/program/evidence/post-bd-qa-9b85dde.json",
+      "sha256": "0988c918d3d2f1b77787a164ddbaa3b6feecc1568d90327acce3f23706fe9393",
+      "scope": "Independent Read-Only QA Re-Audit (8e6aa0ef) on 9b85dde: PASS (0 P0/P1/P2 remaining; all 9ad2a1a findings verified closed on disk; all 17 Owner Gates HOLD)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
           "1",
           "2",
           "3"

@@ -2,7 +2,7 @@
 
 **Generated view.** Edit `TASK_REGISTER.json` and `EVIDENCE_MANIFEST.json`, then run `python tools/todo.py render`. Do not maintain a competing status register.
 
-Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `ddea4e50dd473d7f4110085cf44b5ebaef50da23`. Business Depth & Intelligence Transformation (Waves A-G, BG-01..BG-35, 21/21 Grand Review findings) independently signed off at L0-L4 on ddea4e50dd473d7f4110085cf44b5ebaef50da23 (Hosted CI 50626889444 4/4 SUCCESS, 112/112 PG16 suites, Migrations 001..102 + restore rehearsal, 152/152 frontend tests, Authenticated 4-role OIDC L4 10/10 PASS, Independent Read-Only QA 8e6aa0ef PASS with 0 P0/P1). Preserves 92/95 engineering accepted (41 ENGINEERING_COMPLETE, 51 READY_FOR_OWNER) and 3/95 BLOCKED_EXTERNAL (W00-04/O-CLEANUP, W09-02/O-FIN, W09-03/O-FUL). All 17 Owner Gates strictly HOLD; L5 live/hosted qualification & L6 5-user human UAT remain separate; Commercial Stable b426fba untouched.
+Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `9b85ddedc39de84448856bbc822d4b80b0f0937a`. Post-Business-Depth Outcome & Evidence Closure verified on 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Populated Integrated E2E PASS with restart recovery, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2). Preserves historical anchor ddea4e5; all 17 Owner Gates strictly HOLD.
 
 ## Program status
 
@@ -955,11 +955,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
-  - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
-  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsPage.tsx` (EV-CP-UAT-ADS-UX-313062b3)
-- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+39c9c868+8e6aa0ef+8e6aa0ef / 313062b3c3501e56afdb308f3ffbfbbad3f3d4c4
+  - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
 ### [x] W06-06 — Integration Center operator workflow
@@ -969,11 +969,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
-  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-ADS-UX-SCALE-a9ed07c6)
-- **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-a82c6330+8e6aa0ef+8e6aa0ef / a9ed07c6ffd666e1bef16624f74dce54b8d895a0
+  - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Reload/restart retains actual data, not hardcoded cards — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
 ### [x] W06-07 — Manager workspace and executive reporting
@@ -983,11 +983,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
-  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
-  - [x] 3. Four viewports, accessibility and actionable detail — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Four viewports, accessibility and actionable detail — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W06-08 — Embedded AI interaction patterns
@@ -997,11 +997,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. No static guide masquerading as AI — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
-  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
-  - [x] 3. Authenticated user completes grounded task across modules — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W06-b722d43e)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. No static guide masquerading as AI — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Authenticated user completes grounded task across modules — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
@@ -1056,11 +1056,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
-  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
-  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-W07-b722d43e)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 2. Separate lexical/failure test; revoked/private docs denied — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-05 — Durable memory and Universal Copilot
@@ -1070,11 +1070,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Multi-session restart, stale/conflicting facts and revoked memory — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W07-b722d43e)
-  - [x] 2. No cross-tenant leakage or model guesses as facts — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-W07-b722d43e)
-  - [x] 3. Composed Copilot supports stream/cancel/retry and grounded action drafts — `frontend/src/modules/assist/UniversalCopilotDrawer.tsx` (EV-W07-b722d43e)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Multi-session restart, stale/conflicting facts and revoked memory — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 2. No cross-tenant leakage or model guesses as facts — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 3. Composed Copilot supports stream/cancel/retry and grounded action drafts — `frontend/src/modules/assist/UniversalCopilotDrawer.tsx` (EV-POST-BD-EVAL06-9b85dde)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W07-06 — Independent AI evaluation and regression closure
@@ -1084,11 +1084,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-AI
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo — `product/src/application/assist/w07-06-locked-200-holdout.spec.ts` (EV-W07-b722d43e)
-  - [x] 2. Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute — `product/src/application/assist/w07-06-locked-200-holdout.dataset.ts` (EV-W07-b722d43e)
-  - [x] 3. Separate offline vs hosted qualification results — `docs/program/evidence/w07-06-human-review-rubric.md` (EV-W07-b722d43e)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w05-w07+3dcb41d5+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo — `product/src/application/assist/w07-06-locked-200-holdout.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 2. Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute — `product/src/application/assist/w07-06-locked-200-holdout.dataset.ts` (EV-POST-BD-EVAL06-9b85dde)
+  - [x] 3. Separate offline vs hosted qualification results — `docs/program/evidence/w07-06-human-review-rubric.md` (EV-POST-BD-EVAL06-9b85dde)
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W07-07 — OD-06 hosted qualification readiness
@@ -1171,11 +1171,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** O-ACTIONS
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Draft/preview/approve workflow in actual UI and synthetic execution — `frontend/src/modules/operations/AutomationAiDraftCard.tsx` (EV-W08-b722d43e)
-  - [x] 2. Invalid action schema and denied approval fail closed — `product/src/application/automation/workflow-automation.service.ts` (EV-W08-b722d43e)
-  - [x] 3. Restart/retry/idempotency and audit — `product/src/infra/automation/pg-automation-draft.store.ts` (EV-W08-b722d43e)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Draft/preview/approve workflow in actual UI and synthetic execution — `frontend/src/modules/operations/AutomationAiDraftCard.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Invalid action schema and denied approval fail closed — `product/src/application/automation/workflow-automation.service.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Restart/retry/idempotency and audit — `product/src/infra/automation/pg-automation-draft.store.ts` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on b722d43e.
 
 ### [x] W08-06 — Approval Inbox and governed action dispatch
@@ -1246,11 +1246,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
-  - [x] 2. Exact IDs, money, unallocated bucket, duplicate/refund/denial cases — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-W09-b722d43e)
-  - [x] 3. Effective funnel and revenue reports consistent after restart — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-W09-b722d43e)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Exact IDs, money, unallocated bucket, duplicate/refund/denial cases — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Effective funnel and revenue reports consistent after restart — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-05 — Golden Journey B Customer Lifecycle
@@ -1260,11 +1260,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Same name/multichannel/zero-message/multiple legitimate opportunities correct — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
-  - [x] 2. Staff access, cancelled proposal, no spurious Leads/tasks — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W09-b722d43e)
-  - [x] 3. User completes workflow end-to-end with evidence — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-W09-b722d43e)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Same name/multichannel/zero-message/multiple legitimate opportunities correct — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Staff access, cancelled proposal, no spurious Leads/tasks — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. User completes workflow end-to-end with evidence — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-06 — Golden Journey C Manager Operations
@@ -1274,11 +1274,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Conflicting/stale data, rejected/expired approval, restart/retrigger — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
-  - [x] 2. Exact assignee, metrics and result; no external mutation — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W09-b722d43e)
-  - [x] 3. Composed manager workflow — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-W09-b722d43e)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Conflicting/stale data, rejected/expired approval, restart/retrigger — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. Exact assignee, metrics and result; no external mutation — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Composed manager workflow — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W09-07 — Customer Success and remaining approved North Star outcomes
@@ -1288,11 +1288,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every original goal has evidence or precise open dependency — `frontend/src/modules/crm/CustomerSuccessRetentionPanel.tsx` (EV-W09-b722d43e)
-  - [x] 2. No dropped original commitments — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-W09-b722d43e)
-  - [x] 3. Business lifecycle and original goal-specific acceptance tests — `product/scripts/golden-journeys-abc-browser.mjs` (EV-W09-b722d43e)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Every original goal has evidence or precise open dependency — `frontend/src/modules/crm/CustomerSuccessRetentionPanel.tsx` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. No dropped original commitments — `docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Business lifecycle and original goal-specific acceptance tests — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 
@@ -1305,11 +1305,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
-  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
-  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-W10-01-b722d43e)
-- **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / b722d43e3a03696fd9800fce983fdb64c4da47d3
+  - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
 ### [x] W10-02 — Reliability, backup/restore and upgrade rehearsal
@@ -1375,11 +1375,11 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
 - **Owner gates (live/operational only):** none specific
 - **Universal DoD:** L0 PASS · L1 PASS · L2 PASS · L3 PASS · L4 PASS
 - **Task-specific acceptance:**
-  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-RECONCILIATION-R01-R06-dce7b00)
-  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-RECONCILIATION-R01-R06-dce7b00)
-  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-RECONCILIATION-R01-R06-dce7b00)
-- **Evidence:** EV-RECONCILIATION-R01-R06-dce7b00, EV-QA-POST-IMPECCABLE-dce7b00, EV-CI-50592374027-dce7b00, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
-- **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a+8e6aa0ef+8e6aa0ef / dce7b00028406d0abf1e3e7baf7f853d6471bf91
+  - [x] 1. Every mandatory task L0–L4 independently accepted or genuine blocker with all independent work done — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 2. No unresolved engineering defect, unjustified unsupported stream or stale evidence — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-POST-BD-6E2E-9b85dde)
+  - [x] 3. Clean exact candidate, all mandatory suites, final dossier; not production GO — `docs/program/evidence/reconciliation-r01-r06-dce7b00.json` (EV-POST-BD-6E2E-9b85dde)
+- **Evidence:** EV-RECONCILIATION-R01-R06-dce7b00, EV-QA-POST-IMPECCABLE-dce7b00, EV-CI-50592374027-dce7b00, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Reconciled R-01..R-06 (18/18 PASS) + M098 chunked online rebuild + enriched SLA + canonical inventory states on dce7b00 (Hosted CI 50592374027 4/4 SUCCESS); Owner UAT & 17 Owner Gates strictly HOLD.
 
 ## Stop rules

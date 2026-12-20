@@ -1,8 +1,8 @@
 {
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
-  "baseline_executable": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
-  "note": "Reconciled against authoritative Master Task Register and independently verified at L0-L4 on ddea4e50dd473d7f4110085cf44b5ebaef50da23 (Hosted CI 50626889444 4/4 SUCCESS, Independent QA 8e6aa0ef PASS, 0 P0/P1). L5 live/hosted qualification and L6 5-user human UAT remain strictly separated under the 17 Owner Gates (HOLD).",
+  "baseline_executable": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "note": "Reconciled with 6-tier Capability Maturity Matrix on executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (6/6 Populated Integrated E2E PASS, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1, Hosted CI 4/4 SUCCESS). Distinguishes engineering completeness, operator workflow completeness, L5 live/hosted AI qualification (HOLD), and L6 5-user human UAT.",
   "work_packages": [
     {
       "id": "BG-01",
@@ -41,9 +41,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-SYNC",
@@ -59,7 +58,11 @@
         "BD-J05",
         "BD-J06"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
+      "operator_workflow_surface": "IntegrationsPage (ProviderResourcePortfolio + SyncHistoryWorkbench)",
+      "backend_execution_surface": "SourceIntegrationController + PgSourceIntegrationStore + M099",
+      "live_or_owner_gate_gap": "Engineering L0-L4 complete; live provider full-window reconciliation & recurring schedules strictly under O-PAN/O-META/O-TIK/O-SYNC/O-MEDIA HOLD (Packet 05 ready)."
     },
     {
       "id": "BG-02",
@@ -87,9 +90,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-SYNC"
@@ -109,7 +112,11 @@
         "BD-J15",
         "BD-J18"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "CustomerDirectoryPage -> OrganizationIdentityPanel (manual link promotion)",
+      "backend_execution_surface": "CrmOperationsController + contact-hmac.ts + M099",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_1 E2E (duplicate candidate -> manual UI link); live provider identity expansion gated under O-SYNC HOLD."
     },
     {
       "id": "BG-03",
@@ -136,9 +143,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -150,7 +157,11 @@
         "BD-J18",
         "BD-J19"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "CustomerDirectoryPage CSV import preview/commit + LeadCreate",
+      "backend_execution_surface": "CrmImportController + PgCrmOperationsStore (crm_import_batch) + M099",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_1 E2E (preview -> commit -> idempotent replay); live lead-form ingestion gated under O-EXTRA HOLD."
     },
     {
       "id": "BG-04",
@@ -175,9 +186,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -188,7 +199,11 @@
         "BD-J21",
         "BD-J22"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "OperationsCenterPage -> CommercialExecutionTab (Candidates subtab)",
+      "backend_execution_surface": "CommercialExecutionController (/v1/execution/candidates) + CommercialExecutionService + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_2 E2E (create -> explicit promote -> canonical Lead + I-09 sales scoping + atomic double-submit guard)."
     },
     {
       "id": "BG-05",
@@ -213,9 +228,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -224,7 +239,11 @@
         "BD-J23",
         "BD-J24"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "LeadDetail -> LeadHandoffLifecyclePanel",
+      "backend_execution_surface": "BusinessGovernanceController (/v1/governance/leads/:leadId/handoffs) + M101",
+      "live_or_owner_gate_gap": "Verified on PG16 + UI contract (structured reasonCode on info_requested/rejected/returned + manager-only propose guard)."
     },
     {
       "id": "BG-06",
@@ -248,9 +267,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -261,7 +279,11 @@
         "BD-J26",
         "BD-J27"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "OperationsCenterPage -> Distribution tab",
+      "backend_execution_surface": "DistributionProposalController + DistributionProposalService",
+      "live_or_owner_gate_gap": "Full operator workflow & PG16 TOCTOU/capacity/conflict verification; live auto-distribution remains governed."
     },
     {
       "id": "BG-07",
@@ -285,9 +307,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -296,7 +318,11 @@
         "BD-J28",
         "BD-J29"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "OperationsCenterPage -> CommercialExecutionTab (Lead Pool subtab) + LeadDetail history",
+      "backend_execution_surface": "CommercialExecutionController (/v1/execution/lead-pool, /reclaim, /claim, /assignment-history) + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_2 E2E (reclaim -> atomic single-winner Sales claim 200 -> 2nd claim 409)."
     },
     {
       "id": "BG-08",
@@ -320,9 +346,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -331,7 +357,11 @@
         "BD-J30",
         "BD-J31"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "LeadDetail ContactAttempt form (incl. zalo_personal, meeting, appointment, offline_visit)",
+      "backend_execution_surface": "ContactAttemptController + PgContactAttemptStore + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_2 E2E (`zalo_personal` + `manual_declared` HTTP 201)."
     },
     {
       "id": "BG-09",
@@ -356,9 +386,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-ACTIONS"
@@ -369,7 +399,11 @@
         "BD-J28",
         "BD-J32"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "LeadDetail -> LeadHandoffLifecyclePanel (Nurture section)",
+      "backend_execution_surface": "CommercialExecutionController (/v1/execution/nurture, /:id/trigger) + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_2 E2E (enroll -> immediate stop on customer reply; external send strictly O-ACTIONS HOLD)."
     },
     {
       "id": "BG-10",
@@ -397,9 +431,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -411,7 +444,11 @@
         "BD-J22",
         "BD-J33"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "Customer360RecordWorkspace (Repeat Episode + Service Cases + Deals tabs)",
+      "backend_execution_surface": "NativeCrmService + CommercialExecutionService + CommercialDepthService",
+      "live_or_owner_gate_gap": "Separates repeat purchase vs repeat inquiry and support vs sales episode across Customer 360."
     },
     {
       "id": "BG-11",
@@ -436,9 +473,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -447,7 +483,11 @@
         "BD-J31",
         "BD-J34"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "TasksPage (Daily Work Center)",
+      "backend_execution_surface": "PilotLoopService + WorkItem read models",
+      "live_or_owner_gate_gap": "Deduplicated task queue integrated with Pipeline & SLA surfaces."
     },
     {
       "id": "BG-12",
@@ -472,9 +512,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -486,7 +525,11 @@
         "BD-J36",
         "BD-J37"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "InboxPage (SLA Queue tab) + OperationsCenterPage (Attention tab)",
+      "backend_execution_surface": "AttentionController + PgAttentionStore + conversation_head M098",
+      "live_or_owner_gate_gap": "Enriched customer/Page SLA queue with working-hours & backfill flood guard."
     },
     {
       "id": "BG-13",
@@ -510,9 +553,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-ACTIONS"
@@ -523,7 +566,11 @@
         "BD-J38",
         "BD-J39"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "OperationsCenterPage -> CommercialExecutionTab (Workflow DAG subtab)",
+      "backend_execution_surface": "CommercialExecutionController (/v1/execution/workflows/*) + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_6 E2E (publish v1 -> start -> parallel finance_check + ops_check join -> completed + restart recovery)."
     },
     {
       "id": "BG-14",
@@ -548,9 +595,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-ACTIONS"
@@ -563,7 +610,11 @@
         "BD-J42",
         "BD-J70"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "OperationsCenterPage -> BusinessApprovalsTab",
+      "backend_execution_surface": "BusinessGovernanceController (/v1/governance/approvals) + PgBusinessTargetResolver + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (discount approval + live crm_order target resolution + SoD 403 + stale 409; O-ACTIONS HOLD)."
     },
     {
       "id": "BG-15",
@@ -589,9 +640,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -599,7 +650,11 @@
       "journey_ids": [
         "BD-J43"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "OperationsCenterPage -> OperationalExceptionsTab",
+      "backend_execution_surface": "BusinessGovernanceController (/v1/governance/exceptions) + M101",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_6 E2E (create -> dedup -> resolve)."
     },
     {
       "id": "BG-16",
@@ -624,9 +679,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -635,7 +690,11 @@
         "BD-J44",
         "BD-J45"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "EducationPipelinePage + LeadDetail + Customer360RecordWorkspace",
+      "backend_execution_surface": "NativeCrmController (/v1/crm/deals) + PgNativeCrmStore + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (Lead -> Deal with owner, expectedCloseDate, forecastCategory, alternativeGroupId)."
     },
     {
       "id": "BG-17",
@@ -660,9 +719,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -670,7 +729,11 @@
       "journey_ids": [
         "BD-J46"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "CustomerW1CommerceDialog -> DeterministicPricingWidget + ProductCatalogPage",
+      "backend_execution_surface": "CommercialDepthController (/v1/commercial/pricing/evaluate) + PostSaleAndMarketingController (/v1/lifecycle/pricing-policies) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (catalog price + segment discount cap -> manager approval trigger)."
     },
     {
       "id": "BG-18",
@@ -695,9 +758,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -705,7 +768,11 @@
       "journey_ids": [
         "BD-J45"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "EducationPipelinePage -> ScopedPipelineForecastCard",
+      "backend_execution_surface": "CommercialDepthController (/v1/commercial/forecast) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (8M vs 12M exclusive group collapses to 12M VND; canManage gated)."
     },
     {
       "id": "BG-19",
@@ -729,9 +796,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -742,7 +809,11 @@
         "BD-J48",
         "BD-J50"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerW1CommerceDialog (Quote/Order)",
+      "backend_execution_surface": "RevenueContinuityController (/v1/revenue/quotes, /orders) + PgRevenueContinuityStore",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (Quote -> Issue -> Accept -> Convert to Order idempotently)."
     },
     {
       "id": "BG-20",
@@ -767,9 +838,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-FIN"
@@ -781,7 +852,11 @@
         "BD-J49",
         "BD-J50"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "RevenueIntelligencePage -> RevenuePeriodsAndAttributionPanels",
+      "backend_execution_surface": "RevenueContinuityController (/payments, /corroborate) + CommercialDepthController (/v1/commercial/revenue-periods)",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (9.000.000 VND corroborated cash rendered cleanly per currency/month)."
     },
     {
       "id": "BG-21",
@@ -805,9 +880,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-FUL"
@@ -817,7 +892,11 @@
       "journey_ids": [
         "BD-J51"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerOnboardingRetentionPanel",
+      "backend_execution_surface": "PostSaleAndMarketingController (/v1/lifecycle/onboarding) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_4 E2E (create plan -> accept handoff -> complete step + I-09 sales scope + restart recovery)."
     },
     {
       "id": "BG-22",
@@ -843,9 +922,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -854,7 +933,11 @@
         "BD-J52",
         "BD-J53"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerServiceCasesPanel",
+      "backend_execution_surface": "CommercialDepthController (/v1/commercial/service-cases) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_4 E2E (create -> first reply SLA -> resolve -> reopen triggers retention suppression)."
     },
     {
       "id": "BG-23",
@@ -878,9 +961,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -889,7 +972,11 @@
         "BD-J33",
         "BD-J54"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerOnboardingRetentionPanel (Retention section)",
+      "backend_execution_surface": "PostSaleAndMarketingController (/v1/lifecycle/retention) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_4 E2E (open Service Case & per-purpose consent opt-out auto-suppress sales push + UI banner)."
     },
     {
       "id": "BG-24",
@@ -914,9 +1001,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-ADS-LIVE"
@@ -926,7 +1013,11 @@
       "journey_ids": [
         "BD-J55"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "AdsPage -> MarketingInitiativesExperimentsPanel (Initiatives)",
+      "backend_execution_surface": "PostSaleAndMarketingController (/v1/lifecycle/initiatives) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_5 E2E (cross-platform initiative create + restart recovery; canManage gated)."
     },
     {
       "id": "BG-25",
@@ -955,9 +1046,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-ADS-LIVE",
@@ -970,7 +1061,11 @@
         "BD-J57",
         "BD-J58"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "RevenueIntelligencePage + AdsPage",
+      "backend_execution_surface": "CommercialDepthController (/v1/commercial/attribution-conservation) + AdsReportingService",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_5 E2E (conserved attribution models; causalAttributionClaimed=false; live Ads sync under O-META/O-TIK HOLD)."
     },
     {
       "id": "BG-26",
@@ -995,9 +1090,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1005,7 +1100,11 @@
       "journey_ids": [
         "BD-J59"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "EducationPipelinePage -> ScopedPipelineForecastCard",
+      "backend_execution_surface": "CommercialDepthController (/v1/commercial/forecast) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_3 E2E (per-currency weighted forecast; canManage gated; 0 viewer/sales 403s)."
     },
     {
       "id": "BG-27",
@@ -1032,9 +1131,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1043,7 +1141,11 @@
         "BD-J58",
         "BD-J60"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "ReportsPage + DashboardPage + AdsPage",
+      "backend_execution_surface": "DashboardSummaryService + AdsReportingService + ContactAttemptStore",
+      "live_or_owner_gate_gap": "Separates activity, reached, qualified, and verified revenue by role scope."
     },
     {
       "id": "BG-28",
@@ -1070,9 +1172,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-AI",
@@ -1085,7 +1187,11 @@
         "BD-J58",
         "BD-J61"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "AdsPage -> MarketingInitiativesExperimentsPanel (Experiments)",
+      "backend_execution_surface": "PostSaleAndMarketingController (/v1/lifecycle/experiments) + M102",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_5 E2E (manual experiment + outcome caveats; externalPlatformMutated=false under O-ACTIONS HOLD)."
     },
     {
       "id": "BG-29",
@@ -1111,9 +1217,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1125,7 +1231,11 @@
         "BD-J36",
         "BD-J62"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "SettingsPage -> ResourceScopeAndOffboardingPanel",
+      "backend_execution_surface": "GovernanceConsentController (/v1/governance/resources, /offboarding/preview, /conversations/assign) + M099",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_1 & SCENARIO_6 E2E (conversation assign + resource grant + offboarding preview + I-09 enforcement)."
     },
     {
       "id": "BG-30",
@@ -1152,9 +1262,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-MEDIA",
@@ -1171,7 +1281,11 @@
         "BD-J62",
         "BD-J63"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerConsentPanel",
+      "backend_execution_surface": "GovernanceConsentController (/v1/governance/consent, /evaluate) + M099",
+      "live_or_owner_gate_gap": "Verified in SCENARIO_4 E2E (append-only opt-out ledger -> policy evaluation allowed=false + per-purpose retention suppression)."
     },
     {
       "id": "BG-31",
@@ -1196,9 +1310,8 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1207,7 +1320,11 @@
         "BD-J39",
         "BD-J64"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
+      "operator_workflow_surface": "SettingsPage + ProductCatalogPage + EducationPipelinePage",
+      "backend_execution_surface": "CrmProfileService + starter-kits.ts (Education, Retail B2C, B2B)",
+      "live_or_owner_gate_gap": "Profile & typed required field enforcement wired end-to-end."
     },
     {
       "id": "BG-32",
@@ -1247,9 +1364,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-AI"
@@ -1263,7 +1380,11 @@
         "BD-J68",
         "BD-J69"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
+      "operator_workflow_surface": "AiCenterPage + UniversalCopilotPanel + KnowledgePage",
+      "backend_execution_surface": "CoreBrainService + UniversalCopilotService + PgKnowledgeStore (M100) + EVAL-06",
+      "live_or_owner_gate_gap": "Offline PG16 engineering & EVAL-06 (48/48 unseen cases, 0 safety violations) complete; hosted LLM quality qualification strictly under O-AI HOLD ($0 spend)."
     },
     {
       "id": "BG-33",
@@ -1288,9 +1409,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-AI",
@@ -1303,7 +1424,11 @@
         "BD-J69",
         "BD-J70"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
+      "operator_workflow_surface": "OperationsCenterPage (BusinessApprovalsTab) + AiCenterPage (Approvals)",
+      "backend_execution_surface": "BusinessGovernanceService + GovernedActionService + AutomationNlIntentParser",
+      "live_or_owner_gate_gap": "Offline human-decision workflows & hard safety refusal complete; live hosted AI & outbound actions strictly under O-AI / O-ACTIONS HOLD."
     },
     {
       "id": "BG-34",
@@ -1334,9 +1459,9 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "UX-QA-07"
@@ -1347,7 +1472,11 @@
         "BD-J06",
         "BD-J71"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
+      "operator_workflow_surface": "All role-based SPA workspaces (Operations, Customer 360, LeadDetail, Pipeline, Revenue, Ads, Settings)",
+      "backend_execution_surface": "Compiled frontend dist + 153/153 contract tests + 6-scenario Chromium E2E",
+      "live_or_owner_gate_gap": "Automated L4 browser UX & zero-403 RBAC verified; 5-user human usability validation (L6) remains separate Owner activity."
     },
     {
       "id": "BG-35",
@@ -1381,9 +1510,10 @@
       "live_status": "NOT_STARTED",
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
       "owner_gate_refs": [
         "O-MAIN",
@@ -1398,10 +1528,15 @@
         "BD-J73",
         "BD-J74"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
+      "operator_workflow_surface": "Master Registers + Evidence Manifest + Bounded Live Packets (05) + Closure Dossier (06)",
+      "backend_execution_surface": "Hosted CI 4/4 SUCCESS + Independent QA PASS + todo.py check + restore rehearsal",
+      "live_or_owner_gate_gap": "Engineering L0-L4 & operator workflows complete; L5 live provider/AI qualification, L6 human UAT, and production promotion strictly Owner-gated."
     }
   ],
   "verified_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
   "hosted_ci_run_id": "50626889444",
-  "qa_verdict": "PASS"
+  "qa_verdict": "PASS",
+  "current_verified_executable": "9b85ddedc39de84448856bbc822d4b80b0f0937a"
 }

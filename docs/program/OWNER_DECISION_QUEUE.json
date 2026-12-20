@@ -31,9 +31,9 @@
       "agent_preparation": "Prepare smallest calibration and bounded acquisition on exact SHA, safe receipt masking, native UI comparator and disposable staging. Packet reference: 1 Page, Dec 4–17 2026 ICT, 40 GET incl. <=3 probe, <=25 conversations, <=300 messages, <=10 MB, <=4 calls/s/Page, concurrency 1, no binary.",
       "owner_action": "Confirm actual Page and exact field/date/operation scope; secure independent Page token if needed; explicit packet approval and source comparison evidence.",
       "post_approval": "Calibrate using approved probe; ambiguous remains partial. Reconcile bounded native data; repair any failed engineering criterion. No ongoing sync.",
-      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA a9ed07c6ffd666e1bef16624f74dce54b8d895a0 (Hosted CI 50524670178, 4/4 SUCCESS; 92/95 engineering complete + 3/95 BLOCKED_EXTERNAL). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Bounded live qualification packet refreshed on verified executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Integrated E2E PASS, QA 8e6aa0ef PASS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-META",
@@ -48,9 +48,9 @@
       "agent_preparation": "Exact independent System User credential route; same account/date/currency/timezone/grain CSV comparator, candidate and staging; reference packet 11–17 Dec 2026, 30 GET, 15 MB, 100 campaigns, 250 daily rows, concurrency 1; no forms/POST/media.",
       "owner_action": "Confirm account and grant; supply matching Ads Manager export securely.",
       "post_approval": "Execute bounded approved GET, reconcile eligible subset and UI/PG/CSV; no operational sync.",
-      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA a9ed07c6ffd666e1bef16624f74dce54b8d895a0 (Hosted CI 50524670178, 4/4 SUCCESS; 92/95 engineering complete + 3/95 BLOCKED_EXTERNAL). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Bounded live qualification packet refreshed on verified executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Integrated E2E PASS, QA 8e6aa0ef PASS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-TIK",
@@ -65,9 +65,9 @@
       "agent_preparation": "Direct OAuth and MCP separated; reference packet 11–17 Dec 2026 advertiser timezone, 25 GET, 15 MB, 100 campaigns, 200 rows, concurrency 1. Prepare matching CSV.",
       "owner_action": "Supply compatible independent direct token, or resolve incident and approve separately specified MCP route; confirm advertiser and matching CSV.",
       "post_approval": "Execute only approved route; no automatic switch or expanded scope.",
-      "packet_ref": "docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md",
+      "packet_ref": "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md",
       "decision_ref": null,
-      "notes": "Prepared on verified executable SHA a9ed07c6ffd666e1bef16624f74dce54b8d895a0 (Hosted CI 50524670178, 4/4 SUCCESS; 92/95 engineering complete + 3/95 BLOCKED_EXTERNAL). Strictly HOLD pending explicit Owner authorization."
+      "notes": "Bounded live qualification packet refreshed on verified executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Integrated E2E PASS, QA 8e6aa0ef PASS). Strictly HOLD pending explicit Owner authorization."
     },
     {
       "id": "O-MEDIA",

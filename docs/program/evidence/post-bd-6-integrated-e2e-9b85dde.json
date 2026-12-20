@@ -1,0 +1,87 @@
+{
+  "executableSha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+  "verifiedAt": "2026-12-20T15:03:39.004Z",
+  "environment": {
+    "appOrigin": "http://127.0.0.1:3596",
+    "oidcIssuer": "http://127.0.0.1:3595",
+    "database": "ns_post_bd_6e2e",
+    "liveMediaLazyFetch": false,
+    "hostedAiEnabled": false,
+    "externalSendLiveEnabled": false
+  },
+  "scenarios": [
+    {
+      "id": "SCENARIO_1_IDENTITY_IMPORT_CONTINUITY",
+      "pass": true,
+      "customerId": "4fa308f1-631d-4bdb-aa8e-d9237dc8bbbc",
+      "manualLinks": 1
+    },
+    {
+      "id": "SCENARIO_2_INTAKE_QUALIFICATION_POOL_EXECUTION",
+      "pass": true,
+      "promotedLeadId": "93297d17-f1b6-4bd2-99a8-158c34607c51",
+      "contactAttemptStatus": 201
+    },
+    {
+      "id": "SCENARIO_3_DEAL_PRICING_APPROVAL_QUOTE_ORDER_REVENUE",
+      "pass": true,
+      "dealId": "57a8e47c-a073-43a0-8efa-3b57eb055834",
+      "quoteId": "40a1f44d-7dfd-42ab-b62e-309cd6f12e33",
+      "orderId": "6d1af2a5-a9d0-49a6-b48a-6b4a3a949ded",
+      "approvalId": "6febc68f-c918-4c99-a334-301a0d3294a6",
+      "orderApprovalId": "4323d50f-176a-4ff6-926b-17f90893a181"
+    },
+    {
+      "id": "SCENARIO_4_ONBOARDING_SERVICE_CASE_RETENTION_CONSENT",
+      "pass": true,
+      "retentionSuppressed": true,
+      "marketingOptOutEnforced": true
+    },
+    {
+      "id": "SCENARIO_5_MARKETING_INITIATIVES_EXPERIMENTS_ATTRIBUTION",
+      "pass": true,
+      "attributionModel": "last_touch"
+    },
+    {
+      "id": "SCENARIO_6_GOVERNED_OPS_WORKFLOW_SCOPE_AND_RESTART",
+      "pass": true
+    }
+  ],
+  "negativeSecurityChecks": [
+    {
+      "check": "VIEWER_UI_ZERO_403_ON_PIPELINE_AND_C360_TABS",
+      "background403Count": 0,
+      "pass": true
+    },
+    {
+      "check": "VIEWER_DENIED_EXECUTION",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "check": "VIEWER_DENIED_INITIATIVES",
+      "status": 403,
+      "pass": true
+    },
+    {
+      "check": "FOREIGN_TENANT_CONSENT_ISOLATED",
+      "status": 404,
+      "pass": true
+    },
+    {
+      "check": "FOREIGN_TENANT_SERVICE_CASES_ISOLATED",
+      "count": 0,
+      "pass": true
+    }
+  ],
+  "restartRecovery": {
+    "pass": true,
+    "candidatesPersisted": 1,
+    "onboardingPlansPersisted": 1,
+    "initiativesPersisted": 1,
+    "workflowCompletedPersisted": true
+  },
+  "pageErrors": [],
+  "http5xx": [],
+  "verdict": "PASS"
+}

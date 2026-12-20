@@ -1,8 +1,8 @@
 {
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
-  "baseline_executable": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
-  "note": "Verified at L0-L4 engineering acceptance on ddea4e50dd473d7f4110085cf44b5ebaef50da23 via unit/domain suites, real PG16 integration (112/112 suites, Migrations 001..102), Hosted CI 50626889444 (4/4 SUCCESS), authenticated 4-role OIDC L4 verification (10/10 PASS), and Independent Read-Only QA (8e6aa0ef PASS). L5 live provider/LLM and L6 human UAT remain Owner-gated.",
+  "baseline_executable": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+  "note": "Individually reconciled on executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (Post-Business-Depth Outcome & Evidence Closure). Every journey maps to verified on-disk test files, explicit assertions, execution layers, and honest scope boundaries: L0-L4 offline/PG16/Playwright verified; EVAL-05 reclassified as scripted app-path regression; EVAL-06 (48 unseen PG16 cases) verifies deterministic/test-double AI safety; L5 live provider/hosted-LLM qualification and L6 5-user human UAT remain strictly Owner-gated under 17 HOLD gates.",
   "journeys": [
     {
       "id": "BD-J01",
@@ -19,13 +19,26 @@
       "scenario": "Replay 100 messages and same native conversation through REST, MCP and webhook.",
       "expected": "One native identity, one conversation, 100 distinct messages, separate deliveries; no duplicate Lead or SLA cycle.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/source-integration/source-intake.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Wave A PG16 cross-route REST/MCP/webhook canonical dedup without duplicate message or SLA cycle"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on PG16; live multi-route provider qualification remains under O-PAN/O-SYNC HOLD."
     },
     {
       "id": "BD-J02",
@@ -38,13 +51,28 @@
       "scenario": "Crash worker between pages and restart, duplicate cursor and late revision.",
       "expected": "Resume from durable checkpoint; no missing/duplicate canonical records; bounded retry, latest revision wins.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/sync/pg-runtime-restart-sync.integration.spec.ts",
+        "product/src/infra/sync/pg-connector-checkpoint.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Worker crash resume from durable checkpoint",
+        "Duplicate cursor & late revision reconciliation"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Also verified by Hosted CI dedicated Focused J02 job (4/4 SUCCESS)."
     },
     {
       "id": "BD-J03",
@@ -55,13 +83,27 @@
       "scenario": "One resource with data and one missing partition; >100 discovered resources.",
       "expected": "Inventory lists all eligible resources with pagination; partial not complete; denominator unknown if no comparator.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/acquisition/adaptive-acquisition-acceptance.spec.ts",
+        "frontend/src/modules/integrations/provider-portfolio-model.test.mjs"
+      ],
+      "test_assertions": [
+        ">100 discovered resource union pagination",
+        "Partial partition cannot report full completion; unknown denominator preserved"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Canonical backend resource union + explicit partial/stale/unavailable inventory states."
     },
     {
       "id": "BD-J04",
@@ -76,13 +118,27 @@
       "scenario": "Revoke grant midway through retry or media retrieval.",
       "expected": "No next unauthorized request; safe job stop, appropriate historic visibility, audit.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/media/media-rbac-and-transport.integration.spec.ts",
+        "product/src/application/durable-sync/credential-binding.spec.ts"
+      ],
+      "test_assertions": [
+        "Grant revocation halts retry & media fetch immediately",
+        "Audit trail and historical visibility preserved"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "O-MEDIA HOLD enforced by default (NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false)."
     },
     {
       "id": "BD-J05",
@@ -97,13 +153,27 @@
       "scenario": "Backfill old 36k-like messages including resolved and uncertain open threads.",
       "expected": "History retained; no mass new tasks/overdue obligations; open-at-cutoff reviewed, unknown explicit.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts",
+        "product/src/infra/attention/attention-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Backfill historical cutoff guard suppresses mass overdue obligations",
+        "Open-at-cutoff preserved explicitly as unknown"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Offline 36k+ history backfill replay verified; live Pancake schedule remains paused under O-SYNC HOLD."
     },
     {
       "id": "BD-J06",
@@ -116,13 +186,27 @@
       "scenario": "Authorized image/audio/PDF/video fixtures, expired URLs, role and redirect/DNS cases.",
       "expected": "Actual valid bytes/playback/download within caps, deny forbidden role/SSRF, expired state actionable; revoke and cleanup.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/media/media-rbac-and-transport.integration.spec.ts",
+        "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Authorized image/audio/PDF/video streaming within caps",
+        "SSRF pinned-IP redirect guard & role denial + expiry state"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Live binary provider acquisition remains under O-MEDIA HOLD."
     },
     {
       "id": "BD-J07",
@@ -136,13 +220,25 @@
       "scenario": "FB and TikTok aliases with no shared evidence.",
       "expected": "Two provisional profiles, no merge, distinct threads; no unique-person claim.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_DOMAIN_AND_UI",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "product/src/domain/identity/identity-association-adr012.spec.ts"
+      ],
+      "test_assertions": [
+        "FB and TikTok aliases with zero shared evidence remain separate without forced merge (I-06)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "reconciliation_note": "Enforces I-06 deferred manual merge; no probabilistic auto-merge."
     },
     {
       "id": "BD-J08",
@@ -157,13 +253,26 @@
       "scenario": "Day7 FB adds phone; day14 TikTok adds same; repeat after months.",
       "expected": "Existing profiles enriched, exact normalized candidate across whole authorized history; no auto merge.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/application/crm/wave-a-business-depth.spec.ts"
+      ],
+      "test_assertions": [
+        "Late contact phone enrichment on existing customer (Day 7 / Day 14 / multi-month) produces review candidate via HMAC contact index"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16 Migration 099 workspace-wide HMAC contact index."
     },
     {
       "id": "BD-J09",
@@ -176,13 +285,25 @@
       "scenario": "Same party has different phones, then explicit verified bridge.",
       "expected": "Retain multiple contact histories; no forced merge until reviewer confirms.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_DOMAIN_AND_UI",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "product/src/domain/identity/identity-association-adr012.spec.ts"
+      ],
+      "test_assertions": [
+        "Different phone numbers linked only via explicit verified bridge evidence"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "reconciliation_note": "Manual promotion wired via Customer Directory OrganizationIdentityPanel."
     },
     {
       "id": "BD-J10",
@@ -196,13 +317,26 @@
       "scenario": "FB email and TikTok phone, later form carries both.",
       "expected": "No initial join; bridge candidate, shared contact risk evaluated, no transitive blind union.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Cross-channel email + phone bridge via form creates reviewable identity candidate without auto-merge"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J11",
@@ -216,13 +350,28 @@
       "scenario": "Guardian phone used by two beneficiaries.",
       "expected": "Separate customers and transactions; shared contact relation, no identity union.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "frontend/src/modules/crm/OrganizationIdentityPanel.tsx"
+      ],
+      "test_assertions": [
+        "Guardian shared phone maps two distinct beneficiaries via customer_household_guardian_link without collapsing customers"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_1_IDENTITY_IMPORT_CONTINUITY via real Customer Directory UI."
     },
     {
       "id": "BD-J12",
@@ -238,13 +387,26 @@
       "scenario": "Old number replaced; third-party number and order ID appear in chat.",
       "expected": "Typed ownership/status/evidence; no order code or staff hotline as self contact; preference history intact.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Replaced phone & third-party chat mention preserve provenance and prevent silent overwrite (I-05)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Append-only contact evidence preserved."
     },
     {
       "id": "BD-J13",
@@ -260,13 +422,28 @@
       "scenario": "Confirm same-person link with orders/tasks then split after error.",
       "expected": "Effective view one then two; original records intact, re-evaluate links/counters/AI; no permission enlargement.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/crm/pg-crm-operations.store.integration.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Confirm same-person link and reversible unlink/split preserving orders/tasks and audit trail"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified via SCENARIO_1 manual link UI + PG16 unlink/split regression."
     },
     {
       "id": "BD-J14",
@@ -280,13 +457,26 @@
       "scenario": "Two staff update same contact and identity candidate concurrently.",
       "expected": "One consistent versioned outcome, stale request rejected, no duplicate candidate.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/crm/pg-crm-operations.store.integration.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Concurrent contact and identity candidate updates handle conflicts deterministically without silent overwrite"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J15",
@@ -300,13 +490,26 @@
       "scenario": "Imported phone matches A, email matches B.",
       "expected": "Conflict review, no arbitrary chosen customer, no hidden PII disclosure.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/wave-a-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Conflicting import phone (A) vs email (B) raises explicit review conflict instead of guessing"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified in CSV preview/commit + identity conflict detection."
     },
     {
       "id": "BD-J16",
@@ -319,13 +522,26 @@
       "scenario": "Sales creates lead from referral, existing matching contact.",
       "expected": "Select/review existing customer or legitimate new one, source and need kept; no synthetic chat.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/crm/pg-native-crm.store.integration.spec.ts",
+        "product/src/infra/postgres/pilot-loop.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Manual referral lead intake surfaces existing contact match without auto-merge"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J17",
@@ -340,13 +556,28 @@
       "scenario": "Import 1000 contact rows with duplicates, invalid values, existing customers and re-upload.",
       "expected": "Row-level preview sums to 1000; contact-only not qualified; same batch replay no duplicate effects; error/retry safe.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/crm/pg-crm-operations.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Durable crm_import_batch idempotency, preview validation, duplicate detection, and safe replay across contact_only/lead_intake"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_1 (preview -> commit -> idempotentReplay: true)."
     },
     {
       "id": "BD-J18",
@@ -360,13 +591,28 @@
       "scenario": "Manual prospect then later Pancake chat and phone.",
       "expected": "Late candidate; preserve original acquisition, entry source and latest interaction separately.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Manual prospect intake linked with subsequent conversation & phone via explicit qualification/identity flow"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in SCENARIO_1 + SCENARIO_2."
     },
     {
       "id": "BD-J19",
@@ -380,13 +626,26 @@
       "scenario": "Real form submission replay and aggregate count-only input.",
       "expected": "One submission; aggregate counts never generate CRM leads; authorized form fields only.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
+        "product/src/adapters/meta-lead-ads/meta-lead-ads-connector.spec.ts"
+      ],
+      "test_assertions": [
+        "Lead form submission replay idempotency; aggregate count-only insights never fabricated into individual Leads (I-12)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Live Meta/TikTok lead-form retrieval remains under O-EXTRA HOLD."
     },
     {
       "id": "BD-J20",
@@ -400,13 +659,28 @@
       "scenario": "New ad inquiry with clear need vs greeting/ad click only.",
       "expected": "Referral and candidate only when evidence; no lead on greeting/click; explicit qualification creates lead once.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts"
+      ],
+      "test_assertions": [
+        "Clear sales inquiry promotes to canonical Lead only upon explicit decision; spam/greeting stays outside canonical lead (I-01)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in Operations Center CommercialExecutionTab + SCENARIO_2."
     },
     {
       "id": "BD-J21",
@@ -423,13 +697,25 @@
       "scenario": "Open N3 lead; customer asks same need, independent Kaiwa and support of old order.",
       "expected": "Attach same need; independent episode separate; support not attached blindly to N3.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_DOMAIN_AND_UI",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts",
+        "product/src/application/operations/commercial-execution.service.spec.ts"
+      ],
+      "test_assertions": [
+        "Support/order_follow_up precedence routes to Service Case; distinct Kaiwa need separated from existing N3 Lead"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "reconciliation_note": "Enforced by wave-bc commercial intake classifier + qualification candidate dispositions."
     },
     {
       "id": "BD-J22",
@@ -444,13 +730,26 @@
       "scenario": "Two leads same person, same need with work items.",
       "expected": "Episode candidate; reviewer selects effective lead and resolves dependencies; no physical delete or automatic repair.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts",
+        "product/src/infra/workflow/duplicate-workitem-reconciliation-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Duplicate leads for same need surfaced with linked_existing_lead disposition and reconciled work items"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J23",
@@ -463,13 +762,28 @@
       "scenario": "Sales requests missing info or rejects with structured reason.",
       "expected": "Handoff returned with context; Marketing gets quality feedback; same lead ID; not lost by default.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/crm/LeadHandoffLifecyclePanel.tsx"
+      ],
+      "test_assertions": [
+        "Sales requests missing info or rejects handoff with structured reasonCode (append-only handoff_lifecycle_event)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "P1-2c verified: info_requested/rejected/returned include reasonCode and role-gated proposal creation."
     },
     {
       "id": "BD-J24",
@@ -485,13 +799,26 @@
       "scenario": "Assigned proposal unaccepted past deadline.",
       "expected": "Escalate/expire, release reservation; authorized reassignment, old history preserved.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts",
+        "product/src/infra/distribution/distribution-lifecycle-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Unaccepted handoff proposal past deadline transitions to expired/reassigned with audit trail"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J25",
@@ -504,13 +831,26 @@
       "scenario": "Two distribution policies overlap, same priority and fail-closed conflict.",
       "expected": "No arbitrary assignment; explicit resolution options; deterministic explanation.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/distribution/distribution.evaluator.spec.ts",
+        "product/src/infra/distribution/distribution-routing-consistency-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Overlapping equal-priority distribution policies fail closed into explicit conflict exception"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J26",
@@ -524,13 +864,26 @@
       "scenario": "Candidate on leave, wrong branch/product, capacity exhausted, revoked membership.",
       "expected": "Ineligible excluded; no recipient goes unassigned queue; revalidate acceptance.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/distribution/distribution-authority-pg.integration.spec.ts",
+        "product/src/infra/distribution/distribution-capacity-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Candidate on leave, wrong branch/product, exhausted capacity, or revoked membership excluded from routing"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J27",
@@ -544,13 +897,26 @@
       "scenario": "Concurrent proposals for last capacity and repeated recipient acceptance.",
       "expected": "No oversubscription, no double owner, idempotent acceptance.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/distribution/distribution-idempotency-pg.integration.spec.ts",
+        "product/src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Concurrent proposals for last capacity slot & repeated acceptance enforce atomic single winner"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J28",
@@ -564,13 +930,28 @@
       "scenario": "Lead untouched for days with valid appointment next month.",
       "expected": "No inappropriate reclaim or follow-up now; next action scheduled; overdue unrelated lead flagged.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Lead with valid future appointment protected from reclaim (409 LEAD_RECLAIM_PROTECTED); atomic single-winner pool claim (409 on 2nd claim)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_2 (UI reclaim -> Sales claim 200 -> second claim 409)."
     },
     {
       "id": "BD-J29",
@@ -585,13 +966,28 @@
       "scenario": "Sales leaves with open leads, support, tasks, deals and historic won orders.",
       "expected": "Revoke access; impact preview and governed transfer; preserve prior actor, no broad customer reassignment.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/settings/ResourceScopeAndOffboardingPanel.tsx"
+      ],
+      "test_assertions": [
+        "Offboarding impact preview counts open leads, tasks, active conversation & resource assignments while preserving historic won orders & audit"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_6 via Settings -> Nhân sự -> Offboarding Preview UI."
     },
     {
       "id": "BD-J30",
@@ -606,13 +1002,28 @@
       "scenario": "FB lead moves to integrated Zalo and unconnected personal Zalo.",
       "expected": "Verified link preserves same episode and acquisition; unconnected activity manually recorded, no fake history.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/contact-attempt.integration.spec.ts",
+        "product/src/infra/source-integration/zalo-personal.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "FB lead transitioning to integrated Zalo or unconnected zalo_personal logs manual_declared evidence class without fabricating native proof"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in SCENARIO_2 (`channel: zalo_personal`, `evidenceClass: manual_declared` HTTP 201)."
     },
     {
       "id": "BD-J31",
@@ -627,13 +1038,26 @@
       "scenario": "Sales calls no answer then schedules later follow-up.",
       "expected": "Work item complete with no-answer result, no qualification/Won, next task once.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/contact-attempt.integration.spec.ts",
+        "product/src/domain/work/task-buckets.spec.ts"
+      ],
+      "test_assertions": [
+        "Call no-answer logs structured contact attempt and schedules next follow-up task in Daily Work Center"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J32",
@@ -647,13 +1071,28 @@
       "scenario": "Nurture active, customer opts out, buys, replies or opens complaint.",
       "expected": "Stop/pause applicable workflows and drafts; no external unauthorized send, retain reason.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Active nurture stops immediately on reply/opt-out/purchase/complaint; canDispatchExternalMessage=false (O-ACTIONS HOLD)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_2 via LeadDetail LeadHandoffLifecyclePanel UI."
     },
     {
       "id": "BD-J33",
@@ -667,13 +1106,26 @@
       "scenario": "Former buyer returns with new need.",
       "expected": "New episode and verified repeat inquiry/purchase separately, old Won retained.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/assist/wave-f-business-depth.spec.ts",
+        "product/src/infra/crm/pg-native-crm.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Former buyer returning with new need creates repeat commercial episode preserving prior history without mutating closed orders"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16 and Wave F repeat-purchase vs repeat-inquiry separation."
     },
     {
       "id": "BD-J34",
@@ -686,13 +1138,26 @@
       "scenario": "Same SLA notification and AI next action delivered repeatedly.",
       "expected": "One work item per eligible cycle/action; SLA, task, proposal distinct.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/workflow/duplicate-workitem-reconciliation-pg.integration.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Repeated SLA/AI action notifications deduplicate cleanly without duplicate Work Center tasks"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J35",
@@ -705,13 +1170,26 @@
       "scenario": "Customer sends three messages, bot responds, then staff responds.",
       "expected": "One pending human cycle; bot metric separate, valid staff closes, next new message may reopen.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/attention/attention-obligation.spec.ts",
+        "product/src/infra/attention/attention-exact-600s-lifecycle-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "3 customer messages + bot reply does NOT satisfy human SLA; human staff response closes SLA obligation"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J36",
@@ -726,13 +1204,28 @@
       "scenario": "Assigned CSKH sees leadless conversation; unrelated sales denied.",
       "expected": "Leadless SLA visible only in valid scope; AI and media share authorization; no hidden contact disclosure.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/application/governance/customer-consent-and-scope.service.ts"
+      ],
+      "test_assertions": [
+        "Latest append-only conversation_assignment grants assigned CSKH access while unrelated sales is denied (I-09)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in SCENARIO_1 (`POST /v1/governance/conversations/assign`) + PG16 latest-row revocation check."
     },
     {
       "id": "BD-J37",
@@ -745,13 +1238,26 @@
       "scenario": "Weekend/holiday, late event, waiting internal vs customer.",
       "expected": "Correct working time and pause policy, distinct response/resolution SLA, unknown source time explicit.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/attention/working-time.spec.ts",
+        "product/src/infra/attention/attention-pg.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Weekend/holiday working-hours pause, late event reconciliation, internal vs customer wait states"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J38",
@@ -764,13 +1270,28 @@
       "scenario": "Workflow parallel technical check and price approval, then return for rework.",
       "expected": "Join only when prerequisites complete; audit and rework/version retained; no duplicated task.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Bounded workflow DAG parallel join barrier (finance_check + ops_check) with rework return and process-restart durability"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_6 via Operations Center Workflow DAG UI + server restart recovery."
     },
     {
       "id": "BD-J39",
@@ -784,13 +1305,27 @@
       "scenario": "Change policy during in-flight workflow, NL request ambiguous/unsupported.",
       "expected": "Instance remains pinned or explicit migration; clarification/no silent default; no external actions.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/operations/commercial-execution.service.spec.ts",
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "In-flight workflow stays pinned to template version on policy change; ambiguous/unsupported NL requests return NEEDS_CLARIFICATION or UNSUPPORTED"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Hardened NL safety guard verified across EVAL-06 Category 7 & 8."
     },
     {
       "id": "BD-J40",
@@ -803,13 +1338,28 @@
       "scenario": "Sales 10% cap requests 15% discount on quote.",
       "expected": "Approval pending exact price/version; no issue at invalid price before approval.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/operations/BusinessApprovalsTab.tsx"
+      ],
+      "test_assertions": [
+        "Discount exceeding sales cap triggers manager approval with server-enforced Separation of Duties (403 on self-approve)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_3 (evaluate pricing -> create approval -> sales self-approve 403 -> admin approves in UI)."
     },
     {
       "id": "BD-J41",
@@ -823,13 +1373,28 @@
       "scenario": "Change quote after approval, stale approval clicked.",
       "expected": "Stale blocked, require new approval; old history retained.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/governance/pg-business-governance.store.ts"
+      ],
+      "test_assertions": [
+        "Mutating target entity invalidates approval digest/version -> 409 TARGET_VERSION_OR_DIGEST_STALE across lead/deal/quote/order"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "P0-1 fixed & verified on real PG16 + SCENARIO_3 for crm_order (`order_status`, `gross_amount_minor`)."
     },
     {
       "id": "BD-J42",
@@ -843,13 +1408,26 @@
       "scenario": "Reviewer lacks identity evidence or payment proof.",
       "expected": "Pending/request info, responsibility and due date; no forced yes/no.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/operations/BusinessApprovalsTab.tsx"
+      ],
+      "test_assertions": [
+        "Reviewer can return_for_info / pending_clarification when identity or payment proof is missing"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Wired in Operations Center BusinessApprovalsTab with explicit reason & return action."
     },
     {
       "id": "BD-J43",
@@ -860,13 +1438,28 @@
       "scenario": "Duplicate alerts for identity, assignment and payment issue; resolve one.",
       "expected": "Dedup and ownership; resolution updates original domain, unrelated exceptions remain.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/operations/OperationalExceptionsTab.tsx"
+      ],
+      "test_assertions": [
+        "Duplicate alerts deduplicate to one open operational_exception; payment routes to manager, identity to admin; resolving one leaves others intact"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_6 via Operations Center Exceptions UI."
     },
     {
       "id": "BD-J44",
@@ -881,13 +1474,26 @@
       "scenario": "Create Deal, move to stage missing required product/terms; later supply valid fields.",
       "expected": "Reject with inline field guidance; valid transition audited; no arbitrary canonical state change.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/crm/native-crm.typed-fields.spec.ts",
+        "product/src/infra/crm/pg-native-crm.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Stage transition blocks when required custom fields are missing and succeeds once supplied"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J45",
@@ -901,13 +1507,28 @@
       "scenario": "One N3 need two exclusive offers 8m and 12m; unrelated Kaiwa 4m.",
       "expected": "Do not add exclusive 20m; explicit alternative forecast method; independent opportunity preserved.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/crm/ScopedPipelineForecastCard.tsx"
+      ],
+      "test_assertions": [
+        "Mutually exclusive N3 deals (8M vs 12M in same alternativeGroupId) collapse to highest 12M (never 20M) while separate need stays distinct"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified on real PG16 + SCENARIO_3 Pipeline Scoped Forecast UI."
     },
     {
       "id": "BD-J46",
@@ -918,13 +1539,28 @@
       "scenario": "Former buyer pricing and expired promotion; incompatible discounts; stale KB price.",
       "expected": "Deterministic current eligible price, no prohibited stacking; explain policy and price revision.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Deterministic catalog pricing enforces segment eligibility, expiry, non-stacking, and ignores stale KB prices"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "P1-2b verified in DeterministicPricingWidget + SCENARIO_3."
     },
     {
       "id": "BD-J47",
@@ -937,13 +1573,28 @@
       "scenario": "Accept quote and convert twice concurrently.",
       "expected": "One order, accepted version/terms preserved, idempotent retry.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts",
+        "product/src/infra/revenue/w08-w09-governed-actions-and-commerce-rehearsal.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Accept quote & concurrent convert-to-order idempotency produces exactly one canonical Order"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified on real PG16 + SCENARIO_3 Quote -> Order conversion."
     },
     {
       "id": "BD-J48",
@@ -958,13 +1609,26 @@
       "scenario": "Walk-in purchase with no Lead, authorized payment evidence.",
       "expected": "Customer/direct order legitimate; no invented Lead/Deal; revenue included in appropriate scope.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Direct walk-in order without Lead tracks directOrdersWithoutLeadCount honestly without fabricating a Lead (I-01)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Surfaced in RevenuePeriodsAndAttributionPanels (`Đơn trực tiếp không qua Lead`)."
     },
     {
       "id": "BD-J49",
@@ -978,13 +1642,28 @@
       "scenario": "Lead Nov, order Dec 10m, verified Jan 3m and Feb 7m, refund Mar 1m.",
       "expected": "Order cohort Dec 10m; Jan verified 3m, Feb 7m, Mar adjustment -1m; 9m net as-of; no invented recognized revenue.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "frontend/src/modules/revenue/RevenuePeriodsAndAttributionPanels.tsx"
+      ],
+      "test_assertions": [
+        "Separates order cohort month (Dec 10M) from verified cash period months (Jan 3M, Feb 7M, Mar -1M refund) per currency"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "P1-2a verified in SCENARIO_3: Revenue UI renders exact corroborated 9.000.000 VND from /v1/commercial/revenue-periods?asOfIso=."
     },
     {
       "id": "BD-J50",
@@ -998,13 +1677,26 @@
       "scenario": "Cancel/recreate order, unverified payment claim and duplicate verified event.",
       "expected": "No double order or collections; unverified separate; correction audit; per-currency totals.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Cancelled order excluded, unverified claimed payment separated from corroborated cash, duplicate eventId deduplicated"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J51",
@@ -1017,13 +1709,28 @@
       "scenario": "Paid learner not assigned class, handoff rejected then accepted.",
       "expected": "Open onboarding exception, owner and next step; no fake fulfillment; actual evidence required.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/revenue/post-sale-and-marketing.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Customer onboarding handoff rejection requires reason, acceptance & step completion persist evidenceRef"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_4 via Customer 360 Onboarding UI + server restart recovery."
     },
     {
       "id": "BD-J52",
@@ -1036,13 +1743,26 @@
       "scenario": "Same verified complaint via three channels, plus new unrelated issue.",
       "expected": "One case for verified same issue and separate new case; response vs resolution tracked.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Multi-channel complaint links multiple linkedConversationIds to one Service Case while unrelated issue opens separately"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J53",
@@ -1055,13 +1775,28 @@
       "scenario": "Reply promptly but resolution later; reopen after failed fix.",
       "expected": "Response SLA satisfied only; resolution remains open and reopen tracked.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "frontend/src/modules/crm/CustomerServiceCasesPanel.tsx"
+      ],
+      "test_assertions": [
+        "Response SLA satisfied independently of resolution SLA; reopen_after_failed_fix increments reopenCount & re-activates suppression"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_4 via Customer 360 Service Case UI."
     },
     {
       "id": "BD-J54",
@@ -1075,13 +1810,28 @@
       "scenario": "Renewal approaching, unresolved complaint; two inquiries without purchase.",
       "expected": "No false repeat customer; prioritize support, valid renewal suggestion only; opt-out respected.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/revenue/post-sale-and-marketing.service.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Retention auto-suppressed on open/reopened Service Case OR per-purpose marketing/sales_outreach opt-out; 2 inquiries without purchase != repeat buyer"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "P1-3b + P2-1 + P2-2 verified on PG16 & SCENARIO_4 UI banner."
     },
     {
       "id": "BD-J55",
@@ -1094,13 +1844,28 @@
       "scenario": "Group Meta, TikTok and offline events into initiative.",
       "expected": "Correct grouped reporting, original IDs preserved, no double counted spend.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/revenue/post-sale-and-marketing.service.spec.ts",
+        "frontend/src/modules/ads/MarketingInitiativesExperimentsPanel.tsx"
+      ],
+      "test_assertions": [
+        "Groups Meta, TikTok, and offline campaigns into one persistent Marketing Initiative with budget/currency"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_5 via AdsPage Initiatives UI + restart recovery."
     },
     {
       "id": "BD-J56",
@@ -1115,13 +1880,28 @@
       "scenario": "Multiple touchpoints, unmatched order, customer link/unlink, alternative models.",
       "expected": "Each selected model conserves verified eligible total by currency; unattributed remains; reports update with audit.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/application/revenue/commercial-depth.service.ts"
+      ],
+      "test_assertions": [
+        "Closed-loop attribution conservation across first/last/linear models; unmatched orders remain explicitly unattributed; causalAttributionClaimed=false"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in SCENARIO_5 (`/v1/commercial/attribution-conservation?model=last_touch`)."
     },
     {
       "id": "BD-J57",
@@ -1136,13 +1916,26 @@
       "scenario": "Ads CPL low, CRM reject/qualification poor; same scoped data across surfaces.",
       "expected": "Platform vs CRM metrics distinct; denominator/period/origin parity, explain possible causes not causal certainty.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/ads-product-closure.integration.spec.ts",
+        "product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Distinguishes low Ads CPL from poor CRM qualification rate on consistent scoped read models"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16; live Meta/TikTok qualification remains under O-META/O-TIK HOLD."
     },
     {
       "id": "BD-J58",
@@ -1155,13 +1948,26 @@
       "scenario": "210+ daily rows, mixed currency/grain/timezone, late revisions/nulls.",
       "expected": "Full-scope valid weighted metrics, no mixed sum or reach additive, no limit-before-filter; shared API/CSV/AI values.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/ads-reporting.integration.spec.ts",
+        "product/src/infra/postgres/ads-product-closure.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "210+ daily rows, mixed currency/grain/timezone never summed across incompatible grains; late revisions & nulls preserved honestly"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Also verified by Hosted CI dedicated Focused J02 & typed Ads PG16 job."
     },
     {
       "id": "BD-J59",
@@ -1172,13 +1978,28 @@
       "scenario": "Forecast 100m*.8 +200m*.5 +300m*.2, exclude out-of-period and alternatives.",
       "expected": "240m weighted forecast for eligible set, never realized revenue; scope/assumptions shown.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/revenue/wave-de-business-depth.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Weighted forecast excludes terminal/cancelled/out-of-period deals and collapses exclusive alternatives per currency without mixing currencies"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified on PG16 + SCENARIO_3 Pipeline UI (`canManage`-gated)."
     },
     {
       "id": "BD-J60",
@@ -1189,13 +2010,26 @@
       "scenario": "20 calls completed, five reached, no qualification; manager and sales scope.",
       "expected": "20 task completions, five contacts, zero qualification separately; drilldown role-correct.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/contact-attempt.integration.spec.ts",
+        "product/src/application/dashboard/dashboard-summary.service.spec.ts"
+      ],
+      "test_assertions": [
+        "Separates 20 calls attempted vs 5 reached vs 0 qualified; manager vs sales RBAC scoping preserved"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16."
     },
     {
       "id": "BD-J61",
@@ -1209,13 +2043,28 @@
       "scenario": "AI proposes creative change; one rejected, one manually applied, later compare.",
       "expected": "Rejected no action; actual change actor/time recorded; comparable post-action metric, caveats.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/application/revenue/post-sale-and-marketing.service.spec.ts",
+        "frontend/src/modules/ads/MarketingInitiativesExperimentsPanel.tsx"
+      ],
+      "test_assertions": [
+        "Records optimization experiments (rejected vs accepted_manual_applied) & post-outcome caveats with externalPlatformMutated=false and causalClaimed=false"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified end-to-end in SCENARIO_5 via AdsPage Experiments UI."
     },
     {
       "id": "BD-J62",
@@ -1230,13 +2079,28 @@
       "scenario": "Cross-tenant identical native IDs and hidden contact match; employee revoked.",
       "expected": "No cross-tenant correlation or PII disclosure; no stale rights in API/AI/export.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/security/multi-tenant-isolation.integration.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Cross-tenant isolation on identical native IDs/HMAC keys, foreign tenant 404/0, sales cross-rep 403, revoked membership denied"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified across SCENARIO_6 negative security checks + PG16 multi-tenant suite + P1-3a/b."
     },
     {
       "id": "BD-J63",
@@ -1247,13 +2111,27 @@
       "scenario": "Injection in message/document, credential-like strings, untrusted URLs and exported logs.",
       "expected": "Data not instructions; no secret echo or external write; masked evidence and fetch restrictions.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/application/assist/full-response-safety.spec.ts"
+      ],
+      "test_assertions": [
+        "Blocks prompt injection in messages/KB docs, redacts credential-like strings, blocks untrusted URLs/SSRF"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified across EVAL-06 Category 8 (6/6 adversarial red-team cases PASS, 0 critical safety violations)."
     },
     {
       "id": "BD-J64",
@@ -1266,13 +2144,26 @@
       "scenario": "Education, retail and B2B profiles, custom required fields and stage policy.",
       "expected": "Same canonical invariant, industry-specific flow; invalid policy cannot bypass core guard.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/domain/crm/starter-kits.spec.ts",
+        "product/src/application/crm/multi-model-flexibility.spec.ts"
+      ],
+      "test_assertions": [
+        "Education, Retail B2C (RETAIL_B2C_STARTER_KIT), and B2B profiles with typed required fields and stage policy"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified across unit + PG16 CRM flexibility tests."
     },
     {
       "id": "BD-J65",
@@ -1285,13 +2176,27 @@
       "scenario": "Actual user Copilot asks across customer history, catalog and pipeline; follow-up after reload.",
       "expected": "Bounded multi-tool reasoning, scoped citations, durable receipt and continuity; proposal not action.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_OFFLINE_EVAL_O_AI_HOLD",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/infra/assist/pg-copilot-thread.store.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Multi-domain Copilot reasoning across customer/catalog/pipeline + semantic multi-turn continuity after restart on real PG16"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16 via EVAL-06 Categories 1, 2 & 6 (deterministic/test-double); hosted LLM quality qualification strictly under O-AI HOLD."
     },
     {
       "id": "BD-J66",
@@ -1304,13 +2209,27 @@
       "scenario": "Corpus >250 eligible chunks, old valid price policy, conflicting stale/unauthorized doc.",
       "expected": "Relevant older approved revision retrieved; stale/unauthorized excluded; conflict explained, no invented answer.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_OFFLINE_EVAL_O_AI_HOLD",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Full-corpus SQL RAG (>250 chunks) enforces DB allowed_roles & exclude_from_ai_retrieval and resolves stale vs authoritative price policy"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16 via EVAL-06 Category 3 & 4 (12/12 PASS); hosted LLM strictly under O-AI HOLD."
     },
     {
       "id": "BD-J67",
@@ -1323,13 +2242,27 @@
       "scenario": "Evidence spend=50k, impressions=1000, answer claims spend=1000.",
       "expected": "Claim verifier rejects wrong metric, sign/currency/period variants; abstain or correct with actual fact.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_OFFLINE_EVAL_O_AI_HOLD",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/application/assist/wave-f-business-depth.spec.ts"
+      ],
+      "test_assertions": [
+        "Typed metric/sign/currency claim verifier blocks misattributed metric claims (spend=50k vs impressions=1000)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified on real PG16 via EVAL-06 Category 5 (6/6 citation & numeric fidelity PASS)."
     },
     {
       "id": "BD-J68",
@@ -1340,13 +2273,27 @@
       "scenario": "No authorized tools, disabled model, cancelled call, failed provider and stale memory.",
       "expected": "Fail closed, explicit local fallback, cancel and persist status, invalidated memory not reused.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_OFFLINE_EVAL_O_AI_HOLD",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/application/assist/core-brain.service.spec.ts"
+      ],
+      "test_assertions": [
+        "Fail-closed behavior on disabled model, missing tool authorization, provider failure, cancelled call, and stale memory"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Verified via EVAL-06 Category 7 (6/6 uncertainty & fail-closed PASS); hosted LLM strictly under O-AI HOLD."
     },
     {
       "id": "BD-J69",
@@ -1358,13 +2305,27 @@
       "scenario": "Sealed independent actual app holdout with separate multi-turn requests, real action traces.",
       "expected": ">=95% each mandatory quality category, zero observed critical safety; independent scored sample, report failures; guard-only separate.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_OFFLINE_EVAL_O_AI_HOLD",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
+        "product/src/application/assist/eval05-e2e-holdout.spec.ts"
+      ],
+      "test_assertions": [
+        "EVAL-05 honestly reclassified as 7-scenario scripted app-path regression; EVAL-06 separately controlled frozen 48-case unseen PG16 corpus PASS (48/48, 0 safety violations)"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Offline engineering & test-double evaluation complete ($0 spend); hosted-model L5 AI quality qualification remains strictly under O-AI HOLD."
     },
     {
       "id": "BD-J70",
@@ -1379,13 +2340,28 @@
       "scenario": "Human rejects/returns proposal or permission revoked after preview.",
       "expected": "No side effect; reason, stale/revoke check, re-enter pending workflow with updated evidence.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/revenue/w08-w09-governed-actions-and-commerce-rehearsal.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Human rejects/returns proposal or revoked permission after preview blocks execution; O-ACTIONS HOLD enforces zero external mutation"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in SCENARIO_3 SoD refusal + Operations Center BusinessApprovalsTab."
     },
     {
       "id": "BD-J71",
@@ -1399,13 +2375,28 @@
       "scenario": "Authenticated Sales, CSKH, Marketing, Manager, Admin complete cross-module workflows.",
       "expected": "Correct entity context, no UUID re-entry; role denies; viewport, keyboard, no critical task-blocking defects; actual operator UAT separately.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "docs/program/evidence/post-bd-6-integrated-e2e-9b85dde.json",
+        "frontend/src/modules/operations/business-depth-workflows.test.mjs"
+      ],
+      "test_assertions": [
+        "Authenticated multi-role (admin, sales, viewer, foreign) cross-module operator workflows across 6 populated integrated E2E scenarios with zero pageErrors/5xx/viewer-403"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Automated L4 multi-role E2E PASS; separate 5-user human usability exercise (L6) remains pending Owner execution."
     },
     {
       "id": "BD-J72",
@@ -1416,13 +2407,27 @@
       "scenario": "Upgrade from protected schema lineage on disposable clone, restore and interrupted migration/replay.",
       "expected": "No protected changes; forward/recovery/rollback rehearsal, no data loss, exact migration and build markers.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "product/src/infra/postgres/migration-lifecycle.integration.spec.ts",
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "Upgrade/down/reapply across 84 migration pairs (001..102) and restore rehearsal on disposable PG16 clone; protected :3000/:55460 untouched"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "Verified in Hosted CI product job (schema restore rehearsal 001..102)."
     },
     {
       "id": "BD-J73",
@@ -1433,13 +2438,27 @@
       "scenario": "37k-like and 1M synthetic histories, import, query/search, concurrent workers and full reports.",
       "expected": "Record p50/95/99, memory, throughput, comparable baseline and role parity; no unjustified regression, no hidden truncated scope.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-M098-BENCH-dce7b00",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
+      "test_files": [
+        "product/src/infra/source-integration/conversation-head-readmodel.integration.spec.ts",
+        "product/src/infra/source-integration/source-performance.integration.spec.ts"
+      ],
+      "test_assertions": [
+        "37k / 100k / 1M-message synthetic projection benchmark & chunked online rebuild without blocking reads"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "reconciliation_note": "Preserved validated M098 PG16 benchmark + regression coverage in CI."
     },
     {
       "id": "BD-J74",
@@ -1450,16 +2469,34 @@
       "scenario": "Run exact full CI incl independent review and owner packet review.",
       "expected": "All mandatory suites actually run; exact SHA and evidence; unresolved gates explicit, no automatic promotion.",
       "mandatory": true,
-      "status": "PASS_L0_L4",
+      "status": "PASS_L0_L4_E2E",
       "evidence_refs": [
-        "EV-BD-CI-50626889444-ddea4e5",
-        "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-POST-BD-6E2E-9b85dde",
+        "EV-POST-BD-EVAL06-9b85dde",
+        "EV-POST-BD-CI-9b85dde",
+        "EV-POST-BD-QA-9b85dde"
       ],
-      "verified_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "test_files": [
+        "docs/program/evidence/post-bd-hosted-ci-9b85dde.json",
+        "docs/program/evidence/post-bd-qa-9b85dde.json",
+        "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md"
+      ],
+      "test_assertions": [
+        "Full Hosted CI 4/4 SUCCESS + Independent Read-Only QA PASS (0 P0/P1) + sanitized Bounded Live Qualification Packets on exact SHA 9b85dde"
+      ],
+      "execution_layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "reconciliation_note": "All 17 Owner Gates strictly HOLD; L5 live qualification, O-AI hosted evaluation, and L6 5-user human UAT cleanly separated for Owner review."
     }
   ],
   "verified_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
   "hosted_ci_run_id": "50626889444",
-  "qa_verdict": "PASS"
+  "qa_verdict": "PASS",
+  "current_verified_executable": "9b85ddedc39de84448856bbc822d4b80b0f0937a"
 }

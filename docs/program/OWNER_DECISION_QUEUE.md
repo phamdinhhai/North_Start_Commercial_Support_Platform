@@ -16,7 +16,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Prepare smallest calibration and bounded acquisition on exact SHA, safe receipt masking, native UI comparator and disposable staging. Packet reference: 1 Page, Dec 4–17 2026 ICT, 40 GET incl. <=3 probe, <=25 conversations, <=300 messages, <=10 MB, <=4 calls/s/Page, concurrency 1, no binary.
 **Owner:** Confirm actual Page and exact field/date/operation scope; secure independent Page token if needed; explicit packet approval and source comparison evidence.
 **After authorization:** Calibrate using approved probe; ambiguous remains partial. Reconcile bounded native data; repair any failed engineering criterion. No ongoing sync.
-**Packet / decision:** docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-META — OD-04 Packet 3 — Meta direct Graph API
 **State:** HOLD
@@ -24,7 +24,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Exact independent System User credential route; same account/date/currency/timezone/grain CSV comparator, candidate and staging; reference packet 11–17 Dec 2026, 30 GET, 15 MB, 100 campaigns, 250 daily rows, concurrency 1; no forms/POST/media.
 **Owner:** Confirm account and grant; supply matching Ads Manager export securely.
 **After authorization:** Execute bounded approved GET, reconcile eligible subset and UI/PG/CSV; no operational sync.
-**Packet / decision:** docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-TIK — OD-04 Packet 4 — TikTok
 **State:** HOLD
@@ -32,7 +32,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Direct OAuth and MCP separated; reference packet 11–17 Dec 2026 advertiser timezone, 25 GET, 15 MB, 100 campaigns, 200 rows, concurrency 1. Prepare matching CSV.
 **Owner:** Supply compatible independent direct token, or resolve incident and approve separately specified MCP route; confirm advertiser and matching CSV.
 **After authorization:** Execute only approved route; no automatic switch or expanded scope.
-**Packet / decision:** docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-MEDIA — OD-04 Packet 2 — Pancake media
 **State:** HOLD
