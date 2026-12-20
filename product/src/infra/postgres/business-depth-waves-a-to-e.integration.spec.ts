@@ -6,6 +6,10 @@ import { createPgPancakeCanonicalCustomerProjector } from '../crm/pg-pancake-can
 import { CustomerConsentAndScopeService } from '../../application/governance/customer-consent-and-scope.service';
 import { approvalTargetDigest, BusinessGovernanceService } from '../../application/governance/business-governance.service';
 import { CommercialDepthService } from '../../application/revenue/commercial-depth.service';
+import { CommercialExecutionService } from '../../application/operations/commercial-execution.service';
+import { PostSaleAndMarketingService } from '../../application/revenue/post-sale-and-marketing.service';
+import { PgCommercialExecutionStore } from '../operations/pg-commercial-execution.store';
+import { PgPostSaleAndMarketingStore } from '../revenue/pg-post-sale-and-marketing.store';
 import { PgBusinessGovernanceStore, PgBusinessTargetResolver } from '../governance/pg-business-governance.store';
 import { PgCommercialDepthStore } from '../revenue/pg-commercial-depth.store';
 import { PgDurableRagIndexStore } from '../assist/durable-rag-index.store';
@@ -299,5 +303,91 @@ describePg('Business Depth Transformation Waves A–F PostgreSQL 16 Acceptance (
     expect(priced.appliedPromotions).toEqual(['VIP-10']);
     expect(priced.requiresManagerApproval).toBe(true);
     expect(priced.finalTotalMinor).toBe(8_300_000);
+
+    // Persistent Waves B/C/D/E Execution (BG-04, BG-07, BG-09, BG-13, BG-17, BG-21, BG-23, BG-24, BG-28) + Seam verification
+    const execSvc = new CommercialExecutionService({
+      store: new PgCommercialExecutionStore(db),
+      promoter: {
+        async promoteToCanonicalLead(ctx, input) {
+          const newLeadId = randomUUID();
+          await db.query(
+            `INSERT INTO lead (id, workspace_id, display_name, status, owner_user_id) VALUES ($1::uuid, $2, $3, 'New', $4)`,
+            [newLeadId, ctx.workspaceId, input.displayName, ctx.userId],
+          );
+          return { leadId: newLeadId };
+        },
+      },
+      leadScope: {
+        async assertLeadAccessible() {
+          return { ownerUserId: 'u-sales-1', lastActivityAtIso: '2026-12-01T00:00:00.000Z' };
+        },
+      },
+    });
+    const { candidate: cand } = await execSvc.createCandidate(salesActor, {
+      sourceKind: 'conversation', sourceRef: 'conv:pg-qual-1', intentClass: 'sales_inquiry', productCode: 'JLPT-N3-QA',
+    });
+    const promoted = await execSvc.decideCandidate(mgrActor, cand.id, {
+      status: 'confirmed_new_lead', dispositionReason: 'Verified phone + intent', displayName: 'Khách Promoted PG16', utterance: 'Đăng ký JLPT N3',
+    });
+    expect(promoted.promotedLeadId).toBeTruthy();
+
+    await execSvc.reclaimLeadToPool(mgrActor, leadId, { reason: 'Stale lead reclaim PG16', forceManagerOverride: true });
+    const claimed = await execSvc.claimLeadFromPool(salesActor, leadId, { reason: 'Atomic pool claim PG16' });
+    expect(claimed.state.poolStatus).toBe('assigned');
+    await expect(execSvc.claimLeadFromPool(mgrActor, leadId, { reason: 'Second claim must 409' }))
+      .rejects.toMatchObject({ code: 'LEAD_NOT_IN_POOL_OR_ALREADY_CLAIMED', status: 409 });
+
+    const nurture = await execSvc.enrollNurture(salesActor, { leadId, disposition: 'nurture_active', frequencyCapPerWeek: 2 });
+    const stoppedNurture = await execSvc.applyNurtureTrigger(salesActor, nurture.enrollment.id, { customerReplied: true });
+    expect(stoppedNurture.enrollment.disposition).toBe('stopped_reply');
+
+    const { template: wfTpl } = await execSvc.publishWorkflowTemplate(mgrActor, {
+      templateKey: 'pg-dag-flow', displayName: 'PG16 DAG', requiredBranchStepKeys: ['s1', 's2'],
+    });
+    expect(wfTpl.version).toBe(1);
+    const { instance: wfInst } = await execSvc.startWorkflowInstance(mgrActor, {
+      templateKey: 'pg-dag-flow', targetEntityType: 'lead', targetEntityId: leadId,
+    });
+    const s1Res = await execSvc.recordWorkflowStep(mgrActor, wfInst.id, { stepKey: 's1', status: 'completed' });
+    expect(s1Res.joinBarrier.joinReady).toBe(false);
+    const doneStep = await execSvc.recordWorkflowStep(mgrActor, wfInst.id, { stepKey: 's2', status: 'completed' });
+    expect(doneStep.joinBarrier.joinReady).toBe(true);
+    expect(doneStep.instance?.status).toBe('completed');
+
+    // Post-sale onboarding, retention suppression on open Service Case (sc is reopened!), initiatives & experiments
+    const postSvc = new PostSaleAndMarketingService(new PgPostSaleAndMarketingStore(db));
+    const { plan: obPlan } = await postSvc.createOnboardingPlan(mgrActor, { customerId: custId, ownerUserId: 'u-sales-1', stepTitles: ['Kickoff call'] });
+    const { plan: obAcc } = await postSvc.transitionOnboardingHandoff(mgrActor, obPlan.id, { handoffStatus: 'accepted' });
+    expect(obAcc.handoffStatus).toBe('accepted');
+    const ret = await postSvc.createRetentionSchedule(mgrActor, { customerId: custId, renewalDueAt: '2027-02-01T00:00:00.000Z' });
+    expect(ret.salesPushSuppressed).toBe(true);
+    expect(ret.schedule.suppressedReason).toBeTruthy();
+
+    const { initiative: init } = await postSvc.createInitiative(mgrActor, {
+      code: 'PG-INIT-2027', displayName: 'PG Initiative', budgetMinor: 25_000_000, currency: 'VND', linkedCampaignRefs: ['meta:c1', 'tiktok:c2'],
+    });
+    expect(init.linkedCampaignRefs).toHaveLength(2);
+    const exp = await postSvc.createExperiment(mgrActor, {
+      provider: 'meta-ads', targetEntityRef: 'meta:c1', hypothesis: 'Shift 20% budget manually', decision: 'accepted_manual_applied',
+    });
+    expect(exp.externalPlatformMutated).toBe(false);
+
+    // Seam checks: conversation_assignment command + PgBusinessTargetResolver on crm_quote
+    const consentSvc = new CustomerConsentAndScopeService(db);
+    const convAssign = await consentSvc.assignConversation(mgrActor, {
+      nativeSystem: 'pancake', pageId: 'pg-01', conversationId: 'conv-01', assigneeUserId: 'u-sales-1', status: 'active', reason: 'Assign page rep',
+    });
+    expect(convAssign.status).toBe('active');
+
+    const quoteId = randomUUID();
+    await db.query(
+      `INSERT INTO crm_quote (id, workspace_id, customer_id, quote_number, version_no, status, currency, subtotal_minor, discount_minor, total_minor, created_by)
+       VALUES ($1::uuid, $2, $3::uuid, 'Q-PG-001', 1, 'draft', 'VND', 10000000, 1500000, 8500000, 'u-sales-1')`,
+      [quoteId, wsAlpha, custId],
+    );
+    const resolver = new PgBusinessTargetResolver(db);
+    const resolvedQuote = await resolver.resolve(wsAlpha, 'crm_quote', quoteId);
+    expect(resolvedQuote).toEqual(expect.objectContaining({ version: 1 }));
+    expect(resolvedQuote?.digest.length).toBeGreaterThan(10);
   });
 });

@@ -8,11 +8,14 @@ function invalid(message:string):never{throw new PilotDomainError('INPUT_INVALID
 function uuid(id:string){if(!UUID.test(id??''))invalid('id must be UUID');return id;}
 export function validateContactAttempt(body:unknown):ContactAttemptInput {
  if(!body||typeof body!=='object'||Array.isArray(body))invalid('body must be object');const b=body as Record<string,unknown>;
- if(Object.keys(b).some(k=>!['expectedVersion','idempotencyKey','occurredAt','channel','claimedResult','evidenceRef','followUpImplication','reason'].includes(k)))invalid('unexpected field');
+ if(Object.keys(b).some(k=>!['expectedVersion','idempotencyKey','occurredAt','channel','claimedResult','evidenceRef','followUpImplication','reason','evidenceClass','handoffFromChannel','scheduledAt'].includes(k)))invalid('unexpected field');
  if(!Number.isSafeInteger(b.expectedVersion)||Number(b.expectedVersion)<1)invalid('expectedVersion must be positive integer');
  for(const [k,max] of [['idempotencyKey',128],['followUpImplication',2000],['reason',2000]] as const)if(typeof b[k]!=='string'||!b[k].trim()||b[k].length>max)invalid(k+' invalid');
- if(!['phone','message','email','other'].includes(b.channel as string))invalid('channel invalid');
+ if(!['phone','message','email','zalo_personal','meeting','appointment','offline_visit','other'].includes(b.channel as string))invalid('channel invalid');
  if(!['reached','no-answer','left-message','unknown'].includes(b.claimedResult as string))invalid('claimedResult invalid');
+ if(b.evidenceClass!==undefined&&!['provider_observed','manual_declared','attachment_backed'].includes(b.evidenceClass as string))invalid('evidenceClass invalid');
+ if(b.handoffFromChannel!==undefined&&(typeof b.handoffFromChannel!=='string'||!b.handoffFromChannel.trim()||b.handoffFromChannel.length>64))invalid('handoffFromChannel invalid');
+ if(b.scheduledAt!==undefined&&(typeof b.scheduledAt!=='string'||Number.isNaN(Date.parse(b.scheduledAt))))invalid('scheduledAt invalid');
  if(b.occurredAt!=='unknown'&&(typeof b.occurredAt!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(b.occurredAt)||!Number.isFinite(Date.parse(b.occurredAt))||Date.parse(b.occurredAt)>Date.now()))invalid('occurredAt must be past ISO datetime or unknown');
  if(b.occurredAt!=='unknown'){const [year,month,day]=(b.occurredAt as string).slice(0,10).split('-').map(Number);if(month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate())invalid('occurredAt invalid calendar date');}
  if(b.evidenceRef!==undefined)uuid(b.evidenceRef as string);return b as unknown as ContactAttemptInput;

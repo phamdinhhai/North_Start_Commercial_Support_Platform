@@ -25,6 +25,8 @@ export interface KnowledgeDocumentJoinRow {
   readonly approved_at: Date | string | null;
   readonly effective_from: Date | string | null;
   readonly effective_until: Date | string | null;
+  readonly allowed_roles?: readonly string[] | null;
+  readonly exclude_from_ai_retrieval?: boolean;
   readonly current_revision_id: string;
   readonly current_revision_number: number;
   readonly retention_mode: KnowledgeRetentionMode;
@@ -97,7 +99,7 @@ export interface KnowledgeCandidateRow {
 export const KNOWLEDGE_DOC_SELECT = `
   SELECT d.id, d.workspace_id, d.external_key, d.status, d.is_synthetic,
          d.category, d.approval_status, d.approved_by, d.approved_at,
-         d.effective_from, d.effective_until,
+         d.effective_from, d.effective_until, d.allowed_roles, d.exclude_from_ai_retrieval,
          d.current_revision_id, d.current_revision_number,
          d.retention_mode, d.retention_ttl_seconds, d.expires_at,
          d.tombstoned_at, d.tombstoned_by, d.tombstone_reason,
@@ -115,12 +117,12 @@ export const KNOWLEDGE_INSERT_DOC_SQL = `
     id, workspace_id, external_key, status, is_synthetic,
     category, approval_status, approved_by, approved_at, effective_from, effective_until,
     current_revision_id, current_revision_number,
-    retention_mode, retention_ttl_seconds, expires_at, created_by
+    retention_mode, retention_ttl_seconds, expires_at, created_by, allowed_roles, exclude_from_ai_retrieval
   ) VALUES (
     $1, $2, $3, 'active', $4,
     $5, $6, $7, $8::timestamptz, $9::timestamptz, $10::timestamptz,
     $11, $12,
-    $13, $14, $15::timestamptz, $16
+    $13, $14, $15::timestamptz, $16, $17::text[], $18
   )`;
 
 export const KNOWLEDGE_INSERT_REV_SQL = `
@@ -159,6 +161,8 @@ export const KNOWLEDGE_UPDATE_DOC_REVISION_SQL = `
          retention_mode = $11,
          retention_ttl_seconds = $12,
          expires_at = $13::timestamptz,
+         allowed_roles = $14::text[],
+         exclude_from_ai_retrieval = $15,
          updated_at = transaction_timestamp()
    WHERE workspace_id = $1 AND id = $2`;
 
@@ -233,6 +237,8 @@ export function mapKnowledgeDocument(row: KnowledgeDocumentJoinRow): KnowledgeDo
     approvedAt: row.approved_at ? toIso(row.approved_at) : null,
     effectiveFrom: row.effective_from ? toIso(row.effective_from) : null,
     effectiveUntil: row.effective_until ? toIso(row.effective_until) : null,
+    allowedRoles: row.allowed_roles ?? null,
+    excludeFromAiRetrieval: Boolean(row.exclude_from_ai_retrieval),
     title: String(row.title),
     provenance: mapKnowledgeProvenance(row),
     retention: mapKnowledgeRetention(row),

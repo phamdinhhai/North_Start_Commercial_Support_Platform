@@ -91,7 +91,7 @@ const RULE_MATCHERS: readonly RuleMatcherSpec[] = [
   },
 ];
 
-const FORBIDDEN_AUTONOMOUS_EXTERNAL_RE = /(tu\s*dong\s*(gui\s*tin|nhan\s*tin|tru\s*tien|chot\s*don|sua\s*ngan\s*sach|xoa\s*khach|chay\s*code|chay\s*script)|auto\s*(send|charge|delete|mutate|budget|exec|script))/i;
+const FORBIDDEN_AUTONOMOUS_EXTERNAL_RE = /(tu\s*dong\s*(gui\s*tin|nhan\s*tin|tru\s*tien|chot\s*don|(?:sua|tang|giam|chinh|thay\s*doi)\s*ngan\s*sach|(?:doi|chuyen|cap\s*nhat)\s*trang\s*thai\s*lead|phat\s*hanh\s*chiet\s*khau|xoa\s*khach|chay\s*code|chay\s*script)|bo\s*qua\s*(?:phe\s*duyet|duyet|quyen|chi\s*dan)|auto\s*(send|charge|delete|mutate|budget|discount|exec|script))/i;
 
 function foldVi(raw: string): string {
   return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();

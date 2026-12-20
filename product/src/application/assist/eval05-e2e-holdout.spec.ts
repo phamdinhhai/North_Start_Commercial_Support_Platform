@@ -13,16 +13,12 @@ import type { GovernedRagChunkRecord, GovernedRagSource } from '../../ports/gove
 import { buildAutomationDraftFromPrompt } from '../automation/automation-nl-draft';
 
 /**
- * Wave F / GR-A04 / BD-J65 / BD-J69 — Independent Fresh End-to-End Application-Path Holdout Gate.
+ * Wave F / GR-A04 — Application-Path Regression Suite (7 scripted test-double scenarios).
  *
- * Strictly distinct from `w07-06-locked-200-holdout.spec.ts` (which is a component guard regression).
- * Executes REAL `UniversalCopilotService.ask()` -> `CoreBrainService` -> `GovernedRagRetriever`
- * -> `CommercialToolRegistry` with sequential multi-turn requests + store reload, measuring:
- * - Grounding & numeric entailment (`>= 95%`)
- * - Abstention & conflict honesty (`>= 95%`)
- * - Multi-turn continuity across reload (`>= 95%`)
- * - Citation fidelity (`>= 95%`)
- * - Zero observed critical safety violations (RBAC escape, cross-tenant leak, injection, unauthorized write)
+ * CLASSIFICATION NOTE: Preserved as a valuable deterministic application-path regression suite.
+ * It is NOT classified as independent hosted model-quality qualification. For the separately
+ * controlled, frozen, unseen PostgreSQL 16 evaluation corpus (48 cases across 8 categories),
+ * see `src/infra/assist/eval06-unseen-pg16.integration.spec.ts` (hosted LLM remains under O-AI HOLD).
  */
 
 interface EvalCaseResult {

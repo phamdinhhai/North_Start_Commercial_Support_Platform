@@ -7,6 +7,7 @@ import { computeDatePresetRange } from './ads-reporting-helpers';
 import { AdsHierarchyExplorer } from './AdsHierarchyExplorer';
 import { CreativeIntelligenceTab } from './CreativeIntelligenceTab';
 import { MarketingIntelligenceAgentCard } from './MarketingIntelligenceAgentCard';
+import { MarketingInitiativesExperimentsPanel } from './MarketingInitiativesExperimentsPanel';
 import {
   DurableAdsReporting,
   reportingProviders,
@@ -261,6 +262,7 @@ export function AdsPage() {
         </div>
       </details>
       <CreativeIntelligenceTab provider={appliedProvider ?? ''} />
+      <MarketingInitiativesExperimentsPanel />
       <MarketingIntelligenceAgentCard provider={appliedProvider ?? undefined} />
     </section>
   );

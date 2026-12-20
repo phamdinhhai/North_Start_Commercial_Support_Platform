@@ -64,6 +64,8 @@ export interface KnowledgeIngestInput {
   readonly effectiveUntil?: string | null;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention?: KnowledgeRetentionPolicy;
+  readonly allowedRoles?: readonly string[] | null;
+  readonly excludeFromAiRetrieval?: boolean;
 }
 
 export interface KnowledgePersistRevisionInput {
@@ -84,6 +86,8 @@ export interface KnowledgePersistRevisionInput {
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention: KnowledgeRetentionPolicy;
   readonly chunks: readonly KnowledgeChunkDraft[];
+  readonly allowedRoles?: readonly string[] | null;
+  readonly excludeFromAiRetrieval?: boolean;
 }
 
 export interface KnowledgeApproveInput {

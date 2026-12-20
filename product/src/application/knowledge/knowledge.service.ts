@@ -72,6 +72,7 @@ const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const ALLOWED_INGEST_KEYS = new Set([
   'externalKey', 'title', 'content', 'isSynthetic', 'expectedRevision',
   'category', 'approvalStatus', 'effectiveFrom', 'effectiveUntil', 'provenance', 'retention',
+  'allowedRoles', 'excludeFromAiRetrieval',
 ]);
 const ALLOWED_PROVENANCE_KEYS = new Set(['sourceKind', 'sourceSystem', 'sourceRef', 'sourceUri', 'capturedAt', 'author']);
 const ALLOWED_RETENTION_KEYS = new Set(['mode', 'ttlSeconds']);
@@ -271,6 +272,12 @@ export class KnowledgeService {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
     const retention = this.parseRetention(obj.retention, obj.isSynthetic, now);
+    const excludeFromAiRetrieval = obj.excludeFromAiRetrieval === undefined ? false : (typeof obj.excludeFromAiRetrieval === 'boolean' ? obj.excludeFromAiRetrieval : (() => { throw new KnowledgeError('INPUT_INVALID', 400); })());
+    let allowedRoles: readonly AuthRole[] | null = null;
+    if (obj.allowedRoles !== undefined && obj.allowedRoles !== null) {
+      if (!Array.isArray(obj.allowedRoles) || obj.allowedRoles.length === 0 || obj.allowedRoles.some((r) => typeof r !== 'string' || !READ_ROLES.has(r as AuthRole))) throw new KnowledgeError('INPUT_INVALID', 400);
+      allowedRoles = [...new Set(obj.allowedRoles as AuthRole[])];
+    }
     return {
       externalKey: obj.externalKey,
       title: obj.title.trim(),
@@ -283,6 +290,8 @@ export class KnowledgeService {
       effectiveUntil,
       provenance,
       retention,
+      allowedRoles,
+      excludeFromAiRetrieval,
     };
   }
 
@@ -321,6 +330,7 @@ export class KnowledgeService {
       expectedRevision: input.expectedRevision, category: input.category, approvalStatus: input.approvalStatus,
       approvedBy, approvedAt, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
       provenance: input.provenance, retention: input.retention, chunks,
+      allowedRoles: input.allowedRoles ?? null, excludeFromAiRetrieval: input.excludeFromAiRetrieval ?? false,
     });
   }
 
@@ -442,41 +452,21 @@ export class KnowledgeService {
     });
   }
 
-  async tombstoneDocument(
-    ctx: AuthContext | null,
-    documentId: string,
-    body: unknown,
-  ): Promise<KnowledgeTombstoneResult> {
+  async tombstoneDocument(ctx: AuthContext | null, documentId: string, body: unknown): Promise<KnowledgeTombstoneResult> {
     const actor = this.authorize(ctx, LIFECYCLE_ROLES);
     const id = this.validateUuid(documentId);
     const obj = assertObjectWithKeys(body, ALLOWED_TOMBSTONE_KEYS);
-    if (!isSafeString(obj.reason, 3, 256)) {
+    if (!isSafeString(obj.reason, 3, 256)) throw new KnowledgeError('INPUT_INVALID', 400);
+    if (obj.expectedRevision !== undefined && (!Number.isInteger(obj.expectedRevision) || Number(obj.expectedRevision) < 1 || Number(obj.expectedRevision) >= 2_147_483_647)) {
       throw new KnowledgeError('INPUT_INVALID', 400);
     }
-    if (obj.expectedRevision !== undefined) {
-      if (!Number.isInteger(obj.expectedRevision) || Number(obj.expectedRevision) < 1 || Number(obj.expectedRevision) >= 2_147_483_647) {
-        throw new KnowledgeError('INPUT_INVALID', 400);
-      }
-    }
-
     const existing = await this.store.getDocument(actor.workspaceId, id);
     if (!existing) throw new KnowledgeError('NOT_FOUND', 404);
-
-    // Clear retention/deletion boundary: non-synthetic deletion requires explicit Legal/Privacy
-    // policy approval (RFC-DATA-LIFECYCLE); block rather than invent deletion semantics.
     if (!existing.isSynthetic) {
-      throw new KnowledgeError(
-        'DELETION_POLICY_BLOCKED',
-        422,
-        'Tombstone deletion is only authorized for synthetic knowledge fixtures until data-lifecycle policy is approved.',
-      );
+      throw new KnowledgeError('DELETION_POLICY_BLOCKED', 422, 'Tombstone deletion is only authorized for synthetic knowledge fixtures until data-lifecycle policy is approved.');
     }
-
     return this.store.tombstoneDocument({
-      workspaceId: actor.workspaceId,
-      documentId: id,
-      actorId: actor.userId,
-      reason: obj.reason.trim(),
+      workspaceId: actor.workspaceId, documentId: id, actorId: actor.userId, reason: obj.reason.trim(),
       ...(obj.expectedRevision !== undefined ? { expectedRevision: Number(obj.expectedRevision) } : {}),
     });
   }

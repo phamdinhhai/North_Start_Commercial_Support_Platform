@@ -135,6 +135,10 @@ export interface CrmDealRow {
   branch_id?: string | null;
   episode_kind?: CrmEpisodeKind;
   parent_deal_id?: string | null;
+  owner_user_id?: string | null;
+  expected_close_date?: Date | string | null;
+  forecast_category?: 'pipeline' | 'best_case' | 'commit' | 'omitted';
+  alternative_group_id?: string | null;
 }
 
 export interface CrmDealStageHistoryRow {
@@ -280,6 +284,12 @@ export function mapDeal(row: CrmDealRow): CrmDeal {
     branchId: row.branch_id ?? null,
     episodeKind: row.episode_kind ?? 'initial',
     parentDealId: row.parent_deal_id ?? null,
+    ownerUserId: row.owner_user_id ?? null,
+    expectedCloseDate: row.expected_close_date
+      ? (row.expected_close_date instanceof Date ? row.expected_close_date.toISOString().slice(0, 10) : String(row.expected_close_date).slice(0, 10))
+      : null,
+    forecastCategory: row.forecast_category ?? 'pipeline',
+    alternativeGroupId: row.alternative_group_id ?? null,
   });
 }
 

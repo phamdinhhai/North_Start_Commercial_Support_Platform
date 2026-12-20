@@ -109,6 +109,31 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
     }
   }
 
+  async function promoteCandidateToLink(c: IdentityCandidateItem) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await northStart.request('/v1/crm/identity/links', {
+        method: 'POST',
+        redirectOnForbidden: false,
+        body: JSON.stringify({
+          linkType: 'customer_household_guardian_link',
+          sourceEntityRef: `${c.sourceEntityType}:${c.sourceEntityId}`,
+          targetEntityRef: `${c.matchedEntityType}:${c.matchedEntityId}`,
+          reason: `Xác nhận liên kết thủ công từ ứng viên ${c.matchSignal}`,
+          evidenceRefs: [`candidate:${c.id}`],
+        }),
+      });
+      setNotice('Đã tạo liên kết định danh thủ công có thể hoàn nguyên và ghi nhật ký kiểm toán.');
+      setLocalRev(v => v + 1);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Không thể xác nhận liên kết định danh.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function dismissCandidate(candidateId: string, dismissReasonCode: string) {
     setBusy(true);
     setError('');
@@ -257,6 +282,9 @@ export function OrganizationIdentityPanel({ revision }: { readonly revision: num
                 </div>
                 <p className="text-muted-foreground">{c.rationale}</p>
                 <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void promoteCandidateToLink(c)} data-testid={`identity-promote-${c.id}`}>
+                    Xác nhận liên kết thủ công
+                  </Button>
                   <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void dismissCandidate(c.id, 'SHARED_GUARDIAN_PHONE')}>
                     Giữ tách biệt (Chung SĐT phụ huynh)
                   </Button>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, ShieldCheck, SlidersHorizontal, Workflow } from 'lucide-react';
+import { AlertTriangle, CheckSquare, Clock, Layers, ShieldCheck, SlidersHorizontal, Workflow } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState } from '@/app/shared';
 import { DisclosureSection, PageHeader } from '@/design-system/components';
@@ -7,12 +7,15 @@ import { NorthStartPermissionProvider, useSession } from '@/providers/north-star
 import { DistributionCenterTab } from './DistributionCenterTab';
 import { AttentionSlaTab } from './AttentionSlaTab';
 import { WorkflowAutomationTab } from './WorkflowAutomationTab';
+import { BusinessApprovalsTab } from './BusinessApprovalsTab';
+import { OperationalExceptionsTab } from './OperationalExceptionsTab';
+import { CommercialExecutionTab } from './CommercialExecutionTab';
 import { ManagerOpsCopilotCard } from './ManagerOpsCopilotCard';
 
 export function OperationsCenterPage() {
   const { session } = useSession();
   const canManage = NorthStartPermissionProvider.canManage(session);
-  const [tab, setTab] = useState<'distribution' | 'attention' | 'automation'>('distribution');
+  const [tab, setTab] = useState<'distribution' | 'attention' | 'approvals' | 'exceptions' | 'execution' | 'automation'>('distribution');
 
   return (
     <div className="space-y-4" data-testid="operations-center-page">
@@ -49,6 +52,15 @@ export function OperationsCenterPage() {
             <TabsTrigger value="attention" data-testid="ops-tab-attention">
               <Clock className="mr-1.5 size-4" aria-hidden="true" /> Attention & Giờ làm việc SLA
             </TabsTrigger>
+            <TabsTrigger value="approvals" data-testid="ops-tab-approvals">
+              <CheckSquare className="mr-1.5 size-4" aria-hidden="true" /> Phê duyệt nghiệp vụ
+            </TabsTrigger>
+            <TabsTrigger value="exceptions" data-testid="ops-tab-exceptions">
+              <AlertTriangle className="mr-1.5 size-4" aria-hidden="true" /> Ngoại lệ vận hành
+            </TabsTrigger>
+            <TabsTrigger value="execution" data-testid="ops-tab-execution">
+              <Layers className="mr-1.5 size-4" aria-hidden="true" /> Sơ loại, Lead Pool &amp; DAG
+            </TabsTrigger>
             <TabsTrigger value="automation" data-testid="ops-tab-automation">
               <Workflow className="mr-1.5 size-4" aria-hidden="true" /> Tự động hóa nội bộ có kiểm soát
             </TabsTrigger>
@@ -59,6 +71,15 @@ export function OperationsCenterPage() {
           </TabsContent>
           <TabsContent value="attention">
             <AttentionSlaTab />
+          </TabsContent>
+          <TabsContent value="approvals">
+            <BusinessApprovalsTab />
+          </TabsContent>
+          <TabsContent value="exceptions">
+            <OperationalExceptionsTab />
+          </TabsContent>
+          <TabsContent value="execution">
+            <CommercialExecutionTab />
           </TabsContent>
           <TabsContent value="automation">
             <WorkflowAutomationTab />

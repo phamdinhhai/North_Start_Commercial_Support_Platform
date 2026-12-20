@@ -176,6 +176,8 @@ export interface CrmDuplicateCandidate {
 }
 
 /** Separate Deal entity (I-01: Deal != Lead != Customer; CE-1: stageKey separate from canonical Lead state). */
+export type CrmForecastCategory = 'pipeline' | 'best_case' | 'commit' | 'omitted';
+
 export interface CrmDeal {
   readonly id: string;
   readonly workspaceId: string;
@@ -197,6 +199,8 @@ export interface CrmDeal {
   readonly branchId?: string | null;
   readonly episodeKind?: CrmEpisodeKind;
   readonly parentDealId?: string | null;
+  readonly ownerUserId?: string | null; readonly expectedCloseDate?: string | null;
+  readonly forecastCategory?: CrmForecastCategory; readonly alternativeGroupId?: string | null;
 }
 
 export interface CrmDealStageHistoryEntry {

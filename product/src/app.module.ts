@@ -38,6 +38,7 @@ import { RevenueContinuityModule } from './scripts/revenue-continuity.module';
 import { ConnectorsModule } from './scripts/connectors.module';
 import { BusinessGovernanceModule } from './scripts/business-governance.module';
 import { CommercialDepthModule } from './scripts/commercial-depth.module';
+import { CommercialExecutionModule } from './scripts/commercial-execution.module';
 import { WaveBAiMemoryModule, WaveBProductReadModule } from './scripts/wave-b-product-read.module';
 import { ConnectorHealthController } from './api/connector-health.controller';
 import { MetricsController } from './api/metrics.controller';
@@ -169,7 +170,7 @@ const includeAi = !commercialStableEnabled(process.env);
 
 /** Composition root for the manual pilot loop and health delivery. */
 @Module({
-  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, WaveBProductReadModule, ...(includeAi ? [AiSalesCopilotModule, WaveBAiMemoryModule, WorkflowAutomationModule] : []), RevenueContinuityModule, ConnectorsModule, BusinessGovernanceModule, CommercialDepthModule],
+  imports: [HealthModule, PilotLoopModule, OidcAuthModule, NativeCrmModule, DashboardSummaryModule, WaveBProductReadModule, ...(includeAi ? [AiSalesCopilotModule, WaveBAiMemoryModule, WorkflowAutomationModule] : []), RevenueContinuityModule, ConnectorsModule, BusinessGovernanceModule, CommercialDepthModule, CommercialExecutionModule],
   controllers: [...(includeAi ? [ConversationDraftController] : []), OperatorClientController, IntegrationController, HybridObservationController, PancakeWebhookController, MetaLeadAdsFixtureController, MetaObservationAdmissionController, SyntheticProviderOAuthController, ConnectorHealthController, MetricsController, MembershipController, WorkspaceInvitationController, BrowserSessionController, SourceIntegrationController, SourceContinuityController, OperatorTagFixtureController, AdsReportingController, GoogleAdsAcquisitionController, MetaAdsAcquisitionController, TikTokAdsAcquisitionController, AdsMcpController],
   providers: [
     { provide: BUILD_IDENTITY, useFactory: () => loadBuildIdentity(process.env) },

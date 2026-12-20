@@ -58,6 +58,21 @@ export interface OffboardingImpactSummary {
   readonly historicAuditPreserved: true;
 }
 
+export type ConversationAssignmentStatus = 'active' | 'reassigned' | 'revoked';
+
+export interface ConversationAssignmentRecord {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly nativeSystem: string;
+  readonly pageId: string;
+  readonly conversationId: string;
+  readonly assigneeUserId: string;
+  readonly assignedBy: string;
+  readonly status: ConversationAssignmentStatus;
+  readonly reason: string;
+  readonly recordedAt: string;
+}
+
 /**
  * Wave A (BG-29 & BG-30) Shared Privacy Consent Ledger & Workspace Resource Scope Authority.
  * - Append-only customer consent/opt-out ledger (I-05, BD-J32, BD-J62, BD-J63).
@@ -266,5 +281,116 @@ export class CustomerConsentAndScopeService {
       [actor.workspaceId, customerId, actor.userId],
     );
     return linked.rows.length > 0 ? 'ok' : 'forbidden';
+  }
+
+  /** Wave A (BD-J36): Append-only conversation assignment record driving Sales RBAC on Inbox/C360. */
+  async assignConversation(
+    actor: AuthContext,
+    input: {
+      readonly nativeSystem: string;
+      readonly pageId: string;
+      readonly conversationId: string;
+      readonly assigneeUserId: string;
+      readonly status: ConversationAssignmentStatus;
+      readonly reason: string;
+    },
+  ): Promise<ConversationAssignmentRecord> {
+    const res = await this.db.query<{
+      id: string; workspace_id: string; native_system: string; page_id: string; conversation_id: string;
+      assignee_user_id: string; assigned_by: string; status: ConversationAssignmentStatus;
+      reason: string; recorded_at: Date | string;
+    }>(
+      `INSERT INTO conversation_assignment (
+         workspace_id, native_system, page_id, conversation_id, assignee_user_id, assigned_by, status, reason
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        actor.workspaceId, input.nativeSystem, input.pageId, input.conversationId,
+        input.assigneeUserId, actor.userId, input.status, input.reason.trim().slice(0, 500),
+      ],
+    );
+    const r = res.rows[0];
+    await this.db.query(
+      `INSERT INTO audit_record (entity_type, entity_id, workspace_id, actor, event_type, new_value, reason)
+       VALUES ('conversation_assignment', $1, $2, $3, 'conversation.assignment.recorded', $4::jsonb, $5)`,
+      [
+        r.id, actor.workspaceId, actor.userId,
+        JSON.stringify({
+          nativeSystem: r.native_system, pageId: r.page_id, conversationId: r.conversation_id,
+          assigneeUserId: r.assignee_user_id, status: r.status,
+        }),
+        r.reason,
+      ],
+    );
+    return Object.freeze({
+      id: r.id, workspaceId: r.workspace_id, nativeSystem: r.native_system, pageId: r.page_id,
+      conversationId: r.conversation_id, assigneeUserId: r.assignee_user_id, assignedBy: r.assigned_by,
+      status: r.status, reason: r.reason, recordedAt: new Date(r.recorded_at).toISOString(),
+    });
+  }
+
+  async listConsentHistory(workspaceId: string, customerId: string): Promise<readonly CustomerConsentRecord[]> {
+    const res = await this.db.query<{
+      id: string; workspace_id: string; customer_id: string; channel: ConsentChannel;
+      purpose: ConsentPurpose; status: ConsentStatus; reason: string; evidence_ref: string | null;
+      recorded_by: string; recorded_at: Date | string;
+    }>(
+      `SELECT * FROM crm_customer_consent_preference WHERE workspace_id=$1 AND customer_id=$2::uuid
+       ORDER BY recorded_at DESC, id DESC LIMIT 100`,
+      [workspaceId, customerId],
+    );
+    return res.rows.map((r) =>
+      Object.freeze({
+        id: r.id, workspaceId: r.workspace_id, customerId: r.customer_id,
+        channel: r.channel, purpose: r.purpose, status: r.status,
+        reason: r.reason, evidenceRef: r.evidence_ref, recordedBy: r.recorded_by,
+        recordedAt: new Date(r.recorded_at).toISOString(),
+      }),
+    );
+  }
+
+  async listWorkspaceResources(workspaceId: string, userId?: string): Promise<readonly WorkspaceResourceAssignmentRecord[]> {
+    const res = await this.db.query<{
+      id: string; workspace_id: string; user_id: string; resource_kind: ResourceScopeKind;
+      resource_id: string; scope_role: 'operator' | 'lead_owner' | 'supervisor';
+      active: boolean; granted_by: string; granted_at: Date | string; revoked_at: Date | string | null;
+    }>(
+      userId
+        ? `SELECT * FROM workspace_resource_assignment WHERE workspace_id=$1 AND user_id=$2 ORDER BY granted_at DESC LIMIT 200`
+        : `SELECT * FROM workspace_resource_assignment WHERE workspace_id=$1 ORDER BY granted_at DESC LIMIT 200`,
+      userId ? [workspaceId, userId] : [workspaceId],
+    );
+    return res.rows.map((r) =>
+      Object.freeze({
+        id: r.id, workspaceId: r.workspace_id, userId: r.user_id,
+        resourceKind: r.resource_kind, resourceId: r.resource_id, scopeRole: r.scope_role,
+        active: r.active, grantedBy: r.granted_by,
+        grantedAt: new Date(r.granted_at).toISOString(),
+        revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : null,
+      }),
+    );
+  }
+
+  async listConversationAssignments(
+    workspaceId: string,
+    conversationId?: string,
+  ): Promise<readonly ConversationAssignmentRecord[]> {
+    const res = await this.db.query<{
+      id: string; workspace_id: string; native_system: string; page_id: string; conversation_id: string;
+      assignee_user_id: string; assigned_by: string; status: ConversationAssignmentStatus;
+      reason: string; recorded_at: Date | string;
+    }>(
+      conversationId
+        ? `SELECT * FROM conversation_assignment WHERE workspace_id=$1 AND conversation_id=$2 ORDER BY recorded_at DESC, id DESC LIMIT 100`
+        : `SELECT * FROM conversation_assignment WHERE workspace_id=$1 ORDER BY recorded_at DESC, id DESC LIMIT 100`,
+      conversationId ? [workspaceId, conversationId] : [workspaceId],
+    );
+    return res.rows.map((r) =>
+      Object.freeze({
+        id: r.id, workspaceId: r.workspace_id, nativeSystem: r.native_system, pageId: r.page_id,
+        conversationId: r.conversation_id, assigneeUserId: r.assignee_user_id, assignedBy: r.assigned_by,
+        status: r.status, reason: r.reason, recordedAt: new Date(r.recorded_at).toISOString(),
+      }),
+    );
   }
 }

@@ -134,6 +134,10 @@ export function validateCreateDealBody(body: unknown): {
   readonly branchId: string | null;
   readonly episodeKind?: CrmEpisodeKind;
   readonly parentDealId: string | null;
+  readonly ownerUserId: string | null;
+  readonly expectedCloseDate: string | null;
+  readonly forecastCategory?: 'pipeline' | 'best_case' | 'commit' | 'omitted';
+  readonly alternativeGroupId: string | null;
 } {
   const obj = asRecord(body);
   const leadId = assertUuid(String(obj.leadId ?? ''), 'leadId');
@@ -181,6 +185,24 @@ export function validateCreateDealBody(body: unknown): {
   const parentDealId = obj.parentDealId !== undefined && obj.parentDealId !== null && obj.parentDealId !== ''
     ? assertUuid(String(obj.parentDealId), 'parentDealId')
     : null;
+  const ownerUserId = optionalCleanString(obj.ownerUserId, 'ownerUserId', 128);
+  const alternativeGroupId = optionalCleanString(obj.alternativeGroupId, 'alternativeGroupId', 128);
+  let expectedCloseDate: string | null = null;
+  if (obj.expectedCloseDate !== undefined && obj.expectedCloseDate !== null && obj.expectedCloseDate !== '') {
+    const raw = assertCleanString(obj.expectedCloseDate, 'expectedCloseDate', 10, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) {
+      throw new NativeCrmError('INPUT_INVALID', 400, 'expectedCloseDate must be YYYY-MM-DD');
+    }
+    expectedCloseDate = raw;
+  }
+  const FORECAST_CATS = new Set(['pipeline', 'best_case', 'commit', 'omitted']);
+  let forecastCategory: 'pipeline' | 'best_case' | 'commit' | 'omitted' | undefined;
+  if (obj.forecastCategory !== undefined && obj.forecastCategory !== null && obj.forecastCategory !== '') {
+    if (typeof obj.forecastCategory !== 'string' || !FORECAST_CATS.has(obj.forecastCategory)) {
+      throw new NativeCrmError('INPUT_INVALID', 400, 'forecastCategory invalid');
+    }
+    forecastCategory = obj.forecastCategory as 'pipeline' | 'best_case' | 'commit' | 'omitted';
+  }
 
   return Object.freeze({
     leadId,
@@ -197,6 +219,10 @@ export function validateCreateDealBody(body: unknown): {
     branchId,
     ...(episodeKind !== undefined ? { episodeKind } : {}),
     parentDealId,
+    ownerUserId,
+    expectedCloseDate,
+    ...(forecastCategory !== undefined ? { forecastCategory } : {}),
+    alternativeGroupId,
   });
 }
 

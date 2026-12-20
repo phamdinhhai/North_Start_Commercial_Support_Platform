@@ -171,6 +171,10 @@ export interface CreateDealStoreInput {
   readonly episodeKind?: CrmEpisodeKind;
   readonly parentDealId?: string | null;
   readonly configVersion?: number;
+  readonly ownerUserId?: string | null;
+  readonly expectedCloseDate?: string | null;
+  readonly forecastCategory?: 'pipeline' | 'best_case' | 'commit' | 'omitted';
+  readonly alternativeGroupId?: string | null;
 }
 
 export interface MoveDealStageStoreInput {

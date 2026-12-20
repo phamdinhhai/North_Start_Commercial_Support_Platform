@@ -227,6 +227,24 @@ export class PgBusinessTargetResolver implements BusinessTargetResolver {
       const d = r.rows[0];
       return d ? { version: 1, digest: approvalTargetDigest([String(d.id), String(d.stage_key), String(d.expected_value_minor), String(d.currency), String(d.sub_status_category ?? '')]) } : null;
     }
+    if (entityType === 'crm_quote') {
+      const r = await this.db.query<Row>(
+        'SELECT id, status, version_no, subtotal_minor, discount_minor, total_minor, currency FROM crm_quote WHERE workspace_id=$1 AND id=$2::uuid', [workspaceId, entityId]);
+      const q = r.rows[0];
+      return q ? { version: Number(q.version_no ?? 1), digest: approvalTargetDigest([String(q.id), String(q.status), Number(q.version_no ?? 1), String(q.subtotal_minor), String(q.discount_minor), String(q.total_minor), String(q.currency)]) } : null;
+    }
+    if (entityType === 'crm_order') {
+      const r = await this.db.query<Row>(
+        'SELECT id, status, total_minor, currency FROM crm_order WHERE workspace_id=$1 AND id=$2::uuid', [workspaceId, entityId]);
+      const o = r.rows[0];
+      return o ? { version: 1, digest: approvalTargetDigest([String(o.id), String(o.status), String(o.total_minor), String(o.currency)]) } : null;
+    }
+    if (entityType === 'crm_identity_candidate') {
+      const r = await this.db.query<Row>(
+        'SELECT id, status, evidence_tier, confidence FROM crm_identity_candidate WHERE workspace_id=$1 AND id=$2::uuid', [workspaceId, entityId]);
+      const c = r.rows[0];
+      return c ? { version: 1, digest: approvalTargetDigest([String(c.id), String(c.status), String(c.evidence_tier ?? ''), String(c.confidence ?? '')]) } : null;
+    }
     return null;
   }
 }

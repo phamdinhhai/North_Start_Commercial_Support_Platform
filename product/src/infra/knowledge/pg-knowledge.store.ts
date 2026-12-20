@@ -117,6 +117,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
           documentId, input.workspaceId, input.externalKey, input.isSynthetic,
           input.category, input.approvalStatus, input.approvedBy, input.approvedAt, input.effectiveFrom, input.effectiveUntil,
           revisionId, nextRevisionNumber, input.retention.mode, retentionTtl, expiresAt, input.actorId,
+          input.allowedRoles ?? null, Boolean(input.excludeFromAiRetrieval),
         ]);
       }
 
@@ -140,6 +141,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
           input.workspaceId, documentId, revisionId, nextRevisionNumber,
           input.category, input.approvalStatus, input.approvedBy, input.approvedAt, input.effectiveFrom, input.effectiveUntil,
           input.retention.mode, retentionTtl, expiresAt,
+          input.allowedRoles ?? null, Boolean(input.excludeFromAiRetrieval),
         ]);
       }
 

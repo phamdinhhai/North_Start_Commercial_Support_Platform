@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
 import type { CrmCustomerRecord } from '@/api/crm-types';
+import { DeterministicPricingWidget } from './DeterministicPricingWidget';
 import {
   buildW1CommercePayload,
   canConvertW1Quote,
@@ -264,6 +265,10 @@ export function CustomerW1CommerceDialog({
                     </div>
                   ))}
                 </div>
+                <DeterministicPricingWidget
+                  productId={lines[0]?.productId ?? ''}
+                  quantity={Number(lines[0]?.quantity ?? 1)}
+                />
                 <div className="space-y-3 border-t border-border/70 pt-3">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>

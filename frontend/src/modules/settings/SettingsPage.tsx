@@ -13,6 +13,7 @@ import {
 } from '@/providers/north-start';
 import { CrmWorkspaceConfigPanel } from './CrmWorkspaceConfigPanel';
 import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
+import { ResourceScopeAndOffboardingPanel } from './ResourceScopeAndOffboardingPanel';
 import { WorkspaceOnboardingCard } from './WorkspaceOnboardingCard';
 
 interface SsoLogoutResponse {
@@ -199,11 +200,12 @@ export function SettingsPage() {
 
       {/* Tab 2: Nhân sự & Phân quyền */}
       {activeTab === 'members' && canManage && (
-        <section aria-labelledby="settings-members-heading" className="space-y-3">
+        <section aria-labelledby="settings-members-heading" className="space-y-4">
           <h2 id="settings-members-heading" className="sr-only">
             Nhân sự &amp; Phân quyền
           </h2>
           <WorkspaceMembersPanel />
+          <ResourceScopeAndOffboardingPanel />
         </section>
       )}
 

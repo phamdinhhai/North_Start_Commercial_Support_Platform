@@ -1,0 +1,102 @@
+import { Module } from '@nestjs/common';
+import { CommercialExecutionController } from '../api/commercial-execution.controller';
+import { PostSaleAndMarketingController } from '../api/post-sale-and-marketing.controller';
+import { CommercialExecutionService } from '../application/operations/commercial-execution.service';
+import { requirePilotLeadAccess } from '../application/pilot/lead-access';
+import { PilotLoopService } from '../application/pilot/pilot-loop.service';
+import { PostSaleAndMarketingService } from '../application/revenue/post-sale-and-marketing.service';
+import type { LeadId } from '../domain/lead/lead';
+import { InMemoryCommercialExecutionStore } from '../infra/operations/in-memory-commercial-execution.store';
+import { PgCommercialExecutionStore } from '../infra/operations/pg-commercial-execution.store';
+import { PostgresModule } from '../infra/postgres/postgres.module';
+import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { RbacService } from '../infra/rbac/rbac.service';
+import { InMemoryPostSaleAndMarketingStore } from '../infra/revenue/in-memory-post-sale-and-marketing.store';
+import { PgPostSaleAndMarketingStore } from '../infra/revenue/pg-post-sale-and-marketing.store';
+import { COMMERCIAL_EXECUTION_STORE, type CommercialExecutionStore } from '../ports/commercial-execution';
+import { POST_SALE_MARKETING_STORE, type PostSaleAndMarketingStore } from '../ports/post-sale-and-marketing';
+import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
+import { PilotLoopModule } from './pilot-loop.module';
+
+/**
+ * Self-contained NestJS module wiring persistent Waves B/C/D/E execution lifecycles:
+ * - BG-04 Qualification Candidate Queue -> canonical Lead promotion via PilotLoopService
+ * - BG-07 Lead Pool, Reclaim Protection & Assignment History
+ * - BG-09 Nurture Enrollment & Stop Triggers
+ * - BG-13 Versioned Workflow Template & Bounded DAG Instances
+ * - BG-17 Persistent Pricing Policies
+ * - BG-21 Customer Onboarding Plans & Steps
+ * - BG-23 Retention Schedules (auto-suppressed on open Service Case / opt-out)
+ * - BG-24 Marketing Initiatives & BG-28 Optimization Experiments
+ */
+@Module({
+  imports: [PostgresModule, PilotLoopModule],
+  controllers: [CommercialExecutionController, PostSaleAndMarketingController],
+  providers: [
+    RbacService,
+    { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
+    {
+      provide: COMMERCIAL_EXECUTION_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): CommercialExecutionStore =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgCommercialExecutionStore(db)
+          : new InMemoryCommercialExecutionStore(),
+    },
+    {
+      provide: CommercialExecutionService,
+      inject: [COMMERCIAL_EXECUTION_STORE, PilotLoopService, LEAD_ACCESS_POLICY],
+      useFactory: (store: CommercialExecutionStore, pilotLoop: PilotLoopService, policy: LeadAccessPolicy) =>
+        new CommercialExecutionService({
+          store,
+          promoter: {
+            async promoteToCanonicalLead(ctx, input) {
+              const state = await pilotLoop.ingestScenario({
+                workspaceId: ctx.workspaceId,
+                ownerUserId: ctx.userId,
+                displayName: input.displayName,
+                utterance: input.utterance,
+                speaker: 'customer',
+                connection: input.sourceRef.startsWith('manual:') ? 'manual' : 'qualification-queue',
+                externalRecordId: input.sourceRef,
+                isSynthetic: false,
+                acquisitionMode: 'imported_record',
+                acquisitionSource: 'manual',
+              });
+              return { leadId: state.lead.id };
+            },
+          },
+          leadScope: {
+            async assertLeadAccessible(ctx, leadId) {
+              const state = await pilotLoop.get(leadId as LeadId);
+              requirePilotLeadAccess(ctx, state, policy);
+              return {
+                ownerUserId: state?.ownerUserId ?? null,
+                lastActivityAtIso: state?.lead.createdAt ?? new Date().toISOString(),
+              };
+            },
+          },
+        }),
+    },
+    {
+      provide: POST_SALE_MARKETING_STORE,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): PostSaleAndMarketingStore =>
+        resolvePilotStoreMode() === 'postgres'
+          ? new PgPostSaleAndMarketingStore(db)
+          : new InMemoryPostSaleAndMarketingStore(),
+    },
+    {
+      provide: PostSaleAndMarketingService,
+      inject: [POST_SALE_MARKETING_STORE],
+      useFactory: (store: PostSaleAndMarketingStore) => new PostSaleAndMarketingService(store),
+    },
+  ],
+  exports: [
+    CommercialExecutionService,
+    COMMERCIAL_EXECUTION_STORE,
+    PostSaleAndMarketingService,
+    POST_SALE_MARKETING_STORE,
+  ],
+})
+export class CommercialExecutionModule {}

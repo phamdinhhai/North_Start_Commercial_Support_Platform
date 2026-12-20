@@ -426,6 +426,8 @@ export class NativeCrmService {
       branchId: validated.branchId,
       episodeKind: validated.episodeKind,
       parentDealId: validated.parentDealId,
+      ownerUserId: validated.ownerUserId, expectedCloseDate: validated.expectedCloseDate,
+      forecastCategory: validated.forecastCategory, alternativeGroupId: validated.alternativeGroupId,
       configVersion: profile.configVersion ?? 1,
     });
     return { deal };

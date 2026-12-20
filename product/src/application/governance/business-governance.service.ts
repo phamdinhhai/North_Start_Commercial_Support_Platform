@@ -89,19 +89,29 @@ export class BusinessGovernanceService {
   async createApproval(ctx: AuthContext | null, body: unknown) {
     const a = this.authed(ctx, ['admin', 'manager', 'sales']);
     if (!isObj(body)) return bad('INPUT_INVALID');
-    const digest = str(body.targetEntityDigest, 'targetEntityDigest', 64, 64).toLowerCase();
-    if (!DIGEST_RE.test(digest)) return bad('INPUT_INVALID', 'targetEntityDigest must be sha256 hex');
+    const targetEntityType = str(body.targetEntityType, 'targetEntityType', 1, 64);
+    const targetEntityId = str(body.targetEntityId, 'targetEntityId', 1, 128);
+    let version = Number(body.targetEntityVersion ?? 1);
+    let digest: string;
+    if (body.targetEntityDigest === undefined || body.targetEntityDigest === null || body.targetEntityDigest === '') {
+      const resolved = await this.deps.resolver.resolve(a.workspaceId, targetEntityType, targetEntityId);
+      if (!resolved) throw new BusinessGovernanceError('TARGET_NOT_RESOLVABLE', 404, 'Approval target not found in workspace');
+      version = resolved.version;
+      digest = resolved.digest;
+    } else {
+      digest = str(body.targetEntityDigest, 'targetEntityDigest', 64, 64).toLowerCase();
+      if (!DIGEST_RE.test(digest)) return bad('INPUT_INVALID', 'targetEntityDigest must be sha256 hex');
+      if (!Number.isInteger(version) || version < 1) return bad('INPUT_INVALID', 'targetEntityVersion');
+    }
     const evidence = Array.isArray(body.evidenceRefs) ? body.evidenceRefs : [];
     if (evidence.length > 20 || evidence.some((e) => typeof e !== 'string' || e.length > 200)) return bad('INPUT_INVALID', 'evidenceRefs');
-    const version = Number(body.targetEntityVersion ?? 1);
-    if (!Number.isInteger(version) || version < 1) return bad('INPUT_INVALID', 'targetEntityVersion');
     const impact = body.impactPreview === undefined ? {} : body.impactPreview;
     if (!isObj(impact) || JSON.stringify(impact).length > 8000) return bad('INPUT_INVALID', 'impactPreview');
     const result = await this.deps.store.createApproval(a, {
       requestSource: body.requestSource === undefined ? 'human' : oneOf(body.requestSource, APPROVAL_SOURCES, 'requestSource'),
       approvalKind: oneOf(body.approvalKind, APPROVAL_KINDS, 'approvalKind'),
-      targetEntityType: str(body.targetEntityType, 'targetEntityType', 1, 64),
-      targetEntityId: str(body.targetEntityId, 'targetEntityId', 1, 128),
+      targetEntityType,
+      targetEntityId,
       targetEntityVersion: version,
       targetEntityDigest: digest,
       impactPreview: impact,

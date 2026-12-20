@@ -24,6 +24,7 @@ import { PipelineDealCard, formatDealExpectedValue } from './PipelineDealCard';
 import { PipelineDealListGrid } from './PipelineDealListGrid';
 import { PipelineForecastAndBulkBar } from './PipelineForecastAndBulkBar';
 import { StageTransitionDialog } from './StageTransitionDialog';
+import { ScopedPipelineForecastCard } from './ScopedPipelineForecastCard';
 import { isEducationProfile, resolvePipelineHeading } from './assignee-display';
 import { useAssigneeDirectory } from './use-assignee-directory';
 
@@ -357,6 +358,13 @@ export function EducationPipelinePage() {
               </div>
             </div>
           )}
+
+          <DisclosureSection
+            title="Dự báo doanh thu có trọng số theo tiền tệ (BG-18 / BG-26)"
+            summary="Loại trừ cơ hội thay thế trùng & cơ hội đã hủy"
+          >
+            <ScopedPipelineForecastCard revision={revision} />
+          </DisclosureSection>
 
           <DisclosureSection
             title={isEducationWorkspace ? 'Cấu hình danh mục khóa học / Sản phẩm' : 'Cấu hình danh mục sản phẩm / Dịch vụ'}

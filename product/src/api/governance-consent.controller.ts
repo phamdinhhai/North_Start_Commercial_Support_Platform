@@ -5,6 +5,7 @@ import {
   type ConsentChannel,
   type ConsentPurpose,
   type ConsentStatus,
+  type ConversationAssignmentStatus,
   type ResourceScopeKind,
 } from '../application/governance/customer-consent-and-scope.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
@@ -16,6 +17,7 @@ const PURPOSES: readonly ConsentPurpose[] = ['marketing', 'sales_outreach', 'ser
 const STATUSES: readonly ConsentStatus[] = ['granted', 'opted_out', 'unknown'];
 const RESOURCE_KINDS: readonly ResourceScopeKind[] = ['page', 'branch', 'team', 'ad_account'];
 const SCOPE_ROLES = ['operator', 'lead_owner', 'supervisor'] as const;
+const CONV_ASSIGN_STATUSES: readonly ConversationAssignmentStatus[] = ['active', 'reassigned', 'revoked'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T => {
@@ -82,6 +84,16 @@ export class GovernanceConsentController {
     });
   }
 
+  @Get('consent') @Header('Cache-Control', 'no-store')
+  listConsent(@Headers() h: H, @Query('customerId') customerId?: string) {
+    return this.run(h, ['admin', 'manager', 'sales'], async (ctx, svc) => {
+      if (!customerId || !UUID_RE.test(customerId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      await this.assertCustomerAccess(ctx, svc, customerId);
+      const items = await svc.listConsentHistory(ctx.workspaceId, customerId);
+      return Object.freeze({ items });
+    });
+  }
+
   @Get('consent/evaluate') @Header('Cache-Control', 'no-store')
   evaluateConsent(
     @Headers() h: H,
@@ -93,6 +105,14 @@ export class GovernanceConsentController {
       if (!customerId || !UUID_RE.test(customerId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
       await this.assertCustomerAccess(ctx, svc, customerId);
       return svc.evaluateCommunicationPolicy(ctx.workspaceId, customerId, oneOf(channel, CHANNELS), oneOf(purpose, PURPOSES));
+    });
+  }
+
+  @Get('resources') @Header('Cache-Control', 'no-store')
+  listResources(@Headers() h: H, @Query('userId') userId?: string) {
+    return this.run(h, ['admin', 'manager'], async (ctx, svc) => {
+      const items = await svc.listWorkspaceResources(ctx.workspaceId, userId ? reqStr(userId, 128) : undefined);
+      return Object.freeze({ items });
     });
   }
 
@@ -127,5 +147,32 @@ export class GovernanceConsentController {
   @Get('offboarding/preview') @Header('Cache-Control', 'no-store')
   previewOffboarding(@Headers() h: H, @Query('targetUserId') targetUserId?: string) {
     return this.run(h, ['admin', 'manager'], (ctx, svc) => svc.previewOffboardingImpact(ctx.workspaceId, reqStr(targetUserId, 128)));
+  }
+
+  @Post('conversations/assign') @HttpCode(201) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })
+  assignConversation(@Headers() h: H, @Body() body: unknown) {
+    return this.run(h, ['admin', 'manager'], async (ctx, svc) => {
+      if (!isObj(body)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+      const assignment = await svc.assignConversation(ctx, {
+        nativeSystem: reqStr(body.nativeSystem, 64),
+        pageId: reqStr(body.pageId, 128),
+        conversationId: reqStr(body.conversationId, 128),
+        assigneeUserId: reqStr(body.assigneeUserId, 128),
+        status: body.status === undefined ? 'active' : oneOf(body.status, CONV_ASSIGN_STATUSES),
+        reason: reqStr(body.reason, 500),
+      });
+      return Object.freeze({ assignment });
+    });
+  }
+
+  @Get('conversations/assignments') @Header('Cache-Control', 'no-store')
+  listConversationAssignments(@Headers() h: H, @Query('conversationId') conversationId?: string) {
+    return this.run(h, ['admin', 'manager'], async (ctx, svc) => {
+      const items = await svc.listConversationAssignments(
+        ctx.workspaceId,
+        conversationId ? reqStr(conversationId, 128) : undefined,
+      );
+      return Object.freeze({ items });
+    });
   }
 }

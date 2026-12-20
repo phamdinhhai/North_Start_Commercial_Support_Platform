@@ -17,6 +17,7 @@ import {
   type StatusOccurrenceRow,
 } from '@/api/w4-types';
 import { PosOrdersContextPanel } from '@/modules/crm/PosOrdersContextPanel';
+import { RevenuePeriodsAndAttributionPanels } from './RevenuePeriodsAndAttributionPanels';
 import { buildFunnelStages } from './revenue-contract';
 
 type RevenueWindow = '7d' | '30d' | 'all';
@@ -376,6 +377,7 @@ export function RevenueIntelligencePage() {
         </Card>
       </div>
 
+      <RevenuePeriodsAndAttributionPanels revision={revision} />
       <PosOrdersContextPanel revision={revision} />
     </div>
   );

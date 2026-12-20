@@ -421,6 +421,7 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
       createdBy: input.actorId, createdAt: now, updatedAt: now,
       subStatusCategory, subStatusReason, stageEnteredAt: now,
       branchId: input.branchId ?? null, episodeKind, parentDealId: input.parentDealId ?? null,
+      ownerUserId: input.ownerUserId ?? null, expectedCloseDate: input.expectedCloseDate ?? null, forecastCategory: input.forecastCategory ?? 'pipeline', alternativeGroupId: input.alternativeGroupId ?? null,
     });
     this.deals.set(deal.id, deal);
     this.stageHistory.push(Object.freeze({

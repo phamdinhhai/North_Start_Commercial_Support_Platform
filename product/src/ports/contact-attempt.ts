@@ -1,9 +1,13 @@
 import type { ContentDigest } from './content-digester';
 export const CONTACT_ATTEMPT_STORE = Symbol('CONTACT_ATTEMPT_STORE');
+export type ContactAttemptChannel =
+  | 'phone' | 'message' | 'email' | 'zalo_personal' | 'meeting' | 'appointment' | 'offline_visit' | 'other';
+export type ContactEvidenceClass = 'provider_observed' | 'manual_declared' | 'attachment_backed';
 export interface ContactAttemptInput {
  expectedVersion:number; idempotencyKey:string; occurredAt:string;
- channel:'phone'|'message'|'email'|'other'; claimedResult:'reached'|'no-answer'|'left-message'|'unknown';
+ channel:ContactAttemptChannel; claimedResult:'reached'|'no-answer'|'left-message'|'unknown';
  evidenceRef?:string; followUpImplication:string; reason:string;
+ evidenceClass?:ContactEvidenceClass; handoffFromChannel?:string; scheduledAt?:string;
 }
 export interface ContactAttempt extends Omit<ContactAttemptInput,'expectedVersion'|'idempotencyKey'> {
  id:string; leadId:string; workspaceId:string; actor:string; recordedAt:string;

@@ -122,6 +122,8 @@ export interface KnowledgeDocumentView {
   readonly approvedAt: string | null;
   readonly effectiveFrom: string | null;
   readonly effectiveUntil: string | null;
+  readonly allowedRoles?: readonly string[] | null;
+  readonly excludeFromAiRetrieval?: boolean;
   readonly title: string;
   readonly provenance: KnowledgeSourceProvenance;
   readonly retention: KnowledgeRetentionPolicy;

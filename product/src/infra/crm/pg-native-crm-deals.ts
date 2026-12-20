@@ -87,11 +87,13 @@ export async function createDealTx(
       `INSERT INTO crm_deal (
          id, workspace_id, lead_id, customer_id, product_id, pipeline_id, stage_key,
          title, expected_value_minor, currency, custom_field_values, created_by,
-         sub_status_category, sub_status_reason, branch_id, episode_kind, parent_deal_id
+         sub_status_category, sub_status_reason, branch_id, episode_kind, parent_deal_id,
+         owner_user_id, expected_close_date, forecast_category, alternative_group_id
        ) VALUES (
          $1::uuid, $2, $3::uuid, $4::uuid, $5::uuid, $6, $7,
          $8, $9, $10, $11::jsonb, $12,
-         $13, $14, $15::uuid, $16, $17::uuid
+         $13, $14, $15::uuid, $16, $17::uuid,
+         $18, $19::date, $20, $21
        )
        RETURNING *`,
       [
@@ -112,6 +114,10 @@ export async function createDealTx(
         input.branchId ?? null,
         episodeKind,
         input.parentDealId ?? null,
+        input.ownerUserId ?? null,
+        input.expectedCloseDate ?? null,
+        input.forecastCategory ?? 'pipeline',
+        input.alternativeGroupId ?? null,
       ],
     );
     const deal = mapDeal(dealRes.rows[0]);

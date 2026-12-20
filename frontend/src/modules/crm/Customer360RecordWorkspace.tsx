@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Briefcase, Clock, ExternalLink, FileText, Link2, MessageSquare,
+  ArrowLeft, Briefcase, ExternalLink, FileText, Link2, MessageSquare,
   RefreshCcw, Repeat, ShoppingCart, UserRound,
 } from 'lucide-react';
 import { Link } from 'react-router';
@@ -19,8 +19,12 @@ import { CopyableContactChip } from './CopyableContactChip';
 import { CustomerIntelligenceSection } from './CustomerIntelligenceSection';
 import { Customer360MediaAndNotesTab } from './Customer360MediaAndNotesTab';
 import { CustomerSuccessRetentionPanel } from './CustomerSuccessRetentionPanel';
+import { Customer360DealsTab, Customer360TasksTab } from './Customer360DealsTasksTab';
+import { CustomerServiceCasesPanel } from './CustomerServiceCasesPanel';
+import { CustomerOnboardingRetentionPanel } from './CustomerOnboardingRetentionPanel';
+import { CustomerConsentPanel } from './CustomerConsentPanel';
 
-type WorkspaceTab = 'overview' | 'conversations' | 'notes' | 'deals' | 'commerce' | 'tasks';
+type WorkspaceTab = 'overview' | 'conversations' | 'notes' | 'deals' | 'commerce' | 'tasks' | 'service' | 'onboarding' | 'consent';
 type TimelineKind = 'lead' | 'deal' | 'quote' | 'order';
 
 interface TimelineEventItem {
@@ -262,6 +266,9 @@ export function Customer360RecordWorkspace({
             ['notes', 'Ghi chú & Media'],
             ['deals', `Cơ hội (${customerDeals.length})`],
             ['commerce', `Báo giá & Đơn (${quotes.length + orders.length})`],
+            ['service', 'Hỗ trợ sau bán'],
+            ['onboarding', 'Triển khai & Tái mua'],
+            ['consent', 'Quyền riêng tư'],
             ['tasks', `Công việc (${relatedTasks.length})`],
           ] as const).map(([key, label]) => (
             <button
@@ -402,23 +409,7 @@ export function Customer360RecordWorkspace({
           </div>
         )}
 
-        {tab === 'deals' && (
-          <div className="space-y-3 pt-2 text-xs">
-            {customerDeals.length === 0 ? (
-              <p className="text-muted-foreground">Chưa có cơ hội bán hàng gắn với khách hàng này.</p>
-            ) : (
-              customerDeals.map((deal) => (
-                <div key={deal.id ?? deal.dealId ?? deal.title} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-                  <div className="space-y-0.5">
-                    <p className="flex items-center gap-1.5 font-semibold text-[#17233B]"><Briefcase className="size-3.5 text-[#2457D6]" /> {deal.title}</p>
-                    <p className="text-muted-foreground">Giai đoạn: {formatStageLabel(deal.stageKey)}</p>
-                  </div>
-                  <Link to="/pipeline" className="font-medium text-[#2457D6] hover:underline">Mở Tiến độ bán hàng →</Link>
-                </div>
-              ))
-            )}
-          </div>
-        )}
+        {tab === 'deals' && <Customer360DealsTab deals={customerDeals} />}
 
         {tab === 'commerce' && (
           <div className="space-y-3 pt-2 text-xs">
@@ -448,29 +439,10 @@ export function Customer360RecordWorkspace({
         )}
 
         {tab === 'notes' && <Customer360MediaAndNotesTab customerId={customerId} canEdit={canUseW1Commerce} />}
-
-        {tab === 'tasks' && (
-          <div className="space-y-2 pt-2 text-xs">
-            {relatedTasks.length === 0 ? (
-              <p className="text-muted-foreground">Chưa có công việc nào gắn với khách hàng này.</p>
-            ) : (
-              relatedTasks.map((t, idx) => {
-                const st = formatWorkItemStatus(t.status);
-                const matchedLead = t.leadId ? leadById.get(t.leadId) : undefined;
-                const leadStatus = matchedLead?.status ? formatLeadStatus(matchedLead.status) : null;
-                return (
-                  <div key={t.id ?? idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
-                    <div>
-                      <p className="font-semibold text-[#17233B]">{t.action || 'Công việc theo dõi'}</p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-muted-foreground"><Clock className="size-3" /> {t.actorDisplayName || 'Nhân sự phụ trách'}{leadStatus && <span>· Lead: {leadStatus.label}</span>}</p>
-                    </div>
-                    <StatusChip label={st.label} tone={st.tone} dot={false} />
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )}
+        {tab === 'service' && <CustomerServiceCasesPanel customerId={customerId} canEdit={canUseW1Commerce} />}
+        {tab === 'onboarding' && <CustomerOnboardingRetentionPanel customerId={customerId} canEdit={canUseW1Commerce} />}
+        {tab === 'consent' && <CustomerConsentPanel customerId={customerId} canEdit={canUseW1Commerce} />}
+        {tab === 'tasks' && <Customer360TasksTab tasks={relatedTasks} leadById={leadById} />}
       </div>
       {customerDeals.length > 0 && <StageStepper steps={buildStageSteps(primaryDeal?.stageKey)} />}
     </div>

@@ -25,6 +25,7 @@ import { LeadSalesDecisionHeader } from './LeadSalesDecisionHeader';
 import { LeadReadableAuditTimeline } from './LeadReadableAuditTimeline';
 import { LeadOutcomesCard, LeadWorkItemsList } from './LeadWorkAndOutcomes';
 import {AiCopilotPanel} from '@/modules/assist/AiCopilotPanel';
+import { LeadHandoffLifecyclePanel } from './LeadHandoffLifecyclePanel';
 import {LeadOrdersPanel} from '@/modules/revenue/LeadOrdersPanel';
 import { resolveAssigneeDisplayName, type AuthorizedAssigneeEntry } from './assignee-display';
 import { useAssigneeDirectory } from './use-assignee-directory';
@@ -232,6 +233,7 @@ export function LeadDetail() {
 
           {/* Contextual AI Copilot at point-of-work (§37) */}
           <AiCopilotPanel mode="lead" leadId={id}/>
+          <LeadHandoffLifecyclePanel leadId={id} canMutate={owner || session.context?.role === 'admin' || session.context?.role === 'manager'} />
 
           <div className="rounded-xl border border-border/80 bg-muted/25 p-4 text-xs leading-5 text-muted-foreground">
             <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-foreground">
@@ -419,7 +421,11 @@ function CommandDialog({
                   <select className="h-10 rounded-md border px-3 text-sm" id="channel" name="channel">
                     <option value="phone">Điện thoại</option>
                     <option value="message">Tin nhắn (nhân sự tự ghi nhận)</option>
+                    <option value="zalo_personal">Zalo cá nhân</option>
                     <option value="email">Email</option>
+                    <option value="meeting">Họp / Trao đổi</option>
+                    <option value="appointment">Lịch hẹn tư vấn</option>
+                    <option value="offline_visit">Gặp trực tiếp tại cơ sở</option>
                     <option value="other">Khác</option>
                   </select>
                 </div>
