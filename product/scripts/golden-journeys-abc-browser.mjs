@@ -201,11 +201,15 @@ async function run() {
 
     // === JOURNEY A: Ads Hierarchy Drilldown + Creative Intelligence + AG-05 + Revenue Attribution ===
     await page.goto(`http://127.0.0.1:${port}/v1/app/#/ads`, { waitUntil: 'networkidle' });
-    const hierarchySummary = page.locator('summary:has-text("Khám phá phân cấp sâu")');
+    const hierarchySummary = page.locator('details:has([data-testid="ads-hierarchy-explorer"]) > summary');
     if (await hierarchySummary.isVisible({ timeout: 3000 }).catch(() => false)) {
       await hierarchySummary.click();
     }
     await page.waitForSelector('[data-testid="ads-hierarchy-explorer"]');
+    const allOriginBtn = page.locator('[data-testid="hierarchy-origin-all"]');
+    if (await allOriginBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await allOriginBtn.click();
+    }
     await page.waitForSelector('[data-testid="ads-hierarchy-row"]');
     assert.ok(await page.locator('[data-testid="ads-hierarchy-row"]').count() >= 1);
     await page.locator('[data-testid^="ads-drill-"]').first().click();

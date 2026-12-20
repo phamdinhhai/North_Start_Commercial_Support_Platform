@@ -140,6 +140,7 @@ describe('Migrator — PH3 T3-08', () => {
       '095_proposal_integrity_and_dispatch',
       '096_connected_platform_product_closure',
       '097_pancake_scale_indexes',
+      '098_conversation_head_read_model',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 
