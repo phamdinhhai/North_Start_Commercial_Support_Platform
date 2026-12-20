@@ -238,6 +238,19 @@ export interface NativeCrmStore {
     workspaceId: string,
     pipelineId: string,
   ): Promise<readonly CrmDealStageHistoryEntry[]>;
+  findCommittedCsvBatch?(
+    workspaceId: string,
+    idempotencyKey: string,
+  ): Promise<Record<string, unknown> | null>;
+  saveCommittedCsvBatch?(input: {
+    readonly workspaceId: string;
+    readonly idempotencyKey: string;
+    readonly fileSha256: string;
+    readonly intakeKind: string;
+    readonly sourceChannel: string;
+    readonly actorUserId: string;
+    readonly result: Record<string, unknown>;
+  }): Promise<void>;
 }
 
 export interface CrmProductPriceRevision {

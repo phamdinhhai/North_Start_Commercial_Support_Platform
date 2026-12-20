@@ -58,6 +58,7 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
   private readonly extensions = new Map<string, CrmLeadExtensionRecord>();
   private readonly deals = new Map<string, CrmDeal>();
   private readonly stageHistory: CrmDealStageHistoryEntry[] = [];
+  private readonly csvBatches = new Map<string, Record<string, unknown>>();
   private readonly leadDisplayNames = new Map<string, string>();
 
   registerLeadDisplayName(workspaceId: string, leadId: string, displayName: string): void {
@@ -478,6 +479,13 @@ export class InMemoryNativeCrmStore implements NativeCrmStore {
     pipelineId: string,
   ): Promise<readonly CrmDealStageHistoryEntry[]> {
     return this.stageHistory.filter((h) => h.workspaceId === workspaceId && h.pipelineId === pipelineId);
+  }
+
+  async findCommittedCsvBatch(workspaceId: string, idempotencyKey: string): Promise<Record<string, unknown> | null> {
+    return this.csvBatches.get(`${workspaceId}:${idempotencyKey}`) ?? null;
+  }
+  async saveCommittedCsvBatch(input: { readonly workspaceId: string; readonly idempotencyKey: string; readonly result: Record<string, unknown> }): Promise<void> {
+    if (!this.csvBatches.has(`${input.workspaceId}:${input.idempotencyKey}`)) this.csvBatches.set(`${input.workspaceId}:${input.idempotencyKey}`, input.result);
   }
 
   private latestLinkForLead(workspaceId: string, leadId: string): CrmCustomerLeadLinkRecord | undefined {

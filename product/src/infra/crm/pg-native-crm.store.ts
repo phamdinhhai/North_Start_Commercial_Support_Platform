@@ -400,6 +400,49 @@ export class PgNativeCrmStore implements NativeCrmStore {
   ): Promise<readonly CrmDealStageHistoryEntry[]> {
     return listPipelineDealStageHistoryQuery(this.db, workspaceId, pipelineId);
   }
+
+  async findCommittedCsvBatch(workspaceId: string, idempotencyKey: string): Promise<Record<string, unknown> | null> {
+    const res = await this.db.query<{ readonly result_json: Record<string, unknown> }>(
+      `SELECT result_json FROM crm_import_batch WHERE workspace_id = $1 AND idempotency_key = $2 LIMIT 1`,
+      [workspaceId, idempotencyKey],
+    );
+    return res.rows[0]?.result_json ?? null;
+  }
+
+  async saveCommittedCsvBatch(input: {
+    readonly workspaceId: string;
+    readonly idempotencyKey: string;
+    readonly fileSha256: string;
+    readonly intakeKind: string;
+    readonly sourceChannel: string;
+    readonly actorUserId: string;
+    readonly result: Record<string, unknown>;
+  }): Promise<void> {
+    const r = input.result;
+    await this.db.query(
+      `INSERT INTO crm_import_batch
+         (workspace_id, idempotency_key, file_sha256, intake_kind, source_channel,
+          total_rows, imported_count, skipped_count, conflict_count, failed_count,
+          status, result_json, actor_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
+       ON CONFLICT (workspace_id, idempotency_key) DO NOTHING`,
+      [
+        input.workspaceId,
+        input.idempotencyKey,
+        input.fileSha256,
+        input.intakeKind,
+        input.sourceChannel,
+        Number(r.totalRows ?? 0),
+        Number(r.importedCount ?? 0),
+        Number(r.skippedDuplicateCount ?? 0),
+        Number(r.conflictCount ?? 0),
+        Number(r.failedCount ?? 0),
+        Number(r.failedCount ?? 0) > 0 ? 'partial_failed' : 'committed',
+        JSON.stringify(input.result),
+        input.actorUserId,
+      ],
+    );
+  }
 }
 
 function requiresDurableCrmStore(env: NodeJS.ProcessEnv): { readonly required: boolean; readonly label: string } {

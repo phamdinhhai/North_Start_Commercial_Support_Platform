@@ -191,8 +191,29 @@ export class NativeCrmService {
 
   async commitCsvImport(ctx: AuthContext | null, body: unknown): Promise<CrmCsvCommitResult> {
     const authed = this.requireRoles(ctx, ['admin', 'manager']);
+    const batchStore =
+      this.store.findCommittedCsvBatch && this.store.saveCommittedCsvBatch
+        ? {
+            findCommittedBatch: async (ws: string, key: string) =>
+              (await this.store.findCommittedCsvBatch!(ws, key)) as CrmCsvCommitResult | null,
+            saveCommittedBatch: async (rec: {
+              readonly workspaceId: string;
+              readonly idempotencyKey: string;
+              readonly fileSha256: string;
+              readonly intakeKind: string;
+              readonly sourceChannel: string;
+              readonly actorUserId: string;
+              readonly result: CrmCsvCommitResult;
+            }) =>
+              this.store.saveCommittedCsvBatch!({
+                ...rec,
+                result: rec.result as unknown as Record<string, unknown>,
+              }),
+          }
+        : null;
     return commitCsvImportBatch(this.store, authed.workspaceId, body, (row) => this.executeLeadIntake(authed, row), {
       actorUserId: authed.userId,
+      batchStore,
       ingestContactOnly: async (row) => {
         const contactPoints = [
           ...(row.phoneNormalized && row.phoneMasked ? [{ kind: 'phone' as const, normalizedValue: row.phoneNormalized, maskedValue: row.phoneMasked, isPrimary: true }] : []),

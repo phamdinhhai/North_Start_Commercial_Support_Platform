@@ -1,6 +1,6 @@
-# Wave A0 — Source-Code Baseline Audit & 35-Package Crosswalk
+# Wave A0 â€” Source-Code Baseline Audit & 35-Package Crosswalk
 
-**Executable Audited:** `dce7b00028406d0abf1e3e7baf7f853d6471bf91` (`HEAD fb45830`)  
+**Executable Audited:** `dce7b00028406d0abf1e3e7baf7f853d6471bf91` (`HEAD fb45830`)
 **Authority Relationship:** Companion overlay to `docs/program/TASK_REGISTER.json` (95 canonical Master tasks `W00..W10`). Preserves all existing `W*` IDs and historical PASS evidence; reopens only specific criteria where source defects or business-outcome evidence gaps were confirmed.
 
 ---
@@ -27,13 +27,13 @@
 | `GR-A05` | P0 | `CONFIRMED_SOURCE_BEHAVIOR` | `commercial-intelligence-agents.service.ts:80-100,327-417` | `crm.read_customer_360` omits conversation/support history; `repeatCustomer = orders.length >= 2 || linkedLeadsCount >= 2` conflates repeat inquiry with repeat purchase; emits fixed 3-branch templates regardless of support/complaint/conversion. | Wave D/F (`BG-10`, `BG-23`, `BG-32`) |
 | `GR-A06` | P1 | `CONFIRMED_SOURCE_BEHAVIOR` | `automation-nl-draft.ts:65-155,218-326` | First-match regex over 4 branches silently defaults any unmatched/unsupported prompt to `UNASSIGNED_LEAD_ALERT`; no structured trigger/filter/condition/action/stop-condition or clarification/unsupported state; activation lacks idempotency & hash check. | Wave B/C/F (`BG-09`, `BG-13`, `BG-15`, `BG-31`, `BG-32`, `BG-33`) |
 | `GR-A07` | P1 | `EVIDENCE_GAP` + `CONFIRMED_SOURCE_BEHAVIOR` | `universal-copilot.service.ts:170-186,211,363`; `pg-durable-memory.store.ts:37-123`; `pg-workforce-governance.store.ts:27-243` | 4-tier durable memory & workforce stores exist but are unwired from CoreBrain/UniversalCopilot/Agents; durable threads redact prior turns and recall only last `adsDateRange`; no invalidation on identity split/policy revoke. | Wave F (`BG-32`, `BG-33`) |
-| `GR-Q01` | P1 | `EVIDENCE_GAP` | `frontend/src/**`; `docs/reports/ux-excellence-2026-12-20/` | Prior 56 walkthrough fixes preserved, but need populated role-authenticated task journeys (Sales/CSKH/Marketing/Manager/Admin) across all new Wave A–F workflows (real human 5-user UAT remains L6). | Wave F/G (`BG-34`, `BG-35`) |
+| `GR-Q01` | P1 | `EVIDENCE_GAP` | `frontend/src/**`; `docs/reports/ux-excellence-2026-12-20/` | Prior 56 walkthrough fixes preserved, but need populated role-authenticated task journeys (Sales/CSKH/Marketing/Manager/Admin) across all new Wave Aâ€“F workflows (real human 5-user UAT remains L6). | Wave F/G (`BG-34`, `BG-35`) |
 | `GR-Q02` | P0/P1 | `CONFIRMED_SOURCE_BEHAVIOR` + `EVIDENCE_GAP` | `pg-source-integration.store.ts:490-525`; `pg-conversation-head.helper.ts:50-90,304-319` | Non-privileged staff Inbox path falls back to receipt aggregation instead of M098 head read model; need staff-role latency parity benchmark at 37k & 1M scale plus full-load online rebuild measurement. | Wave A/G (`BG-34`, `BG-35`) |
 | `GR-Q03` | P0 | `REPRODUCED_DEFECT` + `EXTERNAL_BLOCKER` | `pg-media-asset.store.ts:256-274`; `pancake-durable-customer-directory.service.ts:89-122`; `rbac.service.ts:9-44`; `adaptive-worker-drainer.ts:40-54` | Attachment `:att:${idx}` RBAC mismatch causes 403 for authorized Sales; directory paging checks grant once instead of per request; no consent/opt-out ledger or AI-training enforcement; `CRED-2026-12-17-MCP-01` issuer revocation remains Owner-external. | Wave A/G (`BG-29`, `BG-30`, `BG-35`) |
 
 ---
 
-## 2. 35 Business Gap Work Packages Crosswalk (`BG-01..BG-35` ↔ `W00..W10`)
+## 2. 35 Business Gap Work Packages Crosswalk (`BG-01..BG-35` â†” `W00..W10`)
 
 | BG | Pri | Wave | Existing `W*` Owners (Reconciled Against 95-Task Register) | Baseline Assessment | Journeys (`BD-J*`) |
 |---|---|---|---|---|---|
@@ -67,7 +67,7 @@
 | `BG-28` | P1 | E | `W08-03`, `W06-04,05`, `W09-04` | `CONFIRMED_SOURCE_BEHAVIOR` (`GR-M01`, `GR-M03`: sample cap, no recorded action & post-action evaluation loop) | `J57, J58, J61` |
 | `BG-29` | P0 | A | `W05-01`, `W09-01,06`, `W10-01` | `REPRODUCED_DEFECT` + `EVIDENCE_GAP` (attachment RBAC bug, no branch/Page scope, no offboarding/mid-job recheck) | `J13, J26, J29, J36, J62` |
 | `BG-30` | P0 | A | `W01-02,03,06`, `W02-05`, `W10-01`, `W08-06` | `REPRODUCED_DEFECT` + `EXTERNAL_BLOCKER` (no consent/opt-out ledger, `allowUseDataForTrainingAi` unenforced, `CRED-2026-12-17-MCP-01`) | `J04, J06, J12, J32, J62, J63` |
-| `BG-31` | P1 | C | `W09-01`, `W06-01`, `W08-05` | `CONFIRMED_EXISTING_CAPABILITY` (missing Retail starter kit, draft→simulate→publish lifecycle) | `J39, J64` |
+| `BG-31` | P1 | C | `W09-01`, `W06-01`, `W08-05` | `CONFIRMED_EXISTING_CAPABILITY` (missing Retail starter kit, draftâ†’simulateâ†’publish lifecycle) | `J39, J64` |
 | `BG-32` | P0 | F | `W07-01..07`, `W08-01..05` | `CONFIRMED_SOURCE_BEHAVIOR` (`GR-A01..A07`, `GR-M01`) | `J65..J69` |
 | `BG-33` | P0 | F | `W06-08`, `W08-06`, `W09-06` | `CONFIRMED_EXISTING_CAPABILITY` (needs structured decision package, pending/info, target-version staleness) | `J42, J69, J70` |
 | `BG-34` | P0 | F | `W06-01..08`, `W10-04` | `EVIDENCE_GAP` (role-authenticated populated task journeys across upgraded workflows + P2 fixture/Automation cleanup) | `J06, J71` |
