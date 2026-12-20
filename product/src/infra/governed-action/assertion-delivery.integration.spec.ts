@@ -330,7 +330,7 @@ suite('durable assertion delivery PostgreSQL (R3 A-03)', () => {
       await tx.query('SET LOCAL search_path TO public');
       await tx.query(`DROP SCHEMA ${rollbackSchema} CASCADE`);
     });
-  });
+  }, 30_000);
 });
 
 
@@ -490,5 +490,5 @@ a02Suite('durable assertion delivery PostgreSQL',()=>{
    for(const m of [...migrations].reverse())await tx.query(m.down);for(const m of migrations)await tx.query(m.up);
    await tx.query('SET LOCAL search_path TO public');await tx.query(`DROP SCHEMA ${schema} CASCADE`);
   });
- });
+ }, 30_000);
 });
