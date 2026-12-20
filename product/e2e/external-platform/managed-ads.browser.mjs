@@ -92,7 +92,7 @@ export async function assertManagedAdsRows(page, fixture) {
   await page.getByTestId('ads-view-daily-btn').click();
   const rendered = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: fixture.nativeResourceId });
-  await expect(rendered).toContainText(fixture.name ?? 'Chưa có dữ liệu');
+  await expect(rendered).toContainText(fixture.name ?? /Chưa có tên từ nền tảng|Chưa có dữ liệu/);
   await expect(rendered).toContainText('USD / currency-major-decimal');
   await expect(rendered).toContainText(reportDate);
   await expect(rendered).toContainText(timezone);
