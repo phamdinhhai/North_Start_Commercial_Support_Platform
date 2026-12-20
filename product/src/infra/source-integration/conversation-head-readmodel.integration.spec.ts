@@ -5,6 +5,7 @@ import { loadMigrations, Migrator } from '../postgres/migrator';
 import { PgSourceIntegrationStore } from './pg-source-integration.store';
 import { listCustomersQuery } from '../crm/pg-native-crm-customers';
 import { PgCustomerTimelineStore } from '../crm/pg-customer-timeline.store';
+import { queryWorkspacePortfolioInventory } from '../../application/integration/portfolio-inventory.query';
 
 const testDbUrl = process.env.TEST_DATABASE_URL;
 const describePg = testDbUrl ? describe : describe.skip;
@@ -135,5 +136,13 @@ describePg('Migration 098 conversation_head_projection read-model & C360 batch e
 
     const otherSalesTimeline = await timelineStore.getTimeline(salesOtherCtx, custId);
     expect(otherSalesTimeline.conversations).toHaveLength(0);
+
+    // Real PG16 SQL verification of GET /v1/integrations/portfolio-inventory query
+    const inventory = await queryWorkspacePortfolioInventory(db, ws);
+    const pancakeGroup = inventory.providers.find((p) => p.providerFamily === 'pancake');
+    expect(pancakeGroup).toBeDefined();
+    expect(pancakeGroup?.counts.connected).toBe(1);
+    expect(pancakeGroup?.resources[0]?.displayName).toBe('Hoc tieng Nhat Yoko Test');
+    expect(pancakeGroup?.resources[0]?.typedCounts.conversations).toBe(1);
   });
 });

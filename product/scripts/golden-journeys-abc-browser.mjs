@@ -201,7 +201,12 @@ async function run() {
 
     // === JOURNEY A: Ads Hierarchy Drilldown + Creative Intelligence + AG-05 + Revenue Attribution ===
     await page.goto(`http://127.0.0.1:${port}/v1/app/#/ads`, { waitUntil: 'networkidle' });
+    const hierarchySummary = page.locator('summary:has-text("Khám phá phân cấp sâu")');
+    if (await hierarchySummary.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await hierarchySummary.click();
+    }
     await page.waitForSelector('[data-testid="ads-hierarchy-explorer"]');
+    await page.waitForSelector('[data-testid="ads-hierarchy-row"]');
     assert.ok(await page.locator('[data-testid="ads-hierarchy-row"]').count() >= 1);
     await page.locator('[data-testid^="ads-drill-"]').first().click();
     await page.waitForSelector('text=AdSet Hanoi 18-24');
