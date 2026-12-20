@@ -209,6 +209,39 @@ export class PgPostSaleAndMarketingStore implements PostSaleAndMarketingStore {
     });
   }
 
+  async checkCustomerSalesAccess(actor: AuthContext, customerId: string): Promise<'ok' | 'not_found' | 'forbidden'> {
+    const cust = await this.db.query<{ created_by: string }>(
+      `SELECT created_by FROM crm_customer WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
+      [actor.workspaceId, customerId],
+    );
+    if (!cust.rows[0]) return 'not_found';
+    if (actor.role === 'admin' || actor.role === 'manager') return 'ok';
+    if (actor.role !== 'sales') return 'forbidden';
+    if (cust.rows[0].created_by === actor.userId) return 'ok';
+    const linked = await this.db.query<{ ok: number }>(
+      `SELECT 1 AS ok
+         FROM crm_customer_lead_link cll
+         JOIN lead l ON l.workspace_id = cll.workspace_id AND l.id = cll.lead_id
+        WHERE cll.workspace_id = $1 AND cll.customer_id = $2::uuid AND cll.action = 'link'
+          AND NOT EXISTS (
+            SELECT 1 FROM crm_customer_lead_link u
+             WHERE u.workspace_id = cll.workspace_id AND u.lead_id = cll.lead_id
+               AND u.action = 'unlink' AND u.recorded_at > cll.recorded_at
+          )
+          AND (
+            l.owner_user_id = $3
+            OR EXISTS (
+              SELECT 1 FROM pilot_work_item w
+               WHERE w.workspace_id = l.workspace_id AND w.lead_id = l.id
+                 AND w.actor = $3 AND w.status IN ('proposed', 'accepted', 'open', 'awaiting-external')
+            )
+          )
+        LIMIT 1`,
+      [actor.workspaceId, customerId, actor.userId],
+    );
+    return linked.rows.length > 0 ? 'ok' : 'forbidden';
+  }
+
   async detectRetentionSuppression(workspaceId: string, customerId: string): Promise<string | null> {
     const [openCase, optOut] = await Promise.all([
       this.db.query<{ c: string }>(
@@ -216,15 +249,15 @@ export class PgPostSaleAndMarketingStore implements PostSaleAndMarketingStore {
           WHERE workspace_id=$1 AND customer_id=$2::uuid AND status NOT IN ('resolved','closed')`,
         [workspaceId, customerId],
       ),
-      this.db.query<{ status: string }>(
-        `SELECT status FROM crm_customer_consent_preference
+      this.db.query<{ purpose: string; status: string }>(
+        `SELECT DISTINCT ON (purpose) purpose, status FROM crm_customer_consent_preference
           WHERE workspace_id=$1 AND customer_id=$2::uuid AND purpose IN ('marketing','sales_outreach')
-          ORDER BY recorded_at DESC, id DESC LIMIT 1`,
+          ORDER BY purpose, recorded_at DESC, id DESC`,
         [workspaceId, customerId],
       ),
     ]);
     if (Number(openCase.rows[0]?.c ?? 0) > 0) return 'OPEN_SERVICE_CASE_SUPPRESSES_SALES_PUSH';
-    if (optOut.rows[0]?.status === 'opted_out') return 'CUSTOMER_OPTED_OUT_SALES_MARKETING';
+    if (optOut.rows.some((row) => row.status === 'opted_out')) return 'CUSTOMER_OPTED_OUT_SALES_MARKETING';
     return null;
   }
 
@@ -241,11 +274,41 @@ export class PgPostSaleAndMarketingStore implements PostSaleAndMarketingStore {
     });
   }
 
-  async listRetentionSchedules(workspaceId: string, f: { customerId?: string; limit: number }) {
+  async listRetentionSchedules(workspaceId: string, f: { customerId?: string; scopedSalesUserId?: string; limit: number }) {
     const r = await this.db.query<Row>(
-      `SELECT * FROM crm_retention_schedule WHERE workspace_id=$1 AND ($2::uuid IS NULL OR customer_id=$2::uuid)
-       ORDER BY renewal_due_at ASC LIMIT $3`,
-      [workspaceId, f.customerId ?? null, f.limit],
+      `SELECT r.* FROM crm_retention_schedule r
+        WHERE r.workspace_id=$1
+          AND ($2::uuid IS NULL OR r.customer_id=$2::uuid)
+          AND (
+            $3::text IS NULL
+            OR EXISTS (
+              SELECT 1 FROM crm_customer c
+               WHERE c.workspace_id=r.workspace_id AND c.id=r.customer_id
+                 AND (
+                   c.created_by=$3
+                   OR EXISTS (
+                     SELECT 1 FROM crm_customer_lead_link cll
+                     JOIN lead l ON l.workspace_id=cll.workspace_id AND l.id=cll.lead_id
+                    WHERE cll.workspace_id=c.workspace_id AND cll.customer_id=c.id AND cll.action='link'
+                      AND NOT EXISTS (
+                        SELECT 1 FROM crm_customer_lead_link u
+                         WHERE u.workspace_id=cll.workspace_id AND u.lead_id=cll.lead_id
+                           AND u.action='unlink' AND u.recorded_at > cll.recorded_at
+                      )
+                      AND (
+                        l.owner_user_id=$3
+                        OR EXISTS (
+                          SELECT 1 FROM pilot_work_item w
+                           WHERE w.workspace_id=l.workspace_id AND w.lead_id=l.id
+                             AND w.actor=$3 AND w.status IN ('proposed','accepted','open','awaiting-external')
+                        )
+                      )
+                   )
+                 )
+            )
+          )
+        ORDER BY r.renewal_due_at ASC LIMIT $4`,
+      [workspaceId, f.customerId ?? null, f.scopedSalesUserId ?? null, f.limit],
     );
     return r.rows.map(mapRetention);
   }

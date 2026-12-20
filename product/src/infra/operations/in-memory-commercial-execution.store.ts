@@ -39,8 +39,10 @@ export class InMemoryCommercialExecutionStore implements CommercialExecutionStor
     return c && c.workspaceId === workspaceId ? c : null;
   }
 
-  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; limit: number }) {
-    return [...this.candidates.values()].filter((c) => c.workspaceId === workspaceId && (!f.status || c.status === f.status)).slice(0, f.limit);
+  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; limit: number }) {
+    return [...this.candidates.values()]
+      .filter((c) => c.workspaceId === workspaceId && (!f.status || c.status === f.status) && (!f.assignedTo || c.assignedTo === f.assignedTo))
+      .slice(0, f.limit);
   }
 
   async updateCandidateDecision(ctx: AuthContext, i: Parameters<CommercialExecutionStore['updateCandidateDecision']>[1]) {
@@ -50,6 +52,16 @@ export class InMemoryCommercialExecutionStore implements CommercialExecutionStor
     const next: QualificationCandidateRecord = Object.freeze({
       ...cur, status: i.status, dispositionReason: i.dispositionReason, revisitAt: i.revisitAt,
       promotedLeadId: i.promotedLeadId ?? cur.promotedLeadId, decidedBy: ctx.userId, decidedAt: now, updatedAt: now,
+    });
+    this.candidates.set(next.id, next);
+    return next;
+  }
+
+  async attachCandidatePromotedLead(ctx: AuthContext, i: { readonly candidateId: string; readonly promotedLeadId: string }) {
+    const cur = this.candidates.get(i.candidateId);
+    if (!cur || cur.workspaceId !== ctx.workspaceId) return null;
+    const next: QualificationCandidateRecord = Object.freeze({
+      ...cur, promotedLeadId: i.promotedLeadId, updatedAt: new Date().toISOString(),
     });
     this.candidates.set(next.id, next);
     return next;

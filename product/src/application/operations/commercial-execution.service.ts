@@ -110,6 +110,7 @@ export class CommercialExecutionService {
       : oneOf(query.status, ['pending_review', ...TARGET_DECISIONS] as const, 'status');
     const items = await this.deps.store.listCandidates(a.workspaceId, {
       ...(status ? { status } : {}),
+      ...(a.role === 'sales' ? { assignedTo: a.userId } : {}),
       limit: Math.min(Math.max(Math.trunc(query.limit ?? 50), 1), 200),
     });
     return Object.freeze({ items });
@@ -124,11 +125,29 @@ export class CommercialExecutionService {
     const revisitAt = isoOrNull(body.revisitAt, 'revisitAt');
     const existing = await this.deps.store.getCandidate(a.workspaceId, candidateId);
     if (!existing) throw new CommercialExecutionError('CANDIDATE_NOT_FOUND', 404);
+    if (a.role === 'sales' && existing.assignedTo !== a.userId) {
+      throw new CommercialExecutionError('FORBIDDEN', 403, 'Sales can only decide candidates assigned to themselves');
+    }
     if (!DECIDABLE_STATUSES.has(existing.status)) {
       throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
     }
 
-    let promotedLeadId: string | null = null;
+    let linkedLeadId: string | null = null;
+    if (status === 'linked_existing_lead') {
+      const linked = str(body.promotedLeadId, 'promotedLeadId', 36, 36);
+      if (!UUID_RE.test(linked)) return bad('INPUT_INVALID', 'promotedLeadId');
+      await this.deps.leadScope.assertLeadAccessible(a, linked);
+      linkedLeadId = linked;
+    }
+
+    // Atomic state transition FIRST so concurrent double-submits never create orphaned canonical Leads
+    const updated = await this.deps.store.updateCandidateDecision(a, {
+      candidateId, status, dispositionReason: reason, revisitAt, promotedLeadId: linkedLeadId,
+    });
+    if (!updated) throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
+
+    let promotedLeadId = linkedLeadId;
+    let finalCandidate = updated;
     if (status === 'confirmed_new_lead') {
       const displayName = typeof body.displayName === 'string' && body.displayName.trim()
         ? body.displayName.trim().slice(0, 120)
@@ -140,18 +159,11 @@ export class CommercialExecutionService {
         displayName, utterance, sourceRef: existing.sourceRef,
       });
       promotedLeadId = promoted.leadId;
-    } else if (status === 'linked_existing_lead') {
-      const linked = str(body.promotedLeadId, 'promotedLeadId', 36, 36);
-      if (!UUID_RE.test(linked)) return bad('INPUT_INVALID', 'promotedLeadId');
-      await this.deps.leadScope.assertLeadAccessible(a, linked);
-      promotedLeadId = linked;
+      finalCandidate = (await this.deps.store.attachCandidatePromotedLead(a, {
+        candidateId, promotedLeadId,
+      })) ?? updated;
     }
-
-    const updated = await this.deps.store.updateCandidateDecision(a, {
-      candidateId, status, dispositionReason: reason, revisitAt, promotedLeadId,
-    });
-    if (!updated) throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
-    return Object.freeze({ candidate: updated, promotedLeadId });
+    return Object.freeze({ candidate: finalCandidate, promotedLeadId });
   }
 
   // ---------------------------------------------------------------- BG-07 Lead Pool & Persistent Reclaim

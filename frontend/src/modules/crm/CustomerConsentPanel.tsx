@@ -26,15 +26,15 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
   const [notice, setNotice] = useState('');
 
   const history = useRemote<{ items: CustomerConsentItem[] }>(
-    `/v1/governance/consent?customerId=${encodeURIComponent(customerId)}`,
+    canEdit ? `/v1/governance/consent?customerId=${encodeURIComponent(customerId)}` : null,
     rev,
   );
   const evalMarketing = useRemote<{ allowed: boolean; status: string; blockedReason: string | null }>(
-    `/v1/governance/consent/evaluate?customerId=${encodeURIComponent(customerId)}&channel=all&purpose=marketing`,
+    canEdit ? `/v1/governance/consent/evaluate?customerId=${encodeURIComponent(customerId)}&channel=all&purpose=marketing` : null,
     rev,
   );
   const evalAi = useRemote<{ allowed: boolean; status: string; blockedReason: string | null }>(
-    `/v1/governance/consent/evaluate?customerId=${encodeURIComponent(customerId)}&channel=ai&purpose=ai_training`,
+    canEdit ? `/v1/governance/consent/evaluate?customerId=${encodeURIComponent(customerId)}&channel=ai&purpose=ai_training` : null,
     rev,
   );
 
@@ -69,6 +69,16 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
   }
 
   const items = history.data?.items ?? [];
+
+  if (!canEdit) {
+    return (
+      <div className="pt-2 text-xs" data-testid="c360-consent-panel">
+        <EmptyState title="Giới hạn quyền xem sổ quyền riêng tư">
+          Tài khoản hiện tại chỉ có quyền xem hồ sơ tổng quan — cần quyền Sales hoặc Quản lý để kiểm tra và ghi nhận sổ đồng ý / từ chối liên hệ.
+        </EmptyState>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 pt-2 text-xs" data-testid="c360-consent-panel">

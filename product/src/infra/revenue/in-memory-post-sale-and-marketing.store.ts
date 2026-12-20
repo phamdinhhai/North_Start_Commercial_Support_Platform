@@ -20,11 +20,27 @@ export class InMemoryPostSaleAndMarketingStore implements PostSaleAndMarketingSt
   private readonly initiatives = new Map<string, MarketingInitiativeRecord>();
   private readonly experiments = new Map<string, OptimizationExperimentRecord>();
   private readonly suppressions = new Map<string, string>();
+  private readonly customerOwners = new Map<string, Set<string> | null>();
 
   setRetentionSuppression(workspaceId: string, customerId: string, reason: string | null): void {
     const key = `${workspaceId}:${customerId}`;
     if (reason) this.suppressions.set(key, reason);
     else this.suppressions.delete(key);
+  }
+
+  setCustomerOwners(workspaceId: string, customerId: string, ownerUserIds: readonly string[] | null): void {
+    const key = `${workspaceId}:${customerId}`;
+    this.customerOwners.set(key, ownerUserIds === null ? null : new Set(ownerUserIds));
+  }
+
+  async checkCustomerSalesAccess(actor: AuthContext, customerId: string): Promise<'ok' | 'not_found' | 'forbidden'> {
+    const key = `${actor.workspaceId}:${customerId}`;
+    if (this.customerOwners.has(key) && this.customerOwners.get(key) === null) return 'not_found';
+    if (actor.role === 'admin' || actor.role === 'manager') return 'ok';
+    if (actor.role !== 'sales') return 'forbidden';
+    const owners = this.customerOwners.get(key);
+    if (!owners) return 'ok';
+    return owners.has(actor.userId) ? 'ok' : 'forbidden';
   }
 
   async createPricingPolicy(ctx: AuthContext, i: Parameters<PostSaleAndMarketingStore['createPricingPolicy']>[1]) {
@@ -111,8 +127,18 @@ export class InMemoryPostSaleAndMarketingStore implements PostSaleAndMarketingSt
     return rec;
   }
 
-  async listRetentionSchedules(workspaceId: string, f: { customerId?: string; limit: number }) {
-    return [...this.retentions.values()].filter((r) => r.workspaceId === workspaceId && (!f.customerId || r.customerId === f.customerId)).slice(0, f.limit);
+  async listRetentionSchedules(workspaceId: string, f: { customerId?: string; scopedSalesUserId?: string; limit: number }) {
+    return [...this.retentions.values()]
+      .filter((r) => {
+        if (r.workspaceId !== workspaceId) return false;
+        if (f.customerId && r.customerId !== f.customerId) return false;
+        if (f.scopedSalesUserId) {
+          const owners = this.customerOwners.get(`${workspaceId}:${r.customerId}`);
+          if (owners && !owners.has(f.scopedSalesUserId)) return false;
+        }
+        return true;
+      })
+      .slice(0, f.limit);
   }
 
   async createInitiative(ctx: AuthContext, i: Parameters<PostSaleAndMarketingStore['createInitiative']>[1]) {

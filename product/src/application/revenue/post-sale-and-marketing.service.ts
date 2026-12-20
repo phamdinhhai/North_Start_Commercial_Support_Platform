@@ -68,6 +68,12 @@ export class PostSaleAndMarketingService {
     return ctx;
   }
 
+  private async assertCustomerAccess(actor: AuthContext, customerId: string): Promise<void> {
+    const verdict = await this.store.checkCustomerSalesAccess(actor, customerId);
+    if (verdict === 'not_found') throw new PostSaleMarketingError('CUSTOMER_NOT_FOUND', 404);
+    if (verdict === 'forbidden') throw new PostSaleMarketingError('FORBIDDEN', 403);
+  }
+
   // ---------------------------------------------------------------- BG-17 Pricing Policies
   async createPricingPolicy(ctx: AuthContext | null, body: unknown) {
     const a = this.authed(ctx, ['admin', 'manager']);
@@ -101,6 +107,7 @@ export class PostSaleAndMarketingService {
     if (!isObj(body)) return bad('INPUT_INVALID');
     const customerId = str(body.customerId, 'customerId', 36, 36);
     if (!UUID_RE.test(customerId)) return bad('INPUT_INVALID', 'customerId');
+    await this.assertCustomerAccess(a, customerId);
     const stepTitles = strArr(body.stepTitles, 20);
     const plan = await this.store.createOnboardingPlan(a, {
       customerId,
@@ -116,6 +123,9 @@ export class PostSaleAndMarketingService {
   async listOnboardingPlans(ctx: AuthContext | null, query: { customerId?: string; limit?: number }) {
     const a = this.authed(ctx, ['admin', 'manager', 'sales']);
     if (query.customerId && !UUID_RE.test(query.customerId)) return bad('INPUT_INVALID', 'customerId');
+    if (a.role === 'sales' && query.customerId) {
+      await this.assertCustomerAccess(a, query.customerId);
+    }
     const items = await this.store.listOnboardingPlans(a.workspaceId, {
       ...(query.customerId ? { customerId: query.customerId } : {}),
       ...(a.role === 'sales' ? { scopedSalesUserId: a.userId } : {}),
@@ -162,6 +172,7 @@ export class PostSaleAndMarketingService {
     if (!isObj(body)) return bad('INPUT_INVALID');
     const customerId = str(body.customerId, 'customerId', 36, 36);
     if (!UUID_RE.test(customerId)) return bad('INPUT_INVALID', 'customerId');
+    await this.assertCustomerAccess(a, customerId);
     const renewalDueAt = isoOrNull(body.renewalDueAt, 'renewalDueAt');
     if (!renewalDueAt) return bad('INPUT_INVALID', 'renewalDueAt required');
     const suppressedReason = await this.store.detectRetentionSuppression(a.workspaceId, customerId);
@@ -186,8 +197,12 @@ export class PostSaleAndMarketingService {
   async listRetentionSchedules(ctx: AuthContext | null, query: { customerId?: string; limit?: number }) {
     const a = this.authed(ctx, ['admin', 'manager', 'sales']);
     if (query.customerId && !UUID_RE.test(query.customerId)) return bad('INPUT_INVALID', 'customerId');
+    if (a.role === 'sales' && query.customerId) {
+      await this.assertCustomerAccess(a, query.customerId);
+    }
     const items = await this.store.listRetentionSchedules(a.workspaceId, {
       ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(a.role === 'sales' ? { scopedSalesUserId: a.userId } : {}),
       limit: Math.min(Math.max(Math.trunc(query.limit ?? 50), 1), 200),
     });
     return Object.freeze({ items });

@@ -235,9 +235,9 @@ export class PgBusinessTargetResolver implements BusinessTargetResolver {
     }
     if (entityType === 'crm_order') {
       const r = await this.db.query<Row>(
-        'SELECT id, status, total_minor, currency FROM crm_order WHERE workspace_id=$1 AND id=$2::uuid', [workspaceId, entityId]);
+        'SELECT id, order_status, gross_amount_minor, currency FROM crm_order WHERE workspace_id=$1 AND id=$2::uuid', [workspaceId, entityId]);
       const o = r.rows[0];
-      return o ? { version: 1, digest: approvalTargetDigest([String(o.id), String(o.status), String(o.total_minor), String(o.currency)]) } : null;
+      return o ? { version: 1, digest: approvalTargetDigest([String(o.id), String(o.order_status), String(o.gross_amount_minor), String(o.currency)]) } : null;
     }
     if (entityType === 'crm_identity_candidate') {
       const r = await this.db.query<Row>(

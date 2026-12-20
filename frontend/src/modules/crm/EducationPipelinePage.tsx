@@ -359,12 +359,14 @@ export function EducationPipelinePage() {
             </div>
           )}
 
-          <DisclosureSection
-            title="Dự báo doanh thu có trọng số theo tiền tệ (BG-18 / BG-26)"
-            summary="Loại trừ cơ hội thay thế trùng & cơ hội đã hủy"
-          >
-            <ScopedPipelineForecastCard revision={revision} />
-          </DisclosureSection>
+          {canManage && (
+            <DisclosureSection
+              title="Dự báo doanh thu có trọng số theo tiền tệ (BG-18 / BG-26)"
+              summary="Loại trừ cơ hội thay thế trùng & cơ hội đã hủy"
+            >
+              <ScopedPipelineForecastCard revision={revision} />
+            </DisclosureSection>
+          )}
 
           <DisclosureSection
             title={isEducationWorkspace ? 'Cấu hình danh mục khóa học / Sản phẩm' : 'Cấu hình danh mục sản phẩm / Dịch vụ'}

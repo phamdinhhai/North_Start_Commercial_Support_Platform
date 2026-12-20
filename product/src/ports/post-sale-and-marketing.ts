@@ -162,6 +162,7 @@ export interface PostSaleAndMarketingStore {
     readonly evidenceRef: string | null;
   }): Promise<OnboardingPlanRecord | null>;
 
+  checkCustomerSalesAccess(actor: AuthContext, customerId: string): Promise<'ok' | 'not_found' | 'forbidden'>;
   detectRetentionSuppression(workspaceId: string, customerId: string): Promise<string | null>;
   createRetentionSchedule(ctx: AuthContext, input: {
     readonly customerId: string;
@@ -171,7 +172,7 @@ export interface PostSaleAndMarketingStore {
     readonly healthStatus: RetentionHealthStatus;
     readonly suppressedReason: string | null;
   }): Promise<RetentionScheduleRecord>;
-  listRetentionSchedules(workspaceId: string, filter: { readonly customerId?: string; readonly limit: number }): Promise<readonly RetentionScheduleRecord[]>;
+  listRetentionSchedules(workspaceId: string, filter: { readonly customerId?: string; readonly scopedSalesUserId?: string; readonly limit: number }): Promise<readonly RetentionScheduleRecord[]>;
 
   createInitiative(ctx: AuthContext, input: {
     readonly code: string;

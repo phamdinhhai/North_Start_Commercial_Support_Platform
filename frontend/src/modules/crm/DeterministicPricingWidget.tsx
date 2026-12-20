@@ -15,7 +15,7 @@ interface Props {
 }
 
 export function DeterministicPricingWidget({ productId, quantity, currency = 'VND' }: Props) {
-  const [segment, setSegment] = useState<'all' | 'new_buyer' | 'former_buyer' | 'vip' | 'b2b'>('all');
+  const [segment, setSegment] = useState<'new_buyer' | 'former_buyer' | 'vip' | 'b2b'>('new_buyer');
   const [discountPct, setDiscountPct] = useState('0');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -63,7 +63,6 @@ export function DeterministicPricingWidget({ productId, quantity, currency = 'VN
         <div className="grid gap-1">
           <Label htmlFor="price-seg" className="text-[11px]">Phân khúc khách hàng</Label>
           <select id="price-seg" value={segment} onChange={e => setSegment(e.target.value as typeof segment)} className="h-8 rounded-md border bg-background px-2 text-xs">
-            <option value="all">Tiêu chuẩn</option>
             <option value="new_buyer">Khách mới</option>
             <option value="former_buyer">Khách cũ / Tái mua</option>
             <option value="vip">Khách VIP</option>
@@ -81,7 +80,12 @@ export function DeterministicPricingWidget({ productId, quantity, currency = 'VN
       {result && (
         <div className="space-y-1.5 rounded-md border bg-background p-2.5" data-testid="pricing-evaluation-result">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Giá sau chính sách: <strong className="tabular-nums text-[#17233B]">{new Intl.NumberFormat('vi-VN').format(result.finalTotalMinor)} {currency}</strong></span>
+            <span>
+              Giá sau chính sách ({result.totalDiscountPct}% giảm):{' '}
+              <strong className="tabular-nums text-[#17233B]">
+                {new Intl.NumberFormat('vi-VN').format(result.finalTotalMinor)} {result.currency || currency}
+              </strong>
+            </span>
             {result.appliedPromotions.length > 0 && (
               <Badge variant="secondary">Ưu đãi: {result.appliedPromotions.join(', ')}</Badge>
             )}
@@ -89,7 +93,7 @@ export function DeterministicPricingWidget({ productId, quantity, currency = 'VN
           {result.requiresManagerApproval && (
             <p className="flex items-center gap-1.5 text-amber-800" data-testid="pricing-requires-approval">
               <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-              Vượt hạn mức Sales ({result.approvalReason ?? 'cần Quản lý phê duyệt'}). Hãy tạo yêu cầu duyệt tại Trung tâm Điều hành → Phê duyệt nghiệp vụ.
+              Vượt hạn mức chiết khấu Sales — cần Quản lý phê duyệt tại Trung tâm Điều hành → Phê duyệt nghiệp vụ.
             </p>
           )}
         </div>

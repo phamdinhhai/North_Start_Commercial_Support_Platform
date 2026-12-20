@@ -23,21 +23,21 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
   const [notice, setNotice] = useState('');
 
   const plans = useRemote<{ items: OnboardingPlanItem[] }>(
-    `/v1/lifecycle/onboarding?customerId=${encodeURIComponent(customerId)}&limit=20`,
+    canEdit ? `/v1/lifecycle/onboarding?customerId=${encodeURIComponent(customerId)}&limit=20` : null,
     rev,
   );
   const retentions = useRemote<{ items: RetentionScheduleItem[] }>(
-    `/v1/lifecycle/retention?customerId=${encodeURIComponent(customerId)}&limit=20`,
+    canEdit ? `/v1/lifecycle/retention?customerId=${encodeURIComponent(customerId)}&limit=20` : null,
     rev,
   );
 
-  async function run(id: string, fn: () => Promise<void>, ok: string) {
+  async function run(id: string, fn: () => Promise<string | void>, ok: string) {
     setBusyId(id);
     setError('');
     setNotice('');
     try {
-      await fn();
-      setNotice(ok);
+      const customNotice = await fn();
+      setNotice(customNotice || ok);
       setRev(v => v + 1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Thao tác không thành công.');
@@ -65,13 +65,24 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
         body: JSON.stringify({ customerId, renewalDueAt: new Date(`${renewalDate}T09:00:00Z`).toISOString() }),
       });
       if (res.salesPushSuppressed) {
-        setNotice('Đã tạo lịch tái mua/gia hạn — HỆ THỐNG TỰ ĐỘNG TẠM CHẶN ĐẨY BÁN HÀNG vì khách đang có Service Case mở hoặc từ chối liên hệ.');
+        return 'Đã tạo lịch tái mua/gia hạn — HỆ THỐNG TỰ ĐỘNG TẠM CHẶN ĐẨY BÁN HÀNG vì khách đang có Service Case mở hoặc từ chối liên hệ.';
       }
+      return undefined;
     }, 'Đã ghi nhận lịch chăm sóc & tái mua định kỳ (BG-23).');
   }
 
   const planItems = plans.data?.items ?? [];
   const retItems = retentions.data?.items ?? [];
+
+  if (!canEdit) {
+    return (
+      <div className="pt-2 text-xs" data-testid="c360-onboarding-retention-panel">
+        <EmptyState title="Giới hạn quyền xem kế hoạch triển khai & tái mua">
+          Tài khoản hiện tại chỉ có quyền xem hồ sơ tổng quan — cần quyền Sales hoặc Quản lý để theo dõi và cập nhật kế hoạch sau bán.
+        </EmptyState>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 pt-2 text-xs" data-testid="c360-onboarding-retention-panel">

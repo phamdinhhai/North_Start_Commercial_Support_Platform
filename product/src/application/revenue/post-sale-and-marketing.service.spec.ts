@@ -107,4 +107,23 @@ describe('PostSaleAndMarketingService (BG-17, BG-21, BG-23, BG-24, BG-28)', () =
     expect(updated.experiment.evaluationCaveats).toContain('30%');
     expect(updated.causalClaimed).toBe(false);
   });
+
+  it('enforces I-09 sales customer authorization on onboarding and retention schedules (P1-3b)', async () => {
+    const store = new InMemoryPostSaleAndMarketingStore();
+    const svc = new PostSaleAndMarketingService(store);
+    const sales2: AuthContext = { workspaceId: 'ws-a', userId: 'sales-2', role: 'sales', isDemo: false };
+    store.setCustomerOwners('ws-a', CUST_ID, ['sales-1']);
+
+    await svc.createRetentionSchedule(sales, { customerId: CUST_ID, renewalDueAt: '2027-03-01T00:00:00.000Z' });
+    await expect(svc.createRetentionSchedule(sales2, { customerId: CUST_ID, renewalDueAt: '2027-03-01T00:00:00.000Z' }))
+      .rejects.toMatchObject({ status: 403 });
+    await expect(svc.createOnboardingPlan(sales2, { customerId: CUST_ID }))
+      .rejects.toMatchObject({ status: 403 });
+    await expect(svc.listRetentionSchedules(sales2, { customerId: CUST_ID }))
+      .rejects.toMatchObject({ status: 403 });
+    const listAllSales2 = await svc.listRetentionSchedules(sales2, {});
+    expect(listAllSales2.items).toHaveLength(0);
+    const listAllSales1 = await svc.listRetentionSchedules(sales, {});
+    expect(listAllSales1.items).toHaveLength(1);
+  });
 });

@@ -163,4 +163,29 @@ describe('CommercialExecutionService (BG-04, BG-07, BG-09, BG-13)', () => {
     expect(opsDone.joinBarrier.joinReady).toBe(true);
     expect(opsDone.instance?.status).toBe('completed');
   });
+
+  it('enforces sales candidate scoping and atomic promote-after-transition on double-submit (P1-3a)', async () => {
+    const { service, getPromotedCount } = makeService();
+    const { candidate: c1 } = await service.createCandidate(sales1, {
+      sourceKind: 'conversation',
+      sourceRef: 'conv:scoped-sales1',
+      intentClass: 'sales_inquiry',
+    });
+    const listForSales2 = await service.listCandidates(sales2, {});
+    expect(listForSales2.items.some((x) => x.id === c1.id)).toBe(false);
+    await expect(service.decideCandidate(sales2, c1.id, {
+      status: 'confirmed_new_lead',
+      dispositionReason: 'Unauthorized cross-rep promotion',
+    })).rejects.toMatchObject({ status: 403 });
+
+    const [r1, r2] = await Promise.allSettled([
+      service.decideCandidate(sales1, c1.id, { status: 'confirmed_new_lead', dispositionReason: 'Verified lead 1' }),
+      service.decideCandidate(manager, c1.id, { status: 'confirmed_new_lead', dispositionReason: 'Concurrent duplicate' }),
+    ]);
+    const fulfilled = [r1, r2].filter((r) => r.status === 'fulfilled');
+    const rejected = [r1, r2].filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(getPromotedCount()).toBe(1);
+  });
 });

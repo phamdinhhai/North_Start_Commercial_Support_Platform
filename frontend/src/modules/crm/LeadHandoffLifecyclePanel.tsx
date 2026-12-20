@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
-import { northStart } from '@/providers/north-start';
+import { northStart, useSession } from '@/providers/north-start';
 import type {
   HandoffLifecycleItem,
   LeadAssignmentHistoryItem,
@@ -19,6 +19,8 @@ interface Props {
 }
 
 export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
+  const { session } = useSession();
+  const canProposeHandoff = session.context?.role === 'admin' || session.context?.role === 'manager';
   const [rev, setRev] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [handoffStatus, setHandoffStatus] = useState<HandoffLifecycleItem['status']>('accepted');
@@ -54,11 +56,25 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
     }
   }
 
+  const handoffItems = handoffs.data?.items ?? [];
+  const assignItems = history.data?.items ?? [];
+  const nurtureItems = nurtures.data?.items ?? [];
+  const latestProposed = handoffItems.find(h => h.status === 'proposed' || h.status === 'info_requested');
+  const needsReason = handoffStatus === 'info_requested' || handoffStatus === 'rejected' || handoffStatus === 'returned';
+
   function submitHandoffEvent(e: FormEvent) {
     e.preventDefault();
-    const latestProposed = handoffItems.find(h => h.status === 'proposed' || h.status === 'info_requested');
     void run('handoff-ev', async () => {
+      const actionMap: Record<string, string> = { accepted: 'accept', info_requested: 'request_info', returned: 'return', rejected: 'reject' };
+      const transitionBody = {
+        action: actionMap[handoffStatus] ?? 'accept',
+        ...(needsReason ? { reasonCode: 'insufficient_context' } : {}),
+        ...(feedbackNote.trim() ? { feedbackNote: feedbackNote.trim() } : {}),
+      };
       if (!latestProposed) {
+        if (!canProposeHandoff) {
+          throw new Error('Chỉ Quản lý hoặc Quản trị viên mới có quyền khởi tạo đề xuất bàn giao mới.');
+        }
         const hfId = `hf-${leadId.slice(0, 8)}-${Date.now()}`;
         await northStart.request(`/v1/governance/leads/${encodeURIComponent(leadId)}/handoffs`, {
           method: 'POST',
@@ -66,36 +82,22 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
           body: JSON.stringify({ handoffId: hfId, expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString() }),
         });
         if (handoffStatus !== 'proposed') {
-          const actionMap: Record<string, string> = { accepted: 'accept', info_requested: 'request_info', returned: 'return', rejected: 'reject' };
           await northStart.request(`/v1/governance/leads/${encodeURIComponent(leadId)}/handoffs/${encodeURIComponent(hfId)}/transition`, {
             method: 'POST',
             redirectOnForbidden: false,
-            body: JSON.stringify({
-              action: actionMap[handoffStatus] ?? 'accept',
-              ...(handoffStatus === 'rejected' || handoffStatus === 'returned' ? { reasonCode: 'insufficient_context' } : {}),
-              ...(feedbackNote.trim() ? { feedbackNote: feedbackNote.trim() } : {}),
-            }),
+            body: JSON.stringify(transitionBody),
           });
         }
       } else {
-        const actionMap: Record<string, string> = { accepted: 'accept', info_requested: 'request_info', returned: 'return', rejected: 'reject' };
         await northStart.request(`/v1/governance/leads/${encodeURIComponent(leadId)}/handoffs/${encodeURIComponent(latestProposed.handoffId)}/transition`, {
           method: 'POST',
           redirectOnForbidden: false,
-          body: JSON.stringify({
-            action: actionMap[handoffStatus] ?? 'accept',
-            ...(handoffStatus === 'rejected' || handoffStatus === 'returned' ? { reasonCode: 'insufficient_context' } : {}),
-            ...(feedbackNote.trim() ? { feedbackNote: feedbackNote.trim() } : {}),
-          }),
+          body: JSON.stringify(transitionBody),
         });
       }
       setFeedbackNote('');
     }, 'Đã ghi nhận sự kiện vòng đời bàn giao (append-only).');
   }
-
-  const handoffItems = handoffs.data?.items ?? [];
-  const assignItems = history.data?.items ?? [];
-  const nurtureItems = nurtures.data?.items ?? [];
 
   return (
     <Card data-testid="lead-handoff-lifecycle-panel">
@@ -109,7 +111,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
         <ErrorNotice message={error || handoffs.error || history.error || nurtures.error} />
         {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-emerald-900">{notice}</p>}
 
-        {canMutate && (
+        {canMutate && (Boolean(latestProposed) || canProposeHandoff) ? (
           <form onSubmit={submitHandoffEvent} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-2.5">
             <select value={handoffStatus} onChange={e => setHandoffStatus(e.target.value as HandoffLifecycleItem['status'])} className="h-8 rounded-md border bg-background px-2 text-xs" data-testid="handoff-status-select">
               <option value="accepted">Xác nhận nhận bàn giao</option>
@@ -120,7 +122,11 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
             <Input value={feedbackNote} onChange={e => setFeedbackNote(e.target.value)} placeholder="Phản hồi / ghi chú bàn giao…" className="h-8 min-w-[180px] flex-1 text-xs" data-testid="handoff-note-input" />
             <Button type="submit" size="sm" disabled={busyId === 'handoff-ev'} data-testid="handoff-record-submit">Ghi nhận bàn giao</Button>
           </form>
-        )}
+        ) : canMutate ? (
+          <p className="rounded-lg border border-dashed border-border p-2.5 text-muted-foreground" data-testid="handoff-awaiting-proposal">
+            Chưa có đề xuất bàn giao đang chờ phản hồi từ Quản lý cho hồ sơ Lead này.
+          </p>
+        ) : null}
 
         {handoffItems.length > 0 && (
           <div className="space-y-1.5">

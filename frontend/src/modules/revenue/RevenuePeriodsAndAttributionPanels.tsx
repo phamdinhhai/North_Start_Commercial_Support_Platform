@@ -10,16 +10,14 @@ function fmtMoney(minor: number, currency: string) {
 }
 
 export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revision: number }) {
-  const [curStart, setCurStart] = useState('2026-12-01');
-  const [curEnd, setCurEnd] = useState('2026-12-31');
-  const [priorStart, setPriorStart] = useState('2026-11-01');
-  const [priorEnd, setPriorEnd] = useState('2026-11-30');
+  const [asOfDate, setAsOfDate] = useState('2026-12-31');
+  const asOfIso = `${asOfDate}T23:59:59.999Z`;
 
   const periods = useRemote<RevenuePeriodsComparisonResponse>(
-    `/v1/commercial/revenue-periods?currentStartDate=${curStart}&currentEndDate=${curEnd}&priorStartDate=${priorStart}&priorEndDate=${priorEnd}`,
+    `/v1/commercial/revenue-periods?asOfIso=${encodeURIComponent(asOfIso)}`,
     revision,
   );
-  const buckets = periods.data?.currencyBuckets ?? [];
+  const buckets = Object.values(periods.data?.byCurrency ?? {});
 
   return (
     <Card data-testid="revenue-periods-comparison-panel">
@@ -27,7 +25,7 @@ export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revi
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <ArrowLeftRight className="size-4 text-[#2457D6]" aria-hidden="true" />
-            Đối chiếu Doanh thu xác minh theo kỳ (BG-20)
+            Đối chiếu Cohort đơn hàng &amp; Tiền thực thu theo kỳ (BG-20)
           </CardTitle>
           <Badge variant="outline">
             <Scale className="mr-1 size-3" aria-hidden="true" /> Chỉ tính tiền thực thu đã đối soát · Không gộp tiền tệ
@@ -36,44 +34,60 @@ export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revi
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">Kỳ hiện tại:</span>
-            <input type="date" value={curStart} onChange={e => setCurStart(e.target.value)} className="h-7 rounded border bg-background px-2 text-xs" />
-            <span>→</span>
-            <input type="date" value={curEnd} onChange={e => setCurEnd(e.target.value)} className="h-7 rounded border bg-background px-2 text-xs" />
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">Kỳ đối chiếu:</span>
-            <input type="date" value={priorStart} onChange={e => setPriorStart(e.target.value)} className="h-7 rounded border bg-background px-2 text-xs" />
-            <span>→</span>
-            <input type="date" value={priorEnd} onChange={e => setPriorEnd(e.target.value)} className="h-7 rounded border bg-background px-2 text-xs" />
-          </div>
+          <label className="flex items-center gap-1.5">
+            <span className="text-muted-foreground">Mốc đối soát đến ngày (As-of):</span>
+            <input
+              type="date"
+              value={asOfDate}
+              onChange={e => setAsOfDate(e.target.value)}
+              className="h-7 rounded border bg-background px-2 text-xs"
+              data-testid="revenue-periods-asof-input"
+            />
+          </label>
         </div>
 
         <ErrorNotice message={periods.error} />
 
         {periods.loading && !buckets.length ? (
-          <p className="text-muted-foreground">Đang đối chiếu doanh thu xác minh giữa 2 kỳ…</p>
+          <p className="text-muted-foreground">Đang đối chiếu doanh thu xác minh theo mốc thời gian…</p>
         ) : buckets.length === 0 ? (
-          <p className="text-muted-foreground">Chưa có chứng từ thanh toán đối soát trong hai kỳ đã chọn.</p>
+          <p className="text-muted-foreground">Chưa có đơn hàng hoặc chứng từ thanh toán đối soát tính đến ngày đã chọn.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            {buckets.map(b => (
-              <div key={b.currency} className="rounded-lg border border-border p-3" data-testid={`rev-period-bucket-${b.currency}`}>
-                <div className="flex items-center justify-between">
-                  <Badge variant="outline">{b.currency}</Badge>
-                  <span className="text-[11px] font-medium text-muted-foreground">
-                    {b.deltaPct === null ? 'Kỳ trước = 0' : `${b.deltaPct >= 0 ? '+' : ''}${b.deltaPct}%`}
-                  </span>
+            {buckets.map(b => {
+              const months = [...new Set([
+                ...Object.keys(b.orderCohortByMonthMinor),
+                ...Object.keys(b.verifiedCashByMonthMinor),
+              ])].sort();
+              return (
+                <div key={b.currency} className="space-y-2 rounded-lg border border-border p-3" data-testid={`rev-period-bucket-${b.currency}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="outline">{b.currency}</Badge>
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Đơn trực tiếp không qua Lead: {b.directOrdersWithoutLeadCount}
+                    </span>
+                  </div>
+                  <p className="text-sm font-bold tabular-nums text-[#17233B]" data-testid={`rev-period-net-${b.currency}`}>
+                    Thực thu ròng xác minh: {fmtMoney(b.netVerifiedAsOfMinor, b.currency)}
+                  </p>
+                  <p className="text-[11px] tabular-nums text-muted-foreground">
+                    Khai báo chưa đối soát: {fmtMoney(b.unverifiedClaimedTotalMinor, b.currency)}
+                  </p>
+                  {months.length > 0 && (
+                    <div className="space-y-1 border-t border-border/70 pt-2">
+                      {months.map(m => (
+                        <div key={m} className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                          <span className="font-medium text-[#17233B]">{m}</span>
+                          <span className="text-muted-foreground">
+                            Cohort đơn: {fmtMoney(b.orderCohortByMonthMinor[m] ?? 0, b.currency)} · Tiền thu: {fmtMoney(b.verifiedCashByMonthMinor[m] ?? 0, b.currency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <p className="mt-2 text-sm font-bold tabular-nums text-[#17233B]">
-                  Kỳ này: {fmtMoney(b.currentVerifiedMinor, b.currency)}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
-                  Kỳ trước: {fmtMoney(b.priorVerifiedMinor, b.currency)} · Hoàn tiền kỳ này: {fmtMoney(b.currentRefundedMinor, b.currency)}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </CardContent>

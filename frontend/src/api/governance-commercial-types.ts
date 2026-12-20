@@ -227,25 +227,29 @@ export interface ScopedForecastResponse {
 }
 
 export interface RevenuePeriodsComparisonResponse {
-  readonly basis: 'cash_collected_corroborated';
-  readonly currencyBuckets: readonly {
+  readonly workspaceId: string;
+  readonly asOfIso: string;
+  readonly mixedCurrencySummed: false;
+  readonly disclosure: string;
+  readonly byCurrency: Readonly<Record<string, {
     readonly currency: string;
-    readonly currentVerifiedMinor: number;
-    readonly priorVerifiedMinor: number;
-    readonly deltaMinor: number;
-    readonly deltaPct: number | null;
-    readonly currentRefundedMinor: number;
-  }[];
+    readonly directOrdersWithoutLeadCount: number;
+    readonly orderCohortByMonthMinor: Readonly<Record<string, number>>;
+    readonly verifiedCashByMonthMinor: Readonly<Record<string, number>>;
+    readonly unverifiedClaimedTotalMinor: number;
+    readonly netVerifiedAsOfMinor: number;
+  }>>;
 }
 
 export interface PricingEvaluationResponse {
-  readonly listPriceMinor: number;
-  readonly catalogUnitPriceMinor: number;
+  readonly baseSubtotalMinor: number;
   readonly appliedPromotions: readonly string[];
-  readonly manualDiscountMinor: number;
+  readonly excludedPromotions?: ReadonlyArray<{ readonly policyCode: string; readonly reason: string }>;
+  readonly totalDiscountPct: number;
   readonly finalTotalMinor: number;
+  readonly currency: string;
   readonly requiresManagerApproval: boolean;
-  readonly approvalReason: string | null;
+  readonly pricingAuthority: 'OFFICIAL_CATALOG_SNAPSHOT';
 }
 
 export interface MarketingInitiativeItem {

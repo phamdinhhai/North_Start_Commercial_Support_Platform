@@ -115,10 +115,14 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
     return r.rows[0] ? mapCand(r.rows[0]) : null;
   }
 
-  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; limit: number }) {
+  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; limit: number }) {
     const r = await this.db.query<Row>(
-      `SELECT * FROM commercial_qualification_candidate WHERE workspace_id=$1 AND ($2::text IS NULL OR status=$2)
-       ORDER BY created_at DESC, id DESC LIMIT $3`, [workspaceId, f.status ?? null, f.limit],
+      `SELECT * FROM commercial_qualification_candidate
+        WHERE workspace_id=$1
+          AND ($2::text IS NULL OR status=$2)
+          AND ($3::text IS NULL OR assigned_to=$3)
+        ORDER BY created_at DESC, id DESC LIMIT $4`,
+      [workspaceId, f.status ?? null, f.assignedTo ?? null, f.limit],
     );
     return r.rows.map(mapCand);
   }
@@ -136,6 +140,21 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
       if (!r.rows[0]) return null;
       const rec = mapCand(r.rows[0]);
       await audit(tx, ctx, 'qualification-candidate', rec.id, `candidate.${rec.status}`, { promotedLeadId: rec.promotedLeadId });
+      return rec;
+    });
+  }
+
+  async attachCandidatePromotedLead(ctx: AuthContext, i: { readonly candidateId: string; readonly promotedLeadId: string }) {
+    return this.db.withTransaction(async (tx) => {
+      const r = await tx.query<Row>(
+        `UPDATE commercial_qualification_candidate
+            SET promoted_lead_id=$3::uuid, updated_at=now()
+          WHERE workspace_id=$1 AND id=$2::uuid RETURNING *`,
+        [ctx.workspaceId, i.candidateId, i.promotedLeadId],
+      );
+      if (!r.rows[0]) return null;
+      const rec = mapCand(r.rows[0]);
+      await audit(tx, ctx, 'qualification-candidate', rec.id, 'candidate.promoted_lead_attached', { promotedLeadId: rec.promotedLeadId });
       return rec;
     });
   }

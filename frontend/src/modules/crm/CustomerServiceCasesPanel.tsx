@@ -23,7 +23,7 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
   const [notice, setNotice] = useState('');
 
   const res = useRemote<{ items: ServiceCaseItem[] }>(
-    `/v1/commercial/service-cases?customerId=${encodeURIComponent(customerId)}&limit=30`,
+    canEdit ? `/v1/commercial/service-cases?customerId=${encodeURIComponent(customerId)}&limit=30` : null,
     rev,
   );
   const items = res.data?.items ?? [];
@@ -54,6 +54,16 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
       });
       setTitle('');
     }, 'Đã mở hồ sơ hỗ trợ sau bán (tự động tách biệt SLA phản hồi & SLA xử lý xong).');
+  }
+
+  if (!canEdit) {
+    return (
+      <div className="pt-2 text-xs" data-testid="c360-service-cases-panel">
+        <EmptyState title="Giới hạn quyền xem hồ sơ hỗ trợ sau bán">
+          Tài khoản hiện tại chỉ có quyền xem hồ sơ tổng quan — cần quyền Sales hoặc Quản lý để truy cập và xử lý Service Case.
+        </EmptyState>
+      </div>
+    );
   }
 
   return (

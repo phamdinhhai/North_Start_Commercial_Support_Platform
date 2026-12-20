@@ -389,5 +389,44 @@ describePg('Business Depth Transformation Waves A–F PostgreSQL 16 Acceptance (
     const resolvedQuote = await resolver.resolve(wsAlpha, 'crm_quote', quoteId);
     expect(resolvedQuote).toEqual(expect.objectContaining({ version: 1 }));
     expect(resolvedQuote?.digest.length).toBeGreaterThan(10);
+
+    // P0-1 regression: PgBusinessTargetResolver on real crm_order uses order_status & gross_amount_minor
+    const orderId = randomUUID();
+    await db.query(
+      `INSERT INTO crm_order (id, workspace_id, customer_id, order_status, currency, gross_amount_minor, created_by)
+       VALUES ($1::uuid, $2, $3::uuid, 'confirmed', 'VND', 8500000, 'u-sales-1')`,
+      [orderId, wsAlpha, custId],
+    );
+    const resolvedOrder = await resolver.resolve(wsAlpha, 'crm_order', orderId);
+    expect(resolvedOrder).toEqual(expect.objectContaining({ version: 1 }));
+    expect(resolvedOrder?.digest.length).toBeGreaterThan(10);
+
+    // P1-3a/b & P2-2 regressions on real PG16
+    const salesOther: AuthContext = { workspaceId: wsAlpha, userId: 'u-sales-other', role: 'sales', isDemo: false };
+    const { candidate: ownedCand } = await execSvc.createCandidate(salesActor, {
+      sourceKind: 'conversation', sourceRef: 'conv:pg-scoped-only', intentClass: 'sales_inquiry',
+    });
+    expect((await execSvc.listCandidates(salesOther, {})).items.some((x) => x.id === ownedCand.id)).toBe(false);
+    await expect(execSvc.decideCandidate(salesOther, ownedCand.id, { status: 'rejected_unqualified', dispositionReason: 'nope' }))
+      .rejects.toMatchObject({ status: 403 });
+    await expect(postSvc.createRetentionSchedule(salesOther, { customerId: custId, renewalDueAt: '2027-04-01T00:00:00.000Z' }))
+      .rejects.toMatchObject({ status: 403 });
+
+    // P2-2: Marketing opt-out remains suppressed even if sales_outreach is later granted
+    const custOptId = randomUUID();
+    await db.query(
+      `INSERT INTO crm_customer (id, workspace_id, display_name, display_name_search, custom_fields, created_by)
+       VALUES ($1::uuid, $2, 'Khách OptOut Per-Purpose', 'khach optout', '{}'::jsonb, 'u-sales-1')`,
+      [custOptId, wsAlpha],
+    );
+    await db.query(
+      `INSERT INTO crm_customer_consent_preference (workspace_id, customer_id, channel, purpose, status, reason, recorded_by, recorded_at)
+       VALUES ($1, $2::uuid, 'all', 'marketing', 'opted_out', 'No promo', 'u-sales-1', '2026-12-20T01:00:00Z'),
+              ($1, $2::uuid, 'phone', 'sales_outreach', 'granted', 'Call ok', 'u-sales-1', '2026-12-20T02:00:00Z')`,
+      [wsAlpha, custOptId],
+    );
+    const optRet = await postSvc.createRetentionSchedule(salesActor, { customerId: custOptId, renewalDueAt: '2027-05-01T00:00:00.000Z' });
+    expect(optRet.salesPushSuppressed).toBe(true);
+    expect(optRet.schedule.suppressedReason).toBe('CUSTOMER_OPTED_OUT_SALES_MARKETING');
   });
 });

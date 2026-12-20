@@ -140,13 +140,17 @@ export interface CommercialExecutionStore {
     readonly assignedTo: string | null;
   }): Promise<QualificationCandidateRecord>;
   getCandidate(workspaceId: string, id: string): Promise<QualificationCandidateRecord | null>;
-  listCandidates(workspaceId: string, filter: { readonly status?: CandidateStatus; readonly limit: number }): Promise<readonly QualificationCandidateRecord[]>;
+  listCandidates(workspaceId: string, filter: { readonly status?: CandidateStatus; readonly assignedTo?: string; readonly limit: number }): Promise<readonly QualificationCandidateRecord[]>;
   updateCandidateDecision(ctx: AuthContext, input: {
     readonly candidateId: string;
     readonly status: CandidateStatus;
     readonly dispositionReason: string;
     readonly revisitAt: string | null;
     readonly promotedLeadId: string | null;
+  }): Promise<QualificationCandidateRecord | null>;
+  attachCandidatePromotedLead(ctx: AuthContext, input: {
+    readonly candidateId: string;
+    readonly promotedLeadId: string;
   }): Promise<QualificationCandidateRecord | null>;
 
   getReclaimState(workspaceId: string, leadId: string): Promise<LeadReclaimStateRecord | null>;
