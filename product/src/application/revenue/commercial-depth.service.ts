@@ -1,4 +1,5 @@
 import type { AuthContext } from '../../ports/auth';
+import type { LifecycleSuppressionPort } from '../../ports/lifecycle-suppression';
 import {
   CommercialDepthError,
   type CommercialDepthStore,
@@ -55,6 +56,7 @@ export class CommercialDepthService {
   constructor(
     private readonly store: CommercialDepthStore,
     clock?: () => Date,
+    private readonly lifecycleSuppression?: LifecycleSuppressionPort | null,
   ) {
     this.clock = clock ?? (() => new Date());
   }
@@ -89,6 +91,10 @@ export class CommercialDepthService {
       linkedConversationIds: convs.map((c) => String(c).trim()),
       responseSlaDueAt: isoOrNull(body.responseSlaDueAt, 'responseSlaDueAt'),
       resolutionSlaDueAt: isoOrNull(body.resolutionSlaDueAt, 'resolutionSlaDueAt'),
+    });
+    await this.lifecycleSuppression?.onServiceCaseOpenedOrReopened(a, {
+      customerId,
+      caseId: serviceCase.id,
     });
     return Object.freeze({ serviceCase });
   }
@@ -158,6 +164,13 @@ export class CommercialDepthService {
       auditEventType: `service_case.${eventType}`,
     });
     if (!updated) throw new CommercialDepthError('SERVICE_CASE_NOT_FOUND', 404);
+    if (eventType === 'reopen_after_failed_fix') {
+      await this.lifecycleSuppression?.onServiceCaseOpenedOrReopened(a, {
+        customerId: updated.customerId,
+        caseId: updated.id,
+        reason: 'REOPENED_SERVICE_CASE_SUPPRESSES_SALES_PUSH',
+      });
+    }
     return Object.freeze({
       serviceCase: updated,
       responseSlaSatisfied: next.responseSlaSatisfied,

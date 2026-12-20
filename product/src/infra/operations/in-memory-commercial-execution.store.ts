@@ -47,7 +47,9 @@ export class InMemoryCommercialExecutionStore implements CommercialExecutionStor
 
   async updateCandidateDecision(ctx: AuthContext, i: Parameters<CommercialExecutionStore['updateCandidateDecision']>[1]) {
     const cur = this.candidates.get(i.candidateId);
-    if (!cur || cur.workspaceId !== ctx.workspaceId || !['pending_review', 'returned_for_info', 'deferred_revisit'].includes(cur.status)) return null;
+    if (!cur || cur.workspaceId !== ctx.workspaceId) return null;
+    const recoverable = i.status === 'confirmed_new_lead' && cur.status === 'confirmed_new_lead' && cur.promotedLeadId === null;
+    if (!['pending_review', 'returned_for_info', 'deferred_revisit'].includes(cur.status) && !recoverable) return null;
     const now = new Date().toISOString();
     const next: QualificationCandidateRecord = Object.freeze({
       ...cur, status: i.status, dispositionReason: i.dispositionReason, revisitAt: i.revisitAt,

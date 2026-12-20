@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
+import { labelChannel, labelPurpose, labelStatus } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type { CustomerConsentItem } from '@/api/governance-commercial-types';
 
@@ -59,7 +60,7 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
       });
       setReason('');
       setEvidenceRef('');
-      setNotice('Đã ghi nhận bản ghi đồng ý / từ chối liên hệ mới (lưu nối tiếp không ghi đè lịch sử).');
+      setNotice('Đã ghi nhận bản ghi đồng ý / từ chối liên hệ mới.');
       setRev(v => v + 1);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Không thể lưu quyền riêng tư.');
@@ -86,8 +87,8 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
         <div className="rounded-lg border border-border p-3">
           <p className="text-[11px] text-muted-foreground">Hiệu lực gửi tin Marketing (tất cả kênh)</p>
           <div className="mt-1 flex items-center justify-between gap-2">
-            <strong className="text-sm text-[#17233B]">{evalMarketing.data?.allowed === false ? 'Đang chặn (Opt-out)' : 'Cho phép (theo điều kiện)'}</strong>
-            <StatusChip label={evalMarketing.data?.status ?? 'unknown'} tone={evalMarketing.data?.allowed === false ? 'danger' : 'info'} dot={false} />
+            <strong className="text-sm text-[#17233B]">{evalMarketing.data?.allowed === false ? 'Đang chặn (Từ chối)' : 'Cho phép (theo điều kiện)'}</strong>
+            <StatusChip label={labelStatus(evalMarketing.data?.status ?? 'unknown')} tone={evalMarketing.data?.allowed === false ? 'danger' : 'info'} dot={false} />
           </div>
           {evalMarketing.data?.blockedReason && <p className="mt-1 text-[11px] text-amber-800">{evalMarketing.data.blockedReason}</p>}
         </div>
@@ -95,7 +96,7 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
           <p className="text-[11px] text-muted-foreground">Hiệu lực sử dụng dữ liệu huấn luyện AI</p>
           <div className="mt-1 flex items-center justify-between gap-2">
             <strong className="text-sm text-[#17233B]">{evalAi.data?.allowed ? 'Đã cấp quyền rõ ràng' : 'Mặc định từ chối / Chặn'}</strong>
-            <StatusChip label={evalAi.data?.status ?? 'unknown'} tone={evalAi.data?.allowed ? 'success' : 'warning'} dot={false} />
+            <StatusChip label={labelStatus(evalAi.data?.status ?? 'unknown')} tone={evalAi.data?.allowed ? 'success' : 'warning'} dot={false} />
           </div>
           {evalAi.data?.blockedReason && <p className="mt-1 text-[11px] text-muted-foreground">{evalAi.data.blockedReason}</p>}
         </div>
@@ -154,7 +155,7 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
 
       {items.length === 0 ? (
         <EmptyState title="Chưa có bản ghi đồng ý / từ chối nào">
-          Lịch sử thay đổi quyền liên hệ sẽ được lưu nối tiếp (append-only) tại đây.
+          Lịch sử thay đổi quyền liên hệ của khách hàng sẽ được lưu giữ đầy đủ tại đây.
         </EmptyState>
       ) : (
         <ul className="space-y-2">
@@ -162,13 +163,13 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2.5" data-testid={`consent-row-${item.id}`}>
               <div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline">{item.channel}</Badge>
-                  <Badge variant="secondary">{item.purpose}</Badge>
+                  <Badge variant="outline">{labelChannel(item.channel)}</Badge>
+                  <Badge variant="secondary">{labelPurpose(item.purpose)}</Badge>
                   <span className="font-medium text-[#17233B]">{item.reason}</span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">{item.recordedAt.slice(0, 19).replace('T', ' ')}</p>
               </div>
-              <StatusChip label={item.status} tone={item.status === 'opted_out' ? 'danger' : item.status === 'granted' ? 'success' : 'neutral'} dot={false} />
+              <StatusChip label={labelStatus(item.status)} tone={item.status === 'opted_out' ? 'danger' : item.status === 'granted' ? 'success' : 'neutral'} dot={false} />
             </li>
           ))}
         </ul>

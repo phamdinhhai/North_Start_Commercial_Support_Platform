@@ -1,4 +1,5 @@
 import type { AuthContext } from '../../ports/auth';
+import type { LifecycleSuppressionPort } from '../../ports/lifecycle-suppression';
 
 export interface GovernanceSqlExecutor {
   query<T extends Record<string, unknown> = Record<string, unknown>>(
@@ -80,7 +81,10 @@ export interface ConversationAssignmentRecord {
  * - Manages Page/branch/team resource assignments & governed offboarding impact previews.
  */
 export class CustomerConsentAndScopeService {
-  constructor(private readonly db: GovernanceSqlExecutor) {}
+  constructor(
+    private readonly db: GovernanceSqlExecutor,
+    private readonly lifecycleSuppression?: LifecycleSuppressionPort | null,
+  ) {}
 
   async recordConsentPreference(
     actor: AuthContext,
@@ -108,6 +112,12 @@ export class CustomerConsentAndScopeService {
       ],
     );
     const r = res.rows[0];
+    if (r.status === 'opted_out' && this.lifecycleSuppression) {
+      await this.lifecycleSuppression.onCustomerOptedOut(actor, {
+        customerId: r.customer_id,
+        purpose: r.purpose,
+      });
+    }
     return Object.freeze({
       id: r.id, workspaceId: r.workspace_id, customerId: r.customer_id,
       channel: r.channel, purpose: r.purpose, status: r.status,

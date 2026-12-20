@@ -49,22 +49,40 @@ const strArr = (v: unknown, maxItems = 20): string[] => {
 
 export interface CandidateLeadPromoter {
   promoteToCanonicalLead(ctx: AuthContext, input: {
+    readonly candidateId: string;
+    readonly sourceKind: CandidateSourceKind;
+    readonly sourceRef: string;
+    readonly customerId: string | null;
+    readonly intentClass: CandidateIntentClass;
+    readonly productCode: string | null;
+    readonly evidenceRefs: readonly string[];
     readonly displayName: string;
     readonly utterance: string;
-    readonly sourceRef: string;
   }): Promise<{ readonly leadId: string }>;
 }
 
 export interface LeadScopeInspector {
-  assertLeadAccessible(ctx: AuthContext, leadId: string): Promise<{ readonly ownerUserId: string | null; readonly lastActivityAtIso: string }>;
+  assertLeadAccessible(ctx: AuthContext, leadId: string): Promise<{
+    readonly ownerUserId: string | null;
+    readonly lastActivityAtIso: string;
+    readonly lastActivitySource?: string;
+    readonly nextValidAppointmentIso?: string | null;
+    readonly nurtureRevisitAtIso?: string | null;
+    readonly hasAcceptedHandoff?: boolean;
+  }>;
 }
 
 export interface CommercialExecutionDeps {
   readonly store: CommercialExecutionStore;
   readonly promoter: CandidateLeadPromoter;
   readonly leadScope: LeadScopeInspector;
+  readonly lifecycleSuppression?: {
+    onOwnershipReclaimedToPool(ctx: AuthContext, input: { readonly leadId: string; readonly reason: string }): Promise<void>;
+  } | null;
   readonly clock?: () => Date;
 }
+
+const OVERRIDE_REASON_CODES = ['sla_escalation', 'rep_reassignment', 'offboarding', 'data_hygiene', 'manager_exception'] as const;
 
 /**
  * Persistent Waves B & C execution service (BG-04, BG-07, BG-09, BG-13).
@@ -73,6 +91,7 @@ export interface CommercialExecutionDeps {
  */
 export class CommercialExecutionService {
   private readonly clock: () => Date;
+  private readonly promotingCandidates = new Set<string>();
 
   constructor(private readonly deps: CommercialExecutionDeps) {
     this.clock = deps.clock ?? (() => new Date());
@@ -128,7 +147,11 @@ export class CommercialExecutionService {
     if (a.role === 'sales' && existing.assignedTo !== a.userId) {
       throw new CommercialExecutionError('FORBIDDEN', 403, 'Sales can only decide candidates assigned to themselves');
     }
-    if (!DECIDABLE_STATUSES.has(existing.status)) {
+    const isRecoverablePromotion =
+      status === 'confirmed_new_lead' &&
+      existing.status === 'confirmed_new_lead' &&
+      existing.promotedLeadId === null;
+    if (!DECIDABLE_STATUSES.has(existing.status) && !isRecoverablePromotion) {
       throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
     }
 
@@ -140,30 +163,53 @@ export class CommercialExecutionService {
       linkedLeadId = linked;
     }
 
-    // Atomic state transition FIRST so concurrent double-submits never create orphaned canonical Leads
-    const updated = await this.deps.store.updateCandidateDecision(a, {
-      candidateId, status, dispositionReason: reason, revisitAt, promotedLeadId: linkedLeadId,
-    });
-    if (!updated) throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
-
-    let promotedLeadId = linkedLeadId;
-    let finalCandidate = updated;
+    // Single-flight guard prevents concurrent double-submits from re-entering recovery while a
+    // promotion is actively in flight; if the process crashes or throws, finally releases the lock
+    // so subsequent retry recovers idempotently via candidateId + sourceRef external key.
+    const lockKey = `${a.workspaceId}:${candidateId}`;
     if (status === 'confirmed_new_lead') {
-      const displayName = typeof body.displayName === 'string' && body.displayName.trim()
-        ? body.displayName.trim().slice(0, 120)
-        : `Qualified ${existing.sourceRef}`.slice(0, 120);
-      const utterance = typeof body.utterance === 'string' && body.utterance.trim()
-        ? body.utterance.trim().slice(0, 1000)
-        : `Promoted qualification candidate (${existing.intentClass}): ${reason}`;
-      const promoted = await this.deps.promoter.promoteToCanonicalLead(a, {
-        displayName, utterance, sourceRef: existing.sourceRef,
-      });
-      promotedLeadId = promoted.leadId;
-      finalCandidate = (await this.deps.store.attachCandidatePromotedLead(a, {
-        candidateId, promotedLeadId,
-      })) ?? updated;
+      if (this.promotingCandidates.has(lockKey)) {
+        throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
+      }
+      this.promotingCandidates.add(lockKey);
     }
-    return Object.freeze({ candidate: finalCandidate, promotedLeadId });
+    try {
+      const updated = await this.deps.store.updateCandidateDecision(a, {
+        candidateId, status, dispositionReason: reason, revisitAt, promotedLeadId: linkedLeadId,
+      });
+      if (!updated) throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
+
+      let promotedLeadId = linkedLeadId;
+      let finalCandidate = updated;
+      if (status === 'confirmed_new_lead') {
+        const displayName = typeof body.displayName === 'string' && body.displayName.trim()
+          ? body.displayName.trim().slice(0, 120)
+          : `Qualified ${existing.sourceRef}`.slice(0, 120);
+        const utterance = typeof body.utterance === 'string' && body.utterance.trim()
+          ? body.utterance.trim().slice(0, 1000)
+          : `Promoted qualification candidate (${existing.intentClass}${existing.productCode ? `, product:${existing.productCode}` : ''}): ${reason}`;
+        const promoted = await this.deps.promoter.promoteToCanonicalLead(a, {
+          candidateId: existing.id,
+          sourceKind: existing.sourceKind,
+          sourceRef: existing.sourceRef,
+          customerId: existing.customerId,
+          intentClass: existing.intentClass,
+          productCode: existing.productCode,
+          evidenceRefs: existing.evidenceRefs,
+          displayName,
+          utterance,
+        });
+        promotedLeadId = promoted.leadId;
+        finalCandidate = (await this.deps.store.attachCandidatePromotedLead(a, {
+          candidateId, promotedLeadId,
+        })) ?? updated;
+      }
+      return Object.freeze({ candidate: finalCandidate, promotedLeadId, recoveredFromCrash: isRecoverablePromotion });
+    } finally {
+      if (status === 'confirmed_new_lead') {
+        this.promotingCandidates.delete(lockKey);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- BG-07 Lead Pool & Persistent Reclaim
@@ -191,20 +237,30 @@ export class CommercialExecutionService {
     const existing = await this.deps.store.getReclaimState(a.workspaceId, leadId);
     const nowIso = this.clock().toISOString();
 
+    const effectiveAppointmentIso =
+      isoOrNull(body.nextValidAppointmentIso, 'nextValidAppointmentIso') ??
+      leadInfo.nextValidAppointmentIso ??
+      existing?.protectedUntil ??
+      null;
+    const effectiveNurtureRevisitIso =
+      isoOrNull(body.nurtureRevisitAtIso, 'nurtureRevisitAtIso') ??
+      leadInfo.nurtureRevisitAtIso ??
+      null;
+
     const evalRes = evaluateReclaimEligibility({
       nowIso,
       lastActivityAtIso: isoOrNull(body.lastActivityAtIso, 'lastActivityAtIso') ?? leadInfo.lastActivityAtIso,
       inactivityThresholdHours: Number(body.inactivityThresholdHours ?? 24),
-      acceptedByOwner: body.acceptedByOwner !== false,
-      nextValidAppointmentIso: isoOrNull(body.nextValidAppointmentIso, 'nextValidAppointmentIso') ?? existing?.protectedUntil ?? null,
-      nurtureRevisitAtIso: isoOrNull(body.nurtureRevisitAtIso, 'nurtureRevisitAtIso'),
+      acceptedByOwner: body.acceptedByOwner !== undefined ? body.acceptedByOwner !== false : (leadInfo.hasAcceptedHandoff ?? true),
+      nextValidAppointmentIso: effectiveAppointmentIso,
+      nurtureRevisitAtIso: effectiveNurtureRevisitIso,
       protectedRelationship: Boolean(body.protectedRelationship),
     });
     if (!evalRes.eligibleForReclaim && body.forceManagerOverride !== true) {
       await this.deps.store.upsertReclaimState(a, {
         leadId,
         poolStatus: evalRes.poolStatus === 'protected' ? 'protected' : 'assigned',
-        protectedUntil: isoOrNull(body.nextValidAppointmentIso, 'nextValidAppointmentIso') ?? existing?.protectedUntil ?? null,
+        protectedUntil: effectiveAppointmentIso ?? effectiveNurtureRevisitIso,
         protectionReason: evalRes.reason,
         reclaimDueAt: null,
         previousOwner: leadInfo.ownerUserId,
@@ -214,6 +270,15 @@ export class CommercialExecutionService {
       });
       throw new CommercialExecutionError('LEAD_RECLAIM_PROTECTED', 409, evalRes.reason);
     }
+    let overrideReasonCode: string | null = null;
+    if (!evalRes.eligibleForReclaim && body.forceManagerOverride === true) {
+      overrideReasonCode = body.overrideReasonCode === undefined || body.overrideReasonCode === null
+        ? 'manager_exception'
+        : oneOf(body.overrideReasonCode, OVERRIDE_REASON_CODES, 'overrideReasonCode');
+    }
+    const auditReason = overrideReasonCode
+      ? `[override:${overrideReasonCode}] ${reason}`
+      : reason;
     const state = await this.deps.store.upsertReclaimState(a, {
       leadId,
       poolStatus: 'in_pool',
@@ -223,9 +288,15 @@ export class CommercialExecutionService {
       previousOwner: leadInfo.ownerUserId,
       newOwner: null,
       actionKind: 'returned_to_pool',
-      reason,
+      reason: auditReason,
     });
-    return Object.freeze({ state, evaluation: evalRes });
+    await this.deps.lifecycleSuppression?.onOwnershipReclaimedToPool(a, { leadId, reason: auditReason });
+    return Object.freeze({
+      state,
+      evaluation: evalRes,
+      lastActivitySource: leadInfo.lastActivitySource ?? 'lead_scope',
+      overrideReasonCode,
+    });
   }
 
   async claimLeadFromPool(ctx: AuthContext | null, leadId: string, body: unknown) {

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { labelStatus } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type { OffboardingPreviewResponse, WorkspaceResourceScopeItem } from '@/api/governance-commercial-types';
 
@@ -97,7 +98,7 @@ export function ResourceScopeAndOffboardingPanel() {
 
           <form onSubmit={e => void assignScope(e)} className="grid gap-2.5 sm:grid-cols-4">
             <div className="grid gap-1">
-              <Label htmlFor="rs-user" className="text-xs">User ID *</Label>
+              <Label htmlFor="rs-user" className="text-xs">Mã nhân sự *</Label>
               <Input id="rs-user" required value={userId} onChange={e => setUserId(e.target.value)} placeholder="VD: sales-a" data-testid="scope-user-input" />
             </div>
             <div className="grid gap-1">
@@ -116,7 +117,7 @@ export function ResourceScopeAndOffboardingPanel() {
             <div className="grid gap-1">
               <Label htmlFor="rs-role" className="text-xs">Vai trò phạm vi</Label>
               <select id="rs-role" value={scopeRole} onChange={e => setScopeRole(e.target.value as WorkspaceResourceScopeItem['scopeRole'])} className="h-9 rounded-md border bg-background px-2">
-                <option value="operator">Vận hành (Operator)</option>
+                <option value="operator">Vận hành</option>
                 <option value="lead_owner">Phụ trách Lead</option>
                 <option value="supervisor">Giám sát</option>
               </select>
@@ -132,8 +133,8 @@ export function ResourceScopeAndOffboardingPanel() {
                 <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-2" data-testid={`scope-row-${it.id}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-[#17233B]">{it.userId}</span>
-                    <Badge variant="outline">{it.resourceKind}: {it.resourceId}</Badge>
-                    <Badge variant="secondary">{it.scopeRole}</Badge>
+                    <Badge variant="outline">{labelStatus(it.resourceKind)}: {it.resourceId}</Badge>
+                    <Badge variant="secondary">{labelStatus(it.scopeRole)}</Badge>
                     {!it.active && <Badge variant="destructive">Đã thu hồi</Badge>}
                   </div>
                   {it.active && (
@@ -152,12 +153,12 @@ export function ResourceScopeAndOffboardingPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <UserMinus className="size-4 text-amber-700" aria-hidden="true" />
-            Xem trước tác động bàn giao khi nhân sự nghỉ việc (Offboarding Preview)
+            Xem trước tác động bàn giao khi nhân sự nghỉ việc
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
           <form onSubmit={e => void runOffboardPreview(e)} className="flex flex-wrap items-center gap-2">
-            <Input required value={offboardUserId} onChange={e => setOffboardUserId(e.target.value)} placeholder="Nhập User ID nhân sự cần kiểm tra…" className="max-w-xs" data-testid="offboard-user-input" />
+            <Input required value={offboardUserId} onChange={e => setOffboardUserId(e.target.value)} placeholder="Nhập mã nhân sự cần kiểm tra…" className="max-w-xs" data-testid="offboard-user-input" />
             <Button type="submit" size="sm" variant="outline" disabled={busy} data-testid="offboard-preview-submit">Xem trước tác động</Button>
           </form>
           {offboardPreview && (

@@ -27,7 +27,7 @@ export function ScopedPipelineForecastCard({ revision }: { readonly revision: nu
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-muted-foreground">
           <TrendingUp className="size-3.5 text-[#2457D6]" aria-hidden="true" />
-          Dự báo theo từng loại tiền tệ — tự động loại trừ các cơ hội thay thế loại trừ nhau (alternative group) và cơ hội đã hủy.
+          Dự báo theo từng loại tiền tệ — tự động loại trừ các phương án thay thế trùng và cơ hội đã hủy.
         </p>
         <div className="flex items-center gap-1.5">
           <input type="date" value={periodStart} onChange={e => setPeriodStart(e.target.value)} className="h-7 rounded border bg-background px-2 text-xs" aria-label="Từ ngày dự báo" />

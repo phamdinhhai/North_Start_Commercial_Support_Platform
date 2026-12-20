@@ -52,7 +52,7 @@ export function DeterministicPricingWidget({ productId, quantity, currency = 'VN
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 font-semibold text-[#17233B]">
           <Calculator className="size-3.5 text-[#2457D6]" aria-hidden="true" />
-          Kiểm tra chính sách giá &amp; hạn mức chiết khấu (BG-17)
+          Kiểm tra chính sách giá &amp; hạn mức chiết khấu
         </span>
         <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={busy || !productId} onClick={() => void evaluate()} data-testid="pricing-evaluate-btn">
           {busy ? 'Đang tính…' : 'Kiểm tra giá chuẩn'}

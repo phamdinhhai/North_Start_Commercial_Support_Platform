@@ -9,8 +9,10 @@ import { PgPilotStore } from '../infra/postgres/pg-pilot.store';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
+import { PgLifecycleSuppressionHook } from '../infra/operations/pg-lifecycle-suppression.hook';
 import { createRevenueContinuityStore } from '../infra/revenue/pg-revenue-continuity.store';
 import { PgExactAttributionStore } from '../infra/revenue/pg-exact-attribution.store';
+import { PgPricingApprovalGuard } from '../infra/revenue/pg-pricing-approval.guard';
 import { NATIVE_CRM_STORE, type NativeCrmStore } from '../ports/native-crm';
 import { PILOT_STORE, type PilotLoopStore } from '../ports/pilot-loop.store';
 import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
@@ -72,13 +74,25 @@ import { NativeCrmModule } from './native-crm.module';
     },
     {
       provide: RevenueContinuityService,
-      inject: [REVENUE_CONTINUITY_STORE, PilotLoopService, LEAD_ACCESS_POLICY, EXACT_ATTRIBUTION_STORE],
+      inject: [REVENUE_CONTINUITY_STORE, PilotLoopService, LEAD_ACCESS_POLICY, EXACT_ATTRIBUTION_STORE, PostgresService],
       useFactory: (
         store: RevenueContinuityStore,
         pilotLoop: PilotLoopService,
         rbac: LeadAccessPolicy,
         exactAttribution: ExactAttributionStorePort | null,
-      ) => new RevenueContinuityService(store, pilotLoop, rbac, () => new Date(), exactAttribution),
+        db: PostgresService,
+      ) => {
+        const usePg = resolvePilotStoreMode() === 'postgres';
+        return new RevenueContinuityService(
+          store,
+          pilotLoop,
+          rbac,
+          () => new Date(),
+          exactAttribution,
+          usePg ? new PgPricingApprovalGuard(db) : null,
+          usePg ? new PgLifecycleSuppressionHook(db) : null,
+        );
+      },
     },
     { provide: REVENUE_CONTINUITY_SERVICE, useExisting: RevenueContinuityService },
   ],

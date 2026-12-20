@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
+import { labelStatus, labelSuppression } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type { OnboardingPlanItem, RetentionScheduleItem } from '@/api/governance-commercial-types';
 
@@ -53,7 +54,7 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
       await northStart.request('/v1/lifecycle/onboarding', {
         method: 'POST', redirectOnForbidden: false, body: JSON.stringify({ customerId, stepTitles }),
       });
-    }, 'Đã tạo kế hoạch bàn giao & triển khai sau bán (BG-21).');
+    }, 'Đã tạo kế hoạch bàn giao & triển khai sau bán.');
   }
 
   function createRetention(e: FormEvent) {
@@ -65,10 +66,10 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
         body: JSON.stringify({ customerId, renewalDueAt: new Date(`${renewalDate}T09:00:00Z`).toISOString() }),
       });
       if (res.salesPushSuppressed) {
-        return 'Đã tạo lịch tái mua/gia hạn — HỆ THỐNG TỰ ĐỘNG TẠM CHẶN ĐẨY BÁN HÀNG vì khách đang có Service Case mở hoặc từ chối liên hệ.';
+        return 'Đã tạo lịch tái mua/gia hạn — HỆ THỐNG TỰ ĐỘNG TẠM CHẶN ĐẨY BÁN HÀNG vì khách đang có hồ sơ hỗ trợ mở hoặc từ chối liên hệ.';
       }
       return undefined;
-    }, 'Đã ghi nhận lịch chăm sóc & tái mua định kỳ (BG-23).');
+    }, 'Đã ghi nhận lịch chăm sóc & tái mua định kỳ.');
   }
 
   const planItems = plans.data?.items ?? [];
@@ -91,7 +92,7 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
 
       <div className="space-y-3">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#17233B]">
-          <ClipboardCheck className="size-4 text-[#2457D6]" aria-hidden="true" /> Bàn giao &amp; Triển khai sau bán (Onboarding)
+          <ClipboardCheck className="size-4 text-[#2457D6]" aria-hidden="true" /> Bàn giao &amp; Triển khai sau bán
         </h3>
         {canEdit && (
           <form onSubmit={createPlan} className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-3">
@@ -111,7 +112,7 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#17233B]">Kế hoạch triển khai · {plan.steps.length} mốc</span>
                 <div className="flex items-center gap-2">
-                  <StatusChip label={plan.handoffStatus} tone={plan.handoffStatus === 'completed' || plan.handoffStatus === 'accepted' ? 'success' : plan.handoffStatus === 'rejected' ? 'danger' : 'warning'} dot={false} />
+                  <StatusChip label={labelStatus(plan.handoffStatus)} tone={plan.handoffStatus === 'completed' || plan.handoffStatus === 'accepted' ? 'success' : plan.handoffStatus === 'rejected' ? 'danger' : 'warning'} dot={false} />
                   {canEdit && plan.handoffStatus === 'pending_ack' && (
                     <Button
                       type="button" size="sm" variant="outline" disabled={busyId === plan.id} data-testid={`ob-accept-${plan.id}`}
@@ -131,7 +132,7 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
                   <li key={st.id} className="flex flex-wrap items-center justify-between gap-2">
                     <span>{st.stepOrder}. {st.title}</span>
                     <div className="flex items-center gap-1.5">
-                      <Badge variant="outline">{st.status}</Badge>
+                      <Badge variant="outline">{labelStatus(st.status)}</Badge>
                       {canEdit && st.status !== 'completed' && (
                         <Button
                           type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={busyId === st.id}
@@ -156,7 +157,7 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
 
       <div className="space-y-3 border-t border-border pt-4">
         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#17233B]">
-          <CalendarCheck2 className="size-4 text-teal-700" aria-hidden="true" /> Chăm sóc duy trì &amp; Gia hạn (Retention)
+          <CalendarCheck2 className="size-4 text-teal-700" aria-hidden="true" /> Chăm sóc duy trì &amp; Gia hạn
         </h3>
         {canEdit && (
           <form onSubmit={createRetention} className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-3">
@@ -174,13 +175,13 @@ export function CustomerOnboardingRetentionPanel({ customerId, canEdit }: Props)
               {r.suppressedReason ? (
                 <p className="flex items-center gap-1 text-amber-800" data-testid={`retention-suppressed-${r.id}`}>
                   <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-                  Đang tự động tạm chặn đẩy bán hàng: <strong>{r.suppressedReason}</strong>
+                  <strong>{labelSuppression(r.suppressedReason)}</strong>
                 </p>
               ) : (
-                <p className="text-muted-foreground">Không có Service Case mở hoặc từ chối liên hệ chặn lịch chăm sóc.</p>
+                <p className="text-muted-foreground">Sẵn sàng nhắc lịch chăm sóc định kỳ.</p>
               )}
             </div>
-            <StatusChip label={r.healthStatus} tone={r.suppressedReason ? 'danger' : r.healthStatus === 'healthy' ? 'success' : 'neutral'} dot={false} />
+            <StatusChip label={labelStatus(r.healthStatus)} tone={r.suppressedReason ? 'danger' : r.healthStatus === 'healthy' ? 'success' : 'neutral'} dot={false} />
           </div>
         ))}
       </div>

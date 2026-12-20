@@ -100,6 +100,12 @@ Also accepted: ADR-009 (keyed content digests; no body-derived hashes from the b
 - TDD London School (mock-first) preferred
 - Coverage ≥ 80% line, 100% security-critical
 
+### Mandatory Frontend Design & QA Framework (Impeccable v4.13.16 — Permanent Requirement)
+- All frontend development, redesign, refactoring, styling, and UI/UX tasks MUST use the **Impeccable** frontend design skill installed at `.agent/skills/impeccable/` (`v4.13.16`, `https://github.com/pbakaus/impeccable`).
+- Before editing any UI surface: run `.agent/skills/impeccable/scripts/impeccable.cmd context`, read `.agent/skills/impeccable/reference/craft-floor.md` & `operate.md`, and follow persistent North Start design guidelines in `docs/design-system/IMPECCABLE-DESIGN-CONTEXT.md`.
+- Apply Impeccable workflows (`critique`, `audit`, `distill`, `clarify`, `layout`, `typeset`, `adapt`, `harden`, `polish`, `shot`): remove engineering codes (`BG-xx`, raw DB enums, `O-ACTIONS HOLD`), redundant titles/explanatory notes, and nested card clutter from operator views.
+- Verify rendered screenshots on populated business data at `1920`, `1440`, `1280`, and mobile `390px` viewports, plus loading/empty/error/unauthorized states and independent visual/usability review before frontend acceptance.
+
 ### Forbidden Paths (DO NOT TOUCH)
 - `src/bernstein/**` (archived under `docs/_archive/skills-templates-2026-09/` — do not recreate)
 - `templates/**` (archived under `docs/_archive/skills-templates-2026-09/` — do not recreate)

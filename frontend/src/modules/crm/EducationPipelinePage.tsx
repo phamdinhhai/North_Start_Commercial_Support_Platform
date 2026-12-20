@@ -361,8 +361,8 @@ export function EducationPipelinePage() {
 
           {canManage && (
             <DisclosureSection
-              title="Dự báo doanh thu có trọng số theo tiền tệ (BG-18 / BG-26)"
-              summary="Loại trừ cơ hội thay thế trùng & cơ hội đã hủy"
+              title="Dự báo doanh thu có trọng số theo tiền tệ"
+              summary="Loại trừ phương án thay thế trùng & cơ hội đã hủy"
             >
               <ScopedPipelineForecastCard revision={revision} />
             </DisclosureSection>

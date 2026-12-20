@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CommercialDepthController } from '../api/commercial-depth.controller';
 import { CommercialDepthService } from '../application/revenue/commercial-depth.service';
+import { PgLifecycleSuppressionHook } from '../infra/operations/pg-lifecycle-suppression.hook';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { InMemoryCommercialDepthStore } from '../infra/revenue/in-memory-commercial-depth.store';
@@ -23,8 +24,13 @@ import { PilotLoopModule } from './pilot-loop.module';
     },
     {
       provide: CommercialDepthService,
-      inject: [COMMERCIAL_DEPTH_STORE],
-      useFactory: (store: CommercialDepthStore) => new CommercialDepthService(store),
+      inject: [COMMERCIAL_DEPTH_STORE, PostgresService],
+      useFactory: (store: CommercialDepthStore, db: PostgresService) =>
+        new CommercialDepthService(
+          store,
+          undefined,
+          resolvePilotStoreMode() === 'postgres' ? new PgLifecycleSuppressionHook(db) : null,
+        ),
     },
   ],
   exports: [CommercialDepthService, COMMERCIAL_DEPTH_STORE],

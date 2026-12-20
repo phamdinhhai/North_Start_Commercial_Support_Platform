@@ -9,10 +9,12 @@ import type {
 } from '../../domain/revenue/revenue.types';
 import type { AuthContext } from '../../ports/auth';
 import type { LeadAccessPolicy } from '../../ports/rbac';
+import type { LifecycleSuppressionPort } from '../../ports/lifecycle-suppression';
 import {
   RevenueContinuityError,
   type CustomerAccessInfo,
   type ExactAttributionStorePort,
+  type PricingApprovalGuardPort,
   type RevenueContinuityStore,
 } from '../../ports/revenue-continuity';
 import { canViewPilotLead } from '../pilot/lead-access';
@@ -57,6 +59,8 @@ export class RevenueContinuityService {
     private readonly rbac: LeadAccessPolicy,
     private readonly clock: () => Date = () => new Date(),
     private readonly exactAttribution?: ExactAttributionStorePort | null,
+    private readonly pricingGuard?: PricingApprovalGuardPort | null,
+    private readonly lifecycleSuppression?: LifecycleSuppressionPort | null,
   ) {}
 
   private requireAuth(ctx: AuthContext | null): AuthContext {
@@ -187,6 +191,7 @@ export class RevenueContinuityService {
       requireRoles: (c, roles) => this.requireRoles(c, roles),
       requireAccessibleLead: (c, id) => this.requireAccessibleLead(c, id),
       requireAccessibleCustomer: (c, id) => this.requireAccessibleCustomer(c, id),
+      pricingGuard: this.pricingGuard,
       filterVisibleItems: (c, items) => this.filterVisibleItems(c, items),
     };
   }
@@ -248,6 +253,14 @@ export class RevenueContinuityService {
     } else if (validated.customerId) {
       await this.requireAccessibleCustomer(authed, validated.customerId);
     }
+
+    await this.pricingGuard?.enforceSalesDiscountCap(authed, {
+      leadId: validated.leadId,
+      dealId: validated.dealId,
+      ...(validated.lines ? { lines: validated.lines } : {}),
+      grossAmountMinor: validated.grossAmountMinor ?? null,
+      discountMinor: validated.discountMinor ?? 0,
+    });
 
     const requestFingerprint = validated.idempotencyKey
       ? computeCreateOrderFingerprint(validated)
@@ -336,6 +349,13 @@ export class RevenueContinuityService {
       windowDays: validated.windowDays,
       actorId: authed.userId,
     });
+    if (result.payment.entryKind === 'payment' && this.lifecycleSuppression) {
+      await this.lifecycleSuppression.onVerifiedPurchaseCorroborated(authed, {
+        leadId: result.order.leadId,
+        customerId: result.order.customerId,
+        orderId: result.order.id,
+      });
+    }
     if (this.exactAttribution) {
       await this.exactAttribution.recomputeForWorkspace(authed, { windowDays: validated.windowDays });
       const refreshed = await this.store.getOrder(authed.workspaceId, result.order.id);

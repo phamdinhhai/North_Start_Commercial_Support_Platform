@@ -133,7 +133,11 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
         `UPDATE commercial_qualification_candidate
             SET status=$3, disposition_reason=$4, revisit_at=$5, promoted_lead_id=COALESCE($6::uuid, promoted_lead_id),
                 decided_by=$7, decided_at=now(), updated_at=now()
-          WHERE workspace_id=$1 AND id=$2::uuid AND status IN ('pending_review','returned_for_info','deferred_revisit')
+          WHERE workspace_id=$1 AND id=$2::uuid
+            AND (
+              status IN ('pending_review','returned_for_info','deferred_revisit')
+              OR ($3 = 'confirmed_new_lead' AND status = 'confirmed_new_lead' AND promoted_lead_id IS NULL)
+            )
           RETURNING *`,
         [ctx.workspaceId, i.candidateId, i.status, i.dispositionReason, i.revisitAt, i.promotedLeadId, ctx.userId],
       );

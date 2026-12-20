@@ -25,7 +25,7 @@ export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revi
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <ArrowLeftRight className="size-4 text-[#2457D6]" aria-hidden="true" />
-            Đối chiếu Cohort đơn hàng &amp; Tiền thực thu theo kỳ (BG-20)
+            Đối chiếu doanh thu theo tháng tạo đơn &amp; thực thu
           </CardTitle>
           <Badge variant="outline">
             <Scale className="mr-1 size-3" aria-hidden="true" /> Chỉ tính tiền thực thu đã đối soát · Không gộp tiền tệ

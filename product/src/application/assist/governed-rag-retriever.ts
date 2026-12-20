@@ -148,10 +148,12 @@ function scoreLexicalBm25(query: string, chunks: readonly GovernedRagChunkRecord
   const queryEntities = extractCommercialEntities(query);
   for (const d of docs) {
     let bm25 = 0;
+    let matchedTokens = 0;
     for (const qt of queryTokens) {
       const freq = d.tf.get(qt) ?? 0;
       const inTitle = d.titleSet.has(qt);
       if (freq === 0 && !inTitle) continue;
+      matchedTokens += 1;
       const docFreq = df.get(qt) ?? 1;
       const idf = Math.log(1 + (docs.length - docFreq + 0.5) / (docFreq + 0.5)) + 0.5;
       if (freq > 0) bm25 += idf * ((freq * 2.2) / (freq + 1.2 * (0.25 + (0.75 * d.len) / avgLen)));
@@ -159,8 +161,13 @@ function scoreLexicalBm25(query: string, chunks: readonly GovernedRagChunkRecord
     }
     let norm = Math.min(1, bm25 / (queryTokens.length * 1.35));
     const docEntities = extractCommercialEntities(`${d.chunk.title} ${d.chunk.content}`);
-    if (queryEntities.jlptLevels.some((l) => docEntities.jlptLevels.includes(l))) norm = Math.min(1, norm + 0.15);
-    if (queryEntities.productCodes.some((c) => docEntities.productCodes.includes(c))) norm = Math.min(1, norm + 0.1);
+    const hasJlptMatch = queryEntities.jlptLevels.some((l) => docEntities.jlptLevels.includes(l));
+    const hasProductMatch = queryEntities.productCodes.some((c) => docEntities.productCodes.includes(c));
+    if (hasJlptMatch) norm = Math.min(1, norm + 0.15);
+    if (hasProductMatch) norm = Math.min(1, norm + 0.1);
+    if (queryTokens.length >= 3 && matchedTokens <= 1 && !hasJlptMatch && !hasProductMatch) {
+      norm = Math.min(norm, 0.18);
+    }
     scores.set(d.chunk.chunkId, Number(norm.toFixed(6)));
   }
   return scores;

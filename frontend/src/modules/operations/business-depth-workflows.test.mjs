@@ -30,5 +30,12 @@ test('Business Depth operator UI panels stay < 500 lines and wire real authentic
     for (const needle of needles) {
       assert.ok(content.includes(needle), `${rel} must include ${needle}`);
     }
+    // Impeccable distill/clarify hygiene: forbid engineering tracking codes in operator-facing JSX
+    assert.ok(!/\(BG-\d+/i.test(content), `${rel} must not leak internal BG-xx codes to operators`);
+    assert.ok(!/O-ACTIONS HOLD/.test(content), `${rel} must not leak O-ACTIONS HOLD gate jargon to operators`);
+    assert.ok(!/\(append-only\)/i.test(content), `${rel} must not leak (append-only) jargon to operators`);
   }
+  const labels = read('src/modules/operations/business-labels.ts');
+  assert.ok(labels.split(/\r?\n/).length < 500, 'business-labels.ts must be < 500 lines');
+  assert.ok(labels.includes('labelStatus') && labels.includes('labelSuppression'));
 });

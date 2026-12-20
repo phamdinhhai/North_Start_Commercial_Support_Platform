@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
+import { labelStatus } from '@/modules/operations/business-labels';
 import { northStart, useSession } from '@/providers/north-start';
 import type {
   HandoffLifecycleItem,
@@ -59,7 +60,17 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
   const handoffItems = handoffs.data?.items ?? [];
   const assignItems = history.data?.items ?? [];
   const nurtureItems = nurtures.data?.items ?? [];
-  const latestProposed = handoffItems.find(h => h.status === 'proposed' || h.status === 'info_requested');
+  // P3 fix: group append-only handoff events by handoffId and inspect ONLY the latest event per handoffId
+  const latestByHandoff = new Map<string, HandoffLifecycleItem>();
+  for (const ev of handoffItems) {
+    const prev = latestByHandoff.get(ev.handoffId);
+    if (!prev || ev.recordedAt > prev.recordedAt) {
+      latestByHandoff.set(ev.handoffId, ev);
+    }
+  }
+  const latestProposed = [...latestByHandoff.values()]
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+    .find(h => h.status === 'proposed' || h.status === 'info_requested');
   const needsReason = handoffStatus === 'info_requested' || handoffStatus === 'rejected' || handoffStatus === 'returned';
 
   function submitHandoffEvent(e: FormEvent) {
@@ -96,7 +107,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
         });
       }
       setFeedbackNote('');
-    }, 'Đã ghi nhận sự kiện vòng đời bàn giao (append-only).');
+    }, 'Đã ghi nhận sự kiện bàn giao.');
   }
 
   return (
@@ -104,7 +115,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-sm">
           <ArrowRightLeft className="size-4 text-[#2457D6]" aria-hidden="true" />
-          Vòng đời bàn giao, Lịch sử phụ trách &amp; Nuôi dưỡng (BG-05 / BG-07 / BG-09)
+          Bàn giao, Lịch sử phụ trách &amp; Nuôi dưỡng
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-xs">
@@ -134,7 +145,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
             {handoffItems.slice(0, 5).map(h => (
               <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/70 px-2.5 py-1.5" data-testid={`handoff-event-${h.id}`}>
                 <span>{h.feedbackNote || h.reasonCode || h.handoffId}</span>
-                <StatusChip label={h.status} tone={h.status === 'accepted' ? 'success' : h.status === 'rejected' ? 'danger' : 'info'} dot={false} />
+                <StatusChip label={labelStatus(h.status)} tone={h.status === 'accepted' ? 'success' : h.status === 'rejected' ? 'danger' : 'info'} dot={false} />
               </div>
             ))}
           </div>
@@ -143,7 +154,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
         <div className="space-y-2 border-t border-border/70 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 font-semibold text-[#17233B]">
-              <Sparkles className="size-3.5 text-teal-700" aria-hidden="true" /> Nuôi dưỡng có điểm dừng (Nurture)
+              <Sparkles className="size-3.5 text-teal-700" aria-hidden="true" /> Nuôi dưỡng dài hạn
             </p>
             {canMutate && (
               <Button
@@ -165,8 +176,8 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
             nurtureItems.map(n => (
               <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/70 px-2.5 py-2" data-testid={`nurture-row-${n.id}`}>
                 <div>
-                  <Badge variant="outline">{n.disposition}</Badge>
-                  <span className="ml-2 text-muted-foreground">Giới hạn {n.frequencyCapPerWeek} lần/tuần{n.stopReason ? ` · Dừng: ${n.stopReason}` : ''}</span>
+                  <Badge variant="outline">{labelStatus(n.disposition)}</Badge>
+                  <span className="ml-2 text-muted-foreground">Giới hạn {n.frequencyCapPerWeek} lần/tuần{n.stopReason ? ` · ${n.stopReason}` : ''}</span>
                 </div>
                 {canMutate && !n.disposition.startsWith('stopped_') && (
                   <Button
@@ -192,7 +203,7 @@ export function LeadHandoffLifecyclePanel({ leadId, canMutate }: Props) {
             </p>
             {assignItems.slice(0, 5).map(a => (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                <span><strong>{a.actionKind}</strong>: {a.reason}</span>
+                <span><strong>{labelStatus(a.actionKind)}</strong>: {a.reason}</span>
                 <span>{a.recordedAt.slice(0, 10)}</span>
               </div>
             ))}

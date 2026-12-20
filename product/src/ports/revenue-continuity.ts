@@ -34,6 +34,8 @@ export type RevenueContinuityErrorCode =
   | 'IDEMPOTENCY_CONFLICT'
   | 'QUOTE_NOT_FOUND'
   | 'QUOTE_STATE_INVALID'
+  | 'DISCOUNT_APPROVAL_REQUIRED'
+  | 'DISCOUNT_APPROVAL_STALE'
   | 'REVENUE_STORAGE_UNAVAILABLE';
 
 export class RevenueContinuityError extends Error {
@@ -46,6 +48,23 @@ export class RevenueContinuityError extends Error {
     super(message);
     this.name = 'RevenueContinuityError';
   }
+}
+
+export const PRICING_APPROVAL_GUARD = Symbol('PRICING_APPROVAL_GUARD');
+
+export interface PricingApprovalGuardPort {
+  enforceSalesDiscountCap(
+    ctx: { readonly workspaceId: string; readonly userId: string; readonly role: string },
+    input: {
+      readonly leadId: string | null;
+      readonly dealId: string | null;
+      readonly quoteId?: string | null;
+      readonly lines?: readonly LineItemDraftInput[];
+      readonly grossAmountMinor?: number | null;
+      readonly discountMinor: number;
+      readonly subtotalOverrideMinor?: number | null;
+    },
+  ): Promise<void>;
 }
 
 export interface ListOrdersStoreQuery {

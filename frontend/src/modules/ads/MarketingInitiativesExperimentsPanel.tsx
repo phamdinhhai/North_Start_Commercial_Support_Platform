@@ -50,7 +50,7 @@ export function MarketingInitiativesExperimentsPanel() {
       setCode('');
       setDisplayName('');
       setCampaigns('');
-      setNotice('Đã tạo Chiến dịch tổng hợp đa kênh (Marketing Initiative).');
+      setNotice('Đã tạo chiến dịch tổng hợp đa kênh.');
       setRev(v => v + 1);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Không thể tạo chiến dịch tổng hợp.');
@@ -77,7 +77,7 @@ export function MarketingInitiativesExperimentsPanel() {
       });
       setTargetRef('');
       setHypothesis('');
-      setNotice('Đã lưu thí nghiệm tối ưu quảng cáo (chỉ ghi nhận thủ công, không tự thay đổi ngân sách trên nền tảng ngoài).');
+      setNotice('Đã lưu thí nghiệm tối ưu quảng cáo (ghi nhận thủ công, không tự thay đổi ngân sách trên nền tảng ngoài).');
       setRev(v => v + 1);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Không thể lưu thí nghiệm tối ưu.');
@@ -91,7 +91,7 @@ export function MarketingInitiativesExperimentsPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
-            <Megaphone className="size-4 text-[#2457D6]" aria-hidden="true" /> Chiến dịch tổng hợp đa nền tảng (BG-24)
+            <Megaphone className="size-4 text-[#2457D6]" aria-hidden="true" /> Chiến dịch tổng hợp đa nền tảng
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
@@ -136,7 +136,7 @@ export function MarketingInitiativesExperimentsPanel() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
-            <FlaskConical className="size-4 text-teal-700" aria-hidden="true" /> Nhật ký thí nghiệm tối ưu quảng cáo (BG-28)
+            <FlaskConical className="size-4 text-teal-700" aria-hidden="true" /> Nhật ký thí nghiệm tối ưu quảng cáo
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
@@ -152,7 +152,7 @@ export function MarketingInitiativesExperimentsPanel() {
             <Input required value={hypothesis} onChange={e => setHypothesis(e.target.value)} placeholder="Giả thuyết & hành động tối ưu thủ công *" data-testid="exp-hypothesis-input" />
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <ShieldCheck className="size-3.5 text-teal-700" aria-hidden="true" /> Không tự ghi lên nền tảng ngoài (O-ACTIONS HOLD)
+                <ShieldCheck className="size-3.5 text-teal-700" aria-hidden="true" /> Chỉ ghi nhận nội bộ · không tự ghi lên nền tảng quảng cáo
               </span>
               <Button type="submit" size="sm" disabled={busy} data-testid="exp-create-submit">Ghi nhận thí nghiệm</Button>
             </div>

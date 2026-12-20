@@ -1,6 +1,10 @@
 import type { ConvertQuoteResult, CrmQuote } from '../../domain/revenue/revenue.types';
 import type { AuthContext } from '../../ports/auth';
-import { RevenueContinuityError, type RevenueContinuityStore } from '../../ports/revenue-continuity';
+import {
+  RevenueContinuityError,
+  type PricingApprovalGuardPort,
+  type RevenueContinuityStore,
+} from '../../ports/revenue-continuity';
 import { assertRevenueUuid } from './revenue-continuity.validation';
 import { validateCreateQuoteBody } from './revenue-w1-validation';
 
@@ -10,6 +14,7 @@ export interface QuoteServiceDeps {
   readonly requireRoles: (ctx: AuthContext | null, roles: readonly AuthContext['role'][]) => AuthContext;
   readonly requireAccessibleLead: (ctx: AuthContext, leadId: string) => Promise<unknown>;
   readonly requireAccessibleCustomer: (ctx: AuthContext, customerId: string) => Promise<void>;
+  readonly pricingGuard?: PricingApprovalGuardPort | null;
   readonly filterVisibleItems: <T extends { readonly leadId: string | null; readonly customerId: string | null; readonly createdBy: string }>(
     authed: AuthContext,
     items: readonly T[],
@@ -113,6 +118,13 @@ export async function createQuoteFlow(
     await deps.requireAccessibleCustomer(authed, effectiveCustomerId);
   }
 
+  await deps.pricingGuard?.enforceSalesDiscountCap(authed, {
+    leadId: effectiveLeadId,
+    dealId: validated.dealId,
+    lines: validated.lines,
+    discountMinor: validated.discountMinor,
+  });
+
   const quote = await deps.store.createQuote({
     workspaceId: authed.workspaceId,
     customerId: effectiveCustomerId,
@@ -138,6 +150,14 @@ export async function issueQuoteFlow(
 ): Promise<{ readonly quote: CrmQuote }> {
   const authed = deps.requireRoles(ctx, ['admin', 'manager', 'sales']);
   const quote = await requireAccessibleQuote(deps, authed, quoteId);
+  const effectiveDiscountMinor = Math.max(quote.discountMinor, quote.subtotalMinor - quote.totalMinor);
+  await deps.pricingGuard?.enforceSalesDiscountCap(authed, {
+    leadId: quote.leadId,
+    dealId: quote.dealId,
+    quoteId: quote.id,
+    subtotalOverrideMinor: quote.subtotalMinor,
+    discountMinor: effectiveDiscountMinor,
+  });
   const updated = await deps.store.issueQuote({
     workspaceId: authed.workspaceId,
     quoteId: quote.id,
@@ -168,6 +188,14 @@ export async function convertQuoteToOrderFlow(
 ): Promise<ConvertQuoteResult> {
   const authed = deps.requireRoles(ctx, ['admin', 'manager', 'sales']);
   const quote = await requireAccessibleQuote(deps, authed, quoteId);
+  const effectiveDiscountMinor = Math.max(quote.discountMinor, quote.subtotalMinor - quote.totalMinor);
+  await deps.pricingGuard?.enforceSalesDiscountCap(authed, {
+    leadId: quote.leadId,
+    dealId: quote.dealId,
+    quoteId: quote.id,
+    subtotalOverrideMinor: quote.subtotalMinor,
+    discountMinor: effectiveDiscountMinor,
+  });
   return deps.store.convertQuoteToOrder({
     workspaceId: authed.workspaceId,
     quoteId: quote.id,

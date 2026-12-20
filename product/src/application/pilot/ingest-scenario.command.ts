@@ -35,8 +35,8 @@ export class IngestScenarioCommand {
         rawPayload: { utterance: input.utterance, speaker: input.speaker,
           ...(input.occurredAt === UNKNOWN_SENTINEL ? { occurredAt: UNKNOWN_SENTINEL } : {}) },
         isSynthetic: input.isSynthetic ?? true,
-        acquisitionMode: 'imported_record',
-        acquisitionSource: 'manual',
+        acquisitionMode: input.acquisitionMode ?? 'imported_record',
+        acquisitionSource: input.acquisitionSource ?? 'manual',
       });
     } catch (error) {
       if (PilotCommandContext.isIdempotencyConflict(error)) {

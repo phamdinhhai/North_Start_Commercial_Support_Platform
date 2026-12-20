@@ -10,6 +10,7 @@ import {
   InMemoryBusinessTargetResolver,
 } from '../infra/governance/in-memory-business-governance.store';
 import { PgBusinessGovernanceStore, PgBusinessTargetResolver } from '../infra/governance/pg-business-governance.store';
+import { PgLifecycleSuppressionHook } from '../infra/operations/pg-lifecycle-suppression.hook';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
@@ -36,7 +37,9 @@ import { PilotLoopModule } from './pilot-loop.module';
       provide: CustomerConsentAndScopeService,
       inject: [PostgresService],
       useFactory: (db: PostgresService): CustomerConsentAndScopeService | null =>
-        resolvePilotStoreMode() === 'postgres' ? new CustomerConsentAndScopeService(db) : null,
+        resolvePilotStoreMode() === 'postgres'
+          ? new CustomerConsentAndScopeService(db, new PgLifecycleSuppressionHook(db))
+          : null,
     },
     {
       provide: BUSINESS_GOVERNANCE_STORE,

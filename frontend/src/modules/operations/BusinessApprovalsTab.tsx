@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { formatShortCode } from '@/design-system/terminology';
+import { labelEntity } from '@/modules/operations/business-labels';
 import { northStart, useSession } from '@/providers/north-start';
 import type { BusinessApprovalItem } from '@/api/governance-commercial-types';
 
@@ -17,7 +18,7 @@ const STATUS_META: Record<BusinessApprovalItem['status'], { label: string; tone:
   rejected: { label: 'Từ chối', tone: 'danger' },
   returned_for_info: { label: 'Trả về bổ sung', tone: 'info' },
   pending_clarification: { label: 'Chờ làm rõ', tone: 'info' },
-  stale: { label: 'Hết hiệu lực (Stale)', tone: 'neutral' },
+  stale: { label: 'Hết hiệu lực', tone: 'neutral' },
   cancelled: { label: 'Đã hủy', tone: 'neutral' },
 };
 
@@ -61,7 +62,9 @@ export function BusinessApprovalsTab() {
         redirectOnForbidden: false,
         body: JSON.stringify({ decision, reason }),
       });
-      setNotice(`Đã ghi nhận quyết định "${decision}" và lưu nhật ký kiểm toán.`);
+      const decisionLabel =
+        decision === 'approve' ? 'phê duyệt' : decision === 'reject' ? 'từ chối' : decision === 'return_for_info' ? 'trả về bổ sung' : 'yêu cầu làm rõ';
+      setNotice(`Đã ghi nhận quyết định ${decisionLabel}.`);
       setRev(v => v + 1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Không thể xử lý yêu cầu phê duyệt.');
@@ -144,15 +147,15 @@ export function BusinessApprovalsTab() {
               <div className="grid gap-1">
                 <Label htmlFor="ap-entity-type">Đối tượng đích</Label>
                 <select id="ap-entity-type" value={targetEntityType} onChange={e => setTargetEntityType(e.target.value as typeof targetEntityType)} className="h-9 rounded-md border bg-background px-2">
-                  <option value="crm_deal">Cơ hội (Deal)</option>
-                  <option value="crm_quote">Báo giá (Quote)</option>
-                  <option value="crm_order">Đơn hàng (Order)</option>
+                  <option value="crm_deal">Cơ hội bán hàng</option>
+                  <option value="crm_quote">Báo giá</option>
+                  <option value="crm_order">Đơn hàng</option>
                   <option value="lead">Hồ sơ Lead</option>
                 </select>
               </div>
               <div className="grid gap-1">
-                <Label htmlFor="ap-entity-id">Mã UUID đối tượng *</Label>
-                <Input id="ap-entity-id" required value={targetEntityId} onChange={e => setTargetEntityId(e.target.value)} placeholder="UUID đối tượng cần duyệt" data-testid="ap-entity-id-input" />
+                <Label htmlFor="ap-entity-id">Mã hồ sơ đích *</Label>
+                <Input id="ap-entity-id" required value={targetEntityId} onChange={e => setTargetEntityId(e.target.value)} placeholder="Nhập mã hồ sơ cần xét duyệt" data-testid="ap-entity-id-input" />
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="ap-rationale">Lý do &amp; tác động dự kiến *</Label>
@@ -169,8 +172,8 @@ export function BusinessApprovalsTab() {
       {res.loading && !items.length ? (
         <p className="text-xs text-muted-foreground">Đang tải danh sách phê duyệt nghiệp vụ…</p>
       ) : items.length === 0 ? (
-        <EmptyState title="Không có yêu cầu phê duyệt phù hợp">
-          Các yêu cầu ngoại lệ chiết khấu, điều chỉnh báo giá hoặc thu hồi Lead sẽ xuất hiện tại đây kèm kiểm soát chống tự phê duyệt (SoD) và phát hiện dữ liệu thay đổi (Stale).
+        <EmptyState title="Không có yêu cầu phê duyệt nào">
+          Các đề xuất ngoại lệ chiết khấu, điều chỉnh đơn hàng hoặc chuyển giao phụ trách cần quản lý xét duyệt sẽ hiển thị tại đây.
         </EmptyState>
       ) : (
         <div className="space-y-3" data-testid="approvals-list">
@@ -187,8 +190,8 @@ export function BusinessApprovalsTab() {
                         <span className="text-sm font-semibold text-[#17233B]">
                           {APPROVAL_KIND_LABELS[item.approvalKind] ?? item.approvalKind}
                         </span>
-                        <Badge variant="outline">{item.targetEntityType} · {formatShortCode(item.targetEntityId)}</Badge>
-                        <Badge variant="secondary">v{item.targetEntityVersion}</Badge>
+                        <Badge variant="outline">{labelEntity(item.targetEntityType)} · {formatShortCode(item.targetEntityId)}</Badge>
+                        <Badge variant="secondary">Phiên bản {item.targetEntityVersion}</Badge>
                       </div>
                       <p className="text-muted-foreground">
                         Người đề xuất: <strong className="text-foreground">{formatShortCode(item.requesterUserId)}</strong>
@@ -209,7 +212,7 @@ export function BusinessApprovalsTab() {
                       {isRequester ? (
                         <p className="flex items-center gap-1.5 text-amber-800" data-testid={`approval-sod-blocked-${item.id}`}>
                           <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-                          Nguyên tắc tách biệt quyền (SoD): Bạn là người đề xuất nên không thể tự phê duyệt yêu cầu này. Cần Quản lý hoặc Quản trị viên khác xét duyệt.
+                          Bạn là người gửi đề xuất nên không thể tự duyệt. Cần Quản lý hoặc Quản trị viên khác xét duyệt.
                         </p>
                       ) : (
                         <>

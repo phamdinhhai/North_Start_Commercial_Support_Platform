@@ -8,6 +8,8 @@ import { PostSaleAndMarketingService } from '../application/revenue/post-sale-an
 import type { LeadId } from '../domain/lead/lead';
 import { InMemoryCommercialExecutionStore } from '../infra/operations/in-memory-commercial-execution.store';
 import { PgCommercialExecutionStore } from '../infra/operations/pg-commercial-execution.store';
+import { attachPromotedCandidateLineage, queryAuthoritativeLeadReclaimContext } from '../infra/operations/pg-lead-reclaim-context';
+import { PgLifecycleSuppressionHook } from '../infra/operations/pg-lifecycle-suppression.hook';
 import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { RbacService } from '../infra/rbac/rbac.service';
@@ -45,24 +47,53 @@ import { PilotLoopModule } from './pilot-loop.module';
     },
     {
       provide: CommercialExecutionService,
-      inject: [COMMERCIAL_EXECUTION_STORE, PilotLoopService, LEAD_ACCESS_POLICY],
-      useFactory: (store: CommercialExecutionStore, pilotLoop: PilotLoopService, policy: LeadAccessPolicy) =>
-        new CommercialExecutionService({
+      inject: [COMMERCIAL_EXECUTION_STORE, PilotLoopService, LEAD_ACCESS_POLICY, PostgresService],
+      useFactory: (
+        store: CommercialExecutionStore,
+        pilotLoop: PilotLoopService,
+        policy: LeadAccessPolicy,
+        db: PostgresService,
+      ) => {
+        const usePg = resolvePilotStoreMode() === 'postgres';
+        const suppression = usePg ? new PgLifecycleSuppressionHook(db) : null;
+        return new CommercialExecutionService({
           store,
+          lifecycleSuppression: suppression,
           promoter: {
             async promoteToCanonicalLead(ctx, input) {
+              const isConnected = input.sourceKind === 'conversation' || input.sourceKind === 'lead_form';
+              const connection = input.sourceKind === 'conversation'
+                ? 'connected-conversation'
+                : input.sourceKind === 'lead_form'
+                  ? 'connected-lead-form'
+                  : input.sourceKind === 'csv_import'
+                    ? 'csv-import'
+                    : 'manual';
               const state = await pilotLoop.ingestScenario({
                 workspaceId: ctx.workspaceId,
                 ownerUserId: ctx.userId,
                 displayName: input.displayName,
                 utterance: input.utterance,
                 speaker: 'customer',
-                connection: input.sourceRef.startsWith('manual:') ? 'manual' : 'qualification-queue',
-                externalRecordId: input.sourceRef,
+                connection,
+                externalRecordId: `cand-promo:${input.candidateId}:${input.sourceRef}`,
+                ...(input.sourceKind === 'conversation' ? { conversationSource: input.sourceRef } : {}),
                 isSynthetic: false,
-                acquisitionMode: 'imported_record',
-                acquisitionSource: 'manual',
+                acquisitionMode: isConnected ? 'automatic_observation' : 'imported_record',
+                acquisitionSource: input.sourceKind === 'manual' ? 'manual' : 'system',
               });
+              if (usePg) {
+                await attachPromotedCandidateLineage(db, ctx, {
+                  candidateId: input.candidateId,
+                  leadId: state.lead.id,
+                  customerId: input.customerId,
+                  sourceKind: input.sourceKind,
+                  sourceRef: input.sourceRef,
+                  productCode: input.productCode,
+                  intentClass: input.intentClass,
+                  evidenceRefs: input.evidenceRefs,
+                });
+              }
               return { leadId: state.lead.id };
             },
           },
@@ -70,13 +101,23 @@ import { PilotLoopModule } from './pilot-loop.module';
             async assertLeadAccessible(ctx, leadId) {
               const state = await pilotLoop.get(leadId as LeadId);
               requirePilotLeadAccess(ctx, state, policy);
+              const fallbackIso = state?.lead.createdAt ?? new Date().toISOString();
+              if (!usePg) {
+                return { ownerUserId: state?.ownerUserId ?? null, lastActivityAtIso: fallbackIso, lastActivitySource: 'in_memory_fallback' };
+              }
+              const liveCtx = await queryAuthoritativeLeadReclaimContext(db, ctx.workspaceId, leadId, fallbackIso);
               return {
                 ownerUserId: state?.ownerUserId ?? null,
-                lastActivityAtIso: state?.lead.createdAt ?? new Date().toISOString(),
+                lastActivityAtIso: liveCtx.lastActivityAtIso,
+                lastActivitySource: liveCtx.lastActivitySource,
+                nextValidAppointmentIso: liveCtx.nextValidAppointmentIso,
+                nurtureRevisitAtIso: liveCtx.nurtureRevisitAtIso,
+                hasAcceptedHandoff: liveCtx.hasAcceptedHandoff,
               };
             },
           },
-        }),
+        });
+      },
     },
     {
       provide: POST_SALE_MARKETING_STORE,

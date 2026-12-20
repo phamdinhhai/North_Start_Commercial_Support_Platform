@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
+import { labelStatus } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type { ServiceCaseItem } from '@/api/governance-commercial-types';
 
@@ -88,7 +89,7 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
           </div>
           <div className="flex items-end">
             <Button type="submit" size="sm" className="w-full" disabled={busyId === 'create'} data-testid="sc-create-submit">
-              <LifeBuoy className="mr-1.5 size-3.5" aria-hidden="true" /> Tạo Service Case
+              <LifeBuoy className="mr-1.5 size-3.5" aria-hidden="true" /> Mở hồ sơ hỗ trợ
             </Button>
           </div>
         </form>
@@ -107,11 +108,11 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[#17233B]">{sc.title}</span>
-                  <Badge variant="outline">{sc.severity}</Badge>
+                  <Badge variant="outline">{labelStatus(sc.severity)}</Badge>
                   {sc.reopenCount > 0 && <Badge variant="secondary">Mở lại: {sc.reopenCount} lần</Badge>}
                 </div>
                 <StatusChip
-                  label={sc.status}
+                  label={labelStatus(sc.status)}
                   tone={sc.status === 'resolved' || sc.status === 'closed' ? 'success' : sc.status === 'reopened' ? 'danger' : 'warning'}
                   dot={false}
                 />

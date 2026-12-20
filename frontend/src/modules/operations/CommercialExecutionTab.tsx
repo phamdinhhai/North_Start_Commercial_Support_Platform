@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { formatShortCode } from '@/design-system/terminology';
+import { labelEntity, labelStatus } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type {
   LeadPoolStateItem,
@@ -108,13 +109,13 @@ export function CommercialExecutionTab() {
     <div className="space-y-4" data-testid="ops-commercial-execution-tab">
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant={section === 'candidates' ? 'default' : 'outline'} onClick={() => setSection('candidates')} data-testid="exec-subtab-candidates">
-          <Inbox className="mr-1.5 size-3.5" aria-hidden="true" /> Hàng đợi sơ loại Lead (BG-04)
+          <Inbox className="mr-1.5 size-3.5" aria-hidden="true" /> Hàng đợi sơ loại Lead
         </Button>
         <Button type="button" size="sm" variant={section === 'pool' ? 'default' : 'outline'} onClick={() => setSection('pool')} data-testid="exec-subtab-pool">
-          <Layers className="mr-1.5 size-3.5" aria-hidden="true" /> Kho chung &amp; Thu hồi Lead (BG-07)
+          <Layers className="mr-1.5 size-3.5" aria-hidden="true" /> Kho Lead chung &amp; Thu hồi
         </Button>
         <Button type="button" size="sm" variant={section === 'workflows' ? 'default' : 'outline'} onClick={() => setSection('workflows')} data-testid="exec-subtab-workflows">
-          <GitBranch className="mr-1.5 size-3.5" aria-hidden="true" /> Quy trình đa bước DAG (BG-13)
+          <GitBranch className="mr-1.5 size-3.5" aria-hidden="true" /> Quy trình phối hợp đa bước
         </Button>
       </div>
 
@@ -162,11 +163,11 @@ export function CommercialExecutionTab() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[#17233B]">{c.sourceRef}</span>
-                        <Badge variant="outline">{c.intentClass}</Badge>
+                        <Badge variant="outline">{labelStatus(c.intentClass)}</Badge>
                         {c.productCode && <Badge variant="secondary">{c.productCode}</Badge>}
                         {c.promotedLeadId && <Badge variant="outline" className="border-emerald-300 text-emerald-800">Lead: {formatShortCode(c.promotedLeadId)}</Badge>}
                       </div>
-                      <p className="text-muted-foreground">Trạng thái: <strong>{c.status}</strong>{c.dispositionReason ? ` · ${c.dispositionReason}` : ''}</p>
+                      <p className="text-muted-foreground">{labelStatus(c.status)}{c.dispositionReason ? ` · ${c.dispositionReason}` : ''}</p>
                     </div>
                     {(c.status === 'pending_review' || c.status === 'returned_for_info' || c.status === 'deferred_revisit') && (
                       <div className="flex flex-wrap gap-1.5">
@@ -205,10 +206,10 @@ export function CommercialExecutionTab() {
       {section === 'pool' && (
         <div className="space-y-4" data-testid="exec-pool-section">
           <Card>
-            <CardHeader><CardTitle className="text-sm">Thu hồi Lead về Kho chung (Lead Pool)</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-sm">Thu hồi Lead về Kho chung</CardTitle></CardHeader>
             <CardContent>
               <form onSubmit={submitReclaim} className="grid gap-3 text-xs sm:grid-cols-3">
-                <Input required value={reclaimLeadId} onChange={e => setReclaimLeadId(e.target.value)} placeholder="UUID Lead cần thu hồi" data-testid="pool-reclaim-lead-input" />
+                <Input required value={reclaimLeadId} onChange={e => setReclaimLeadId(e.target.value)} placeholder="Mã hồ sơ Lead cần thu hồi" data-testid="pool-reclaim-lead-input" />
                 <Input required value={reclaimReason} onChange={e => setReclaimReason(e.target.value)} placeholder="Lý do thu hồi (quá hạn không tương tác)…" data-testid="pool-reclaim-reason-input" />
                 <Button type="submit" size="sm" disabled={busyId === 'pool-reclaim'} data-testid="pool-reclaim-submit">Thu hồi về Kho chung</Button>
               </form>
@@ -216,7 +217,7 @@ export function CommercialExecutionTab() {
           </Card>
 
           {(pool.data?.items ?? []).length === 0 ? (
-            <EmptyState title="Kho chung Lead Pool đang trống">Lead bị thu hồi sẽ hiển thị tại đây để nhân sự nhận quyền phụ trách duy nhất.</EmptyState>
+            <EmptyState title="Kho Lead chung đang trống">Lead bị thu hồi sẽ hiển thị tại đây để nhân sự nhận quyền phụ trách duy nhất.</EmptyState>
           ) : (
             <div className="space-y-2.5">
               {(pool.data?.items ?? []).map(p => (
@@ -227,7 +228,7 @@ export function CommercialExecutionTab() {
                       <p className="text-muted-foreground">{p.protectionReason || 'Sẵn sàng nhận từ Kho chung'}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <StatusChip label={p.poolStatus} tone={p.poolStatus === 'in_pool' ? 'warning' : 'info'} dot={false} />
+                      <StatusChip label={labelStatus(p.poolStatus)} tone={p.poolStatus === 'in_pool' ? 'warning' : 'info'} dot={false} />
                       {p.poolStatus === 'in_pool' && (
                         <Button
                           type="button" size="sm" disabled={busyId === p.leadId} data-testid={`pool-claim-${p.leadId}`}
@@ -252,7 +253,7 @@ export function CommercialExecutionTab() {
       {section === 'workflows' && (
         <div className="space-y-4" data-testid="exec-workflows-section">
           <Card>
-            <CardHeader><CardTitle className="text-sm">Phát hành mẫu quy trình DAG theo phiên bản</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-sm">Phát hành mẫu quy trình theo phiên bản</CardTitle></CardHeader>
             <CardContent>
               <form onSubmit={submitTemplate} className="grid gap-3 text-xs sm:grid-cols-3">
                 <Input required value={wfKey} onChange={e => setWfKey(e.target.value)} placeholder="Mã quy trình" />
@@ -284,8 +285,8 @@ export function CommercialExecutionTab() {
             <Card key={inst.id} data-testid={`wf-instance-${inst.id}`}>
               <CardContent className="space-y-2.5 pt-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#17233B]">{inst.templateKey} (v{inst.pinnedVersion}) · {inst.targetEntityType} {formatShortCode(inst.targetEntityId)}</span>
-                  <StatusChip label={inst.status} tone={inst.status === 'completed' ? 'success' : inst.status === 'cancelled' ? 'danger' : 'info'} dot={false} />
+                  <span className="font-semibold text-[#17233B]">{inst.templateKey} (v{inst.pinnedVersion}) · {labelEntity(inst.targetEntityType)} {formatShortCode(inst.targetEntityId)}</span>
+                  <StatusChip label={labelStatus(inst.status)} tone={inst.status === 'completed' ? 'success' : inst.status === 'cancelled' ? 'danger' : 'info'} dot={false} />
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {inst.requiredBranchStepKeys.map(stepKey => {
@@ -294,7 +295,7 @@ export function CommercialExecutionTab() {
                     return (
                       <div key={stepKey} className="flex items-center gap-1.5 rounded-md border px-2.5 py-1.5">
                         <span className="font-medium">{stepKey}</span>
-                        <Badge variant="outline">{latest?.status ?? 'pending'}</Badge>
+                        <Badge variant="outline">{labelStatus(latest?.status ?? 'pending')}</Badge>
                         {!done && inst.status === 'running' && (
                           <Button
                             type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={busyId === `${inst.id}:${stepKey}`}

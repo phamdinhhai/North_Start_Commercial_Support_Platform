@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { formatShortCode } from '@/design-system/terminology';
+import { labelExceptionSource, labelRole, labelStatus } from '@/modules/operations/business-labels';
 import { northStart } from '@/providers/north-start';
 import type { OperationalExceptionItem } from '@/api/governance-commercial-types';
 
@@ -173,11 +174,11 @@ export function OperationalExceptionsTab() {
                     <div className="flex flex-wrap items-center gap-2">
                       <AlertTriangle className="size-3.5 text-amber-600" aria-hidden="true" />
                       <span className="font-semibold text-[#17233B]">{ex.summary}</span>
-                      <Badge variant="outline">{ex.sourceKind} · {formatShortCode(ex.sourceEntityId)}</Badge>
+                      <Badge variant="outline">{labelExceptionSource(ex.sourceKind)} · {formatShortCode(ex.sourceEntityId)}</Badge>
                     </div>
-                    <p className="text-muted-foreground">Phụ trách: {ex.assignedOwnerRole} · Trạng thái: <strong>{ex.status}</strong></p>
+                    <p className="text-muted-foreground">Phụ trách: {labelRole(ex.assignedOwnerRole)} · {labelStatus(ex.status)}</p>
                   </div>
-                  <StatusChip label={ex.severity.toUpperCase()} tone={SEVERITY_TONE[ex.severity]} dot={false} />
+                  <StatusChip label={labelStatus(ex.severity)} tone={SEVERITY_TONE[ex.severity]} dot={false} />
                 </div>
 
                 {ex.status !== 'resolved' && (
