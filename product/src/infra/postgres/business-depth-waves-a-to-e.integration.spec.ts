@@ -155,4 +155,25 @@ describePg('Business Depth Transformation Waves A–F PostgreSQL 16 Acceptance (
     const adminAuthState = await ragStore.getDocumentAuthorization(wsAlpha, adminDocId);
     expect(adminAuthState?.allowedRoles).toEqual(['admin']);
   });
+
+  it('QA P1-3 (I-09): latest conversation_assignment ledger row immediately revokes sales offboarding/RBAC visibility', async () => {
+    const consentSvc = new CustomerConsentAndScopeService(db);
+    const convId = `conv-assign-${randomUUID()}`;
+    const salesUser = 'u-sales-revoked';
+    await db.query(
+      `INSERT INTO conversation_assignment (workspace_id, native_system, page_id, conversation_id, assignee_user_id, assigned_by, status, reason, recorded_at)
+       VALUES ($1, 'pancake', 'pg-rbac', $2, $3, 'u-mgr', 'active', 'initial shift assignment', '2026-12-20T01:00:00Z')`,
+      [wsAlpha, convId, salesUser],
+    );
+    const activeImpact = await consentSvc.previewOffboardingImpact(wsAlpha, salesUser);
+    expect(activeImpact.activeConversationAssignmentsCount).toBe(1);
+
+    await db.query(
+      `INSERT INTO conversation_assignment (workspace_id, native_system, page_id, conversation_id, assignee_user_id, assigned_by, status, reason, recorded_at)
+       VALUES ($1, 'pancake', 'pg-rbac', $2, $3, 'u-mgr', 'revoked', 'offboarded staff', '2026-12-20T02:00:00Z')`,
+      [wsAlpha, convId, salesUser],
+    );
+    const revokedImpact = await consentSvc.previewOffboardingImpact(wsAlpha, salesUser);
+    expect(revokedImpact.activeConversationAssignmentsCount).toBe(0);
+  });
 });

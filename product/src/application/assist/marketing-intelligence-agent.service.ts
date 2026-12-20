@@ -8,6 +8,7 @@ import {
   type DurableAgentRuntimeStore,
 } from '../../ports/durable-agent-runtime';
 import { MANAGER_ROLES, withExecutionSupport } from './durable-agent-runtime.helpers';
+import { deduplicateAdsRowsByGrain, type ScopedAdsObservationRow } from './marketing-scoped-metrics';
 
 export interface MarketingAdsRowSummary {
   readonly provider: string;
@@ -145,23 +146,33 @@ export class MarketingIntelligenceAgentService {
         durationMs: Math.max(0, this.clock().getTime() - startedMs),
       }));
 
+      // GR-M01 (QA P2-1): Deduplicate daily-vs-rolling overlap and enforce matched-validity pairs for weightedCtrPct.
+      const deduped = deduplicateAdsRowsByGrain(
+        rows.map((r): ScopedAdsObservationRow => ({ ...r, dataOrigin: 'live' })),
+      );
       const bucketMap = new Map<string, {
         provider: string; currency: string; entities: Set<string>;
-        spend: number; hasSpend: boolean; impressions: number; hasImpressions: boolean; clicks: number; hasClicks: boolean; incomplete: number;
+        spend: number; hasSpend: boolean; impressions: number; hasImpressions: boolean; clicks: number; hasClicks: boolean;
+        matchedCtrImp: number; matchedCtrClk: number; incomplete: number;
       }>();
       const anomalyRows: MarketingAdsRowSummary[] = [];
 
-      for (const row of rows) {
+      for (const row of deduped.effectiveRows) {
         const cur = (row.currency || 'UNKNOWN').toUpperCase();
         const key = `${row.provider}:${cur}`;
         const acc = bucketMap.get(key) ?? {
           provider: row.provider, currency: cur, entities: new Set<string>(),
-          spend: 0, hasSpend: false, impressions: 0, hasImpressions: false, clicks: 0, hasClicks: false, incomplete: 0,
+          spend: 0, hasSpend: false, impressions: 0, hasImpressions: false, clicks: 0, hasClicks: false,
+          matchedCtrImp: 0, matchedCtrClk: 0, incomplete: 0,
         };
         acc.entities.add(row.entityId);
         if (typeof row.spend === 'number' && Number.isFinite(row.spend)) { acc.spend += row.spend; acc.hasSpend = true; }
         if (typeof row.impressions === 'number' && Number.isFinite(row.impressions)) { acc.impressions += row.impressions; acc.hasImpressions = true; }
         if (typeof row.clicks === 'number' && Number.isFinite(row.clicks)) { acc.clicks += row.clicks; acc.hasClicks = true; }
+        if (typeof row.impressions === 'number' && Number.isFinite(row.impressions) && row.impressions > 0 && typeof row.clicks === 'number' && Number.isFinite(row.clicks)) {
+          acc.matchedCtrImp += row.impressions;
+          acc.matchedCtrClk += row.clicks;
+        }
         if (row.completeness !== 'complete') acc.incomplete += 1;
         bucketMap.set(key, acc);
 
@@ -182,7 +193,7 @@ export class MarketingIntelligenceAgentService {
           totalSpend: b.hasSpend ? Number(b.spend.toFixed(4)) : null,
           totalImpressions: b.hasImpressions ? b.impressions : null,
           totalClicks: b.hasClicks ? b.clicks : null,
-          weightedCtrPct: b.hasImpressions && b.hasClicks && b.impressions > 0 ? Number(((b.clicks / b.impressions) * 100).toFixed(4)) : null,
+          weightedCtrPct: b.matchedCtrImp > 0 ? Number(((b.matchedCtrClk / b.matchedCtrImp) * 100).toFixed(4)) : null,
           incompleteRowsCount: b.incomplete,
         }));
 

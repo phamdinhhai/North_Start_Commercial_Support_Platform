@@ -82,8 +82,8 @@ export const RESTORE_TABLES = Object.freeze([
   'adaptive_acquisition_route', 'adaptive_acquisition_job', 'adaptive_route_receipt', 'adaptive_reconciled_record',
   'media_asset_record', 'lead_form_schema_revision', 'lead_form_submission_receipt',
   'adaptive_acquisition_grant', 'adaptive_kill_switch', 'adaptive_repair_proposal',
-  // Migration 090–098: AI model management, customer notes/tags, 4-tier memory, agent schedules, NL drafts, connected platform closure & conversation-head read model
-  'ai_model_connection', 'ai_model_definition', 'ai_model_assignment', 'crm_customer_note', 'crm_customer_tag', 'ai_memory_entry', 'agent_schedule_state', 'workflow_automation_draft', 'ads_entity_metadata', 'pancake_webhook_binding', 'conversation_head_projection',
+  // Migration 090–102: AI, memory, schedules, NL drafts, closure, conversation-head & Business Depth Waves A–F
+  'ai_model_connection', 'ai_model_definition', 'ai_model_assignment', 'crm_customer_note', 'crm_customer_tag', 'ai_memory_entry', 'agent_schedule_state', 'workflow_automation_draft', 'ads_entity_metadata', 'pancake_webhook_binding', 'conversation_head_projection', 'conversation_mutable_context', 'conversation_assignment', 'crm_import_batch', 'crm_import_batch_row', 'workspace_resource_assignment', 'crm_customer_consent_preference', 'knowledge_chunk_index', 'commercial_qualification_candidate', 'handoff_lifecycle_event', 'lead_assignment_history', 'lead_reclaim_state', 'lead_nurture_enrollment', 'workflow_template_version', 'workflow_instance', 'workflow_step_execution', 'business_approval_request', 'operational_exception', 'crm_workspace_config_draft', 'crm_pricing_policy', 'crm_product_relation', 'crm_payment_schedule', 'crm_onboarding_plan', 'crm_onboarding_step', 'crm_service_case', 'crm_retention_schedule', 'marketing_initiative', 'crm_forecast_snapshot', 'optimization_experiment',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

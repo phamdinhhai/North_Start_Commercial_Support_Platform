@@ -33,10 +33,13 @@ const LEAD_ACCESS_SQL = `(
            AND wra.resource_kind = 'page' AND wra.resource_id = o.page_id AND wra.active = TRUE
       )
       OR EXISTS (
-        SELECT 1 FROM conversation_assignment ca
-         WHERE ca.workspace_id = o.workspace_id AND ca.native_system = COALESCE(o.native_system, '')
-           AND ca.page_id = COALESCE(o.page_id, '') AND ca.conversation_id = o.conversation_id
-           AND ca.assignee_user_id = $3 AND ca.status = 'active'
+        SELECT 1 FROM (
+          SELECT ca.assignee_user_id, ca.status FROM conversation_assignment ca
+           WHERE ca.workspace_id = o.workspace_id AND ca.native_system = COALESCE(o.native_system, '')
+             AND ca.page_id = COALESCE(o.page_id, '') AND ca.conversation_id = o.conversation_id
+           ORDER BY ca.recorded_at DESC, ca.id DESC LIMIT 1
+        ) ca_lat
+        WHERE ca_lat.assignee_user_id = $3 AND ca_lat.status = 'active'
       )
     )
   )

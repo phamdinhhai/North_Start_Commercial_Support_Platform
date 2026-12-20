@@ -1,24 +1,11 @@
 import { evaluateDealRotting } from '../../domain/crm/crm-governance.policy';
 import type {
-  CrmCsvCommitResult,
-  CrmCsvPreviewResult,
-  CrmCustomer,
-  CrmCustomerDetail,
-  CrmCustomerLeadLinkRecord,
-  CrmDeal,
-  CrmDealRottingStatus,
-  CrmDealStageHistoryEntry,
-  CrmDealsListResult,
-  CrmIntakeResult,
-  CrmLeadContext,
-  CrmProductCatalogItem,
-  CrmSubStatusCategory,
-  CrmWorkspaceProfile,
+  CrmCsvCommitResult, CrmCsvPreviewResult, CrmCustomer, CrmCustomerDetail,
+  CrmCustomerLeadLinkRecord, CrmDeal, CrmDealRottingStatus, CrmDealStageHistoryEntry,
+  CrmDealsListResult, CrmIntakeResult, CrmLeadContext, CrmProductCatalogItem,
+  CrmSubStatusCategory, CrmWorkspaceProfile,
 } from '../../domain/crm/crm.types';
-import {
-  findPipelineStage,
-  resolvePipeline,
-} from '../../domain/crm/education-profile';
+import { findPipelineStage, resolvePipeline } from '../../domain/crm/education-profile';
 import { createDefaultWorkspaceProfile } from '../../domain/crm/starter-kits';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext } from '../../ports/auth';
@@ -29,26 +16,17 @@ import type { LeadAccessPolicy } from '../../ports/rbac';
 import { canViewPilotLead } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import { resolveRuntimeClassification } from '../runtime/runtime-policy';
-import { commitCsvImportBatch, previewCsvImportBatch } from './native-crm-csv';
+import { previewCsvImportBatch } from './native-crm-csv';
+import { runNativeCrmCsvCommit } from './native-crm-csv-runner';
 import {
-  validateCreateCustomerBody,
-  validateCreateDealBody,
-  validateLinkLeadBody,
-  validateMoveDealStageBody,
-  validateUnlinkLeadBody,
+  validateCreateCustomerBody, validateCreateDealBody, validateLinkLeadBody,
+  validateMoveDealStageBody, validateUnlinkLeadBody,
 } from './native-crm-entities.validation';
 import {
-  type IdentityCandidatePersistenceDiagnostic,
-  type InternalIntakeInput,
-  executeLeadIntakeFlow,
-  executeSaveWorkspaceProfile,
-  validateMoveDealMandatoryContext,
+  type IdentityCandidatePersistenceDiagnostic, type InternalIntakeInput,
+  executeLeadIntakeFlow, executeSaveWorkspaceProfile, validateMoveDealMandatoryContext,
 } from './native-crm-profile-and-intake';
-import {
-  assertUuid,
-  validateCatalogBody,
-  validateIntakeBody,
-} from './native-crm.validation';
+import { assertUuid, validateCatalogBody, validateIntakeBody } from './native-crm.validation';
 
 export type RuntimeDataClassifier = () => { readonly dataClassification: 'real' | 'synthetic' };
 export type CrmDealWithRotting = CrmDeal & { readonly rotting: CrmDealRottingStatus };
@@ -191,45 +169,7 @@ export class NativeCrmService {
 
   async commitCsvImport(ctx: AuthContext | null, body: unknown): Promise<CrmCsvCommitResult> {
     const authed = this.requireRoles(ctx, ['admin', 'manager']);
-    const batchStore =
-      this.store.findCommittedCsvBatch && this.store.saveCommittedCsvBatch
-        ? {
-            findCommittedBatch: async (ws: string, key: string) =>
-              (await this.store.findCommittedCsvBatch!(ws, key)) as CrmCsvCommitResult | null,
-            saveCommittedBatch: async (rec: {
-              readonly workspaceId: string;
-              readonly idempotencyKey: string;
-              readonly fileSha256: string;
-              readonly intakeKind: string;
-              readonly sourceChannel: string;
-              readonly actorUserId: string;
-              readonly result: CrmCsvCommitResult;
-            }) =>
-              this.store.saveCommittedCsvBatch!({
-                ...rec,
-                result: rec.result as unknown as Record<string, unknown>,
-              }),
-          }
-        : null;
-    return commitCsvImportBatch(this.store, authed.workspaceId, body, (row) => this.executeLeadIntake(authed, row), {
-      actorUserId: authed.userId,
-      batchStore,
-      ingestContactOnly: async (row) => {
-        const contactPoints = [
-          ...(row.phoneNormalized && row.phoneMasked ? [{ kind: 'phone' as const, normalizedValue: row.phoneNormalized, maskedValue: row.phoneMasked, isPrimary: true }] : []),
-          ...(row.emailNormalized && row.emailMasked ? [{ kind: 'email' as const, normalizedValue: row.emailNormalized, maskedValue: row.emailMasked, isPrimary: true }] : []),
-        ];
-        const created = await this.store.createCustomer({
-          workspaceId: authed.workspaceId,
-          actorId: authed.userId,
-          displayName: row.displayName,
-          notes: row.utterance || null,
-          customFields: { sourceChannel: row.sourceChannel, intakeKind: 'contact_only', ...row.customFieldValues },
-          contactPoints,
-        });
-        return { customerId: created.customer.id };
-      },
-    });
+    return runNativeCrmCsvCommit(this.store, authed, body, (row) => this.executeLeadIntake(authed, row));
   }
 
   private async canAccessLeadId(

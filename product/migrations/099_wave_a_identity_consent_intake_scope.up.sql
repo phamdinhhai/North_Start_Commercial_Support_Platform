@@ -516,15 +516,21 @@ CREATE INDEX IF NOT EXISTS idx_crm_consent_ws_cust
 
 -- ---------------------------------------------------------------------------
 -- 6. Active media_asset_record uniqueness guard (BG-30)
+--    Deterministic preference: preserve cached binaries and newest updated_at over physical ctid.
 -- ---------------------------------------------------------------------------
-DELETE FROM media_asset_record a
- USING media_asset_record b
- WHERE a.ctid > b.ctid
-   AND a.revoked_at IS NULL
-   AND b.revoked_at IS NULL
-   AND a.workspace_id = b.workspace_id
-   AND a.provider = b.provider
-   AND a.source_object_ref = b.source_object_ref;
+WITH ranked_media AS (
+  SELECT ctid,
+         ROW_NUMBER() OVER (
+           PARTITION BY workspace_id, provider, source_object_ref
+           ORDER BY (cached_content_b64 IS NOT NULL) DESC, updated_at DESC, asset_id DESC
+         ) AS rn
+    FROM media_asset_record
+   WHERE revoked_at IS NULL
+)
+DELETE FROM media_asset_record m
+ USING ranked_media r
+ WHERE m.ctid = r.ctid
+   AND r.rn > 1;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_media_asset_ws_provider_ref_active
   ON media_asset_record (workspace_id, provider, source_object_ref)

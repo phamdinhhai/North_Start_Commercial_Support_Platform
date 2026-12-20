@@ -207,7 +207,15 @@ export class CustomerConsentAndScopeService {
     const [leads, work, convs, resAssign, won] = await Promise.all([
       this.db.query<{ c: string }>(`SELECT count(*)::text AS c FROM lead WHERE workspace_id=$1 AND owner_user_id=$2 AND status NOT IN ('Won','Lost')`, [workspaceId, targetUserId]),
       this.db.query<{ c: string }>(`SELECT count(*)::text AS c FROM pilot_work_item WHERE workspace_id=$1 AND actor=$2 AND status IN ('proposed','accepted','open','awaiting-external')`, [workspaceId, targetUserId]),
-      this.db.query<{ c: string }>(`SELECT count(*)::text AS c FROM conversation_assignment WHERE workspace_id=$1 AND assignee_user_id=$2 AND status='active'`, [workspaceId, targetUserId]),
+      this.db.query<{ c: string }>(
+        `SELECT count(*)::text AS c FROM (
+           SELECT DISTINCT ON (native_system, page_id, conversation_id) assignee_user_id, status
+             FROM conversation_assignment
+            WHERE workspace_id = $1
+            ORDER BY native_system, page_id, conversation_id, recorded_at DESC, id DESC
+         ) latest WHERE latest.assignee_user_id = $2 AND latest.status = 'active'`,
+        [workspaceId, targetUserId],
+      ),
       this.db.query<{ c: string }>(`SELECT count(*)::text AS c FROM workspace_resource_assignment WHERE workspace_id=$1 AND user_id=$2 AND active=TRUE`, [workspaceId, targetUserId]),
       this.db.query<{ c: string }>(`SELECT count(*)::text AS c FROM lead WHERE workspace_id=$1 AND owner_user_id=$2 AND status='Won'`, [workspaceId, targetUserId]),
     ]);

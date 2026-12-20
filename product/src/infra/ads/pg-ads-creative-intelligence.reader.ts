@@ -57,8 +57,27 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
           ORDER BY period_start DESC LIMIT 300`,
         [actor.workspaceId],
       ),
-      this.db.query<{ status: string; cnt: string }>(
-        `SELECT l.status, count(*)::text AS cnt FROM lead l WHERE l.workspace_id = $1 AND ${effectiveLeadNotSupersededSql('l')} GROUP BY l.status`,
+      this.db.query<{ ad_or_creative_id: string; lead_id: string; status: string }>(
+        `SELECT DISTINCT
+                COALESCE(
+                  NULLIF(BTRIM(sr.observation->'referral'->>'adId'), ''),
+                  NULLIF(BTRIM(sr.observation->>'adId'), ''),
+                  NULLIF(BTRIM(sr.observation->>'creativeId'), '')
+                ) AS ad_or_creative_id,
+                l.id::text AS lead_id,
+                l.status
+           FROM source_receipt sr
+           JOIN lead l
+             ON l.workspace_id = sr.workspace_id
+            AND l.id = sr.lead_id
+          WHERE sr.workspace_id = $1
+            AND sr.lead_id IS NOT NULL
+            AND ${effectiveLeadNotSupersededSql('l')}
+            AND COALESCE(
+                  NULLIF(BTRIM(sr.observation->'referral'->>'adId'), ''),
+                  NULLIF(BTRIM(sr.observation->>'adId'), ''),
+                  NULLIF(BTRIM(sr.observation->>'creativeId'), '')
+                ) IS NOT NULL`,
         [actor.workspaceId],
       ),
     ]);
@@ -95,12 +114,17 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
       }
     }
 
-    let qualifiedLeadsCount = 0;
-    let wonLeadsCount = 0;
+    // GR-M03 (QA P1-2): Map leads strictly by linked ad_id / creative_id — NEVER stamp workspace-wide lead totals.
+    const leadsByRefKey = new Map<string, Map<string, string>>();
     for (const l of leadsRes.rows) {
-      const s = l.status.toLowerCase();
-      if (s === 'qualified' || s === 'engaged' || s === 'proposal' || s === 'won') qualifiedLeadsCount += Number(l.cnt);
-      if (s === 'won') wonLeadsCount += Number(l.cnt);
+      const refKey = String(l.ad_or_creative_id ?? '').trim();
+      if (!refKey) continue;
+      let bucket = leadsByRefKey.get(refKey);
+      if (!bucket) {
+        bucket = new Map<string, string>();
+        leadsByRefKey.set(refKey, bucket);
+      }
+      bucket.set(String(l.lead_id), String(l.status).toLowerCase());
     }
 
     const items: CreativeIntelligenceItem[] = creatives.map((r) => {
@@ -113,9 +137,20 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         return dims.creativeId === creativeId || linkedAdIds.includes(String(o.native_resource_id));
       });
       const metrics = (matchedObs?.metrics ?? f) as Record<string, unknown>;
-      const scopedReferralsCount =
-        (referralsByAdOrCreative.get(creativeId) ?? 0) +
-        linkedAdIds.reduce((sum, adId) => sum + (referralsByAdOrCreative.get(adId) ?? 0), 0);
+      const scopedKeys = [creativeId, ...linkedAdIds];
+      const scopedReferralsCount = scopedKeys.reduce((sum, key) => sum + (referralsByAdOrCreative.get(key) ?? 0), 0);
+      const scopedLeadStatuses = new Map<string, string>();
+      for (const key of scopedKeys) {
+        const bucket = leadsByRefKey.get(key);
+        if (!bucket) continue;
+        for (const [leadId, status] of bucket.entries()) scopedLeadStatuses.set(leadId, status);
+      }
+      let scopedQualifiedLeadsCount = 0;
+      let scopedWonLeadsCount = 0;
+      for (const s of scopedLeadStatuses.values()) {
+        if (s === 'qualified' || s === 'engaged' || s === 'proposal' || s === 'won') scopedQualifiedLeadsCount += 1;
+        if (s === 'won') scopedWonLeadsCount += 1;
+      }
       return Object.freeze({
         creativeId,
         provider: String(r.provider),
@@ -133,8 +168,8 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         videoP100: numOrNull(metrics.video_p100_watched_actions ?? metrics.videoP100),
         thruplay: numOrNull(metrics.video_thruplay_watched_actions ?? metrics.thruplay),
         referralsCount: scopedReferralsCount,
-        qualifiedLeadsCount: scopedReferralsCount > 0 ? qualifiedLeadsCount : 0,
-        wonLeadsCount: scopedReferralsCount > 0 ? wonLeadsCount : 0,
+        qualifiedLeadsCount: scopedQualifiedLeadsCount,
+        wonLeadsCount: scopedWonLeadsCount,
       });
     });
 
