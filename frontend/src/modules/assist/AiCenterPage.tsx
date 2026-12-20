@@ -234,7 +234,7 @@ export function AiCenterPage() {
       {/* Mobile conversation-first compact bar (< lg): secondary policy/admin banners collapsed behind toggle */}
       <div className="space-y-2 lg:hidden" data-testid="ai-center-mobile-header">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="truncate text-base font-bold tracking-tight text-foreground">AI Workspace</h1>
+          <h2 className="truncate text-base font-bold tracking-tight text-foreground">AI Workspace</h2>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
               type="button"

@@ -25,6 +25,7 @@ const requiredSuites = [
   'src/infra/source-continuity/source-continuity.integration.spec.ts',
   'src/infra/source-integration/source-performance.integration.spec.ts',
   'src/infra/source-integration/source-intake.integration.spec.ts',
+  'src/infra/source-integration/conversation-head-readmodel.integration.spec.ts',
   'src/infra/source-integration/pancake-conversation-projection.integration.spec.ts',
   'src/infra/postgres/pg-manager-exceptions.integration.spec.ts',
   'src/infra/postgres/pilot-resilience.integration.spec.ts',

@@ -241,8 +241,8 @@ test('WS-2: >50-resource onboarding batching (60 eligible of 75) & canonical inv
 
   // 2. Authoritative native pageName fallback in resolveConnectionDisplayName
   assert.equal(
-    resolveConnectionDisplayName({ provider: 'pancake', pageId: 'ttm_-000QI_XpG1_EacQm4Z69rgQ6dRt4Q2_-xkH', pageName: 'Học tiếng Nhật cùng cô Yoko' }),
-    'Học tiếng Nhật cùng cô Yoko',
+    resolveConnectionDisplayName({ provider: 'pancake', pageId: 'ttm_synth_demo_page_0000000001', pageName: 'Demo Page Alpha' }),
+    'Demo Page Alpha',
   );
 
   // 3. Canonical portfolio inventory projection preserves 10-stage counts & deduplicates multi-route resources
@@ -265,7 +265,7 @@ test('WS-2: >50-resource onboarding batching (60 eligible of 75) & canonical inv
             canonicalResourceKey: 'pancake:ttm_1',
             providerFamily: 'pancake',
             resourceId: 'ttm_1',
-            displayName: 'Học tiếng Nhật cùng cô Yoko',
+            displayName: 'Demo Page Alpha',
             nameResolved: true,
             nativeChannel: 'TikTok Business Messaging',
             avatarUrl: null,
@@ -288,6 +288,6 @@ test('WS-2: >50-resource onboarding batching (60 eligible of 75) & canonical inv
   assert.equal(groups[0].ineligible, 25);
   assert.equal(groups[0].unselected, 1);
   assert.equal(groups[0].connected, 3);
-  assert.equal(groups[0].resources[0].name, 'Học tiếng Nhật cùng cô Yoko');
+  assert.equal(groups[0].resources[0].name, 'Demo Page Alpha');
   assert.deepEqual(groups[0].resources[0].routeBadges, ['REST', 'MCP', 'Webhook']);
 });

@@ -40,7 +40,7 @@ describePg('Migration 098 conversation_head_projection read-model & C360 batch e
       provider: 'pancake',
       route: 'pancake-page-api',
       pageId,
-      pageName: 'Hoc tieng Nhat Yoko Test',
+      pageName: 'Demo Page Alpha Test',
       pagePlatform: 'tiktok_business_messaging',
     });
 
@@ -123,7 +123,7 @@ describePg('Migration 098 conversation_head_projection read-model & C360 batch e
 
     const adminCustomers = await listCustomersQuery(db, ws, { limit: 20 });
     const enrichedAdmin = adminCustomers.find((c) => c.id === custId);
-    expect(enrichedAdmin?.pageName).toBe('Hoc tieng Nhat Yoko Test');
+    expect(enrichedAdmin?.pageName).toBe('Demo Page Alpha Test');
     expect(enrichedAdmin?.pagePlatform).toBe('tiktok_business_messaging');
     expect(enrichedAdmin?.conversationCount).toBe(1);
     expect(enrichedAdmin?.lastInteractionAt).toBeTruthy();
@@ -142,7 +142,7 @@ describePg('Migration 098 conversation_head_projection read-model & C360 batch e
     const pancakeGroup = inventory.providers.find((p) => p.providerFamily === 'pancake');
     expect(pancakeGroup).toBeDefined();
     expect(pancakeGroup?.counts.connected).toBe(1);
-    expect(pancakeGroup?.resources[0]?.displayName).toBe('Hoc tieng Nhat Yoko Test');
+    expect(pancakeGroup?.resources[0]?.displayName).toBe('Demo Page Alpha Test');
     expect(pancakeGroup?.resources[0]?.typedCounts.conversations).toBe(1);
   });
 });
