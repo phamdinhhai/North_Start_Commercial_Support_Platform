@@ -1,3 +1,5 @@
+> **HISTORICAL SNAPSHOT:** Superseded by authoritative checkpoint [docs/program/CURRENT_CHECKPOINT.md](../../program/CURRENT_CHECKPOINT.md) and [POST-IMPECCABLE-RECONCILIATION-CLOSURE.md](./POST-IMPECCABLE-RECONCILIATION-CLOSURE.md) at dce7b00028406d0abf1e3e7baf7f853d6471bf91.
+
 # North Start — Impeccable Production UI/UX Remediation & Walkthrough Closure Audit
 
 - **Executable Runtime SHA (UI/UX & App):** `cdbe6f54cea3f32b3d49ebe231f79ab8ce0110ef`

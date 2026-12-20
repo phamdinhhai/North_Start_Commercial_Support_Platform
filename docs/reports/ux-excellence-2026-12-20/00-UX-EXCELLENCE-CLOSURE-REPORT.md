@@ -1,3 +1,5 @@
+> **HISTORICAL SNAPSHOT:** Superseded by authoritative checkpoint [docs/program/CURRENT_CHECKPOINT.md](../../program/CURRENT_CHECKPOINT.md) and [POST-IMPECCABLE-RECONCILIATION-CLOSURE.md](./POST-IMPECCABLE-RECONCILIATION-CLOSURE.md) at dce7b00028406d0abf1e3e7baf7f853d6471bf91.
+
 # North Start — P0 Product Design & UX Excellence Closure Report (`2026-12-20`)
 
 > **Executable Candidate SHA:** `5c425baccc4227972baf4ac608cfc7343fab6ce0` (`candidate/unified-runtime-closure`)  

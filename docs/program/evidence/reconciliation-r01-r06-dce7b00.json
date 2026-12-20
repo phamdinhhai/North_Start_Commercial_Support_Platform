@@ -1,0 +1,493 @@
+{
+  "executedAt": "2026-12-20T06:44:10.800Z",
+  "targetUrl": "http://127.0.0.1:3500/v1/app/",
+  "runtimeSha": "dce7b0002840",
+  "reconciliationPackets": {
+    "R-01": {
+      "status": "PASS",
+      "scope": {
+        "workspaceId": "owner-uat-unified",
+        "role": "admin",
+        "origin": "live+synthetic_separated"
+      },
+      "db": {
+        "activeConnections": 19,
+        "totalReceipts": 37099,
+        "totalAdsObservations": 8389
+      },
+      "api": {
+        "connectionsCount": 19,
+        "pancake": {
+          "discovered": 29,
+          "eligible": 3,
+          "ineligible": 26,
+          "unselected": 0,
+          "connected": 3,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 0,
+          "partial": 3,
+          "reconciled": 0,
+          "qualified": 0
+        },
+        "meta": {
+          "discovered": 8,
+          "eligible": 8,
+          "ineligible": 0,
+          "unselected": 1,
+          "connected": 7,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 7,
+          "partial": 0,
+          "reconciled": 0,
+          "qualified": 0
+        },
+        "tiktok": {
+          "discovered": 8,
+          "eligible": 8,
+          "ineligible": 0,
+          "unselected": 0,
+          "connected": 8,
+          "paused": 0,
+          "revoked": 0,
+          "synced": 8,
+          "partial": 0,
+          "reconciled": 0,
+          "qualified": 0
+        }
+      },
+      "ui": {
+        "desktop1920": {
+          "pancakeCard": "3/29",
+          "metaCard": "7/8"
+        },
+        "desktop1280": {
+          "pancakeCard": "3/29",
+          "metaCard": "7/8"
+        },
+        "unavailableShowsFakeDenom": false,
+        "syncWorkbenchItems": 19,
+        "singleActiveDetailPanel": true
+      }
+    },
+    "R-02": {
+      "status": "PASS",
+      "scope": {
+        "workspaceId": "owner-uat-unified",
+        "role": "admin"
+      },
+      "db": {
+        "conversationHeads": 1975,
+        "crmCustomers": 1884,
+        "attentionObligations": 1938
+      },
+      "api": {
+        "attentionPageCount": 25,
+        "enrichedWithHumanNamesOrPage": 25
+      },
+      "ui": {
+        "inboxSlaHumanLabels": true,
+        "opsSlaHumanLabels": true
+      }
+    },
+    "R-03": {
+      "status": "PASS",
+      "scope": {
+        "workspaceId": "owner-uat-unified",
+        "window": "30d",
+        "explanation": "Direct customer orders corroborate revenue without requiring a Deal record; Overview 30d Lead count excludes synthetic/older leads outside window."
+      },
+      "db": {
+        "totalLeadsAllTime": 2,
+        "totalDealsAllTime": 0,
+        "totalOrdersAllTime": 1
+      },
+      "api": {
+        "overviewLeads30d": 0,
+        "revenueCurrencyTotals30d": [
+          {
+            "currency": "VND",
+            "grossOrdersMinor": 12500000,
+            "claimedPaymentsMinor": 0,
+            "verifiedRevenueMinor": 12500000,
+            "refundedMinor": 0,
+            "corroboratedOrdersCount": 1,
+            "uncorroboratedOrdersCount": 0
+          }
+        ],
+        "revenueFunnel30d": {
+          "totalLeads": 2,
+          "unassignedLeads": 0,
+          "leadsWithDeal": 0,
+          "dealsWon": 0,
+          "ordersCreated": 1,
+          "ordersCorroborated": 1,
+          "conversionLeadToOrderPct": 0,
+          "conversionOrderToVerifiedPct": 100
+        }
+      },
+      "ui": {
+        "directOrderExplained": true,
+        "zeroGreenUnknown": true
+      }
+    },
+    "R-04": {
+      "status": "PASS",
+      "scope": {
+        "workspaceId": "owner-uat-unified",
+        "role": "admin",
+        "hostedModelGate": "O-AI HOLD (DETERMINISTIC_RULES)"
+      },
+      "db": {
+        "pendingProposals": 6
+      },
+      "api": {
+        "pendingProposals": 6,
+        "customerSearchStatuses": [
+          200
+        ]
+      },
+      "ui": {
+        "proposalTabCount": 6,
+        "approveButtons": 6,
+        "automationClean": true,
+        "memoryPanelVisible": true,
+        "pickerSelectionEnablesAg04": true
+      }
+    },
+    "R-05": {
+      "status": "PASS",
+      "scope": {
+        "workspaceId": "owner-uat-unified",
+        "origin": "live",
+        "entityLevel": "campaign"
+      },
+      "db": {
+        "totalAdsObservationsAllOrigins": 8389
+      },
+      "api": {
+        "liveCampaignEntities": 417,
+        "liveDailyObservations": 2202
+      },
+      "ui": {
+        "scopeLabel": "417 thực thể · 2.202 bản ghi ngày",
+        "rawPathsHidden": true
+      }
+    },
+    "R-06": {
+      "status": "PASS",
+      "bounds": {
+        "ns13": {
+          "ok": true,
+          "overlapX": -12,
+          "overlapY": 36
+        },
+        "ns56": {
+          "ok": true,
+          "docOverflow": 0,
+          "cardBottom": 830,
+          "mainBottom": 1080
+        }
+      },
+      "gates": {
+        "pausedSchedules": 3,
+        "activeSchedules": 0,
+        "mediaLazyFetch": false
+      },
+      "viewportsPassed": "22/22"
+    }
+  },
+  "assertions": [
+    {
+      "id": "RUNTIME_EXACT_SHA",
+      "ok": true,
+      "detail": "runtimeSha=dce7b0002840"
+    },
+    {
+      "id": "R01_CANONICAL_INVENTORY_DENOMINATORS_1920",
+      "ok": true,
+      "detail": "pancake=\"Pancake Chat 3/29 Page · Đồng bộ một phần\", meta=\"Meta Ads 7/8 tài khoản · Cần đối soát\""
+    },
+    {
+      "id": "R01_CANONICAL_INVENTORY_1280_NO_FAKE_FALLBACK",
+      "ok": true,
+      "detail": "pancake1280=\"Pancake Chat 3/29 Page · Đồng bộ một phần\", meta1280=\"Meta Ads 7/8 tài khoản · Cần đối soát\""
+    },
+    {
+      "id": "R01_UNAVAILABLE_INVENTORY_HONEST_STATE",
+      "ok": true,
+      "detail": "state=unavailable, pancake=\"Pancake Chat 3 Page đã kết nối · Chưa tải danh mục nguồn\""
+    },
+    {
+      "id": "NS50_R01_SYNC_HISTORY_PARITY_AND_WORKBENCH",
+      "ok": true,
+      "detail": "tab=\"Lịch sử đồng bộ 19\", listItems=19, dbActiveConns=19, mountedDetailPanels=1, noDupPartial=true"
+    },
+    {
+      "id": "R02_INBOX_ENRICHED_SLA_QUEUE",
+      "ok": true,
+      "detail": "apiEnrichedCount=25/25, hasTechnicalDetailsDisclosure=true"
+    },
+    {
+      "id": "R02_OPS_ENRICHED_SLA_QUEUE",
+      "ok": true,
+      "detail": "opsSlaEnriched=true"
+    },
+    {
+      "id": "R03_COMMERCIAL_SCOPE_AND_DIRECT_ORDER_PARITY",
+      "ok": true,
+      "detail": "dbLeads=2, dbDeals=0, dbOrders=1, revOrders30d=1, overviewLeads30d=0"
+    },
+    {
+      "id": "NS25_AUTOMATION_DISTILLED",
+      "ok": true,
+      "detail": "noRawCodes=true, starterChipContainers=1"
+    },
+    {
+      "id": "R04_AI_WORKSPACE_MEMORY_INSPECTOR",
+      "ok": true,
+      "detail": "memoryPanelVisible=true"
+    },
+    {
+      "id": "NS37_R04_PROPOSAL_DB_API_UI_PARITY",
+      "ok": true,
+      "detail": "db=6, api=6, tab=6, approveBtns=6"
+    },
+    {
+      "id": "NS38_AI_WORKFORCE_CUSTOMER_PICKER",
+      "ok": true,
+      "detail": "uniqueTestIdCount=1, searchStatuses=[200], dropdownOptions=20, ag04EnabledAfterSelect=true"
+    },
+    {
+      "id": "R05_ADS_ENTITY_AND_SEMANTIC_PARITY",
+      "ok": true,
+      "detail": "apiTotalEntities=417, apiTotalObs=2202, uiScope=\"417 thực thể · 2.202 bản ghi ngày\", noRawPaths=true"
+    },
+    {
+      "id": "R06_NS13_DOM_ZERO_OVERLAP",
+      "ok": true,
+      "detail": "{\"ok\":true,\"overlapX\":-12,\"overlapY\":36}"
+    },
+    {
+      "id": "R06_NS56_SETTINGS_SINGLE_SCROLL_AND_DEEP_LINK",
+      "ok": true,
+      "detail": "{\"ok\":true,\"docOverflow\":0,\"cardBottom\":830,\"mainBottom\":1080}"
+    },
+    {
+      "id": "R06_OWNER_GATES_OSYNC_HOLD",
+      "ok": true,
+      "detail": "pausedSchedules=3, activeSchedules=0"
+    },
+    {
+      "id": "R06_MULTI_VIEWPORT_ZERO_OVERFLOW",
+      "ok": true,
+      "detail": "22/22 viewports 0px root overflow"
+    },
+    {
+      "id": "ZERO_PAGE_AND_CONSOLE_ERRORS",
+      "ok": true,
+      "detail": "pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "viewports": [
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/operations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1440",
+      "width": 1440,
+      "height": 900,
+      "route": "/ads",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/operations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/ads",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "desktop-1280",
+      "width": 1280,
+      "height": 720,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "zoom-200-960",
+      "width": 960,
+      "height": 540,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/operations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/ai-center",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/integrations",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/inbox",
+      "ok": true,
+      "rootOverflow": 0
+    },
+    {
+      "viewport": "mobile-320",
+      "width": 320,
+      "height": 568,
+      "route": "/settings",
+      "ok": true,
+      "rootOverflow": 0
+    }
+  ],
+  "screenshots": [
+    "after-r01-integrations-portfolio-1920.png",
+    "after-r01-integrations-portfolio-1280.png",
+    "after-r01-inventory-unavailable-state.png",
+    "after-r01-sync-history-workbench.png",
+    "after-r02-inbox-enriched-sla.png",
+    "after-r02-ops-enriched-sla.png",
+    "after-r03-revenue-reconciliation.png",
+    "after-r04-automation-distilled.png",
+    "after-r04-ai-workspace-memory.png",
+    "after-r04-ai-workforce-customer-picker-selected.png",
+    "after-r05-ads-explorer.png"
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "summary": {
+    "totalAssertions": 18,
+    "passedAssertions": 18,
+    "failedAssertions": 0,
+    "viewportChecks": 22,
+    "viewportPassed": 22
+  }
+}
