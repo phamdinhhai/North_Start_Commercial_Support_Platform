@@ -199,6 +199,11 @@ export interface AttentionObligationSummaryItem {
   };
   readonly completeness?: string;
   readonly verification?: string;
+  readonly customerDisplayName?: string | null;
+  readonly pageName?: string | null;
+  readonly nativeChannel?: string | null;
+  readonly assigneeName?: string | null;
+  readonly waitingMinutes?: number | null;
 }
 
 export type BoundedAutomationRuleKey =

@@ -434,9 +434,12 @@ test('ConnectionJobsPanel renders authoritative durable job states, real counts,
   // Must NEVER fabricate progress percentages or progress bars
   assert.doesNotMatch(panel, /\b\d+%|progressPercent|progressBar/i);
 
-  // IntegrationsPage wires ConnectionJobsPanel
-  assert.match(integrationsPage, /import\s+\{\s*ConnectionJobsPanel/);
-  assert.match(integrationsPage, /<ConnectionJobsPanel/);
+  // IntegrationsPage wires SyncHistoryWorkbench -> ConnectionJobsPanel
+  const syncWorkbench = readFileSync(resolve(root, 'src/modules/integrations/SyncHistoryWorkbench.tsx'), 'utf8');
+  assert.match(integrationsPage, /import\s+\{\s*SyncHistoryWorkbench/);
+  assert.match(integrationsPage, /<SyncHistoryWorkbench/);
+  assert.match(syncWorkbench, /import\s+\{\s*ConnectionJobsPanel/);
+  assert.match(syncWorkbench, /<ConnectionJobsPanel/);
 });
 
 test('ConnectionJobsPanel exposes recurring schedule controls and guards local-companion connectors (§8.4)', () => {

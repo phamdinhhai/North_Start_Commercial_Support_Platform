@@ -13,27 +13,31 @@ interface WorkflowTemplatesCardProps {
 const PILOT_AUTOMATION_TEMPLATES = [
   {
     id: 'AUT-T01',
+    category: 'Phân phối & Tiếp nhận',
     title: 'Tiếp nhận & phân công Lead chưa có Sales',
     ruleKeys: 'UNASSIGNED_LEAD_ALERT · UNACCEPTED_HANDOFF_REMINDER',
-    authority: 'Tạo WorkItem chuẩn (PilotWorkItem) + Audit append-only · Không đổi trạng thái Lead',
+    authority: 'Tạo công việc nội bộ có kiểm toán theo lịch sử nối tiếp · Không tự đổi trạng thái Lead',
     starterKits: 'General Sales · Education/Telesales',
   },
   {
     id: 'AUT-T02',
+    category: 'SLA & Nhắc hạn',
     title: 'Giám sát SLA phản hồi & công việc quá hạn',
     ruleKeys: 'ATTENTION_SLA_BREACH_ESCALATION (600s/900s) · OVERDUE_WORKITEM_ESCALATION',
-    authority: 'Cảnh báo nội bộ theo giờ làm việc workspace · Không tự gửi tin cho khách hàng',
+    authority: 'Cảnh báo nội bộ theo giờ làm việc không gian · Không tự gửi tin cho khách hàng',
     starterKits: 'General Sales · Education/Telesales',
   },
   {
     id: 'AUT-T03',
-    title: 'Rà soát lịch đồng bộ & vòng phản hồi AI Draft',
-    ruleKeys: 'SYNC_SCHEDULE_DEGRADED_ALERT · AI Draft Review (I-03)',
-    authority: 'Chỉ đề xuất rà soát cho Manager/Admin · Không tự động ghi ngoài hệ thống',
+    category: 'Đồng bộ & Kiểm soát AI',
+    title: 'Rà soát lịch đồng bộ & vòng phản hồi nháp AI',
+    ruleKeys: 'SYNC_SCHEDULE_DEGRADED_ALERT · AI Draft Review',
+    authority: 'Chỉ đề xuất rà soát cho Quản lý / Quản trị viên · Không tự động ghi ngoài hệ thống',
     starterKits: 'General Sales · Education/Telesales',
   },
 ] as const;
 
+/** Governed internal work-item templates (backed by PilotWorkItem + append-only audit; never mutates Lead status). */
 export function WorkflowTemplatesCard({
   busy,
   killSwitchActive,
@@ -60,7 +64,7 @@ export function WorkflowTemplatesCard({
           onClick={onDryRun}
         >
           <TestTube2 className="mr-1.5 size-3.5" />
-          Xem tác động (Dry-run)
+          Xem tác động (Chạy thử)
         </Button>
       </CardHeader>
       <CardContent className="grid gap-3 pt-1 md:grid-cols-3">
@@ -68,17 +72,17 @@ export function WorkflowTemplatesCard({
           <div
             key={tpl.id}
             data-testid={`automation-template-${tpl.id.toLowerCase()}`}
-            title={tpl.ruleKeys}
+            title={`${tpl.id} · ${tpl.ruleKeys}`}
             className="rounded-lg border border-border/80 bg-muted/20 p-3 text-xs space-y-1.5"
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="font-mono text-[10px] font-medium text-muted-foreground">{tpl.id}</span>
+              <span className="text-[11px] font-medium text-muted-foreground">{tpl.category}</span>
               <Badge variant={killSwitchActive ? 'destructive' : 'outline'} className="text-[10px]">
                 {killSwitchActive ? 'Đang dừng' : 'Chỉ đề xuất nội bộ'}
               </Badge>
             </div>
             <p className="font-semibold text-foreground">{tpl.title}</p>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">{tpl.authority.replace(/\(PilotWorkItem\)\s*\+?\s*/g, '')}</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{tpl.authority}</p>
           </div>
         ))}
       </CardContent>

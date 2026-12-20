@@ -218,12 +218,14 @@ export function WorkforceQueueAndControlsPanel({
       {/* Direct AG-04 Customer Intelligence Trigger — RBAC-scoped customer picker (NS-38) */}
       <div className="flex flex-wrap items-start gap-2 rounded-lg border border-border/80 bg-muted/20 p-2.5">
         <span className="pt-1.5 font-medium text-[#17233B]">Chạy phân tích Khách hàng 360 (AG-04):</span>
-        <div className="min-w-[240px] flex-1 max-w-md" data-testid="workforce-ag04-customer-input">
+        <div className="min-w-[240px] flex-1 max-w-md" data-testid="workforce-ag04-customer-picker-wrap">
           <SearchableCustomerPicker
             id="workforce-ag04-customer-picker"
             value={customerIdInput}
-            onChange={setCustomerIdInput}
+            onChange={(cid) => setCustomerIdInput(cid)}
             placeholder="Tìm khách hàng theo tên, SĐT hoặc email…"
+            testId="workforce-customer-picker"
+            inputTestId="workforce-ag04-customer-input"
           />
         </div>
         <Button type="button" size="sm" variant="secondary" className="h-9 gap-1 text-xs" disabled={busy || !customerIdInput.trim()} onClick={() => void runAg04()} data-testid="workforce-run-ag04-btn">

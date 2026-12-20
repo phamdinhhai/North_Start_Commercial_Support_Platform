@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, ClipboardCheck, History, Info, Play, RefreshCw, ShieldAlert, ShieldCheck, Sliders, Sparkles } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -55,8 +55,22 @@ export function AiCenterPage() {
   const commercialStable = isCommercialStable(session);
   const userRole = (session.context?.role ?? 'viewer') as AgentAllowedRole;
   const canViewRuns = NorthStartPermissionProvider.canIntake(session);
+  const canManageModels = NorthStartPermissionProvider.canManage(session);
 
-  const [tab, setTab] = useState<AiCenterTab>('workspace');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const tab: AiCenterTab =
+    rawTab === 'proposals' ? 'proposals'
+    : rawTab === 'runs' ? 'runs'
+    : rawTab === 'catalog' ? 'catalog'
+    : rawTab === 'governance' && canManageModels ? 'governance'
+    : 'workspace';
+  function setTab(next: AiCenterTab) {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'workspace') params.delete('tab');
+    else params.set('tab', next);
+    setSearchParams(params, { replace: true });
+  }
   const [mobileInfoOpen, setMobileInfoOpen] = useState(false);
   const [agents, setAgents] = useState<AgentCatalogEntry[]>([]);
   const [generationMode, setGenerationMode] = useState<CopilotGenerationMode>('DETERMINISTIC_RULES');
@@ -286,7 +300,7 @@ export function AiCenterPage() {
           <TabsTrigger value="catalog" data-testid="ai-center-tab-catalog">
             <Bot className="mr-1.5 size-4" aria-hidden="true" /> Danh mục Agent
           </TabsTrigger>
-          {canViewRuns && (
+          {canManageModels && (
             <TabsTrigger value="governance" data-testid="ai-center-tab-governance">
               <Sliders className="mr-1.5 size-4" aria-hidden="true" /> Quản trị Model
             </TabsTrigger>

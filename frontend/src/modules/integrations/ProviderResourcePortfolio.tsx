@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, MessageSquareText, Plus, Settings, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, MessageSquareText, Plus, RefreshCw, Settings, TrendingUp } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { MetricStrip, type MetricStripItem } from '@/design-system/components';
 import { northStart } from '@/providers/north-start';
@@ -9,6 +9,7 @@ import {
   buildProviderPortfolioGroups,
   buildProviderPortfolioGroupsFromInventory,
   type PortfolioInventoryApiResponse,
+  type PortfolioInventoryState,
   type WebhookBindingLite,
 } from './provider-portfolio-model';
 
@@ -32,6 +33,9 @@ export function ProviderResourcePortfolio({
   readonly onInventoryLoaded?: (inventory: PortfolioInventoryApiResponse | null) => void;
 }) {
   const [inventory, setInventory] = useState<PortfolioInventoryApiResponse | null>(null);
+  const [inventoryState, setInventoryState] = useState<PortfolioInventoryState>('loading');
+  const [retrySeq, setRetrySeq] = useState(0);
+  const hasSnapshotRef = useRef(false);
   const [accounts, setAccounts] = useState<readonly ParentAccountSummary[]>([]);
   const [webhooks, setWebhooks] = useState<readonly WebhookBindingLite[]>([]);
   const [expandedProvider, setExpandedProvider] = useState<'pancake' | 'meta' | 'tiktok'>('pancake');
@@ -40,13 +44,18 @@ export function ProviderResourcePortfolio({
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
+    setInventoryState(hasSnapshotRef.current ? 'stale' : 'loading');
+    let invFailed = false;
     Promise.all([
       northStart
         .request<PortfolioInventoryApiResponse>('/v1/integrations/portfolio-inventory', {
           signal: controller.signal,
           redirectOnForbidden: false,
         })
-        .catch(() => null),
+        .catch(() => {
+          invFailed = true;
+          return null;
+        }),
       northStart
         .request<{ items?: readonly ParentAccountSummary[]; accounts?: readonly ParentAccountSummary[] }>(
           '/v1/integrations/accounts',
@@ -62,8 +71,19 @@ export function ProviderResourcePortfolio({
     ]).then(([invRes, accRes, whRes]) => {
       if (!alive) return;
       const validInv = invRes && Array.isArray(invRes.providers) && invRes.providers.length > 0 ? invRes : null;
-      setInventory(validInv);
-      onInventoryLoaded?.(validInv);
+      if (validInv) {
+        hasSnapshotRef.current = true;
+        setInventory(validInv);
+        setInventoryState(validInv.partial ? 'partial' : 'authoritative');
+        onInventoryLoaded?.(validInv);
+      } else if (invFailed) {
+        setInventoryState(hasSnapshotRef.current ? 'stale' : 'unavailable');
+        if (!hasSnapshotRef.current) onInventoryLoaded?.(null);
+      } else {
+        setInventory(null);
+        setInventoryState('unavailable');
+        onInventoryLoaded?.(null);
+      }
       setAccounts(accRes.items ?? accRes.accounts ?? []);
       setWebhooks(whRes.items ?? []);
     });
@@ -71,14 +91,22 @@ export function ProviderResourcePortfolio({
       alive = false;
       controller.abort();
     };
-  }, [revision]);
+  }, [revision, retrySeq]);
 
   const groups = useMemo(
     () =>
       inventory
-        ? buildProviderPortfolioGroupsFromInventory(inventory)
-        : buildProviderPortfolioGroups(connections, accounts, webhooks),
-    [inventory, connections, accounts, webhooks],
+        ? buildProviderPortfolioGroupsFromInventory(
+            inventory,
+            inventoryState === 'stale' ? 'stale' : inventoryState === 'partial' ? 'partial' : 'authoritative',
+          )
+        : buildProviderPortfolioGroups(
+            connections,
+            accounts,
+            webhooks,
+            inventoryState === 'loading' ? 'loading' : 'unavailable',
+          ),
+    [inventory, inventoryState, connections, accounts, webhooks],
   );
 
   if (groups.length === 0) return null;
@@ -120,8 +148,35 @@ export function ProviderResourcePortfolio({
   const activeGroup = groups.find((g) => g.key === expandedProvider) ?? groups[0];
 
   return (
-    <div className="space-y-4" data-testid="provider-resource-portfolio">
+    <div className="space-y-4" data-testid="provider-resource-portfolio" data-inventory-state={inventoryState}>
       <MetricStrip items={summaryItems} />
+
+      {inventoryState !== 'authoritative' && (
+        <div
+          data-testid="portfolio-inventory-state-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950"
+        >
+          <span>
+            {inventoryState === 'loading'
+              ? 'Đang tải danh mục khám phá nguồn chính thức từ máy chủ…'
+              : inventoryState === 'stale'
+                ? 'Đang hiển thị bản chụp danh mục nguồn trước đó trong khi cập nhật lại.'
+                : inventoryState === 'partial'
+                  ? 'Danh mục nguồn hiện chỉ có dữ liệu một phần; một số tài khoản chưa phản hồi đầy đủ.'
+                  : 'Không thể tải danh mục khám phá nguồn chính thức. Số liệu tài nguyên chưa kết nối đang ở trạng thái chưa xác định.'}
+          </span>
+          {inventoryState !== 'loading' && (
+            <button
+              type="button"
+              onClick={() => setRetrySeq((n) => n + 1)}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950 hover:bg-amber-50"
+            >
+              <RefreshCw className="size-3" aria-hidden="true" />
+              Tải lại danh mục
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-3" role="tablist" aria-label="Chọn nền tảng kết nối">
         {groups.map((group) => {
@@ -149,7 +204,9 @@ export function ProviderResourcePortfolio({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[#111827]">{group.title}</p>
                   <p className="truncate text-xs text-[#6B7280]">
-                    {group.connected}/{group.discovered} {group.unitLabel} · {group.stageLabel}
+                    {group.discovered !== null
+                      ? `${group.connected}/${group.discovered} ${group.unitLabel} · ${group.stageLabel}`
+                      : `${group.connected} ${group.unitLabel} đã kết nối · ${group.stageLabel}`}
                   </p>
                 </div>
               </div>
@@ -171,9 +228,17 @@ export function ProviderResourcePortfolio({
             <div>
               <h3 className="text-[18px] font-semibold tracking-tight text-[#111827]">{activeGroup.title}</h3>
               <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                {activeGroup.discovered} {activeGroup.unitLabel} được khám phá
-                {activeGroup.unselected > 0 ? ` · ${activeGroup.unselected} khả dụng chưa chọn` : ''}
-                {activeGroup.revoked > 0 ? ` · ${activeGroup.revoked} đã thu hồi` : ''}
+                {activeGroup.discovered !== null ? (
+                  <>
+                    {activeGroup.discovered} {activeGroup.unitLabel} được khám phá
+                    {(activeGroup.unselected ?? 0) > 0 ? ` · ${activeGroup.unselected} khả dụng chưa chọn` : ''}
+                    {activeGroup.revoked > 0 ? ` · ${activeGroup.revoked} đã thu hồi` : ''}
+                  </>
+                ) : activeGroup.inventoryState === 'loading' ? (
+                  'Đang tải tổng số tài nguyên khám phá…'
+                ) : (
+                  'Tổng số tài nguyên khám phá chưa khả dụng'
+                )}
               </p>
             </div>
             {onAddRoute && (
@@ -200,10 +265,20 @@ export function ProviderResourcePortfolio({
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5">
               <p className="text-[13px] text-[#6B7280]">
-                {activeGroup.ineligible > 0 ? 'Chưa khả dụng' : 'Chưa chọn'}
+                {activeGroup.discovered === null
+                  ? 'Danh mục khám phá'
+                  : (activeGroup.ineligible ?? 0) > 0
+                    ? 'Chưa khả dụng'
+                    : 'Chưa chọn'}
               </p>
               <p className="mt-2 text-[24px] font-semibold leading-none tabular-nums text-[#111827]">
-                {activeGroup.ineligible > 0 ? activeGroup.ineligible : activeGroup.unselected}
+                {activeGroup.discovered === null
+                  ? activeGroup.inventoryState === 'loading'
+                    ? '…'
+                    : 'Chưa xác định'
+                  : (activeGroup.ineligible ?? 0) > 0
+                    ? activeGroup.ineligible
+                    : activeGroup.unselected}
               </p>
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3.5">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, ShieldAlert } from 'lucide-react';
+import { ArrowUpRight, Sparkles, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/app/shared';
@@ -51,7 +52,10 @@ export function CustomerIntelligenceSection({ customerId }: { readonly customerI
             <Sparkles className="size-3.5 text-teal-700" aria-hidden="true" /> Customer Intelligence (AI)
           </span>
           <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
-            <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 · Model tắt (xác định)
+            <ShieldAlert className="mr-1 size-3" aria-hidden="true" />
+            {result?.generationMode === 'MODEL_ASSISTED'
+              ? 'Mô hình hỗ trợ · Chỉ đề xuất'
+              : 'Quy tắc tất định · Model ngoài tắt'}
           </Badge>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void analyzeCustomer()} data-testid="customer-intelligence-run-btn">
@@ -65,6 +69,12 @@ export function CustomerIntelligenceSection({ customerId }: { readonly customerI
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="secondary">Đơn hàng: {result.ordersCount}</Badge>
             <Badge variant="secondary">Báo giá: {result.quotesCount}</Badge>
+            {typeof result.openQuotesCount === 'number' && result.openQuotesCount > 0 && (
+              <Badge variant="outline">Báo giá mở: {result.openQuotesCount}</Badge>
+            )}
+            {typeof result.acceptedQuotesCount === 'number' && result.acceptedQuotesCount > 0 && (
+              <Badge variant="outline">Đã chấp thuận: {result.acceptedQuotesCount}</Badge>
+            )}
             <Badge variant="secondary">Lead liên kết: {result.linkedLeadsCount}</Badge>
             {result.repeatCustomer && <Badge variant="outline">Khách hàng quay lại</Badge>}
           </div>
@@ -74,11 +84,31 @@ export function CustomerIntelligenceSection({ customerId }: { readonly customerI
                 <li key={row.currency} className="flex flex-wrap justify-between gap-2 rounded border bg-background px-2 py-1">
                   <span>Tổng đơn ({row.currency}): <strong>{formatW1Money(row.grossOrdersMinor, row.currency)}</strong></span>
                   <span className="text-muted-foreground">
-                    Doanh thu xác minh: {row.corroboratedOrdersCount > 0 ? formatW1Money(row.verifiedRevenueMinor, row.currency) : 'UNKNOWN'}
+                    Doanh thu xác minh: {row.corroboratedOrdersCount > 0 ? formatW1Money(row.verifiedRevenueMinor, row.currency) : 'Chưa đối soát (UNKNOWN)'}
                   </span>
                 </li>
               ))}
             </ul>
+          )}
+          {Array.isArray(result.recommendations) && result.recommendations.length > 0 && (
+            <div className="space-y-1.5 pt-1" data-testid="customer-intelligence-recommendations">
+              <p className="font-semibold text-foreground">Đề xuất hành động ưu tiên ({result.recommendations.length})</p>
+              <ul className="space-y-1">
+                {result.recommendations.map((rec) => (
+                  <li key={rec.code} className="flex flex-wrap items-start justify-between gap-2 rounded border bg-background px-2.5 py-1.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-foreground">{rec.title}</p>
+                      <p className="text-[11px] text-muted-foreground">{rec.rationale}</p>
+                    </div>
+                    {rec.href && (
+                      <Link to={rec.href} className="inline-flex shrink-0 items-center gap-0.5 font-medium text-teal-800 hover:underline">
+                        Mở <ArrowUpRight className="size-3" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <p className="text-[11px] text-muted-foreground">{result.revenueVerificationDisclosure}</p>
         </div>

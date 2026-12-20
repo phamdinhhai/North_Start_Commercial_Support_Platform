@@ -77,6 +77,11 @@ export interface AttentionObligationView {
   readonly isSynthetic: boolean;
   readonly completeness: 'UNKNOWN';
   readonly verification: 'UNVERIFIED';
+  readonly customerDisplayName?: string | null;
+  readonly pageName?: string | null;
+  readonly nativeChannel?: string | null;
+  readonly assigneeName?: string | null;
+  readonly waitingMinutes?: number | null;
 }
 
 export interface AttentionObligationPageOptions {

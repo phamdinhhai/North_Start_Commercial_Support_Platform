@@ -315,19 +315,35 @@ export function AttentionSlaTab() {
               </EmptyState>
             )}
             {!loading && obligations.length > 0 && (
-              <ul className="divide-y divide-border/60">
+              <ul className="divide-y divide-border/60" data-testid="ops-sla-queue-list">
                 {obligations.map((item) => {
                   const stateDisplay = formatObligationState(item.effectiveLifecycleState ?? item.lifecycleState);
                   const leadId = item.leadScope?.effectiveLeadId;
+                  const customerName = item.customerDisplayName?.trim() || 'Khách chưa định danh';
+                  const channelText = item.nativeChannel?.trim() || (item.conversationRef.sourceSystem === 'pancake' ? 'Pancake' : item.conversationRef.sourceSystem);
+                  const waitMins = item.waitingMinutes;
+                  const waitText = typeof waitMins === 'number' && Number.isFinite(waitMins)
+                    ? waitMins < 60 ? `Chờ ${waitMins} phút` : waitMins < 1440 ? `Chờ ${Math.floor(waitMins / 60)} giờ` : `Chờ ${Math.floor(waitMins / 1440)} ngày`
+                    : null;
                   return (
                     <li key={item.obligationId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
                       <div className="min-w-0">
-                        <p className="font-semibold text-foreground">
-                          Hội thoại {item.conversationRef.sourceSystem === 'pancake' ? 'Pancake' : item.conversationRef.sourceSystem} · {formatShortCode(item.conversationRef.nativeConversationId)}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">{customerName}</span>
+                          {item.pageName && <span className="text-muted-foreground">· {item.pageName}</span>}
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">{channelText}</span>
+                          {waitText && <span className="font-medium text-amber-800 tabular-nums">{waitText}</span>}
+                        </div>
                         <p className="mt-0.5 text-muted-foreground">
                           Hạn phản hồi: {item.dueAt ? formatDateTimeVi(item.dueAt) : (policyConfigured ? 'Không áp dụng hạn' : 'Chưa cấu hình chính sách SLA')}
+                          {item.assigneeName ? ` · Phụ trách: ${item.assigneeName}` : ''}
                         </p>
+                        <details className="mt-0.5 text-[11px] text-muted-foreground">
+                          <summary className="cursor-pointer hover:text-foreground">Mã kỹ thuật ({formatShortCode(item.conversationRef.nativeConversationId)})</summary>
+                          <p className="mt-0.5 break-all font-mono text-[10px]">
+                            Conversation: {item.conversationRef.nativeConversationId}{item.conversationRef.pageId ? ` · Page: ${item.conversationRef.pageId}` : ''}
+                          </p>
+                        </details>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusChip label={stateDisplay.label} tone={stateDisplay.tone} />

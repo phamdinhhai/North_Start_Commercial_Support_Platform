@@ -72,10 +72,13 @@ export interface PortfolioInventoryProvider {
   readonly resources: readonly PortfolioInventoryResource[];
 }
 
+export type PortfolioInventoryState = 'loading' | 'authoritative' | 'partial' | 'stale' | 'unavailable';
+
 export interface PortfolioInventoryApiResponse {
   readonly workspaceId: string;
   readonly generatedAt: string;
-  readonly completeness: 'UNKNOWN';
+  readonly completeness: 'UNKNOWN' | 'PARTIAL' | 'COMPLETE' | string;
+  readonly partial?: boolean;
   readonly providers: readonly PortfolioInventoryProvider[];
 }
 
@@ -108,10 +111,12 @@ export interface ProviderPortfolioGroup {
   readonly title: string;
   readonly routeSummary: string;
   readonly unitLabel: string;
-  readonly discovered: number;
-  readonly eligible: number;
-  readonly ineligible: number;
-  readonly unselected: number;
+  readonly inventoryState: PortfolioInventoryState;
+  readonly inventoryGeneratedAt?: string | null;
+  readonly discovered: number | null;
+  readonly eligible: number | null;
+  readonly ineligible: number | null;
+  readonly unselected: number | null;
   readonly connected: number;
   readonly paused: number;
   readonly revoked: number;
@@ -197,6 +202,7 @@ function nextRouteConnector(key: 'pancake' | 'meta' | 'tiktok', routeFamilies: R
 /** Authoritative backend-driven canonical portfolio projection (distinct union + 10-stage counts + native names). */
 export function buildProviderPortfolioGroupsFromInventory(
   inventory: PortfolioInventoryApiResponse,
+  state: 'authoritative' | 'partial' | 'stale' = inventory.partial ? 'partial' : 'authoritative',
 ): readonly ProviderPortfolioGroup[] {
   const out: ProviderPortfolioGroup[] = [];
   for (const p of inventory.providers) {
@@ -220,6 +226,8 @@ export function buildProviderPortfolioGroupsFromInventory(
     out.push({
       key,
       ...meta,
+      inventoryState: state,
+      inventoryGeneratedAt: inventory.generatedAt ?? null,
       discovered: c.discovered,
       eligible: c.eligible,
       ineligible: c.ineligible,
@@ -262,11 +270,15 @@ export function buildProviderPortfolioGroupsFromInventory(
   return out;
 }
 
-/** Graceful fallback when `/v1/integrations/portfolio-inventory` is unavailable (e.g. isolated unit tests). */
+/**
+ * Explicit non-authoritative fallback while `/v1/integrations/portfolio-inventory` is loading or unavailable.
+ * NEVER fabricates `discovered = connected` or `eligible = discovered` (leaves denominators `null`).
+ */
 export function buildProviderPortfolioGroups(
   connections: readonly ConnectionJobsSummary[],
   accounts: readonly ParentAccountSummary[],
   webhooks: readonly WebhookBindingLite[],
+  state: 'loading' | 'unavailable' = 'unavailable',
 ): readonly ProviderPortfolioGroup[] {
   const liveConns = connections.filter((c) => resolveConnectionDataOrigin(c) === 'live');
   const activeWebhooks = webhooks.filter((w) => w.status === 'active').length;
@@ -294,8 +306,6 @@ export function buildProviderPortfolioGroups(
 
     const connected = [...byRes.values()].filter((list) => list.some((c) => c.status === 'active')).length;
     const revoked = [...byRes.values()].filter((list) => list.every((c) => c.status === 'revoked')).length;
-    const discovered = Math.max(accs.reduce((mx, a) => Math.max(mx, a.discoveredCount), 0), byRes.size);
-    const unselected = Math.max(0, discovered - connected - revoked);
     const hasRest = conns.some((c) => !c.route.includes('mcp') && c.status === 'active') || accs.some((a) => !a.connectorId.includes('mcp'));
     const hasMcp = conns.some((c) => c.route.includes('mcp') && c.status === 'active') || accs.some((a) => a.connectorId.includes('mcp'));
     const meta = providerMeta(b.key);
@@ -303,10 +313,12 @@ export function buildProviderPortfolioGroups(
     out.push({
       key: b.key,
       ...meta,
-      discovered,
-      eligible: discovered,
-      ineligible: 0,
-      unselected,
+      inventoryState: state,
+      inventoryGeneratedAt: null,
+      discovered: null,
+      eligible: null,
+      ineligible: null,
+      unselected: null,
       connected,
       paused: 0,
       revoked,
@@ -317,8 +329,8 @@ export function buildProviderPortfolioGroups(
       unavailable: 0,
       activeWebhooks: b.key === 'pancake' ? activeWebhooks : 0,
       hasActiveAutoSync: false,
-      stageLabel: connected > 0 ? 'Cần đối soát' : 'Chưa kết nối',
-      stageTone: connected > 0 ? 'warning' : 'neutral',
+      stageLabel: state === 'loading' ? 'Đang tải danh mục…' : connected > 0 ? 'Chưa tải danh mục nguồn' : 'Chưa kết nối',
+      stageTone: state === 'loading' ? 'info' : connected > 0 ? 'warning' : 'neutral',
       unavailableByChannel: [],
       routes: buildRoutesForProvider(b.key, hasRest, hasMcp, b.key === 'pancake' ? activeWebhooks : 0, b.key === 'pancake' ? pausedWebhooks : 0),
       resources: [...byRes.entries()].map(([rid, list], idx) => {

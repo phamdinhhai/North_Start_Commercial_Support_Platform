@@ -13,6 +13,7 @@ import {
   buildAttentionCursorScope,
   decodeAttentionCursor,
   encodeAttentionCursor,
+  extractObligationEnrichment,
   rowToEvent,
   rowToObligation,
   toObligationView,
@@ -43,6 +44,69 @@ const LEAD_ACCESS_SQL = `(
     )
   )
 )`;
+
+const ATTENTION_ENRICHMENT_SELECT = `
+  COALESCE(
+    NULLIF(BTRIM(crm_c.display_name), ''),
+    NULLIF(BTRIM(CASE WHEN h.display_name IS NOT NULL AND h.display_name NOT IN (o.conversation_id, 'Pancake ' || o.conversation_id) THEN h.display_name END), ''),
+    NULLIF(BTRIM(crm_native.display_name), '')
+  ) AS customer_display_name,
+  COALESCE(NULLIF(BTRIM(h.page_name), ''), NULLIF(BTRIM(sc.page_name), ''), rb.display_name) AS page_name,
+  COALESCE(NULLIF(BTRIM(h.page_platform), ''), NULLIF(BTRIM(sc.page_platform), ''), rb.platform) AS native_channel,
+  NULLIF(BTRIM(COALESCE(h.assignees->0->>'name', h.assignees->0->>'displayName', '')), '') AS assignee_name
+`;
+
+const ATTENTION_ENRICHMENT_JOINS = `
+  LEFT JOIN conversation_head_projection h
+    ON h.workspace_id = o.workspace_id
+   AND h.connection_id = o.connection_id
+   AND h.native_system = COALESCE(o.native_system, '')
+   AND h.page_id = COALESCE(o.page_id, '')
+   AND h.conversation_id = o.conversation_id
+  LEFT JOIN source_connection sc
+    ON sc.workspace_id = o.workspace_id
+   AND sc.id = o.connection_id
+  LEFT JOIN LATERAL (
+    SELECT NULLIF(BTRIM(COALESCE(idr.display_name, irb.display_name, '')), '') AS display_name,
+           NULLIF(BTRIM(COALESCE(idr.metadata_json->>'platform', idr.metadata_json->>'pagePlatform', idr.metadata_json->>'channel', '')), '') AS platform
+      FROM integration_resource_binding irb
+      LEFT JOIN integration_discovered_resource idr
+        ON idr.workspace_id = irb.workspace_id
+       AND idr.parent_account_id = irb.parent_account_id
+       AND idr.resource_id = irb.resource_id
+     WHERE irb.workspace_id = o.workspace_id
+       AND irb.source_connection_id = o.connection_id
+     ORDER BY irb.created_at DESC
+     LIMIT 1
+  ) rb ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT cc.display_name
+      FROM (
+        SELECT cll.customer_id, cll.action
+          FROM crm_customer_lead_link cll
+         WHERE o.effective_lead_id IS NOT NULL
+           AND cll.workspace_id = o.workspace_id
+           AND cll.lead_id = o.effective_lead_id
+         ORDER BY cll.recorded_at DESC, cll.id DESC
+         LIMIT 1
+      ) latest_link
+      JOIN crm_customer cc
+        ON cc.workspace_id = o.workspace_id
+       AND cc.id = latest_link.customer_id
+     WHERE latest_link.action = 'link'
+  ) crm_c ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT cc2.display_name
+      FROM crm_customer cc2
+     WHERE h.page_id IS NOT NULL
+       AND h.page_id <> ''
+       AND h.pancake_psid IS NOT NULL
+       AND cc2.workspace_id = o.workspace_id
+       AND cc2.custom_fields->>'pancakePageId' = h.page_id
+       AND cc2.custom_fields->>'pancakePsid' = h.pancake_psid
+     LIMIT 1
+  ) crm_native ON TRUE
+`;
 
 export async function listObligationsQuery(
   db: SqlExecutor,
@@ -93,10 +157,12 @@ export async function listObligationsQuery(
 
   const res = await db.query<ObligationRow>(
     `SELECT o.*,
+            ${ATTENTION_ENRICHMENT_SELECT},
             to_char(o.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time
        FROM attention_obligation o
        LEFT JOIN lead el ON el.id = o.effective_lead_id AND el.workspace_id = o.workspace_id
        LEFT JOIN lead ol ON ol.id = o.origin_lead_id AND ol.workspace_id = o.workspace_id
+       ${ATTENTION_ENRICHMENT_JOINS}
       WHERE ${where.join(' AND ')}
       ORDER BY o.created_at ASC, o.id ASC
       LIMIT $${params.length}`,
@@ -106,7 +172,7 @@ export async function listObligationsQuery(
   const slice = res.rows.slice(0, limit);
   const last = slice.at(-1);
   return {
-    items: slice.map((r) => toObligationView(rowToObligation(r), asOfIso)),
+    items: slice.map((r) => toObligationView(rowToObligation(r), asOfIso, extractObligationEnrichment(r))),
     nextCursor:
       res.rows.length > limit && last?.cursor_time
         ? encodeAttentionCursor(cursorScope, { time: last.cursor_time, id: last.id })
@@ -125,15 +191,18 @@ export async function listLeadObligationsQuery(
 ) {
   const asOfIso = options.asOfIso ?? new Date().toISOString();
   const res = await db.query<ObligationRow>(
-    `SELECT o.* FROM attention_obligation o
+    `SELECT o.*,
+            ${ATTENTION_ENRICHMENT_SELECT}
+       FROM attention_obligation o
        LEFT JOIN lead el ON el.id = o.effective_lead_id AND el.workspace_id = o.workspace_id
        LEFT JOIN lead ol ON ol.id = o.origin_lead_id AND ol.workspace_id = o.workspace_id
+       ${ATTENTION_ENRICHMENT_JOINS}
       WHERE o.workspace_id = $1 AND o.effective_lead_id = $4::uuid AND ${LEAD_ACCESS_SQL}
       ORDER BY o.created_at DESC, o.id DESC LIMIT 100`,
     [ctx.workspaceId, ctx.role, ctx.userId, leadId],
   );
 
-  const items = res.rows.map((r) => toObligationView(rowToObligation(r), asOfIso));
+  const items = res.rows.map((r) => toObligationView(rowToObligation(r), asOfIso, extractObligationEnrichment(r)));
   if (!options.includeHistory || items.length === 0) {
     return {
       items,

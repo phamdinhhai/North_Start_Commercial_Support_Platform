@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Search, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import { Input } from '@/components/ui/input';
@@ -29,28 +29,43 @@ export function SearchableLeadPicker({
   const { session, generation } = useSession();
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<readonly LeadRecord[]>([]);
+  const [cachedSelected, setCachedSelected] = useState<LeadRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [manualOpen, setManualOpen] = useState(false);
+
+  useEffect(() => {
+    if (!value) setCachedSelected(null);
+  }, [value]);
 
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
-      const qParam = query.trim() ? `&q=${encodeURIComponent(query.trim())}` : '';
+      const trimmed = query.trim();
+      const searchParam = trimmed.length >= 2 ? `&search=${encodeURIComponent(trimmed)}` : '';
       northStart
         .request<{ items?: LeadRecord[] }>(
-          `/v1/pilot/leads?classification=${workspaceClassification(session)}&limit=30${qParam}`,
+          `/v1/pilot/leads?classification=${workspaceClassification(session)}&limit=30${searchParam}`,
           { signal: controller.signal, redirectOnForbidden: false },
         )
-        .then(res => { if (alive) setItems(res.items ?? []); })
+        .then(res => {
+          if (!alive) return;
+          const fetched = res.items ?? [];
+          if (trimmed.length === 1) {
+            const needle = trimmed.toLowerCase();
+            setItems(fetched.filter(l => `${l.displayName ?? ''} ${l.sourceChannel ?? ''}`.toLowerCase().includes(needle)));
+          } else {
+            setItems(fetched);
+          }
+        })
         .catch(() => { if (alive) setItems([]); })
         .finally(() => { if (alive) setLoading(false); });
     }, 180);
     return () => { alive = false; window.clearTimeout(timer); controller.abort(); };
   }, [query, session, generation]);
 
-  const selectedLead = items.find(l => (l.leadId ?? l.id) === value) ?? null;
+  const selectedLead = items.find(l => (l.leadId ?? l.id) === value) ?? ((cachedSelected && (cachedSelected.leadId ?? cachedSelected.id) === value) ? cachedSelected : null);
 
   return (
     <div className="space-y-2 min-w-0" data-testid={testId}>
@@ -101,7 +116,7 @@ export function SearchableLeadPicker({
                 type="button"
                 role="option"
                 aria-selected={active}
-                onClick={() => { onChange(lid); onSelectLead?.(lead); }}
+                onClick={() => { setCachedSelected(lead); onChange(lid); onSelectLead?.(lead); }}
                 data-testid={`${testId}-option-${lid}`}
                 className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${active ? 'bg-[#EEF4FF] text-[#17233B]' : 'hover:bg-muted/40'}`}
               >
@@ -140,18 +155,19 @@ export function SearchableCustomerPicker({
   id,
   value,
   onChange,
-  placeholder,
+  placeholder = 'Tìm & chọn Khách hàng 360 theo tên, SĐT…',
   testId = 'searchable-customer-picker',
+  inputTestId,
 }: {
   readonly id?: string;
   readonly value: string;
   readonly onChange: (customerId: string, customer?: CrmCustomerRecord) => void;
   readonly placeholder?: string;
   readonly testId?: string;
+  readonly inputTestId?: string;
 }) {
-  void id;
-  void placeholder;
   const { generation } = useSession();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<readonly CrmCustomerRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -159,14 +175,35 @@ export function SearchableCustomerPicker({
   const [selectedName, setSelectedName] = useState('');
 
   useEffect(() => {
+    if (!value) setSelectedName('');
+  }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocPointerDown(event: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
+    document.addEventListener('mousedown', onDocPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     let alive = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
-      const qParam = query.trim() ? `&q=${encodeURIComponent(query.trim())}` : '';
+      const trimmed = query.trim();
+      const searchParam = trimmed ? `&search=${encodeURIComponent(trimmed)}` : '';
       northStart
-        .request<{ items?: CrmCustomerRecord[] }>(`/v1/crm/customers?limit=20${qParam}`, {
+        .request<{ items?: CrmCustomerRecord[] }>(`/v1/crm/customers?limit=20${searchParam}`, {
           signal: controller.signal, redirectOnForbidden: false,
         })
         .then(res => { if (alive) setItems(res.items ?? []); })
@@ -177,17 +214,18 @@ export function SearchableCustomerPicker({
   }, [open, query, generation]);
 
   return (
-    <div className="relative min-w-0 flex-1 max-w-sm" data-testid={testId}>
+    <div ref={rootRef} className="relative min-w-0 flex-1 max-w-sm" data-testid={testId}>
       <div className="relative">
         <UserRound className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground" aria-hidden="true" />
         <Input
+          id={id}
           value={open ? query : (selectedName || value)}
           onFocus={() => setOpen(true)}
           onChange={e => { setQuery(e.target.value); setOpen(true); if (!e.target.value.trim()) { setSelectedName(''); onChange(''); } }}
-          placeholder="Tìm & chọn Khách hàng 360 theo tên, SĐT…"
+          placeholder={placeholder}
           aria-label="Chọn Khách hàng 360"
           className="h-7 pl-8 text-xs"
-          data-testid="workforce-ag04-customer-input"
+          data-testid={inputTestId ?? `${testId}-input`}
         />
       </div>
       {open && (

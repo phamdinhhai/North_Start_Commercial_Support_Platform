@@ -65,6 +65,10 @@ export interface ObligationRow {
   readonly deadline_unknown_reason: DeadlineUnknownReason | null;
   readonly is_synthetic: boolean;
   readonly cursor_time?: string;
+  readonly customer_display_name?: string | null;
+  readonly page_name?: string | null;
+  readonly native_channel?: string | null;
+  readonly assignee_name?: string | null;
 }
 
 export interface EventRow {
@@ -160,10 +164,42 @@ export function rowToObligation(row: ObligationRow): AttentionObligation {
   };
 }
 
+const ACTIVE_ATTENTION_STATES: ReadonlySet<AttentionLifecycleState> = new Set([
+  'OPEN_UNSCHEDULED',
+  'OPEN_SCHEDULED',
+  'BREACHING',
+]);
+
+export interface AttentionObligationEnrichment {
+  readonly customerDisplayName?: string | null;
+  readonly pageName?: string | null;
+  readonly nativeChannel?: string | null;
+  readonly assigneeName?: string | null;
+}
+
+export function extractObligationEnrichment(row: ObligationRow): AttentionObligationEnrichment {
+  return {
+    customerDisplayName: row.customer_display_name?.trim() || null,
+    pageName: row.page_name?.trim() || null,
+    nativeChannel: row.native_channel?.trim() || null,
+    assigneeName: row.assignee_name?.trim() || null,
+  };
+}
+
 export function toObligationView(
   obligation: AttentionObligation,
   asOfIso: string,
+  enrichment?: AttentionObligationEnrichment,
 ): AttentionObligationView {
+  const effectiveLifecycleState = evaluateEffectiveLifecycleState(obligation, asOfIso);
+  let waitingMinutes: number | null = null;
+  if (ACTIVE_ATTENTION_STATES.has(effectiveLifecycleState) && obligation.earliestUnansweredAt) {
+    const asOfMs = Date.parse(asOfIso);
+    const earliestMs = Date.parse(obligation.earliestUnansweredAt);
+    if (Number.isFinite(asOfMs) && Number.isFinite(earliestMs)) {
+      waitingMinutes = Math.max(0, Math.floor((asOfMs - earliestMs) / 60_000));
+    }
+  }
   return {
     obligationId: obligation.obligationId,
     workspaceId: obligation.workspaceId,
@@ -173,7 +209,7 @@ export function toObligationView(
     cycleNo: obligation.cycleNo,
     revision: obligation.revision,
     lifecycleState: obligation.lifecycleState,
-    effectiveLifecycleState: evaluateEffectiveLifecycleState(obligation, asOfIso),
+    effectiveLifecycleState,
     chronologyStatus: obligation.chronologyStatus,
     lastHumanCloseAt: obligation.lastHumanCloseAt,
     earliestUnansweredAt: obligation.earliestUnansweredAt,
@@ -187,6 +223,11 @@ export function toObligationView(
     isSynthetic: obligation.isSynthetic,
     completeness: 'UNKNOWN',
     verification: 'UNVERIFIED',
+    customerDisplayName: enrichment?.customerDisplayName ?? null,
+    pageName: enrichment?.pageName ?? null,
+    nativeChannel: enrichment?.nativeChannel ?? null,
+    assigneeName: enrichment?.assigneeName ?? null,
+    waitingMinutes,
   };
 }
 

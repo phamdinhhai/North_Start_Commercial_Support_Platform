@@ -66,7 +66,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
         <div className="flex items-center gap-2">
           <Bot className="size-4 text-[#0D9488]" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-[#17233B]">AI Marketing Intelligence (AG-05)</h2>
-          <Badge variant="outline" className="text-[11px]">I-03 Draft-only · Tách tiền tệ</Badge>
+          <Badge variant="outline" className="text-[11px]">Chỉ đề xuất · Tách tiền tệ gốc</Badge>
         </div>
         <Button
           type="button"
@@ -88,7 +88,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
 
       {!result ? (
         <p className="text-xs text-muted-foreground">
-          Nhấn <strong>Chạy phân tích AG-05</strong> để rà soát hiệu suất quảng cáo bền vững theo từng đơn vị tiền tệ gốc, giữ nguyên trạng thái UNKNOWN và sinh đề xuất hành động chờ duyệt.
+          Nhấn <strong>Chạy phân tích AG-05</strong> để rà soát hiệu suất quảng cáo bền vững theo từng đơn vị tiền tệ gốc, giữ nguyên trạng thái dữ liệu chưa đối soát và sinh đề xuất hành động chờ duyệt.
         </p>
       ) : (
         <div className="space-y-2.5 text-xs" data-testid="ag05-run-result">
@@ -104,13 +104,18 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
             {result.run?.id && <span className="font-mono text-[10px] text-muted-foreground">Phiên {result.run.id.slice(0, 8)}</span>}
           </div>
           {result.summary && <p className="rounded-lg border border-border bg-card p-2.5 text-foreground">{result.summary}</p>}
-          {Array.isArray(result.bucketsByProviderCurrency) && result.bucketsByProviderCurrency.length > 0 && (
+          {Array.isArray(result.bucketsByProviderCurrency) && result.bucketsByProviderCurrency.length > 0 && (() => {
+            const scopedBuckets = provider
+              ? result.bucketsByProviderCurrency.filter((b) => b.provider.toLowerCase().includes(provider.toLowerCase()))
+              : result.bucketsByProviderCurrency;
+            const visibleBuckets = scopedBuckets.length > 0 ? scopedBuckets : result.bucketsByProviderCurrency;
+            return (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="ag05-currency-buckets">
-              {result.bucketsByProviderCurrency.map((b, idx) => (
+              {visibleBuckets.map((b, idx) => (
                 <div key={`${b.provider}-${b.currency}-${idx}`} className="rounded-lg border border-border bg-card p-2.5">
                   <p className="font-semibold text-[#17233B]">{b.provider} · {b.currency} ({b.campaignsCount} chiến dịch)</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Chi tiêu: {b.totalSpend ?? 'Chưa xác định'} · Click: {b.totalClicks ?? 'Chưa xác định'} · Hiển thị: {b.totalImpressions ?? 'Chưa xác định'} · CTR: {b.weightedCtrPct !== null ? `${b.weightedCtrPct}%` : 'Chưa xác định'}
+                  <p className="mt-1 text-muted-foreground tabular-nums">
+                    Chi tiêu: {b.totalSpend !== null ? `${b.totalSpend.toLocaleString('vi-VN')} ${b.currency}` : 'Chưa xác định'} · Click: {b.totalClicks !== null ? b.totalClicks.toLocaleString('vi-VN') : 'Chưa xác định'} · Hiển thị: {b.totalImpressions !== null ? b.totalImpressions.toLocaleString('vi-VN') : 'Chưa xác định'} · CTR: {b.weightedCtrPct !== null ? `${b.weightedCtrPct}%` : 'Chưa xác định'}
                   </p>
                   {b.incompleteRowsCount > 0 && (
                     <p className="mt-0.5 text-[11px] text-amber-800">{b.incompleteRowsCount} bản ghi thiếu dữ liệu cần đối soát</p>
@@ -118,7 +123,8 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
                 </div>
               ))}
             </div>
-          )}
+            );
+          })()}
           {Array.isArray(result.proposals) && result.proposals.length > 0 && (() => {
             const grouped = new Map<string, { id: string; title: string; count: number; isDataQuality: boolean }>();
             for (const p of result.proposals) {
@@ -134,7 +140,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
                   <span className="font-semibold text-[#17233B]">
                     Đề xuất chờ duyệt ({result.proposals.length})
                   </span>
-                  <Link to="/ai-center" className="font-medium text-[#0D9488] hover:underline">Mở Hộp thư duyệt →</Link>
+                  <Link to="/ai-center?tab=proposals" className="font-medium text-[#0D9488] hover:underline">Mở Hộp thư duyệt →</Link>
                 </div>
                 <ul className="space-y-1 text-muted-foreground">
                   {uniqueProposals.map((p) => (

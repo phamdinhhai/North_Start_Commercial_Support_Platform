@@ -193,8 +193,11 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
         lastReceiptAt:r.last_receipt_at===null?null:new Date(r.last_receipt_at).toISOString()},
     }));
   }
-  async rebuildConversationHeads(workspaceId?: string): Promise<ConversationHeadRebuildResult> {
-    return rebuildConversationHeads(this.db, workspaceId);
+  async rebuildConversationHeads(
+    workspaceId?: string,
+    options?: { readonly batchSize?: number; readonly onBatchCommitted?: (batchIndex: number, batchKeysCount: number) => Promise<void> | void },
+  ): Promise<ConversationHeadRebuildResult> {
+    return rebuildConversationHeads(this.db, workspaceId, options);
   }
   async intake(ctx:AuthContext,connectionId:string,o:SourceObservation,options:{claimResponsibility:boolean;retainWithoutLead?:boolean}={claimResponsibility:false}):Promise<SourceReceipt> {
     return this.db.withTransaction(async tx=>{

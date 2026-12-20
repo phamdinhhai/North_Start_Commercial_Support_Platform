@@ -9,7 +9,7 @@ import { PageHeader, StatusChip } from '@/design-system/components';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
-import { ConnectionJobsPanel } from './ConnectionJobsPanel';
+import { SyncHistoryWorkbench } from './SyncHistoryWorkbench';
 import { ConnectionsOverviewList } from './ConnectionsOverviewList';
 import { SyntheticProviderReadPanel } from './SyntheticProviderReadPanel';
 import { GovernedTagFixturePanel } from './GovernedTagFixturePanel';
@@ -362,18 +362,14 @@ export function IntegrationsPage() {
         <section className="space-y-5" data-testid="epx-tab-sync">
           <div className={`grid gap-5 ${(syncReport?.items.length ?? 0) > 0 ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
             {admin && (
-              <Card>
-                <CardHeader><div className="flex items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2 text-base"><Plug className="size-4" aria-hidden="true" />Tác vụ &amp; Lịch đồng bộ ({connectionList.length})</CardTitle>
-                  <Button type="button" variant="outline" size="sm" disabled={connections.loading} onClick={() => setRevision(v => v + 1)}>Làm mới</Button>
-                </div></CardHeader>
-                <CardContent>
-                  {connections.error ? <ErrorNotice message={connections.error} />
-                    : connections.loading && !connections.loaded ? <p className="text-sm text-muted-foreground">Đang tải danh sách kết nối…</p>
-                      : connectionList.length > 0 ? connectionList.map(c => <ConnectionJobsPanel key={c.id} connection={c} revision={revision} onSynced={() => setRevision(v => v + 1)} />)
-                        : <p className="text-sm text-muted-foreground">Chưa có kết nối nào để theo dõi tác vụ đồng bộ.</p>}
-                </CardContent>
-              </Card>
+              <SyncHistoryWorkbench
+                connections={connectionList}
+                loading={connections.loading}
+                loaded={connections.loaded}
+                error={connections.error}
+                revision={revision}
+                onRefresh={() => setRevision(v => v + 1)}
+              />
             )}
             {((syncReport?.items.length ?? 0) > 0 || !admin || Boolean(sync.error)) && (
               <Card>

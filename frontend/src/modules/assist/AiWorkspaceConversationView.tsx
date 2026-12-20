@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Copy, ExternalLink, FileSpreadsheet, MessageSquare, Plus, Search, Send, Sparkles } from 'lucide-react';
+import { ArrowRight, Brain, Check, ChevronDown, Copy, ExternalLink, FileSpreadsheet, MessageSquare, Plus, Search, Send, Sparkles } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AiIntelligenceBanner } from '@/design-system/pdx-primitives';
 import { useSession } from '@/providers/north-start';
+import { CopilotMemoryInspector } from './CopilotMemoryInspector';
 import { extractArtifactTable } from './copilot-thread-store';
 import { useCopilotHistory } from './use-copilot-history';
 
@@ -48,6 +49,7 @@ function ConversationWorkspace({
   const [prompt, setPrompt] = useState('');
   const [contextScope, setContextScope] = useState<'Marketing' | 'Khách hàng' | 'Kho tri thức' | 'Vận hành'>('Marketing');
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copiedTurnIdx, setCopiedTurnIdx] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -365,14 +367,31 @@ function ConversationWorkspace({
             className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">
-              Ngữ cảnh đang gắn: <strong>{activeThread?.contextLabel ?? contextScope}</strong> · Chỉ đọc & đề xuất (I-03)
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-muted-foreground">
+                Ngữ cảnh đang gắn: <strong>{activeThread?.contextLabel ?? contextScope}</strong> · Chỉ đọc &amp; đề xuất
+              </span>
+              <button
+                type="button"
+                aria-expanded={memoryOpen}
+                onClick={() => setMemoryOpen((v) => !v)}
+                data-testid="ai-workspace-memory-toggle"
+                className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/30 px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted/60"
+              >
+                <Brain className="size-3 text-teal-700" aria-hidden="true" />
+                {memoryOpen ? 'Ẩn bộ nhớ ngữ cảnh' : 'Bộ nhớ ngữ cảnh'}
+              </button>
+            </div>
             <Button type="submit" size="sm" disabled={busy || history.loading || activeThread?.archived || prompt.trim().length < 2} className="h-9 px-4 text-xs">
               <Send className="mr-1.5 size-3.5" aria-hidden="true" />
               {busy ? 'Đang xử lý…' : 'Gửi yêu cầu'}
             </Button>
           </div>
+          {memoryOpen && (
+            <div className="mt-2 rounded-lg border border-border bg-muted/15 p-3" data-testid="ai-workspace-memory-panel">
+              <CopilotMemoryInspector />
+            </div>
+          )}
         </form>
       </section>
     </div>

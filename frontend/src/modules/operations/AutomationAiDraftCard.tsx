@@ -271,23 +271,10 @@ export function AutomationAiDraftCard() {
               <p className="flex items-center gap-1.5">
                 <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
                 {saved.activated
-                  ? `Đã kích hoạt bản nháp v${saved.version} (${saved.matchedRuleKey}) — có thể tạm dừng hoặc tắt bằng Kill-Switch bất cứ lúc nào.`
-                  : `Đã lưu bản nháp v${saved.version} (${saved.matchedRuleKey}) ở trạng thái chưa kích hoạt — cần Admin/Manager bật thủ công.`}
+                  ? `Đã kích hoạt bản nháp v${saved.version} — có thể tạm dừng hoặc tắt bất cứ lúc nào.`
+                  : `Đã lưu bản nháp v${saved.version} ở trạng thái chưa kích hoạt — cần Quản trị viên / Quản lý bật thủ công.`}
               </p>
-              <div className="flex flex-wrap gap-1.5" data-testid="automation-nl-starter-chips">
-        {NL_STARTER_PROMPTS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            disabled={busy}
-            onClick={() => setPrompt(chip)}
-            className="rounded-full border border-border bg-muted/30 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 {!saved.activated ? (
                   <Button
                     type="button"

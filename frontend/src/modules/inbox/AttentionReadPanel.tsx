@@ -20,6 +20,30 @@ interface AttentionItem {
   connectionId?: string;
   receiptId?: string;
   envelopeId?: string;
+  customerDisplayName?: string | null;
+  pageName?: string | null;
+  nativeChannel?: string | null;
+  assigneeName?: string | null;
+  waitingMinutes?: number | null;
+}
+
+function formatWaitingDuration(minutes?: number | null): string | null {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0) return null;
+  if (minutes < 60) return `Chờ ${minutes} phút`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Chờ ${hours} giờ ${minutes % 60 > 0 ? `${minutes % 60} phút` : ''}`.trim();
+  const days = Math.floor(hours / 24);
+  return `Chờ ${days} ngày${hours % 24 > 0 ? ` ${hours % 24} giờ` : ''}`;
+}
+
+function formatNativeChannel(channel?: string | null, fallbackSource?: string): string {
+  const key = (channel ?? '').trim().toLowerCase();
+  if (key.includes('tiktok')) return 'TikTok';
+  if (key.includes('facebook') || key.includes('messenger')) return 'Facebook';
+  if (key.includes('zalo')) return 'Zalo';
+  if (key.includes('instagram')) return 'Instagram';
+  if (key) return channel!;
+  return fallbackSource === 'pancake' ? 'Pancake' : (fallbackSource ?? 'Chưa rõ kênh');
 }
 
 function formatState(state: string): { readonly label: string; readonly tone: SemanticTone } {
@@ -161,17 +185,30 @@ export function AttentionReadPanel() {
         )}
         {filteredItems.map((item) => {
           const st = formatState(item.effectiveLifecycleState);
-          const sourceLabel = item.conversationRef.sourceSystem === 'pancake' ? 'Pancake' : item.conversationRef.sourceSystem;
+          const customerLabel = item.customerDisplayName?.trim() || 'Khách chưa định danh';
+          const channelLabel = formatNativeChannel(item.nativeChannel, item.conversationRef.sourceSystem);
+          const waitingLabel = formatWaitingDuration(item.waitingMinutes);
           return (
-            <div key={item.obligationId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs">
+            <div key={item.obligationId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" data-testid={`attention-row-${item.obligationId}`}>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-foreground">Hội thoại {sourceLabel} · {formatShortCode(item.conversationRef.nativeConversationId)}</span>
+                  <span className="font-semibold text-foreground">{customerLabel}</span>
+                  {item.pageName && <span className="text-muted-foreground">· {item.pageName}</span>}
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">{channelLabel}</span>
                   <StatusChip label={st.label} tone={st.tone} />
+                  {waitingLabel && <span className="font-medium text-amber-800 tabular-nums">{waitingLabel}</span>}
                 </div>
-                <div className="mt-1 text-muted-foreground">
-                  {formatDeadline(item.deadlineStatus)} · Hạn phản hồi: {item.dueAt ? new Date(item.dueAt).toLocaleString('vi-VN') : 'Chưa đặt hạn'}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
+                  <span>{formatDeadline(item.deadlineStatus)}</span>
+                  <span>· Hạn: {item.dueAt ? new Date(item.dueAt).toLocaleString('vi-VN') : 'Chưa đặt hạn'}</span>
+                  {item.assigneeName && <span>· Phụ trách: <strong className="font-medium text-foreground">{item.assigneeName}</strong></span>}
                 </div>
+                <details className="mt-1 text-[11px] text-muted-foreground">
+                  <summary className="cursor-pointer hover:text-foreground">Mã kỹ thuật ({formatShortCode(item.conversationRef.nativeConversationId)})</summary>
+                  <p className="mt-0.5 break-all font-mono text-[10px]">
+                    Conversation: {item.conversationRef.nativeConversationId}{item.conversationRef.pageId ? ` · Page: ${item.conversationRef.pageId}` : ''}
+                  </p>
+                </details>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Link
