@@ -81,7 +81,7 @@ const RULE_MATCHERS: readonly RuleMatcherSpec[] = [
   },
   {
     ruleKey: 'UNASSIGNED_LEAD_ALERT',
-    pattern: /(lead\s*(moi|chua\s*phan|chua\s*giao|khong\s*co\s*sales)|phan\s*cong\s*lead|unassigned\s*lead|chua\s*co\s*phu\s*trach)/i,
+    pattern: /(lead\s*(moi|chua\s*phan|chua\s*giao|khong\s*co\s*sales|chua\s*co\s*(?:nguoi|sales|nhan\s*vien))|phan\s*cong\s*lead|unassigned\s*lead|chua\s*co\s*(?:nguoi\s+|sales\s+|nhan\s*vien\s+)?phu\s*trach)/i,
     defaultMinutes: 30,
     displayName: 'Cảnh báo Lead chưa phân công',
     defaultSeverity: 'warning',
