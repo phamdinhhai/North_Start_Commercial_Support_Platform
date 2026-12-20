@@ -260,7 +260,9 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(sales.page.getByTestId("customer-w1-commerce-dialog")).toContainText(/24\.000\.000|24,000,000/);
     await expect(sales.page.getByTestId("customer-w1-commerce-dialog")).toContainText(/12\.000\.000|12,000,000/);
 
-    // H1 AG-04 Customer Intelligence Agent UI verification inside Customer 360 W1 Dialog
+    // H1 AG-04 Customer Intelligence Agent UI verification inside Customer 360 Record Workspace (NS-12 moved AI out of W1 Commerce modal)
+    await sales.page.keyboard.press("Escape");
+    await sales.page.getByTestId(`open-customer-360-btn-${custId}`).click();
     const intelSection = sales.page.getByTestId("customer-intelligence-section");
     await expect(intelSection).toBeVisible();
     await intelSection.getByTestId("customer-intelligence-run-btn").click();

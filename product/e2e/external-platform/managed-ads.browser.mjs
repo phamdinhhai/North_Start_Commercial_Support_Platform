@@ -89,6 +89,7 @@ export async function assertManagedAdsRows(page, fixture) {
   }
   assert.deepEqual(row.latestMetrics, fixture.metrics);
   assert.equal(row.contextDigest.provider, fixture.provider);
+  await page.getByTestId('ads-view-daily-btn').click();
   const rendered = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: fixture.nativeResourceId });
   await expect(rendered).toContainText(fixture.name ?? 'Chưa có dữ liệu');

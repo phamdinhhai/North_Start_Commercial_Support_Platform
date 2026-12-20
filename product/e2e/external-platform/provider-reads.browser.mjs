@@ -320,6 +320,7 @@ try {
   assert.equal(googleAcquisition.status, 201, JSON.stringify(googleAcquisition.body));
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Báo cáo chiến dịch' })).toBeVisible();
+  await page.getByTestId('ads-view-daily-btn').click();
   const googleRow = page.getByTestId('ads-reporting').getByRole('row')
     .filter({ hasText: 'customers/9999999999/campaigns/111' });
   await expect(googleRow).toContainText('Browser Durable Campaign');
