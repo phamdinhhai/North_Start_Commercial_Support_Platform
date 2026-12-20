@@ -24,6 +24,23 @@ import {
 const LEAD_ACCESS_SQL = `(
   $2 IN ('admin', 'manager')
   OR (
+    o.scope_kind = 'unlinked_conversation'
+    AND $2 = 'sales'
+    AND (
+      EXISTS (
+        SELECT 1 FROM workspace_resource_assignment wra
+         WHERE wra.workspace_id = o.workspace_id AND wra.user_id = $3
+           AND wra.resource_kind = 'page' AND wra.resource_id = o.page_id AND wra.active = TRUE
+      )
+      OR EXISTS (
+        SELECT 1 FROM conversation_assignment ca
+         WHERE ca.workspace_id = o.workspace_id AND ca.native_system = COALESCE(o.native_system, '')
+           AND ca.page_id = COALESCE(o.page_id, '') AND ca.conversation_id = o.conversation_id
+           AND ca.assignee_user_id = $3 AND ca.status = 'active'
+      )
+    )
+  )
+  OR (
     o.scope_kind = 'lead'
     AND (
       el.owner_user_id = $3

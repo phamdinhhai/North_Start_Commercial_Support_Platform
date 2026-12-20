@@ -394,6 +394,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         CommercialSkillRunnerService,
         SYNTHETIC_PILOT_MODE,
         PostgresService,
+        CoreBrainService,
       ],
       useFactory: (
         pilotStore: PilotLoopStore,
@@ -408,6 +409,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         skillRunner: CommercialSkillRunnerService,
         syntheticWorkspace: boolean,
         db: PostgresService,
+        coreBrain: CoreBrainService,
       ) =>
         new UniversalCopilotService({
           pilotStore,
@@ -421,6 +423,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           semanticLayer,
           skillRunner,
           syntheticWorkspace,
+          coreBrain,
           ...(resolvePilotStoreMode() === 'postgres' && resolveAuthMode() === 'oidc'
             ? { threadStore: new PgCopilotThreadStore(db) }
             : {}),
@@ -458,7 +461,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
                    LEFT JOIN LATERAL (SELECT dl.provenance FROM ads_reporting_delivery dl WHERE dl.observation_id = o.id ORDER BY dl.received_at DESC LIMIT 1) d ON true
                    LEFT JOIN LATERAL (SELECT em.entity_name FROM ads_entity_metadata em WHERE em.workspace_id = o.workspace_id AND em.provider = o.provider AND em.native_resource_id = o.native_resource_id ORDER BY em.updated_at DESC LIMIT 1) m ON true
                   WHERE o.workspace_id = $1 AND COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'campaign') = 'campaign'
-                  ORDER BY o.period_end DESC, o.id DESC LIMIT $2`,
+                  ORDER BY CASE WHEN (${originSql}) = 'live' THEN 0 ELSE 1 END, o.period_end DESC, o.id DESC LIMIT GREATEST($2, 5000)`,
                 [workspaceId, limit],
               );
               const hasLive = res.rows.some((r) => r.effective_data_origin === 'live');

@@ -46,8 +46,14 @@ export interface RagDocumentAuthorizationState {
   readonly effectiveUntil?: string | null;
 }
 
+export interface RagCandidateQueryOptions {
+  readonly query?: string;
+  readonly actorRole?: AuthRole;
+  readonly limit?: number;
+}
+
 export interface GovernedRagSource {
-  listCandidateChunks(workspaceId: string): Promise<readonly GovernedRagChunkRecord[]>;
+  listCandidateChunks(workspaceId: string, options?: RagCandidateQueryOptions): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
 }
 

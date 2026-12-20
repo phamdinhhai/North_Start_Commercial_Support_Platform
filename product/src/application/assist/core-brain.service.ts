@@ -245,7 +245,8 @@ export class CoreBrainService {
 
   private resolveAuthorizedToolIds(auth: AuthContext): ReadonlySet<CommercialToolId> {
     const listed = this.deps.tools.listAuthorizedTools(auth);
-    if (!listed || listed.length === 0) return TOOL_IDS;
+    // GR-A02 / BD-J68: Fail closed — empty authorized tool list means ZERO tools, NEVER all TOOL_IDS!
+    if (!listed || listed.length === 0) return new Set<CommercialToolId>();
     const allowed = new Set<CommercialToolId>();
     for (const d of listed) if (d.effectClass === 'R0_READ' && TOOL_IDS.has(d.toolId)) allowed.add(d.toolId);
     return allowed;
@@ -275,6 +276,9 @@ export class CoreBrainService {
     const executionMode: CoreBrainResponse['executionMode'] = provider.providerId.includes('test-double')
       ? 'MODEL_ASSISTED_TEST_DOUBLE' : 'MODEL_ASSISTED';
     const authorizedToolIds = this.resolveAuthorizedToolIds(auth);
+    if (authorizedToolIds.size === 0) {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'No authorized read-only commercial tools available for actor');
+    }
     const toolInvocations: CoreBrainToolInvocationRecord[] = [];
     const toolResults: CommercialToolExecutionResult[] = [];
     const evidenceSnippets: ModelEvidenceSnippet[] = [];

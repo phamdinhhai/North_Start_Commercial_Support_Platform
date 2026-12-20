@@ -141,6 +141,10 @@ describe('Migrator — PH3 T3-08', () => {
       '096_connected_platform_product_closure',
       '097_pancake_scale_indexes',
       '098_conversation_head_read_model',
+      '099_wave_a_identity_consent_intake_scope',
+      '100_wave_f_rag_acl_embeddings_and_memory',
+      '101_wave_bc_qualification_handoff_workflow_approval',
+      '102_wave_de_commerce_service_initiatives_forecast',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

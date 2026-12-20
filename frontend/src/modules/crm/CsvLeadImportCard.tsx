@@ -21,6 +21,7 @@ export function CsvLeadImportCard({ onImported }: { readonly onImported?: () => 
 
   const [csvText, setCsvText] = useState('');
   const [sourceChannel, setSourceChannel] = useState('csv_import');
+  const [intakeKind, setIntakeKind] = useState<'contact_only' | 'prospect' | 'lead'>('contact_only');
   const [preview, setPreview] = useState<CrmCsvPreviewResponse | null>(null);
   const [commitResult, setCommitResult] = useState<CrmCsvCommitResponse | null>(null);
   const [busy, setBusy] = useState<'preview' | 'commit' | null>(null);
@@ -73,7 +74,7 @@ export function CsvLeadImportCard({ onImported }: { readonly onImported?: () => 
     try {
       const result = await northStart.request<CrmCsvPreviewResponse>('/v1/crm/import/preview', {
         method: 'POST',
-        body: JSON.stringify({ csvText: csvText.trim(), sourceChannel }),
+        body: JSON.stringify({ csvText: csvText.trim(), sourceChannel, intakeKind }),
         redirectOnForbidden: false,
       });
       if (token !== epochRef.current || ticket !== northStart.generation) return;
@@ -98,7 +99,7 @@ export function CsvLeadImportCard({ onImported }: { readonly onImported?: () => 
     try {
       const result = await northStart.request<CrmCsvCommitResponse>('/v1/crm/import/commit', {
         method: 'POST',
-        body: JSON.stringify({ csvText: csvText.trim(), sourceChannel }),
+        body: JSON.stringify({ csvText: csvText.trim(), sourceChannel, intakeKind }),
         redirectOnForbidden: false,
       });
       if (token !== epochRef.current || ticket !== northStart.generation) return;
@@ -130,7 +131,7 @@ export function CsvLeadImportCard({ onImported }: { readonly onImported?: () => 
         </p>
         <ErrorNotice message={error} />
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="grid gap-1.5">
             <Label htmlFor="csv-file-input">Tải tệp .csv từ máy tính</Label>
             <input
@@ -140,6 +141,19 @@ export function CsvLeadImportCard({ onImported }: { readonly onImported?: () => 
               onChange={event => void handleFileSelect(event)}
               className="block w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="csv-intake-kind">Mục đích nhập liệu</Label>
+            <select
+              id="csv-intake-kind"
+              value={intakeKind}
+              onChange={event => { setIntakeKind(event.target.value as 'contact_only' | 'prospect' | 'lead'); setPreview(null); setCommitResult(null); }}
+              className="h-10 rounded-md border bg-background px-3 text-sm"
+            >
+              <option value="contact_only">Danh bạ khách hàng (không tạo Lead)</option>
+              <option value="prospect">Khách tiềm năng (Prospect)</option>
+              <option value="lead">Tạo Lead thương mại mới</option>
+            </select>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="csv-source-channel">Kênh nguồn mặc định</Label>

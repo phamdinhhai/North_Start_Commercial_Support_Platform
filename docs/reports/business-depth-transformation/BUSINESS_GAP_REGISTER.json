@@ -1,0 +1,1191 @@
+{
+  "program": "North Start Business Depth & Intelligence Transformation",
+  "schema_version": 1,
+  "baseline_executable": "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
+  "note": "Proposed criterion seed only; reconcile into current master register, no PASS inferred; mappings checked against earlier 95-task seed, not live latest.",
+  "work_packages": [
+    {
+      "id": "BG-01",
+      "priority": "P0",
+      "wave": "A",
+      "title": "Connected data completeness",
+      "existing_task_candidates": [
+        "W01-01",
+        "W01-03",
+        "W01-04",
+        "W01-05",
+        "W01-07",
+        "W01-08",
+        "W02-01",
+        "W02-03",
+        "W02-04",
+        "W02-17",
+        "W02-21",
+        "W03-06",
+        "W03-09",
+        "W04-06",
+        "W04-09",
+        "W06-06"
+      ],
+      "grand_review_findings": [
+        "GR-D01",
+        "GR-D02",
+        "GR-D03"
+      ],
+      "problem": "A connected source may be incomplete, stale or duplicated across routes.",
+      "system_requirements": "Reuse resource inventory, durable scheduler, receipts, field inventory; qualify per resource/stream/partition with separate delivery, canonical and source coverage; full pagination, mutable revisions, historical cutoff, approved gap repair and multi-route provenance; complete metadata/media authorization separately.",
+      "human_workflow": "Admin sees capabilities, last attempt/success/coverage, missing windows, actionable errors and repair preview; approves only allowed scope.",
+      "acceptance": "Same native object via two routes = one canonical object; missing page cannot mark full completion; replay/restart/revoke safe; no source parity claim without comparator; >100 resources discoverable.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J01",
+        "BD-J02",
+        "BD-J03",
+        "BD-J04",
+        "BD-J05",
+        "BD-J06"
+      ]
+    },
+    {
+      "id": "BG-02",
+      "priority": "P0",
+      "wave": "A",
+      "title": "Customer identity and contact intelligence",
+      "existing_task_candidates": [
+        "W02-02",
+        "W02-20",
+        "W05-01",
+        "W05-03",
+        "W05-08",
+        "W06-03"
+      ],
+      "grand_review_findings": [
+        "GR-D02",
+        "GR-D03"
+      ],
+      "problem": "Same person may have different aliases and contacts, shared contact may be two people.",
+      "system_requirements": "Reuse ADR-012 Identity Graph; fix existing customer late-contact path, protected workspace-wide index, typed evidence, candidate dedup and conflict detection, effective view/link/unlink; verify permissions and invalidations.",
+      "human_workflow": "Sales proposes; Admin/Manager compares masked evidence and impact, chooses same person/shared/different/pending; no automatic merge.",
+      "acceptance": "Day7/day14 and multi-month match; different phone and email bridge; household; concurrency, split with downstream records, no RBAC expansion.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J01",
+        "BD-J07",
+        "BD-J08",
+        "BD-J09",
+        "BD-J10",
+        "BD-J11",
+        "BD-J12",
+        "BD-J13",
+        "BD-J14",
+        "BD-J15",
+        "BD-J18"
+      ]
+    },
+    {
+      "id": "BG-03",
+      "priority": "P0",
+      "wave": "A",
+      "title": "Unified CRM intake",
+      "existing_task_candidates": [
+        "W01-09",
+        "W02-16",
+        "W03-07",
+        "W04-07",
+        "W05-02",
+        "W09-01"
+      ],
+      "grand_review_findings": [
+        "GR-D05"
+      ],
+      "problem": "Manual, file and form entries should not all become Leads.",
+      "system_requirements": "Reuse native CRM CSV and form ingestion; type-aware import, field mapping, batch preview, row conflict choices, idempotency and safe retry; same identity and episode resolver as chat.",
+      "human_workflow": "Sales selects existing/new customer and need; Marketing chooses purpose/contact/prospect/lead/update; reviewers resolve masked conflicts.",
+      "acceptance": "Same file replay no duplicate; contact-only not qualified; form conversion counter not submission; offline/direct order no fake chat; late chat finds imported contact candidate.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J15",
+        "BD-J16",
+        "BD-J17",
+        "BD-J18",
+        "BD-J19"
+      ]
+    },
+    {
+      "id": "BG-04",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Lead qualification",
+      "existing_task_candidates": [
+        "W05-02",
+        "W09-01",
+        "W08-02"
+      ],
+      "grand_review_findings": [
+        "GR-D04",
+        "GR-D05"
+      ],
+      "problem": "Inquiry, need, fit and sales-ready not equivalent.",
+      "system_requirements": "Candidate queue, explicit intent/qualification evidence, configurable required fields per product, ambiguity and support branch before linking open lead; keep canonical state.",
+      "human_workflow": "Sales confirms/returns/rejects/defers candidate, missing-field questions; explain reasons.",
+      "acceptance": "Greeting no lead; same need reuse, independent needs separate; support with open lead not mislinked; unqualified candidate excluded from confirmed funnel.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J19",
+        "BD-J20",
+        "BD-J21",
+        "BD-J22"
+      ]
+    },
+    {
+      "id": "BG-05",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Marketing–Sales handoff",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W08-02",
+        "W06-07"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Marketing cannot learn why Sales rejects a lead.",
+      "system_requirements": "Extend existing Handoff with acceptance, request info, structured reason, expiry, return, reassign and quality feedback; preserve Lead ID.",
+      "human_workflow": "Marketing prepares context; Sales accepts/rejects/requests info; Manager resolves disputes.",
+      "acceptance": "Rejected/no-response/invalid contact are distinct; no dropped lead; evidence and attribution preserved; stale handoff cannot change owner.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J23",
+        "BD-J24"
+      ]
+    },
+    {
+      "id": "BG-06",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Lead distribution",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-06",
+        "W06-07"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Fair distribution must consider skill, capacity and eligibility.",
+      "system_requirements": "Reuse evaluator and policy proposals; validate workload, role/branch, availability, ownership and reservations; deterministic explanation; revalidate acceptance.",
+      "human_workflow": "Manager sets policy, previews proposed recipients/exclusions; Sales explicitly accepts under existing ADR.",
+      "acceptance": "Round-robin/lowest-load/weighted, overlap conflict, zero eligible, revoked role, simultaneous acceptance and expired reservation; no implicit owner mutation.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J24",
+        "BD-J25",
+        "BD-J26",
+        "BD-J27"
+      ]
+    },
+    {
+      "id": "BG-07",
+      "priority": "P1",
+      "wave": "B",
+      "title": "Lead pool and reassignment",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-06",
+        "W08-06"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Inactive vs legitimately waiting leads need different treatment.",
+      "system_requirements": "Governed reclaim lifecycle with reminder, grace, pause, protected relationship, return to pool, assignment history, no silent revoke.",
+      "human_workflow": "Manager confirms exception/reclaim, Sales can record valid appointment or handover.",
+      "acceptance": "Overdue unaccepted eligible; next-month appointment protected; leave/offboarding reassign only scoped responsibilities; preserves history.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J28",
+        "BD-J29"
+      ]
+    },
+    {
+      "id": "BG-08",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Commercial activity",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-05",
+        "W06-02"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Phone/personal Zalo/offline meetings are not captured by Pancake.",
+      "system_requirements": "Reuse activity/timeline store; manual call/meeting/chat/appointment with time, result, evidence class, next action; channel handoff continuity.",
+      "human_workflow": "Sales logs quick structured result, attaches contact or schedules revisit; no fake provider records.",
+      "acceptance": "No-answer task done but not successful contact; FB→Zalo keeps episode/source; unconnected channel recorded manual; visibility scoped.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J30",
+        "BD-J31"
+      ]
+    },
+    {
+      "id": "BG-09",
+      "priority": "P1",
+      "wave": "B",
+      "title": "Lead nurturing",
+      "existing_task_candidates": [
+        "W08-05",
+        "W08-06",
+        "W09-01",
+        "W09-07"
+      ],
+      "grand_review_findings": [
+        "GR-A06"
+      ],
+      "problem": "Delayed demand and opt-out cannot be treated like overdue or lost.",
+      "system_requirements": "Substatus/disposition and revisit rules, frequency/permission, stop triggers reply/purchase/complaint/revoke; internal tasks/drafts by default.",
+      "human_workflow": "Sales picks follow-up date/reason; Manager configures sequence, pause/stop; customer preference respected.",
+      "acceptance": "No reclaim when valid wait; no active nurture after opt-out or applicable stop; replay no duplicate reminder; no outbound without grant.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J28",
+        "BD-J32"
+      ]
+    },
+    {
+      "id": "BG-10",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Customer lifecycle and commercial episodes",
+      "existing_task_candidates": [
+        "W05-02",
+        "W05-04",
+        "W05-05",
+        "W09-05",
+        "W09-07"
+      ],
+      "grand_review_findings": [
+        "GR-D04",
+        "GR-D05",
+        "GR-A05"
+      ],
+      "problem": "Customer may buy twice, complain and have concurrent opportunities.",
+      "system_requirements": "Multidimensional lifecycle; classify purchase vs support vs repeat; effective customer link distinct episode reconciliation; historical repair dry-run only.",
+      "human_workflow": "Review duplicate episode separately, choose main need/owner/alternatives, keep valid transactions; case vs sales branch.",
+      "acceptance": "Two needs retained; repeat inquiry not repeat sale; historical amplification repaired only synthetic rehearsal until OD03; no deletion of dependencies.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J05",
+        "BD-J11",
+        "BD-J21",
+        "BD-J22",
+        "BD-J33"
+      ]
+    },
+    {
+      "id": "BG-11",
+      "priority": "P0",
+      "wave": "B",
+      "title": "Business Work Center",
+      "existing_task_candidates": [
+        "W09-06",
+        "W06-07",
+        "W08-01",
+        "W08-06"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Task completion may not mean outcome.",
+      "system_requirements": "Use existing task/attention/proposal models, typed result, next action, dedup by cycle/target, deep links and priorities; completion separate from business state.",
+      "human_workflow": "Employee opens My Work and logs result/reschedule/handoff; manager sees blockage and outcome.",
+      "acceptance": "Completed call/no-answer does not Won; same event no duplicate tasks; pending approval not completed action; role-scoped queues.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J31",
+        "BD-J34"
+      ]
+    },
+    {
+      "id": "BG-12",
+      "priority": "P0",
+      "wave": "B",
+      "title": "SLA lifecycle",
+      "existing_task_candidates": [
+        "W09-06",
+        "W06-02",
+        "W06-07",
+        "W05-03"
+      ],
+      "grand_review_findings": [
+        "GR-D06"
+      ],
+      "problem": "Fast response may not solve issue; leadless staff access and clocks need correct semantics.",
+      "system_requirements": "Distinct response/acceptance/resolution obligations, calendar/timezone, pause and reopening; bot vs human; no historic backfill obligations; authorize Page/assignment role.",
+      "human_workflow": "CSKH sees assigned leadless obligations; manager sets policy and handles exceptions, unknown time/action guidance.",
+      "acceptance": "Multiple messages one pending cycle; bot does not satisfy human; late staff response/holidays/pause/revoke; no access cross-page.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J05",
+        "BD-J24",
+        "BD-J35",
+        "BD-J36",
+        "BD-J37"
+      ]
+    },
+    {
+      "id": "BG-13",
+      "priority": "P1",
+      "wave": "C",
+      "title": "Business workflow",
+      "existing_task_candidates": [
+        "W08-05",
+        "W08-06",
+        "W09-06"
+      ],
+      "grand_review_findings": [
+        "GR-A06"
+      ],
+      "problem": "Real processes branch, return, wait and run in parallel.",
+      "system_requirements": "Reuse durable workflow/automation; typed steps, required inputs/outputs, conditional route, parallel/join, rework, pause, versioned definition, cancellation/compensation; minimal commercial templates.",
+      "human_workflow": "Admin previews/simulates process; users see responsibilities, required fields and next step; no hidden mutation.",
+      "acceptance": "Parallel approval and tech check join only when complete; return preserves history; pinned version; unsupported NL request clarifies; no arbitrary execution.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J38",
+        "BD-J39"
+      ]
+    },
+    {
+      "id": "BG-14",
+      "priority": "P0",
+      "wave": "C",
+      "title": "Business approval",
+      "existing_task_candidates": [
+        "W08-06",
+        "W09-01",
+        "W09-04",
+        "W09-06"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Discount, identity and outcome decisions need authority, not AI.",
+      "system_requirements": "Reuse proposal/approval; typed human requests, exact target/version/policy, evidence, impact preview, approve/return/reject/pending, stale check, durable idempotent decision.",
+      "human_workflow": "Authorized role compares options; separation of duties where configured; reason and audit; no approval implies provider grant.",
+      "acceptance": "Quote changed after approval invalidates; no approval by wrong role; two reviewers race safe; external action blocked despite business approval.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J40",
+        "BD-J41",
+        "BD-J42",
+        "BD-J70"
+      ]
+    },
+    {
+      "id": "BG-15",
+      "priority": "P0",
+      "wave": "C",
+      "title": "Exception management",
+      "existing_task_candidates": [
+        "W06-07",
+        "W09-06",
+        "W08-04",
+        "W08-06"
+      ],
+      "grand_review_findings": [
+        "GR-D06",
+        "GR-A06"
+      ],
+      "problem": "UNKNOWN/conflict/overdue states otherwise remain unresolved.",
+      "system_requirements": "Aggregate existing exception queues, dedup, severity, assignment, deadline, evidence, resolution event/return to original process.",
+      "human_workflow": "Manager sees actionable exception, compares impact, requests info, resolves or defers; no new parallel truth.",
+      "acceptance": "Identity/assignment/payment/source exceptions route to correct owner; resolution updates origin; pending not silently closed; no alert flood.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J43"
+      ]
+    },
+    {
+      "id": "BG-16",
+      "priority": "P0",
+      "wave": "D",
+      "title": "Lead–Deal continuity",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W09-05",
+        "W05-07"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Independent stages can contradict commercial outcome.",
+      "system_requirements": "Map ADR-011 state and configurable stages, eligibility, required fields, close reason/evidence, alternative groups, version and corrections.",
+      "human_workflow": "Sales creates deal with product/need, moves stage with missing-field prompts; manager reviews corrections.",
+      "acceptance": "One lost alternative does not close independent open need; no artificial lead for direct order; contradictory outcome blocked or explicit exception.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J44",
+        "BD-J45"
+      ]
+    },
+    {
+      "id": "BG-17",
+      "priority": "P1",
+      "wave": "D",
+      "title": "Product and pricing intelligence",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W07-04",
+        "W08-02"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "One price per SKU cannot represent customer policy/variant/offer.",
+      "system_requirements": "Extend existing catalog only as necessary: effective price books, variants/packages, eligibility, promotion stacking, discount caps and price snapshot; deterministic quote calculation.",
+      "human_workflow": "Sales selects eligible offer, sees applied/excluded rules; requests exception; authorized admin manages versions.",
+      "acceptance": "Expired promotion excluded; no stacking unless configured; AI cannot override authoritative price; versioned quote retained after catalog changes.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J46"
+      ]
+    },
+    {
+      "id": "BG-18",
+      "priority": "P1",
+      "wave": "D",
+      "title": "Commercial alternatives",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W05-07"
+      ],
+      "grand_review_findings": [
+        "GR-B02",
+        "GR-B01"
+      ],
+      "problem": "Two exclusive offers inflate pipeline and revenue.",
+      "system_requirements": "Reuse quote revision and explicit alternative grouping, select effective offer, scope forecast and conversion.",
+      "human_workflow": "Sales marks alternatives or independent needs; confirms accepted version.",
+      "acceptance": "A=8m/B=12m exclusive not 20m forecast; independent opportunities may add; no duplicate conversion from superseded quote.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J45"
+      ]
+    },
+    {
+      "id": "BG-19",
+      "priority": "P0",
+      "wave": "D",
+      "title": "Quote and order lifecycle",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W09-05"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Acceptance, version and direct purchase need transactional continuity.",
+      "system_requirements": "Reuse W1 quote issue/accept/convert and order store; preserve snapshots, version guards, external IDs, cancellation, safe retry, direct orders.",
+      "human_workflow": "Sales reviews price/terms/approval; confirms acceptance evidence; authorized actor records order.",
+      "acceptance": "Quote conversion once under race; old version approval blocked; direct order without fake deal; cancel doesn't erase history.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J41",
+        "BD-J47",
+        "BD-J48",
+        "BD-J50"
+      ]
+    },
+    {
+      "id": "BG-20",
+      "priority": "P0",
+      "wave": "D",
+      "title": "Payment evidence and revenue",
+      "existing_task_candidates": [
+        "W05-06",
+        "W05-07",
+        "W09-02",
+        "W09-04"
+      ],
+      "grand_review_findings": [
+        "GR-B01"
+      ],
+      "problem": "Order-created period and actual collections differ.",
+      "system_requirements": "Shared period/cohort metric contracts, partial payments, refund/reversal events, verified evidence, currency, as-of; W1 boundary; W2 separately gated.",
+      "human_workflow": "Authorized user verifies evidence or leaves pending; Finance decision package; reconciliation drilldown.",
+      "acceptance": "Lead Nov/order Dec/payment Jan/refund Feb correct; unverified excluded; no currency mixing; order/payment idempotency; no live finance mutation.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J48",
+        "BD-J49",
+        "BD-J50"
+      ]
+    },
+    {
+      "id": "BG-21",
+      "priority": "P1",
+      "wave": "D",
+      "title": "Customer onboarding",
+      "existing_task_candidates": [
+        "W09-03",
+        "W09-07",
+        "W09-05"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Won sale can still fail after handoff.",
+      "system_requirements": "Internal handoff checklist, responsible team, delivery/onboarding status and evidence, dependencies and overdue exception; W3 only approved scope.",
+      "human_workflow": "Sales transfers context; Ops acknowledges; user verifies delivery status from authoritative source.",
+      "acceptance": "Paid but not onboarded remains exception; handoff reject/retry; no fake fulfillment or stock movement.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J51"
+      ]
+    },
+    {
+      "id": "BG-22",
+      "priority": "P1",
+      "wave": "D",
+      "title": "Service case",
+      "existing_task_candidates": [
+        "W09-07",
+        "W09-05",
+        "W06-03",
+        "W09-06"
+      ],
+      "grand_review_findings": [
+        "GR-B02",
+        "GR-D06"
+      ],
+      "problem": "One issue may span three channels and teams.",
+      "system_requirements": "Extend existing support capability or minimal case entity with lifecycle, severity, linked conversations/order, response and resolution cycles, reopen/closure.",
+      "human_workflow": "CSKH links verified same issue, assigns, waits/escalates/resolves; manager handles exceptions.",
+      "acceptance": "Three channels one verified issue, distinct new issue separate; resolution SLA not closed by reply; reopen, order link and RBAC.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J52",
+        "BD-J53"
+      ]
+    },
+    {
+      "id": "BG-23",
+      "priority": "P1",
+      "wave": "D",
+      "title": "Customer retention",
+      "existing_task_candidates": [
+        "W09-07",
+        "W08-02",
+        "W09-05"
+      ],
+      "grand_review_findings": [
+        "GR-A05"
+      ],
+      "problem": "Many messages or leads don't imply repeat purchases.",
+      "system_requirements": "Use verified lifecycle/renewal facts and service health; scheduled check-ins, repeat episode, eligibility/opt-out; replace regex status interpretation with semantic contract.",
+      "human_workflow": "CSKH/Sales reviews suggested segment, confirms timing and outcome.",
+      "acceptance": "Two leads/no purchase not repeat; canceled order excluded; actual repeat and renewal differentiated; complaint suppresses inappropriate outreach.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J33",
+        "BD-J54"
+      ]
+    },
+    {
+      "id": "BG-24",
+      "priority": "P1",
+      "wave": "E",
+      "title": "Business marketing campaign",
+      "existing_task_candidates": [
+        "W06-05",
+        "W09-04",
+        "W05-06"
+      ],
+      "grand_review_findings": [
+        "GR-M02",
+        "GR-M03"
+      ],
+      "problem": "Business initiatives span multiple ad accounts and non-ad sources.",
+      "system_requirements": "Group native campaigns, referral/events/forms under versioned initiative goal/date/product/budget; retain native references.",
+      "human_workflow": "Marketing maps existing campaigns and manual source with evidence; sees unlinked spend.",
+      "acceptance": "One initiative multi-platform no double count; campaign reassignment audited; no overwrite first acquisition.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J55"
+      ]
+    },
+    {
+      "id": "BG-25",
+      "priority": "P0",
+      "wave": "E",
+      "title": "Closed-loop attribution",
+      "existing_task_candidates": [
+        "W02-13",
+        "W05-06",
+        "W05-07",
+        "W09-04",
+        "W03-06",
+        "W04-06"
+      ],
+      "grand_review_findings": [
+        "GR-M01",
+        "GR-M02",
+        "GR-B01"
+      ],
+      "problem": "Platform conversion is not CRM outcome; identity merges can distort revenue.",
+      "system_requirements": "Exact scoped referral joins, unresolved references, touchpoints, model revision, cohort and per-currency conservation; shared analytics contract.",
+      "human_workflow": "Marketing reviews unmatched/ambiguous/manual source with reason; never guesses ad from name/time.",
+      "acceptance": "Multiple touchpoints conserve eligible total; unlinked bucket retained; direct/repeat order and link/unlink correct; UI/API/CSV/AI scope parity.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J56",
+        "BD-J57",
+        "BD-J58"
+      ]
+    },
+    {
+      "id": "BG-26",
+      "priority": "P1",
+      "wave": "E",
+      "title": "Sales forecast",
+      "existing_task_candidates": [
+        "W09-01",
+        "W09-04",
+        "W06-07",
+        "W05-07"
+      ],
+      "grand_review_findings": [
+        "GR-B02"
+      ],
+      "problem": "Weighted forecast isn't actual revenue and stage alone doesn't define close date.",
+      "system_requirements": "Extend existing pipeline forecast with expected close, scope, alternatives, confidence/commit categories, target and time basis.",
+      "human_workflow": "Manager selects forecast scenario, adjusts estimate with reason, drilldown.",
+      "acceptance": "Period excludes out-of-window, lost and alternatives; weighted 80+100+60=240; forecast never verified collections.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J59"
+      ]
+    },
+    {
+      "id": "BG-27",
+      "priority": "P1",
+      "wave": "E",
+      "title": "Performance management",
+      "existing_task_candidates": [
+        "W06-07",
+        "W09-06",
+        "W05-07",
+        "W08-04",
+        "W02-12"
+      ],
+      "grand_review_findings": [
+        "GR-B01",
+        "GR-M01"
+      ],
+      "problem": "Counts of completed tasks do not measure quality or revenue.",
+      "system_requirements": "Shared metrics for lead quality, activity results, SLA, workload, conversion cohorts, targets and service; role scope, denominator, data freshness.",
+      "human_workflow": "Manager drills to facts, examines bottlenecks rather than blaming source/team; set target with period.",
+      "acceptance": "Same filters yield same totals; no sample as full; manual activity labeled; missing denominator unknown; team transfers preserve historic attribution.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J58",
+        "BD-J60"
+      ]
+    },
+    {
+      "id": "BG-28",
+      "priority": "P1",
+      "wave": "E",
+      "title": "Optimization lifecycle",
+      "existing_task_candidates": [
+        "W08-03",
+        "W06-04",
+        "W06-05",
+        "W09-04"
+      ],
+      "grand_review_findings": [
+        "GR-M01",
+        "GR-M02",
+        "GR-M03"
+      ],
+      "problem": "Anomaly alert alone produces no improvement.",
+      "system_requirements": "Full-scope diagnostics, evidence vs hypothesis, proposal, human choice, internal task, recorded change and comparable post-action assessment.",
+      "human_workflow": "Marketer accepts/rejects/holds, performs authorized change outside or inside approved route; records outcome.",
+      "acceptance": ">200 rows with null/zero/revision/mixed grain; unsupported causal claim rejected; no external change on reject; actual action linked to evaluation.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J57",
+        "BD-J58",
+        "BD-J61"
+      ]
+    },
+    {
+      "id": "BG-29",
+      "priority": "P0",
+      "wave": "A",
+      "title": "Organization and ownership",
+      "existing_task_candidates": [
+        "W05-01",
+        "W09-01",
+        "W09-06",
+        "W10-01"
+      ],
+      "grand_review_findings": [
+        "GR-D06",
+        "GR-Q03"
+      ],
+      "problem": "Same person can have multiple responsibilities and access can change.",
+      "system_requirements": "Shared scope authority across tenant/branch/Page/assigned object, separate owners, transfer/offboarding preview, recheck active membership; no identity-induced disclosure.",
+      "human_workflow": "Manager reassigns pending duties; Admin revokes access; audit prior actor remains.",
+      "acceptance": "Staff cannot see unassigned restricted source; revocation mid-run; merge doesn't grant access; offboarding preserves historic work.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J13",
+        "BD-J26",
+        "BD-J29",
+        "BD-J36",
+        "BD-J62"
+      ]
+    },
+    {
+      "id": "BG-30",
+      "priority": "P0",
+      "wave": "A",
+      "title": "Privacy and communication policy",
+      "existing_task_candidates": [
+        "W01-02",
+        "W01-03",
+        "W01-06",
+        "W02-05",
+        "W10-01",
+        "W08-06"
+      ],
+      "grand_review_findings": [
+        "GR-Q03"
+      ],
+      "problem": "Contact acquisition does not imply permission for outreach or AI egress.",
+      "system_requirements": "Purpose and retention, masked contact match, safe media retrieval, permission at each external request, opt-out/consent scope, redaction, delete/revoke projections; credential incident isolation.",
+      "human_workflow": "Admin sets approved policy and sees grant status; staff record preference; owner authorizes new scope separately.",
+      "acceptance": "No secrets in logs; third-party contact not self; opt-out stop; SSRF/revoke/role media; no hosted live data or external send without authority.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J04",
+        "BD-J06",
+        "BD-J12",
+        "BD-J32",
+        "BD-J62",
+        "BD-J63"
+      ]
+    },
+    {
+      "id": "BG-31",
+      "priority": "P1",
+      "wave": "C",
+      "title": "Business configuration",
+      "existing_task_candidates": [
+        "W09-01",
+        "W06-01",
+        "W08-05"
+      ],
+      "grand_review_findings": [
+        "GR-B02",
+        "GR-A06"
+      ],
+      "problem": "One fixed industry model fails in retail/B2B; unlimited customization breaks invariants.",
+      "system_requirements": "Versioned templates for education/retail/B2B, qualification/stages/ownership/SLA/price/approval; canonical state and security not configurable away.",
+      "human_workflow": "Admin drafts policy, validates conflicts and simulates before approval; user sees applicable policy.",
+      "acceptance": "Three profiles use same canonical facts; invalid policy rejected; existing workflow version unchanged unless explicit migration.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J39",
+        "BD-J64"
+      ]
+    },
+    {
+      "id": "BG-32",
+      "priority": "P0",
+      "wave": "F",
+      "title": "Shared AI Core Brain",
+      "existing_task_candidates": [
+        "W07-01",
+        "W07-02",
+        "W07-03",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W07-07",
+        "W08-01",
+        "W08-02",
+        "W08-03",
+        "W08-04",
+        "W08-05"
+      ],
+      "grand_review_findings": [
+        "GR-A01",
+        "GR-A02",
+        "GR-A03",
+        "GR-A04",
+        "GR-A05",
+        "GR-A06",
+        "GR-A07",
+        "GR-M01"
+      ],
+      "problem": "AI components do not guarantee user-facing reasoning or grounded intelligence.",
+      "system_requirements": "Compose actual Brain, authorized tool routing, full-corpus RAG, scoped memory, claim-to-fact verification, durable runs, meaningful deterministic fallback, actual eval; see 06.",
+      "human_workflow": "User asks contextual questions, inspects citations, chooses proposal; admin controls qualified models and scope.",
+      "acceptance": "Actual multi-turn app path; old doc retrieved; wrong numeric metric rejected; fresh >=95% each quality category and zero observed critical failures; hosted gated.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J65",
+        "BD-J66",
+        "BD-J67",
+        "BD-J68",
+        "BD-J69"
+      ]
+    },
+    {
+      "id": "BG-33",
+      "priority": "P0",
+      "wave": "F",
+      "title": "Human decision support",
+      "existing_task_candidates": [
+        "W06-08",
+        "W08-06",
+        "W09-06"
+      ],
+      "grand_review_findings": [
+        "GR-A06",
+        "GR-A07"
+      ],
+      "problem": "User needs usable decision resources, not just warning labels.",
+      "system_requirements": "Shared decision package with evidence, why now, alternatives, impact, pending/request info, assignment and audit; AI suggestion distinguished from fact.",
+      "human_workflow": "Reviewer chooses/defers, may correct later; low-risk routine work not forced into unnecessary approval.",
+      "acceptance": "Stale version and revoked rights block; partial evidence actionable; accepted decision exact target; no authority expansion.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J42",
+        "BD-J69",
+        "BD-J70"
+      ]
+    },
+    {
+      "id": "BG-34",
+      "priority": "P0",
+      "wave": "F",
+      "title": "Operational UX",
+      "existing_task_candidates": [
+        "W06-01",
+        "W06-02",
+        "W06-03",
+        "W06-04",
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W10-04"
+      ],
+      "grand_review_findings": [
+        "GR-Q01",
+        "GR-Q02"
+      ],
+      "problem": "Fragmented UI and audit text obstruct business tasks.",
+      "system_requirements": "Reuse design system and existing screens; task-centric flows, compact notes, scope/status, deep links, real populated role scenarios and responsive/accessibility.",
+      "human_workflow": "Sales/CSKH/Marketing/Manager/Admin perform complete tasks without repeated manual re-entry; show useful next step.",
+      "acceptance": "Prior 56 defects regression retained; 1920/1440/1280/390; no blocking UI, no fake action; task time/error evidence and actual user UAT later.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J06",
+        "BD-J71"
+      ]
+    },
+    {
+      "id": "BG-35",
+      "priority": "P0",
+      "wave": "A0/G",
+      "title": "End-to-end acceptance and release",
+      "existing_task_candidates": [
+        "W00-01",
+        "W00-02",
+        "W00-03",
+        "W10-01",
+        "W10-02",
+        "W10-03",
+        "W10-04",
+        "W10-05",
+        "W10-06"
+      ],
+      "grand_review_findings": [
+        "GR-Q01",
+        "GR-Q02",
+        "GR-Q03",
+        "GR-A04",
+        "GR-B02"
+      ],
+      "problem": "Engineering pass count isn't product readiness.",
+      "system_requirements": "Rebaseline, map all findings, sealed truth, DB/API/UI/AI/CSV parity, independent CI and recovery/scale/negative tests, exact evidence and consolidated owner queue.",
+      "human_workflow": "Owner reviews outcomes and exact gate packets; real operator UAT separate.",
+      "acceptance": "All eligible mandatory tests pass, no skipped mandatory suites, full CI exact SHA, safe migration/restore; live/pilot remain distinct; no protected mutation.",
+      "assessment": "UNVERIFIED_SEED",
+      "engineering_status": "PENDING_REBASELINE",
+      "live_status": "NOT_ASSESSED",
+      "operational_status": "NOT_ASSESSED",
+      "evidence_refs": [],
+      "owner_gate_refs": [],
+      "assignee": null,
+      "reviewer": null,
+      "journey_ids": [
+        "BD-J71",
+        "BD-J72",
+        "BD-J73",
+        "BD-J74"
+      ]
+    }
+  ]
+}

@@ -45,7 +45,10 @@ export async function queryWorkspacePortfolioInventory(
         COALESCE(rc.quarantine_count, 0)::int AS quarantine_count,
         ch.conversation_count,
         ao.ad_record_count,
+        COALESCE(canon_ch.canonical_conversation_count, ch.conversation_count) AS canonical_conversation_count,
+        COALESCE(canon_ao.canonical_ad_record_count, ao.ad_record_count) AS canonical_ad_record_count,
         COALESCE(rec.has_reconciled, false) AS has_reconciled,
+        COALESCE(rec.has_reconciled_conflict, false) AS has_reconciled_conflict,
         COALESCE(qr.has_qualified_route, false) AS has_qualified_route
        FROM source_connection c
        LEFT JOIN LATERAL (
@@ -97,12 +100,29 @@ export async function queryWorkspacePortfolioInventory(
           WHERE workspace_id = c.workspace_id AND connection_id = c.id
        ) ao ON TRUE
        LEFT JOIN LATERAL (
+         SELECT count(DISTINCT (native_system, page_id, conversation_id))::int AS canonical_conversation_count
+           FROM conversation_head_projection
+          WHERE workspace_id = c.workspace_id AND page_id = c.page_id
+       ) canon_ch ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT count(DISTINCT (provider, advertiser_scope, native_resource_id, period_start, period_end, currency))::int AS canonical_ad_record_count
+           FROM ads_reporting_observation
+          WHERE workspace_id = c.workspace_id
+            AND (advertiser_scope = c.page_id OR advertiser_scope = regexp_replace(c.page_id, '^act_', ''))
+       ) canon_ao ON TRUE
+       LEFT JOIN LATERAL (
          SELECT EXISTS (
            SELECT 1 FROM adaptive_reconciled_record arr
             WHERE arr.workspace_id = c.workspace_id
               AND arr.has_visible_conflict = FALSE
               AND (arr.account_or_resource = c.page_id OR arr.account_or_resource = regexp_replace(c.page_id, '^act_', ''))
-         ) AS has_reconciled
+         ) AS has_reconciled,
+         EXISTS (
+           SELECT 1 FROM adaptive_reconciled_record arr
+            WHERE arr.workspace_id = c.workspace_id
+              AND arr.has_visible_conflict = TRUE
+              AND (arr.account_or_resource = c.page_id OR arr.account_or_resource = regexp_replace(c.page_id, '^act_', ''))
+         ) AS has_reconciled_conflict
        ) rec ON TRUE
        LEFT JOIN LATERAL (
          SELECT EXISTS (

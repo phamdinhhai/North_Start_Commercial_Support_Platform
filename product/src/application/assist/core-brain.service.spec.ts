@@ -58,7 +58,10 @@ describe('CoreBrainService', () => {
   it('uses model planning, authorized tool execution, grounded synthesis, and truthful persistedReceipt=false without a receipt store', async () => {
     const calls: unknown[] = [];
     const executeTool = vi.fn(async () => makeToolResult('ops.read_manager_exceptions', { open: 2 })) as unknown as CommercialToolRegistry['executeTool'];
-    const service = new CoreBrainService({ tools: { executeTool, listAuthorizedTools: () => [] }, fallbackProvider: provider(calls) });
+    const service = new CoreBrainService({
+      tools: { executeTool, listAuthorizedTools: () => [makeDescriptor('ops.read_manager_exceptions')] },
+      fallbackProvider: provider(calls),
+    });
     const response = await service.ask(actor, { question: 'Cho tôi xem ngoại lệ quản lý' });
     expect(calls).toHaveLength(2);
     expect(executeTool).toHaveBeenCalledWith(actor, 'ops.read_manager_exceptions', {});
@@ -160,7 +163,10 @@ describe('CoreBrainService', () => {
     }) as unknown as CommercialToolRegistry['executeTool'];
 
     const service = new CoreBrainService({
-      tools: { executeTool, listAuthorizedTools: () => [] },
+      tools: {
+        executeTool,
+        listAuthorizedTools: () => [makeDescriptor('ops.read_manager_exceptions'), makeDescriptor('kb.search_approved')],
+      },
       fallbackProvider: provider([], {
         plan: {
           goal: 'Two-step check', toolId: 'ops.read_manager_exceptions', toolInput: {},

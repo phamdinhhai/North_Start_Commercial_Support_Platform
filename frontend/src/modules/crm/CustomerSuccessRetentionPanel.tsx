@@ -16,8 +16,20 @@ export function CustomerSuccessRetentionPanel({
   readonly canCreateRepeat: boolean;
   readonly onOpenRepeatEpisode: () => void;
 }) {
-  const wonDeals = deals.filter((d) => /won|enrolled|closed_won/i.test(`${d.canonicalLeadStatus ?? ''} ${d.stageKey ?? ''}`));
-  const openDeals = deals.filter((d) => !/won|lost|cancelled|closed/i.test(`${d.canonicalLeadStatus ?? ''} ${d.stageKey ?? ''}`));
+  // GR-M03: Classify won vs open using canonical commercial status & subStatusCategory (zero brittle stage regex!)
+  const wonDeals = deals.filter(
+    (d) => d.subStatusCategory !== 'cancel' && (d.canonicalLeadStatus === 'Won' || d.stageKey === 'enrolled' || d.stageKey === 'closed_won' || d.stageKey === 'order_confirmed'),
+  );
+  const openDeals = deals.filter(
+    (d) =>
+      d.subStatusCategory !== 'cancel' &&
+      d.canonicalLeadStatus !== 'Won' &&
+      d.canonicalLeadStatus !== 'Lost' &&
+      d.stageKey !== 'enrolled' &&
+      d.stageKey !== 'closed_won' &&
+      d.stageKey !== 'closed_lost' &&
+      d.stageKey !== 'order_confirmed',
+  );
 
   return (
     <section

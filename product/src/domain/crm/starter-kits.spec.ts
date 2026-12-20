@@ -3,9 +3,11 @@ import {
   B2B_CONSULTATIVE_STARTER_KIT,
   EDUCATION_SASHI_STARTER_KIT,
   GENERAL_SALES_STARTER_KIT,
+  RETAIL_B2C_STARTER_KIT,
   STARTER_KIT_B2B_CONSULTATIVE_KEY,
   STARTER_KIT_EDUCATION_SASHI_KEY,
   STARTER_KIT_GENERAL_SALES_KEY,
+  STARTER_KIT_RETAIL_B2C_KEY,
   createDefaultWorkspaceProfile,
   getStarterKit,
   listStarterKits,
@@ -13,16 +15,18 @@ import {
 } from './starter-kits';
 
 describe('CRM Domain — Wave 7 Layer 3 Versioned Starter Kits', () => {
-  it('lists all 3 versioned Starter Kits and looks up by key cleanly', () => {
+  it('lists all 4 versioned Starter Kits and looks up by key cleanly', () => {
     const kits = listStarterKits();
     expect(kits.map((k) => k.key)).toEqual([
       STARTER_KIT_GENERAL_SALES_KEY,
       STARTER_KIT_EDUCATION_SASHI_KEY,
       STARTER_KIT_B2B_CONSULTATIVE_KEY,
+      STARTER_KIT_RETAIL_B2C_KEY,
     ]);
     expect(getStarterKit(STARTER_KIT_GENERAL_SALES_KEY)).toBe(GENERAL_SALES_STARTER_KIT);
     expect(getStarterKit(STARTER_KIT_EDUCATION_SASHI_KEY)).toBe(EDUCATION_SASHI_STARTER_KIT);
     expect(getStarterKit(STARTER_KIT_B2B_CONSULTATIVE_KEY)).toBe(B2B_CONSULTATIVE_STARTER_KIT);
+    expect(getStarterKit(STARTER_KIT_RETAIL_B2C_KEY)).toBe(RETAIL_B2C_STARTER_KIT);
     expect(getStarterKit('nonexistent_kit')).toBeNull();
   });
 

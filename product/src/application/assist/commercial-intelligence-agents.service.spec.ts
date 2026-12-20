@@ -102,9 +102,10 @@ describe('H1 CommercialIntelligenceAgentsService — Manager Ops, Customer Intel
       ordersCount: 2,
       quotesCount: 2,
       acceptedQuotesCount: 1,
-      repeatCustomer: true,
+      repeatCustomer: false,
       commercialStateMutated: false,
     });
+    expect(intel.summary).toContain('hỏi nhiều lần, chưa có mua lặp lại xác minh');
     expect(intel.revenueByCurrency).toEqual([
       { currency: 'USD', grossOrdersMinor: 1_500, verifiedRevenueMinor: 1_500, corroboratedOrdersCount: 1, uncorroboratedOrdersCount: 0 },
       { currency: 'VND', grossOrdersMinor: 24_000_000, verifiedRevenueMinor: 0, corroboratedOrdersCount: 0, uncorroboratedOrdersCount: 1 },

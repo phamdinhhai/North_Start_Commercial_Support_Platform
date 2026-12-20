@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createInterface, type Interface } from 'node:readline';
+import type { AuthRole } from '../../ports/auth';
 import {
   E5_EMBEDDING_DIMENSION,
   E5_EMBEDDING_MODEL_ID,
@@ -10,6 +11,7 @@ import {
   type GovernedDocumentStatus,
   type GovernedRagChunkRecord,
   type GovernedRagSource,
+  type RagCandidateQueryOptions,
   type RagCrossEncoderReranker,
   type RagDocumentAuthorizationState,
   type RagEmbeddingProvider,
@@ -32,6 +34,9 @@ interface PgRagChunkRow {
   readonly effective_until: Date | string | null;
   readonly expires_at: Date | string | null;
   readonly category: string;
+  readonly allowed_roles?: readonly AuthRole[] | null;
+  readonly exclude_from_ai_retrieval?: boolean | null;
+  readonly persisted_embedding?: readonly number[] | null;
 }
 
 interface PgDocAuthRow {
@@ -43,6 +48,8 @@ interface PgDocAuthRow {
   readonly effective_from: Date | string | null;
   readonly effective_until: Date | string | null;
   readonly expires_at: Date | string | null;
+  readonly allowed_roles?: readonly AuthRole[] | null;
+  readonly exclude_from_ai_retrieval?: boolean | null;
 }
 
 const isoOrNull = (value: Date | string | null | undefined): string | null =>
@@ -77,9 +84,16 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
-  async listCandidateChunks(workspaceId: string): Promise<readonly GovernedRagChunkRecord[]> {
+  async listCandidateChunks(workspaceId: string, options?: RagCandidateQueryOptions): Promise<readonly GovernedRagChunkRecord[]> {
     const nowIso = this.clock().toISOString();
     const nowMs = Date.parse(nowIso);
+    const cleanQuery = (options?.query ?? '').trim();
+    const actorRole = options?.actorRole ?? null;
+    const maxCandidates = Math.min(Math.max(Math.trunc(options?.limit ?? 400), 20), 1000);
+    const codeTokens = cleanQuery.match(/[A-Za-z0-9_-]{3,}/g)?.slice(0, 4) ?? [];
+    const likePattern = codeTokens.length > 0 ? `%${codeTokens[0]}%` : (cleanQuery ? `%${cleanQuery.slice(0, 64)}%` : null);
+
+    // GR-A03 / BD-J66: Query-aware full-corpus search with DB ACL & exclusion filtering BEFORE ranking (zero recency-only 250 drop!)
     const res = await this.db.query<PgRagChunkRow>(
       `SELECT kc.id::text AS chunk_id,
               kd.id::text AS document_id,
@@ -92,7 +106,10 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
               kd.effective_from,
               kd.effective_until,
               kd.expires_at,
-              kd.category
+              kd.category,
+              kd.allowed_roles,
+              kd.exclude_from_ai_retrieval,
+              kci.embedding AS persisted_embedding
          FROM knowledge_document kd
          JOIN knowledge_revision kr
            ON kr.workspace_id = kd.workspace_id
@@ -102,15 +119,28 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
            ON kc.workspace_id = kd.workspace_id
           AND kc.document_id = kd.id
           AND kc.revision_id = kd.current_revision_id
+         LEFT JOIN knowledge_chunk_index kci
+           ON kci.chunk_id = kc.id AND kci.workspace_id = kc.workspace_id
         WHERE kd.workspace_id = $1
           AND kd.status = 'active'
           AND kd.approval_status = 'approved'
+          AND COALESCE(kd.exclude_from_ai_retrieval, FALSE) = FALSE
+          AND ($3::text IS NULL OR kd.allowed_roles IS NULL OR $3::text = ANY(kd.allowed_roles))
           AND (kd.expires_at IS NULL OR kd.expires_at > $2::timestamptz)
           AND (kd.effective_from IS NULL OR kd.effective_from <= $2::timestamptz)
           AND (kd.effective_until IS NULL OR kd.effective_until > $2::timestamptz)
-        ORDER BY kd.updated_at DESC, kc.chunk_index ASC
-        LIMIT 250`,
-      [workspaceId, nowIso],
+        ORDER BY
+          CASE WHEN $4::text <> '' THEN (
+            ts_rank_cd(
+              COALESCE(kci.search_tsv, to_tsvector('simple', COALESCE(kr.title, '') || ' ' || COALESCE(kc.content, ''))),
+              websearch_to_tsquery('simple', $4::text)
+            )
+            + CASE WHEN $5::text IS NOT NULL AND (kr.title ILIKE $5 OR kc.content ILIKE $5) THEN 1.5 ELSE 0 END
+          ) ELSE 0 END DESC,
+          kd.updated_at DESC,
+          kc.chunk_index ASC
+        LIMIT $6`,
+      [workspaceId, nowIso, actorRole, cleanQuery, likePattern, maxCandidates],
     );
     return Object.freeze(res.rows.map((r) => {
       const expiresAt = isoOrNull(r.expires_at);
@@ -124,7 +154,9 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
         approvalStatus: mapApproval(r.approval_status),
         documentStatus: mapDocStatus(r.document_status, expiresAt, nowMs),
         isRemoved: r.document_status === 'tombstoned',
-        excludeFromAiRetrieval: false,
+        excludeFromAiRetrieval: Boolean(r.exclude_from_ai_retrieval),
+        ...(Array.isArray(r.allowed_roles) && r.allowed_roles.length > 0 ? { allowedRoles: Object.freeze([...r.allowed_roles]) } : {}),
+        ...(Array.isArray(r.persisted_embedding) && r.persisted_embedding.length > 0 ? { embedding: Object.freeze([...r.persisted_embedding]) } : {}),
         effectiveFrom: isoOrNull(r.effective_from),
         effectiveUntil: isoOrNull(r.effective_until),
         topicKey: r.category,
@@ -143,7 +175,9 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
               status AS document_status,
               effective_from,
               effective_until,
-              expires_at
+              expires_at,
+              allowed_roles,
+              exclude_from_ai_retrieval
          FROM knowledge_document
         WHERE workspace_id = $1 AND id = $2::uuid
         LIMIT 1`,
@@ -159,7 +193,8 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
       approvalStatus: mapApproval(row.approval_status),
       documentStatus: docStatus,
       isRemoved: row.document_status === 'tombstoned',
-      excludeFromAiRetrieval: docStatus !== 'active',
+      excludeFromAiRetrieval: Boolean(row.exclude_from_ai_retrieval) || docStatus !== 'active',
+      ...(Array.isArray(row.allowed_roles) && row.allowed_roles.length > 0 ? { allowedRoles: Object.freeze([...row.allowed_roles]) } : {}),
       effectiveFrom: isoOrNull(row.effective_from),
       effectiveUntil: isoOrNull(row.effective_until),
     });
@@ -275,9 +310,14 @@ export class LocalPythonSemanticBridge implements RagEmbeddingProvider, RagCross
 
   async embedPassages(texts: readonly string[]): Promise<readonly (readonly number[])[]> {
     if (texts.length === 0) return Object.freeze([]);
-    const bounded = texts.slice(0, 50).map((t) => t.replace(/^passage:\s*/i, '').slice(0, 1000));
-    const res = await this.callWorker<{ values: number[][] }>({ kind: 'passage', texts: bounded });
-    return Object.freeze(res.values.map((v) => Object.freeze(v)));
+    // GR-A03: Batch in chunks of 50 instead of truncating .slice(0, 50) so dense retrieval works over full corpus
+    const allVectors: Array<readonly number[]> = [];
+    for (let i = 0; i < texts.length; i += 50) {
+      const batch = texts.slice(i, i + 50).map((t) => t.replace(/^passage:\s*/i, '').slice(0, 1000));
+      const res = await this.callWorker<{ values: number[][] }>({ kind: 'passage', texts: batch });
+      for (const v of res.values) allVectors.push(Object.freeze(v));
+    }
+    return Object.freeze(allVectors);
   }
 
   async score(query: string, candidates: readonly RagRerankCandidate[]): Promise<readonly number[]> {

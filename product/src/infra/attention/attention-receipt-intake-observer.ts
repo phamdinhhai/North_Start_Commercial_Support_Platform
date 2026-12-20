@@ -101,12 +101,22 @@ function isNonEmptyPrintableToken(value: string | null | undefined): value is st
  *     without a distinct event identity, so Attention does not duplicate-observe the same message)
  *   - `unknown` speaker
  */
-export function isReceiptEligibleForAttentionIntake(event: SourceReceiptAppendedInTx): boolean {
+export function isReceiptEligibleForAttentionIntake(
+  event: SourceReceiptAppendedInTx,
+  options?: { readonly backfillCutoffIso?: string | null },
+): boolean {
   const { observation, receipt, sameEventRedelivery } = event;
   if (sameEventRedelivery) return false;
   if (receipt.disposition === 'object_aligned' && observation.native.eventId === null) return false;
   if (receipt.quarantineReason !== null) return false;
   if (receipt.envelopeId === null) return false;
+  // BD-J05 / GR-D06: Historical backfill receipts must NOT flood active SLA obligations!
+  const rawPayload = observation.rawPayload as Record<string, unknown> | null;
+  const orig = rawPayload && typeof rawPayload.original === 'object' ? (rawPayload.original as Record<string, unknown>) : null;
+  if (orig?.historicalBackfill === true || orig?.syncMode === 'historical_backfill') return false;
+  if (options?.backfillCutoffIso && observation.occurredAt && /^\d{4}-\d{2}-\d{2}T/.test(observation.occurredAt)) {
+    if (Date.parse(observation.occurredAt) < Date.parse(options.backfillCutoffIso)) return false;
+  }
   if (
     (observation.native.system !== 'pancake' && observation.native.system !== 'meta') ||
     !isNonEmptyPrintableToken(observation.native.conversationId) ||

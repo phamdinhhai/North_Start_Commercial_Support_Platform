@@ -191,7 +191,24 @@ export class NativeCrmService {
 
   async commitCsvImport(ctx: AuthContext | null, body: unknown): Promise<CrmCsvCommitResult> {
     const authed = this.requireRoles(ctx, ['admin', 'manager']);
-    return commitCsvImportBatch(this.store, authed.workspaceId, body, (row) => this.executeLeadIntake(authed, row));
+    return commitCsvImportBatch(this.store, authed.workspaceId, body, (row) => this.executeLeadIntake(authed, row), {
+      actorUserId: authed.userId,
+      ingestContactOnly: async (row) => {
+        const contactPoints = [
+          ...(row.phoneNormalized && row.phoneMasked ? [{ kind: 'phone' as const, normalizedValue: row.phoneNormalized, maskedValue: row.phoneMasked, isPrimary: true }] : []),
+          ...(row.emailNormalized && row.emailMasked ? [{ kind: 'email' as const, normalizedValue: row.emailNormalized, maskedValue: row.emailMasked, isPrimary: true }] : []),
+        ];
+        const created = await this.store.createCustomer({
+          workspaceId: authed.workspaceId,
+          actorId: authed.userId,
+          displayName: row.displayName,
+          notes: row.utterance || null,
+          customFields: { sourceChannel: row.sourceChannel, intakeKind: 'contact_only', ...row.customFieldValues },
+          contactPoints,
+        });
+        return { customerId: created.customer.id };
+      },
+    });
   }
 
   private async canAccessLeadId(

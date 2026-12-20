@@ -119,6 +119,7 @@ const requiredSuites = [
   'src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts',
   'src/infra/postgres/ads-product-closure.integration.spec.ts',
   'src/infra/integration/connected-platform-multiroute.integration.spec.ts',
+  'src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

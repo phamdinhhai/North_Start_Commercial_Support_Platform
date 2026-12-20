@@ -140,9 +140,11 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       return connection(rows.rows[0]);
     });
   }
-  async listConnections(workspaceId:string) {
+  async listConnections(workspaceId:string, options?: { readonly limit?: number; readonly offset?: number }) {
+    const safeLimit = Math.min(Math.max(Math.trunc(options?.limit ?? 500), 1), 1000);
+    const safeOffset = Math.max(Math.trunc(options?.offset ?? 0), 0);
     const rows=await this.db.query<ConnectionRow & {receipt_count:number;quarantine_count:number;last_receipt_at:Date|string|null;resolved_page_name:string|null;resolved_page_platform:string|null;resolved_page_avatar_url:string|null}>(`
-      WITH page AS MATERIALIZED (SELECT * FROM source_connection WHERE workspace_id=$1 ORDER BY created_at,id LIMIT 100)
+      WITH page AS MATERIALIZED (SELECT * FROM source_connection WHERE workspace_id=$1 ORDER BY created_at,id LIMIT $2 OFFSET $3)
       SELECT c.*, r.*,
         COALESCE(
           NULLIF(BTRIM(c.page_name), ''),
@@ -181,7 +183,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
            AND (entity_id=c.page_id OR entity_id=regexp_replace(c.page_id, '^act_', ''))
          ORDER BY updated_at DESC LIMIT 1
       ) aem ON TRUE
-      ORDER BY c.created_at,c.id`,[workspaceId]);
+      ORDER BY c.created_at,c.id`,[workspaceId, safeLimit, safeOffset]);
     return rows.rows.map(r=>({
       ...connection({
         ...r,
@@ -239,6 +241,35 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
             }
           }
           if (!immutableMatch) return fail('RECEIPT_COLLISION');
+          // GR-D03: Persist evolved mutable conversation context monotonically without mutating immutable receipt core
+          if (o.native.conversationId) {
+            const rawObj = (o.rawPayload && typeof o.rawPayload === 'object' ? o.rawPayload : {}) as Record<string, unknown>;
+            const origObj = (rawObj.original && typeof rawObj.original === 'object' ? rawObj.original : {}) as Record<string, unknown>;
+            const effAt = o.occurredAt && /^\d{4}-\d{2}-\d{2}T/.test(o.occurredAt) ? o.occurredAt : new Date().toISOString();
+            const tagsArr = Array.isArray(origObj.tags)
+              ? origObj.tags.map((t) => (typeof t === 'string' ? t.trim() : typeof (t as Record<string, unknown>)?.text === 'string' ? String((t as Record<string, unknown>).text).trim() : '')).filter(Boolean)
+              : [];
+            const assigneesJson = Array.isArray(origObj.currentAssignUsers) ? JSON.stringify(origObj.currentAssignUsers) : '[]';
+            const seenVal = typeof origObj.seen === 'boolean' ? origObj.seen : null;
+            const dispVal = typeof o.displayName === 'string' && o.displayName.trim() ? o.displayName.trim() : null;
+            const removedVal = origObj.isRemoved === true || o.lifecycle === 'deletion-labelled';
+            await tx.query(
+              `INSERT INTO conversation_mutable_context (
+                 workspace_id, native_system, page_id, conversation_id, last_occurred_at,
+                 display_name, seen, tags, assignees, observed_connection_ids, is_removed, updated_at
+               ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6,$7,$8::text[],$9::jsonb,ARRAY[$10::uuid],$11,now())
+               ON CONFLICT (workspace_id, native_system, page_id, conversation_id) DO UPDATE SET
+                 last_occurred_at = GREATEST(conversation_mutable_context.last_occurred_at, EXCLUDED.last_occurred_at),
+                 display_name = CASE WHEN EXCLUDED.last_occurred_at >= conversation_mutable_context.last_occurred_at AND EXCLUDED.display_name IS NOT NULL THEN EXCLUDED.display_name ELSE conversation_mutable_context.display_name END,
+                 seen = CASE WHEN EXCLUDED.last_occurred_at >= conversation_mutable_context.last_occurred_at AND EXCLUDED.seen IS NOT NULL THEN EXCLUDED.seen ELSE conversation_mutable_context.seen END,
+                 tags = CASE WHEN EXCLUDED.last_occurred_at >= conversation_mutable_context.last_occurred_at THEN EXCLUDED.tags ELSE conversation_mutable_context.tags END,
+                 assignees = CASE WHEN EXCLUDED.last_occurred_at >= conversation_mutable_context.last_occurred_at THEN EXCLUDED.assignees ELSE conversation_mutable_context.assignees END,
+                 observed_connection_ids = ARRAY(SELECT DISTINCT x FROM unnest(conversation_mutable_context.observed_connection_ids || EXCLUDED.observed_connection_ids) AS x),
+                 is_removed = CASE WHEN EXCLUDED.last_occurred_at >= conversation_mutable_context.last_occurred_at THEN EXCLUDED.is_removed ELSE conversation_mutable_context.is_removed END,
+                 updated_at = now()`,
+              [ctx.workspaceId, o.native.system ?? '', o.native.pageId ?? '', o.native.conversationId, effAt, dispVal, seenVal, tagsArr, assigneesJson, c.id, removedVal],
+            );
+          }
           await audit(tx, ctx, prior.id, 'source.conversation_context.evolved', {
             receiptId: prior.receipt_id, route: o.route, conversationId: o.native.conversationId,
           });
@@ -249,6 +280,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       const known=!!(n.system && n.pageId && n.messageId);
       let leadId:string|null=null,envelopeId:string|null=null;
       let disposition:ReceiptRow['disposition']='unknown';
+      let quarantineReason: 'UNKNOWN_NATIVE_ID' | 'MISSING_CONVERSATION_ID' | null = known ? null : 'UNKNOWN_NATIVE_ID';
       let sameEventRedelivery=false;
       if(known) {
         const args=[ctx.workspaceId,n.system,n.pageId,n.messageId];
@@ -377,6 +409,16 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
               await tx.query(`INSERT INTO lead(id,workspace_id,display_name,conversation_source,attribution,status,created_at,owner_user_id,source_envelope_id) VALUES($1,$2,$3,$4,'unknown','New',$5,$6,$7)`,[lead.id,ctx.workspaceId,lead.displayName,lead.conversationSource,lead.createdAt,options.claimResponsibility?ctx.userId:null,envelopeId]);
               await tx.query(`INSERT INTO source_native_message(workspace_id,native_system,page_id,message_id,lead_id) VALUES($1,$2,$3,$4,$5)`,[...args,leadId]);
               await audit(tx,ctx,lead.id,'source.lead.seeded',{leadId,envelopeId,owner:options.claimResponsibility?ctx.userId:null,explicitAdminClaim:options.claimResponsibility,attribution:'unknown',synthetic:o.synthetic,intakePolicyAction:decision.action});
+            } else if (decision.action === 'quarantine_missing_identity') {
+              // GR-D03: Enforce quarantine contract when conversationId is missing; remove transient unlinked envelope
+              leadId = null;
+              disposition = 'unknown';
+              quarantineReason = 'MISSING_CONVERSATION_ID';
+              if (envelopeId) {
+                await tx.query('DELETE FROM commercial_envelope WHERE workspace_id=$1 AND id=$2', [ctx.workspaceId, envelopeId]);
+                envelopeId = null;
+              }
+              await audit(tx, ctx, c.id, 'source.receipt.quarantined_missing_identity', { receiptId: o.receiptId, reason: decision.reason });
             } else {
               // Retain conversation & evidence WITHOUT fabricating a commercial Lead!
               leadId = null;
@@ -389,7 +431,7 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       const {rawPayload:_raw,...metadata}=o;
       const id=randomUUID();
       const result=await tx.query<ReceiptRow>(`INSERT INTO source_receipt(id,workspace_id,connection_id,receipt_id,native_system,page_id,conversation_id,message_id,event_id,revision,lead_id,envelope_id,observation,receipt_digest,disposition,quarantine_reason)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,$16) RETURNING *`,[id,ctx.workspaceId,c.id,o.receiptId,n.system,n.pageId,n.conversationId,n.messageId,n.eventId,n.revision,leadId,envelopeId,JSON.stringify(metadata),JSON.stringify(contentDigester().digest(ctx.workspaceId,'receipt',serialized)),disposition,known?null:'UNKNOWN_NATIVE_ID']);
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,$16) RETURNING *`,[id,ctx.workspaceId,c.id,o.receiptId,n.system,n.pageId,n.conversationId,n.messageId,n.eventId,n.revision,leadId,envelopeId,JSON.stringify(metadata),JSON.stringify(contentDigester().digest(ctx.workspaceId,'receipt',serialized)),disposition,quarantineReason]);
       await audit(tx,ctx,id,'source.receipt.appended',{leadId,envelopeId,disposition,verification:'UNVERIFIED'});
       const appended=receipt(result.rows[0]);
       if(this.receiptObserver) {
@@ -477,9 +519,9 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
     let position:null|{time:string;id:string}=null;
     if(options.cursor){try{const parsed=JSON.parse(Buffer.from(options.cursor,'base64url').toString('utf8'));if(parsed.scope!==cursorScope||typeof parsed.time!=='string'||typeof parsed.id!=='string')return fail('INPUT_INVALID',400);position=parsed;}catch{return fail('INPUT_INVALID',400);}}
     const isPrivilegedRole = actorRole === 'admin' || actorRole === 'manager';
-    // P03 ID02: Explicit staff assignment required for leadless conversation access (NEVER broad visibility via strict marker!)
-    const staffLeadlessClause = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl.action,'') <> 'link' AND e_auth.raw_payload #>> '{original,assigneeUserId}' = $3)`;
-    const staffLeadlessClauseRanked = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl1.action,'') <> 'link' AND e.raw_payload #>> '{original,assigneeUserId}' = $3)`;
+    // P03 ID02 + GR-D06: Explicit staff assignment (envelope assignee, conversation_assignment, or active Page assignment) required for leadless access.
+    const staffLeadlessClause = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl.action,'') <> 'link' AND (e_auth.raw_payload #>> '{original,assigneeUserId}' = $3 OR EXISTS (SELECT 1 FROM workspace_resource_assignment wra WHERE wra.workspace_id=r.workspace_id AND wra.user_id=$3 AND wra.resource_kind='page' AND wra.resource_id=r.page_id AND wra.active=TRUE) OR EXISTS (SELECT 1 FROM conversation_assignment ca WHERE ca.workspace_id=r.workspace_id AND ca.native_system=r.native_system AND ca.page_id=r.page_id AND ca.conversation_id=r.conversation_id AND ca.assignee_user_id=$3 AND ca.status='active')))`;
+    const staffLeadlessClauseRanked = `($2 = 'sales' AND r.quarantine_reason IS NULL AND r.lead_id IS NULL AND r.envelope_id IS NOT NULL AND COALESCE(sl1.action,'') <> 'link' AND (e.raw_payload #>> '{original,assigneeUserId}' = $3 OR EXISTS (SELECT 1 FROM workspace_resource_assignment wra WHERE wra.workspace_id=r.workspace_id AND wra.user_id=$3 AND wra.resource_kind='page' AND wra.resource_id=r.page_id AND wra.active=TRUE) OR EXISTS (SELECT 1 FROM conversation_assignment ca WHERE ca.workspace_id=r.workspace_id AND ca.native_system=r.native_system AND ca.page_id=r.page_id AND ca.conversation_id=r.conversation_id AND ca.assignee_user_id=$3 AND ca.status='active')))`;
     const rbacPredicateKeys = isPrivilegedRole
       ? `($2::text IN ('admin','manager') AND $3::text IS NOT NULL)`
       : `(${staffLeadlessClause} OR ((l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item aw WHERE aw.workspace_id=r.workspace_id AND aw.lead_id=l.id AND aw.actor=$3 AND aw.status IN ('proposed','accepted','open','awaiting-external'))) AND (COALESCE(sl.action,'') <> 'link' OR origin_l.owner_user_id=$3 OR EXISTS (SELECT 1 FROM pilot_work_item ow WHERE ow.workspace_id=r.workspace_id AND ow.lead_id=origin_l.id AND ow.actor=$3 AND ow.status IN ('proposed','accepted','open','awaiting-external')))))`;

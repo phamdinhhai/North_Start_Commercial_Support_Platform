@@ -65,7 +65,8 @@ export function buildConversationMessageFromRow(
   orig: Record<string, unknown> | null,
   time: { readonly effectiveIso: string; readonly occurredAt: string | null; readonly ingestedIso: string; readonly timeSource: SourceActivityTimeSource },
 ): SourceConversationMessage {
-  const sanitized = row.utterance === null || row.utterance === undefined ? null : sanitizePancakeHtmlContent(row.utterance);
+  const isRemoved = orig?.isRemoved === true || row.lifecycle === 'deletion-labelled';
+  const sanitized = isRemoved || row.utterance === null || row.utterance === undefined ? null : sanitizePancakeHtmlContent(row.utterance);
   return {
     messageId: typeof row.message_id === 'string' ? row.message_id : null,
     conversationId,
@@ -74,7 +75,7 @@ export function buildConversationMessageFromRow(
     occurredAt: time.occurredAt,
     ingestedAt: time.ingestedIso,
     timeSource: time.timeSource,
-    utterance: sanitized === null ? null : sanitized.text,
+    utterance: isRemoved ? null : sanitized === null ? null : sanitized.text,
     speaker: String(row.speaker ?? 'unknown'),
     receiptId: String(row.receipt_id),
     ...(optStr(orig?.senderId) ? { senderId: optStr(orig?.senderId) } : {}),
@@ -83,7 +84,7 @@ export function buildConversationMessageFromRow(
     ...(optStr(orig?.adminName) ? { adminName: optStr(orig?.adminName) } : {}),
     ...(orig?.isAutomated === true ? { isAutomated: true } : {}),
     ...(orig?.aiGenerated === true ? { aiGenerated: true } : {}),
-    ...(orig?.isRemoved === true ? { isRemoved: true, removedBy: optStr(orig?.removedBy) } : {}),
+    ...(isRemoved ? { isRemoved: true, removedBy: optStr(orig?.removedBy) } : {}),
     ...(optStr(orig?.replyToMessageId) ? { replyToMessageId: optStr(orig?.replyToMessageId) } : {}),
     ...(typeof orig?.contentType === 'string' ? { contentType: orig.contentType as SourceConversationMessage['contentType'] } : {}),
     ...(Array.isArray(orig?.attachments) && orig.attachments.length > 0 ? { attachments: orig.attachments as SourceConversationMessage['attachments'] } : {}),

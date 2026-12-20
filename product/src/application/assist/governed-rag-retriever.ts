@@ -49,7 +49,7 @@ export interface RagDocumentAuthorizationState {
 }
 
 export interface GovernedRagSource {
-  listCandidateChunks(workspaceId: string): Promise<readonly GovernedRagChunkRecord[]>;
+  listCandidateChunks(workspaceId: string, options?: { readonly query?: string; readonly actorRole?: AuthRole; readonly limit?: number }): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
 }
 export interface RagEmbeddingProvider {
@@ -232,7 +232,11 @@ export class GovernedRagRetriever {
     const threshold = input.minScoreThreshold ?? this.minScoreThreshold;
     const nowMs = this.clock().getTime();
 
-    const rawChunks = await this.deps.source.listCandidateChunks(auth.workspaceId);
+    const rawChunks = await this.deps.source.listCandidateChunks(auth.workspaceId, {
+      query,
+      actorRole: auth.role,
+      limit: Math.max(250, limit * 40),
+    });
     const eligible: GovernedRagChunkRecord[] = [];
     let filteredOutCount = 0;
     for (const chunk of rawChunks) {

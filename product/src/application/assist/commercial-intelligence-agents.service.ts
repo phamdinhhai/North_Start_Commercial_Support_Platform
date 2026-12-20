@@ -16,6 +16,7 @@ import {
   assertToolUuid,
   createCommercialToolDescriptor,
 } from './commercial-tool-registry.service';
+import { analyzeCustomerCommercialIntelligence } from './customer-intelligence-analyzer';
 import type {
   AgentActionRecommendation,
   CommercialIntelligenceDeps,
@@ -332,60 +333,13 @@ export class CommercialIntelligenceAgentsService {
     }>(actor, 'crm.read_customer_360', body);
 
     const { detail, orders, quotes } = toolResult.data;
-    const byCurrency = new Map<string, { gross: number; verified: number; corroborated: number; uncorroborated: number }>();
-    for (const ord of orders) {
-      const cur = byCurrency.get(ord.currency) ?? { gross: 0, verified: 0, corroborated: 0, uncorroborated: 0 };
-      cur.gross += ord.grossAmountMinor;
-      if (ord.verifiedRevenueStatus === 'CORROBORATED') {
-        cur.verified += ord.verifiedRevenueMinor ?? 0;
-        cur.corroborated += 1;
-      } else {
-        cur.uncorroborated += 1;
-      }
-      byCurrency.set(ord.currency, cur);
-    }
-
-    const revenueByCurrency: CurrencyAmountSummary[] = [...byCurrency.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([currency, stats]) => ({
-        currency,
-        grossOrdersMinor: stats.gross,
-        verifiedRevenueMinor: stats.verified,
-        corroboratedOrdersCount: stats.corroborated,
-        uncorroboratedOrdersCount: stats.uncorroborated,
-      }));
-
-    const openQuotesCount = quotes.filter((q) => q.status === 'draft' || q.status === 'issued').length;
-    const acceptedQuotesCount = quotes.filter((q) => q.status === 'accepted').length;
     const linkedLeadsCount = detail.linkedLeadIds.length;
-    const repeatCustomer = orders.length >= 2 || linkedLeadsCount >= 2;
-    const totalUncorroborated = revenueByCurrency.reduce((acc, r) => acc + r.uncorroboratedOrdersCount, 0);
-
-    const recommendations: AgentActionRecommendation[] = [];
-    if (acceptedQuotesCount > 0) {
-      recommendations.push({
-        code: 'CONVERT_ACCEPTED_QUOTE', priority: 'high',
-        title: `Có ${acceptedQuotesCount} báo giá đã chấp thuận sẵn sàng chuyển thành Đơn hàng W1`,
-        rationale: 'Thực hiện chuyển đổi thủ công trong hộp thoại Đơn hàng & Báo giá để giữ nguyên snapshot giá.',
-        href: '/customers', requiresHumanAction: true,
-      });
-    }
-    if (totalUncorroborated > 0) {
-      recommendations.push({
-        code: 'VERIFY_PAYMENT_EVIDENCE', priority: 'medium',
-        title: `${totalUncorroborated} đơn hàng chưa có bằng chứng thanh toán xác minh (UNKNOWN)`,
-        rationale: 'Đơn hàng chưa đồng nghĩa doanh thu đã thu; cần ghi nhận và đối chiếu bằng chứng thanh toán.',
-        href: '/customers', requiresHumanAction: true,
-      });
-    }
-    if (orders.length === 0 && quotes.length === 0) {
-      recommendations.push({
-        code: 'PREPARE_FIRST_QUOTE_OR_ORDER', priority: 'low',
-        title: 'Chưa có Báo giá hoặc Đơn hàng W1 gắn với khách hàng này',
-        rationale: 'Có thể tạo Đơn hàng trực tiếp hoặc Báo giá nháp từ danh mục sản phẩm chính thức.',
-        href: '/customers', requiresHumanAction: true,
-      });
-    }
+    const analyzed = analyzeCustomerCommercialIntelligence({ orders, quotes, linkedLeadsCount });
+    const revenueByCurrency: CurrencyAmountSummary[] = [...analyzed.revenueByCurrency];
+    const openQuotesCount = analyzed.openQuotesCount;
+    const acceptedQuotesCount = analyzed.unconvertedAcceptedQuotesCount;
+    const repeatCustomer = analyzed.repeatCustomer;
+    const recommendations: AgentActionRecommendation[] = [...analyzed.recommendations];
 
     const currencySummary = revenueByCurrency.length > 0
       ? revenueByCurrency.map((r) => `${r.grossOrdersMinor.toLocaleString('en-US')} ${r.currency} (xác minh: ${r.corroboratedOrdersCount > 0 ? `${r.verifiedRevenueMinor.toLocaleString('en-US')} ${r.currency}` : 'UNKNOWN'})`).join('; ')
@@ -398,15 +352,15 @@ export class CommercialIntelligenceAgentsService {
       customerId: detail.customer.id,
       customerDisplayName: detail.customer.displayName,
       generatedAt: this.clock().toISOString(),
-      summary: `Khách hàng "${detail.customer.displayName}" có ${orders.length} đơn hàng, ${quotes.length} báo giá (${acceptedQuotesCount} đã chấp thuận), ${linkedLeadsCount} Lead liên kết. Tổng giá trị đơn theo tiền tệ: ${currencySummary}.`,
+      summary: `Khách hàng "${detail.customer.displayName}" có ${analyzed.activeOrdersCount} đơn hàng hoạt động${analyzed.cancelledOrdersCount > 0 ? ` (${analyzed.cancelledOrdersCount} đã hủy)` : ''}, ${quotes.length} báo giá (${acceptedQuotesCount} chờ chuyển đổi), ${linkedLeadsCount} Lead liên kết (${analyzed.verifiedRepeatPurchase ? 'khách mua lặp lại đã xác minh' : analyzed.repeatInquiry ? 'hỏi nhiều lần, chưa có mua lặp lại xác minh' : 'chưa ghi nhận mua lặp lại'}). Tổng giá trị đơn theo tiền tệ: ${currencySummary}.`,
       linkedLeadsCount,
-      ordersCount: orders.length,
+      ordersCount: analyzed.activeOrdersCount,
       quotesCount: quotes.length,
       openQuotesCount,
       acceptedQuotesCount,
       repeatCustomer,
       revenueByCurrency: Object.freeze(revenueByCurrency),
-      revenueVerificationDisclosure: 'Chỉ thanh toán đã xác minh trừ hoàn tiền mới tính vào doanh thu xác minh; không cộng gộp khác tiền tệ và không tự tạo Lead giả.',
+      revenueVerificationDisclosure: 'Chỉ thanh toán đã xác minh trừ hoàn tiền mới tính vào doanh thu xác minh; hai Lead không đồng nghĩa khách mua lặp lại; không cộng gộp khác tiền tệ và không tự tạo Lead giả.',
       recommendations: Object.freeze(recommendations),
       toolsInvoked: Object.freeze(['crm.read_customer_360@1.0']),
       review: 'REQUIRES_HUMAN_REVIEW',

@@ -128,7 +128,10 @@ export interface RawConnectionInventoryRow {
   readonly quarantine_count: number;
   readonly conversation_count: number | null;
   readonly ad_record_count: number | null;
+  readonly canonical_conversation_count?: number | null;
+  readonly canonical_ad_record_count?: number | null;
   readonly has_reconciled: boolean;
+  readonly has_reconciled_conflict?: boolean;
   readonly has_qualified_route: boolean;
 }
 
@@ -314,19 +317,20 @@ export function buildPortfolioInventory(
 
     acc.receipts += Number(c.receipt_count ?? 0);
     acc.quarantined += Number(c.quarantine_count ?? 0);
-    if (typeof c.conversation_count === 'number') {
-      acc.conversations = (acc.conversations ?? 0) + c.conversation_count;
-    }
-    if (typeof c.ad_record_count === 'number') {
-      acc.adRecords = (acc.adRecords ?? 0) + c.ad_record_count;
-    }
+    const canonConv = c.canonical_conversation_count ?? c.conversation_count;
+    if (typeof canonConv === 'number') acc.conversations = Math.max(acc.conversations ?? 0, canonConv);
+    const canonAds = c.canonical_ad_record_count ?? c.ad_record_count;
+    if (typeof canonAds === 'number') acc.adRecords = Math.max(acc.adRecords ?? 0, canonAds);
     const syncState = (c.last_sync_state ?? '').toUpperCase();
-    if (syncState === 'PARTIAL' || Number(c.quarantine_count ?? 0) > 0) acc.hasPartialSync = true;
-    if (syncState === 'COMPLETED' || Number(c.receipt_count ?? 0) > 0 || Number(c.ad_record_count ?? 0) > 0) {
+    if (syncState === 'PARTIAL' || syncState === 'FAILED' || Number(c.quarantine_count ?? 0) > 0 || c.has_reconciled_conflict) {
+      acc.hasPartialSync = true;
+    }
+    if (syncState === 'COMPLETED') acc.hasCompletedSync = true;
+    else if (!syncState && (Number(c.receipt_count ?? 0) > 0 || Number(c.ad_record_count ?? 0) > 0) && Number(c.quarantine_count ?? 0) === 0) {
       acc.hasCompletedSync = true;
     }
-    if (c.has_reconciled) acc.hasReconciled = true;
-    if (c.has_qualified_route) acc.hasQualifiedRoute = true;
+    if (c.has_reconciled && !c.has_reconciled_conflict) acc.hasReconciled = true;
+    if (c.has_qualified_route && !c.has_reconciled_conflict) acc.hasQualifiedRoute = true;
 
     acc.routes.push({
       connectionId: c.id,
@@ -392,8 +396,8 @@ export function buildPortfolioInventory(
       const unselected = eligible && !connected && !paused && !revoked;
       const partial = connected && acc.hasPartialSync;
       const synced = connected && acc.hasCompletedSync && !partial;
-      const reconciled = connected && acc.hasReconciled;
-      const qualified = connected && acc.hasQualifiedRoute && reconciled;
+      const reconciled = connected && acc.hasReconciled && !partial;
+      const qualified = connected && acc.hasQualifiedRoute && reconciled && !partial;
 
       const stage: PortfolioResourceStage = qualified
         ? 'qualified'

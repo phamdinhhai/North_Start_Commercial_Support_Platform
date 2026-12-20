@@ -73,11 +73,15 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
     }
 
     const adsByCreative = new Map<string, string[]>();
-    let referralsCount = 0;
+    const referralsByAdOrCreative = new Map<string, number>();
+    let unlinkedReferralsCount = 0;
     const creatives: Record<string, unknown>[] = [];
     for (const r of recRes.rows) {
       if (r.object_type === 'ad_referral') {
-        referralsCount += 1;
+        const f = (r.resolved_fields ?? {}) as Record<string, unknown>;
+        const refKey = typeof f.adId === 'string' ? f.adId : (typeof f.creativeId === 'string' ? f.creativeId : null);
+        if (refKey) referralsByAdOrCreative.set(refKey, (referralsByAdOrCreative.get(refKey) ?? 0) + 1);
+        else unlinkedReferralsCount += 1;
       } else if (r.object_type === 'ad') {
         const f = (r.resolved_fields ?? {}) as Record<string, unknown>;
         const cid = typeof f.creativeId === 'string' ? f.creativeId : null;
@@ -109,6 +113,9 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         return dims.creativeId === creativeId || linkedAdIds.includes(String(o.native_resource_id));
       });
       const metrics = (matchedObs?.metrics ?? f) as Record<string, unknown>;
+      const scopedReferralsCount =
+        (referralsByAdOrCreative.get(creativeId) ?? 0) +
+        linkedAdIds.reduce((sum, adId) => sum + (referralsByAdOrCreative.get(adId) ?? 0), 0);
       return Object.freeze({
         creativeId,
         provider: String(r.provider),
@@ -125,14 +132,15 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         videoP25: numOrNull(metrics.video_p25_watched_actions ?? metrics.videoP25),
         videoP100: numOrNull(metrics.video_p100_watched_actions ?? metrics.videoP100),
         thruplay: numOrNull(metrics.video_thruplay_watched_actions ?? metrics.thruplay),
-        referralsCount,
-        qualifiedLeadsCount,
-        wonLeadsCount,
+        referralsCount: scopedReferralsCount,
+        qualifiedLeadsCount: scopedReferralsCount > 0 ? qualifiedLeadsCount : 0,
+        wonLeadsCount: scopedReferralsCount > 0 ? wonLeadsCount : 0,
       });
     });
 
     return Object.freeze({
       items: Object.freeze(items),
+      unlinkedReferralsCount,
       causalAttributionClaimed: false,
       disclosure: 'Chỉ số Creative & Lead được đối chiếu theo phạm vi quan sát, KHÔNG tuyên bố quan hệ nhân quả (ADR-008 / I-08).',
     });

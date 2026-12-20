@@ -22,11 +22,13 @@ import { EDUCATION_DEFAULT_CUSTOM_FIELDS, EDUCATION_STARTER_COURSES } from './ed
 export const STARTER_KIT_GENERAL_SALES_KEY = 'general_sales_default';
 export const STARTER_KIT_EDUCATION_SASHI_KEY = 'education_telesales_sashi';
 export const STARTER_KIT_B2B_CONSULTATIVE_KEY = 'b2b_consultative_sales';
+export const STARTER_KIT_RETAIL_B2C_KEY = 'retail_b2c_high_volume';
 
 export type CrmStarterKitKey =
   | typeof STARTER_KIT_GENERAL_SALES_KEY
   | typeof STARTER_KIT_EDUCATION_SASHI_KEY
-  | typeof STARTER_KIT_B2B_CONSULTATIVE_KEY;
+  | typeof STARTER_KIT_B2B_CONSULTATIVE_KEY
+  | typeof STARTER_KIT_RETAIL_B2C_KEY;
 
 function freezeField(
   key: string,
@@ -234,10 +236,48 @@ export const B2B_CONSULTATIVE_STARTER_KIT: CrmStarterKitDefinition = Object.free
   ]),
 });
 
+export const RETAIL_B2C_STARTER_KIT: CrmStarterKitDefinition = Object.freeze({
+  key: STARTER_KIT_RETAIL_B2C_KEY,
+  version: '1.0.0',
+  displayName: 'Bán lẻ đa kênh tốc độ cao (Retail B2C)',
+  description: 'Quy trình bán lẻ nhanh cho đơn hàng trực tiếp, khuyến mãi theo nhóm sản phẩm và chăm sóc tái mua.',
+  layoutPreset: 'telesales_high_velocity',
+  branchesEnabled: true,
+  slaRottingDefaults: Object.freeze({ warningRatio: 0.75, defaultRottingDays: 2 }),
+  customFields: Object.freeze([
+    freezeField('product_category', 'Nhóm sản phẩm quan tâm', 'text'),
+    freezeField('delivery_area', 'Khu vực giao nhận', 'text'),
+    freezeField('promotion_code', 'Mã ưu đãi áp dụng', 'text'),
+  ]),
+  pipelines: Object.freeze([
+    Object.freeze({
+      id: 'retail-b2c-default',
+      name: 'Quy trình bán lẻ nhanh',
+      stages: Object.freeze([
+        freezeStage({ key: 'inquiry_intake', label: 'Tiếp nhận hỏi mua', order: 1, canonicalStateHint: 'New', levelCode: 'R1', probabilityPct: 20, rottingAfterDays: 1 }),
+        freezeStage({ key: 'cart_quote', label: 'Tư vấn & chốt giỏ hàng', order: 2, canonicalStateHint: 'Contacting', levelCode: 'R2', probabilityPct: 60, rottingAfterDays: 2, mandatoryFieldsOnExit: ['product_category'] }),
+        freezeStage({ key: 'order_confirmed', label: 'Đã xác nhận đơn', order: 3, canonicalStateHint: 'Won', levelCode: 'R3', probabilityPct: 100, rottingAfterDays: null, isTerminal: true }),
+        freezeStage({ key: 'closed_lost', label: 'Không mua / Hủy', order: 4, canonicalStateHint: 'Lost', levelCode: 'R0', probabilityPct: 0, rottingAfterDays: null, isTerminal: true }),
+      ]),
+    }),
+  ]),
+  starterCatalogItems: Object.freeze([]),
+  recommendedSmartViews: Object.freeze([
+    Object.freeze({
+      name: 'Đơn chờ chốt hôm nay',
+      entityKind: 'deal',
+      filters: Object.freeze({ pipelineId: 'retail-b2c-default', stageKeys: Object.freeze(['inquiry_intake', 'cart_quote']) }),
+      displayPrefs: Object.freeze({ layoutPreset: 'telesales_high_velocity', sortBy: 'updatedAt', sortDirection: 'desc' }),
+      isPinned: true,
+    }),
+  ]),
+});
+
 export const STARTER_KITS: readonly CrmStarterKitDefinition[] = Object.freeze([
   GENERAL_SALES_STARTER_KIT,
   EDUCATION_SASHI_STARTER_KIT,
   B2B_CONSULTATIVE_STARTER_KIT,
+  RETAIL_B2C_STARTER_KIT,
 ]);
 
 export function listStarterKits(): readonly CrmStarterKitDefinition[] {

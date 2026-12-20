@@ -35,6 +35,10 @@ export interface CommercialIntakeContext {
   readonly interactionCategory: CommercialInteractionCategory;
   readonly hasExplicitCommercialTrigger: boolean;
   readonly existingOpenLeadId: string | null;
+  /** Optional list of all active open Leads on this conversation/customer for multi-episode disambiguation (GR-D04). */
+  readonly existingOpenLeadIds?: readonly string[];
+  /** True when the customer inquiry is clearly for an independent commercial need/product different from existing open Lead (BD-J21). */
+  readonly isIndependentCommercialNeed?: boolean;
   readonly existingClosedLeadIds: readonly string[];
   readonly existingCustomerId: string | null;
   readonly hasAmbiguousDuplicateCandidates: boolean;
@@ -62,16 +66,8 @@ export function evaluateCommercialIntakePolicy(ctx: CommercialIntakeContext): Co
       reason: 'Missing native system, pageId, conversationId, or messageId; quarantined without Lead creation.',
     });
   }
-  if (ctx.existingOpenLeadId) {
-    return Object.freeze({
-      action: 'align_existing_lead',
-      targetLeadId: ctx.existingOpenLeadId,
-      targetCustomerId: ctx.existingCustomerId,
-      createsNewLead: false,
-      preservesExistingRelationships: true as const,
-      reason: 'Conversation already has an active open commercial Lead; aligned without duplicating Lead or altering WorkItems.',
-    });
-  }
+  // GR-D04 / BD-J21: Non-commercial support / order follow-up MUST be evaluated BEFORE align_existing_lead
+  // so customer service or complaints about old orders never blindly attach to an unrelated open Sales Lead!
   if (
     ctx.interactionCategory === 'customer_service' ||
     ctx.interactionCategory === 'support_ticket' ||
@@ -83,7 +79,39 @@ export function evaluateCommercialIntakePolicy(ctx: CommercialIntakeContext): Co
       targetCustomerId: ctx.existingCustomerId,
       createsNewLead: false,
       preservesExistingRelationships: true as const,
-      reason: `Non-commercial ${ctx.interactionCategory} interaction retained without creating a commercial Lead.`,
+      reason: `Non-commercial ${ctx.interactionCategory} interaction retained without attaching to an open Lead or creating a new Lead.`,
+    });
+  }
+  // GR-D04 / BD-J21: Multiple open Leads or ambiguous identity require human episode disambiguation rather than picking lowest UUID!
+  const openCount = ctx.existingOpenLeadIds ? ctx.existingOpenLeadIds.length : (ctx.existingOpenLeadId ? 1 : 0);
+  if (ctx.hasAmbiguousDuplicateCandidates && !ctx.hasExplicitCommercialTrigger) {
+    return Object.freeze({
+      action: 'hold_for_manual_review',
+      targetLeadId: null,
+      targetCustomerId: null,
+      createsNewLead: false,
+      preservesExistingRelationships: true as const,
+      reason: 'Ambiguous duplicate identity candidates require human review before aligning or creating a commercial Lead (I-06, GR-D04).',
+    });
+  }
+  if (openCount > 1 && !ctx.isIndependentCommercialNeed) {
+    return Object.freeze({
+      action: 'hold_for_manual_review',
+      targetLeadId: null,
+      targetCustomerId: ctx.existingCustomerId,
+      createsNewLead: false,
+      preservesExistingRelationships: true as const,
+      reason: `Multiple (${openCount}) active open Leads exist; human episode selection required instead of arbitrary ID pick (GR-D04).`,
+    });
+  }
+  if (ctx.existingOpenLeadId && !ctx.isIndependentCommercialNeed) {
+    return Object.freeze({
+      action: 'align_existing_lead',
+      targetLeadId: ctx.existingOpenLeadId,
+      targetCustomerId: ctx.existingCustomerId,
+      createsNewLead: false,
+      preservesExistingRelationships: true as const,
+      reason: 'Conversation already has a single matching active open commercial Lead; aligned without duplicating Lead or altering WorkItems.',
     });
   }
   if (ctx.existingCustomerId && !ctx.hasExplicitCommercialTrigger) {

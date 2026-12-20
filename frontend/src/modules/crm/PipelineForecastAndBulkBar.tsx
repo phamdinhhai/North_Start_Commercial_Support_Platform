@@ -46,8 +46,7 @@ export function PipelineForecastAndBulkBar({
   }, [stages]);
 
   const metrics = useMemo(() => {
-    let totalExpectedMinor = 0;
-    let weightedForecastMinor = 0;
+    const byCurrency = new Map<string, { expected: number; weighted: number }>();
     let rottingCount = 0;
     let openCount = 0;
     for (const deal of deals) {
@@ -55,15 +54,35 @@ export function PipelineForecastAndBulkBar({
       const val = typeof deal.expectedValueMinor === 'number' && Number.isFinite(deal.expectedValueMinor)
         ? deal.expectedValueMinor
         : 0;
-      if (!stage?.isTerminal) {
+      const isClosedOrCancelled =
+        Boolean(stage?.isTerminal) ||
+        stage?.canonicalStateHint === 'Won' ||
+        stage?.canonicalStateHint === 'Lost' ||
+        deal.subStatusCategory === 'cancel';
+      if (!isClosedOrCancelled) {
         openCount++;
-        totalExpectedMinor += val;
+        const cur = (deal.currency || 'VND').toUpperCase();
+        const entry = byCurrency.get(cur) ?? { expected: 0, weighted: 0 };
+        entry.expected += val;
         const pct = typeof stage?.probabilityPct === 'number' ? stage.probabilityPct : 0;
-        weightedForecastMinor += Math.round((val * pct) / 100);
+        entry.weighted += Math.round((val * pct) / 100);
+        byCurrency.set(cur, entry);
       }
       if (deal.rotting?.isRotting) rottingCount++;
     }
-    return { totalExpectedMinor, weightedForecastMinor, rottingCount, openCount };
+    const formatBucket = (getter: (v: { expected: number; weighted: number }) => number) => {
+      if (byCurrency.size === 0) return formatVnd(0);
+      return [...byCurrency.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([cur, v]) => (cur === 'VND' ? formatVnd(getter(v)) : `${getter(v).toLocaleString('en-US')} ${cur}`))
+        .join(' · ');
+    };
+    return {
+      expectedFormatted: formatBucket((v) => v.expected),
+      weightedFormatted: formatBucket((v) => v.weighted),
+      rottingCount,
+      openCount,
+    };
   }, [deals, stageMap]);
 
   async function submitBulkMove(event: FormEvent<HTMLFormElement>) {
@@ -126,7 +145,7 @@ export function PipelineForecastAndBulkBar({
             Tổng giá trị dự kiến ({metrics.openCount} cơ hội mở)
           </p>
           <p className="mt-1 truncate text-lg font-bold tabular-nums text-foreground">
-            {formatVnd(metrics.totalExpectedMinor)}
+            {metrics.expectedFormatted}
           </p>
         </div>
 
@@ -136,7 +155,7 @@ export function PipelineForecastAndBulkBar({
             <span>Dự báo theo trọng số</span>
           </p>
           <p className="mt-1 truncate text-lg font-bold tabular-nums text-foreground">
-            {formatVnd(metrics.weightedForecastMinor)}
+            {metrics.weightedFormatted}
           </p>
         </div>
 

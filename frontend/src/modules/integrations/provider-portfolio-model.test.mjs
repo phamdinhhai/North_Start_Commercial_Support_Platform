@@ -64,7 +64,7 @@ test('authoritative, partial, and stale backend inventory preserve distinct unio
             canonicalResourceKey: 'pancake:ttm_101',
             providerFamily: 'pancake',
             resourceId: 'ttm_101',
-            displayName: 'Anh Anh Sensei',
+            displayName: 'Demo Page Gamma',
             nameResolved: true,
             nativeChannel: 'TikTok Business Messaging',
             avatarUrl: null,

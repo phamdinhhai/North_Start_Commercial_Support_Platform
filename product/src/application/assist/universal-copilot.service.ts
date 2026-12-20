@@ -62,6 +62,7 @@ export interface UniversalCopilotDeps {
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
   readonly threadStore?: CopilotThreadStore;
+  readonly coreBrain?: Pick<import('./core-brain.service').CoreBrainService, 'ask'>;
 }
 
 /**
@@ -326,6 +327,26 @@ export class UniversalCopilotService {
     }
 
     const folded = foldVietnameseText(question);
+    // GR-A01 / BG-32 / BD-J65: Route multi-domain / complex contextual questions through shared governed CoreBrainService.
+    if (this.deps.coreBrain) {
+      const { tryExecuteViaSharedCoreBrain } = await import('./universal-copilot-brain.router');
+      const brainAttempt = await tryExecuteViaSharedCoreBrain({
+        auth, question, coreBrain: this.deps.coreBrain,
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        activeEntityType, activeEntityId,
+      });
+      if (brainAttempt.handled && brainAttempt.answer) {
+        return this.recordTurn(auth, grantId, thread, question, {
+          status: responseStatus, answer: brainAttempt.answer, intent: brainAttempt.intent ?? 'knowledge_policy',
+          sufficiencyStatus: 'SUFFICIENT_APPROVED', skillsUsed: Object.freeze(['knowledge_draft_reply']),
+          artifact: Object.freeze({ coreBrainRunId: brainAttempt.runId ?? null, toolsInvoked: brainAttempt.toolsInvoked ?? [] }),
+          citations: Object.freeze([...(brainAttempt.citations ?? [])]),
+          suggestedActions: Object.freeze([...(brainAttempt.suggestedActions ?? [])]),
+          routeProvider: brainAttempt.routeProvider ?? 'core_brain', blockedByEmergencyStop: false,
+          blockedByDataPolicy: routeDecision.blockedByDataPolicy, autoSendForbidden: true as const, commercialStateMutated: false as const,
+        });
+      }
+    }
 
     // Server-side entity authorization for focused Lead entity (I-09: never trust frontend entityId).
     if (activeEntityType === 'lead' && activeEntityId) {

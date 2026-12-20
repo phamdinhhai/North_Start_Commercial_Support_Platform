@@ -241,9 +241,9 @@ export async function queryRevenueIntelligence(
 
   const currencyTotals = computeCurrencyTotals(enrichedOrders);
 
-  // 2. Lead counts by source_channel (falling back to 'unknown')
+  // 2. Lead counts by unified source_channel (crm_lead_extension -> lead.conversation_source -> 'unknown', GR-B01)
   const leadChannelRes = await db.query<LeadChannelRow>(
-    `SELECT COALESCE(ext.source_channel, 'unknown') AS channel,
+    `SELECT COALESCE(NULLIF(btrim(ext.source_channel), ''), NULLIF(btrim(l.conversation_source), ''), 'unknown') AS channel,
             COUNT(*)::int AS leads,
             COUNT(*) FILTER (WHERE l.owner_user_id IS NULL OR btrim(l.owner_user_id) = '')::int AS unassigned
        FROM lead l
@@ -253,7 +253,7 @@ export async function queryRevenueIntelligence(
       WHERE l.workspace_id = $1
         AND ${effectiveLeadNotSupersededSql('l')}
         AND ($2::timestamptz IS NULL OR l.created_at >= $2::timestamptz)
-      GROUP BY COALESCE(ext.source_channel, 'unknown')`,
+      GROUP BY COALESCE(NULLIF(btrim(ext.source_channel), ''), NULLIF(btrim(l.conversation_source), ''), 'unknown')`,
     [query.workspaceId, cutoffIso],
   );
 
@@ -340,6 +340,12 @@ export async function queryRevenueIntelligence(
         WHERE o.workspace_id = $1
           AND COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'campaign') = 'campaign'
           AND ($2::date IS NULL OR o.period_end >= $2::date)
+          AND (o.period_start = o.period_end OR NOT EXISTS (
+            SELECT 1 FROM ads_reporting_observation d_obs
+             WHERE d_obs.workspace_id = o.workspace_id AND d_obs.provider = o.provider
+               AND d_obs.advertiser_scope = o.advertiser_scope AND d_obs.native_resource_id = o.native_resource_id
+               AND d_obs.currency = o.currency AND d_obs.period_start = d_obs.period_end
+               AND d_obs.period_start BETWEEN o.period_start AND o.period_end))
      ) dedup WHERE rn = 1`,
     [query.workspaceId, cutoffDate],
   );
@@ -443,53 +449,31 @@ export async function queryRevenueIntelligence(
         lastTouchVerifiedByCurrency: Object.freeze({ ...acc.lastTouchVerifiedByCurrency }),
         firstTouchVerifiedByCurrency: Object.freeze({ ...acc.firstTouchVerifiedByCurrency }),
         adSpendByCurrency: Object.freeze({ ...acc.adSpendByCurrency }),
-        roasStatus: resolveRoasStatus(
-          acc.lastTouchVerifiedByCurrency,
-          acc.adSpendByCurrency,
-          acc.hasIncompleteSpend,
-        ),
+        roasStatus: resolveRoasStatus(acc.lastTouchVerifiedByCurrency, acc.adSpendByCurrency, acc.hasIncompleteSpend),
       }),
     );
 
   const funnelLeakage = computeFunnelLeakage({
-    totalLeads,
-    unassignedLeads,
-    leadsWithDeal,
-    dealsWon,
-    ordersCreated: enrichedOrders.length,
-    ordersCorroborated,
-    leadsWithOrder: distinctOrderLeadIds.size,
+    totalLeads, unassignedLeads, leadsWithDeal, dealsWon,
+    ordersCreated: enrichedOrders.length, ordersCorroborated, leadsWithOrder: distinctOrderLeadIds.size,
   });
 
   const statusOccurrence: StatusOccurrenceRow[] = statusRes.rows.map((row) =>
     Object.freeze({
-      stageKey: row.stage_key,
-      distinctLeads: Number(row.distinct_leads),
-      totalTransitions: Number(row.total_transitions),
-      currentlyInStage: Number(row.currently_in_stage),
+      stageKey: row.stage_key, distinctLeads: Number(row.distinct_leads),
+      totalTransitions: Number(row.total_transitions), currentlyInStage: Number(row.currently_in_stage),
     }),
   );
 
   const completeness = resolveIntelligenceCompleteness({
-    ordersCreated: enrichedOrders.length,
-    uncorroboratedOrders: enrichedOrders.length - ordersCorroborated,
-    hasObservedAdSpend,
-    hasIncompleteAdSpend,
+    ordersCreated: enrichedOrders.length, uncorroboratedOrders: enrichedOrders.length - ordersCorroborated,
+    hasObservedAdSpend, hasIncompleteAdSpend,
   });
 
   return Object.freeze({
-    window: query.window,
-    modelVersion: ATTRIBUTION_MODEL_VERSION,
-    attributionWindowDays: DEFAULT_ATTRIBUTION_WINDOW_DAYS,
-    generatedAt: now.toISOString(),
-    currencyTotals,
-    acquisitionToRevenue,
-    funnelLeakage,
-    statusOccurrence,
-    disclosures: Object.freeze({
-      completeness,
-      revenueRule: VERIFIED_REVENUE_RULE,
-      mixedCurrencySummed: false,
-    }),
+    window: query.window, modelVersion: ATTRIBUTION_MODEL_VERSION,
+    attributionWindowDays: DEFAULT_ATTRIBUTION_WINDOW_DAYS, generatedAt: now.toISOString(),
+    currencyTotals, acquisitionToRevenue, funnelLeakage, statusOccurrence,
+    disclosures: Object.freeze({ completeness, revenueRule: VERIFIED_REVENUE_RULE, mixedCurrencySummed: false }),
   });
 }
