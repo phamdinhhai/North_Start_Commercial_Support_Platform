@@ -205,7 +205,23 @@ input[type="time"] {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-sans antialiased;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background-color: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    text-underline-offset: 0.18em;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -215,6 +231,8 @@ input[type="time"] {
 
 body {
   font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  scrollbar-color: #c2d0e0 transparent;
+  scrollbar-width: thin;
 }
 
 /* The mobile pull-to-refresh (see layout/PullToRefresh.tsx) owns the overscroll
@@ -228,14 +246,17 @@ body {
   }
 }
 
-/* PDX Accessibility: respect prefers-reduced-motion across transitions and animations */
+/* Accessibility: preserve state feedback while removing decorative/continuous motion */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-spin,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none;
+  }
+  * {
+    transition-duration: 75ms;
   }
 }

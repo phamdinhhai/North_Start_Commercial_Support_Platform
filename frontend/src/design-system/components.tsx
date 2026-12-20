@@ -25,14 +25,6 @@ const TONE_DOTS: Readonly<Record<SemanticTone, string>> = {
   danger: 'bg-[#C93B36]',
 };
 
-const KPI_TOP_ACCENTS = [
-  'border-t-[#3268D7]',
-  'border-t-[#168C82]',
-  'border-t-[#8258C7]',
-  'border-t-[#DD942D]',
-  'border-t-[#244FA8]',
-] as const;
-
 export function StatusChip({
   label,
   tone = 'neutral',
@@ -73,17 +65,16 @@ export function PageHeader({
   readonly meta?: ReactNode;
   readonly className?: string;
 }) {
+  // Impeccable craft-floor: kickers/eyebrows above headings are banned; accept prop silently for caller compatibility.
+  void eyebrow;
   return (
     <header className={cn('flex flex-col gap-2.5 pb-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between', className)}>
-      <div className="w-full min-w-0 space-y-0.5 sm:w-auto sm:min-w-[220px] sm:flex-1">
-        {eyebrow && (
-          <p className="text-[11px] font-semibold tracking-wider text-[#52657A] uppercase">{eyebrow}</p>
-        )}
+      <div className="w-full min-w-0 space-y-1 sm:w-auto sm:min-w-[220px] sm:flex-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#18273A]">{title}</h1>
+          <h1 className="text-[22px] leading-tight font-bold tracking-[-0.02em] text-foreground">{title}</h1>
           {meta}
         </div>
-        {description && <p className="max-w-3xl text-[13px] text-[#52657A]">{description}</p>}
+        {description && <p className="max-w-3xl text-[13px] text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -138,27 +129,20 @@ export function MetricStrip({
         className,
       )}
     >
-      {items.map((item, idx) => {
-        const accent =
-          item.tone === 'danger'
-            ? 'border-t-[#C93B36]'
-            : item.tone === 'warning'
-              ? 'border-t-[#DD942D]'
-              : item.tone === 'success'
-                ? 'border-t-[#168C82]'
-                : KPI_TOP_ACCENTS[idx % KPI_TOP_ACCENTS.length];
+      {items.map((item) => {
         const inner = (
           <div
             className={cn(
-              'flex h-full flex-col justify-between rounded-[10px] border border-border border-t-[3px] bg-card px-4 py-3.5 shadow-[0_1px_2px_rgb(15_36_67/0.04)] transition-colors hover:border-[#C2D0E0]',
-              accent,
+              'flex h-full flex-col justify-between rounded-[10px] border border-border bg-card px-4 py-3.5 shadow-[0_1px_2px_rgb(15_36_67/0.03)] transition-colors hover:border-[#C2D0E0]',
+              item.tone === 'danger' && 'border-[#F5C2BE] bg-[#FFFBFB]',
+              item.tone === 'warning' && 'border-[#F5D69D] bg-[#FFFDF8]',
             )}
           >
-            <p className="text-[13px] font-medium text-[#4C617A]">{item.label}</p>
+            <p className="text-[12.5px] font-medium text-muted-foreground">{item.label}</p>
             <div className="mt-2 flex items-baseline gap-2">
               <span
                 className={cn(
-                  'text-[26px] leading-none font-bold tracking-[-0.02em] tabular-nums text-[#18273A]',
+                  'text-[24px] leading-none font-bold tracking-[-0.02em] tabular-nums text-foreground',
                   item.tone === 'danger' && 'text-[#A52B28]',
                   item.tone === 'warning' && 'text-[#8A4D08]',
                   item.tone === 'success' && 'text-[#136342]',
@@ -175,7 +159,7 @@ export function MetricStrip({
                     ? 'text-[#A52B28]'
                     : item.tone === 'warning'
                       ? 'text-[#8A4D08]'
-                      : 'text-[#287456]',
+                      : 'text-muted-foreground',
                 )}
               >
                 {item.hint}

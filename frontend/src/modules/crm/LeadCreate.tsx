@@ -34,7 +34,6 @@ function SyntheticLeadCreate() {
   return (
     <>
       <PageTitle
-        eyebrow="CRM / Nguồn gốc bất biến"
         title="Tạo khách tiềm năng"
         description="Lưu hội thoại gốc giả lập, giữ nguyên bằng chứng và tạo một Lead có ID ổn định. Không nhập dữ liệu thật."
       />
@@ -419,9 +418,8 @@ function RealLeadIntakeForm() {
   return (
     <div data-testid="real-lead-intake-page">
       <PageTitle
-        eyebrow={profile.data?.displayName ? `Quản lý khách hàng · ${profile.data.displayName}` : 'Quản lý khách hàng · Tiếp nhận hồ sơ'}
         title="Tiếp nhận Khách tiềm năng"
-        description="Ghi nhận hồ sơ theo trường nghiệp vụ của không gian làm việc và tùy chọn tạo cơ hội. Hệ thống cảnh báo trùng lặp để nhân sự đối chiếu, không tự động gộp."
+        description="Ghi nhận hồ sơ theo trường nghiệp vụ của không gian làm việc và tùy chọn tạo cơ hội."
         action={<Button variant="outline" render={<Link to="/leads" />}>Danh sách khách tiềm năng</Button>}
       />
 

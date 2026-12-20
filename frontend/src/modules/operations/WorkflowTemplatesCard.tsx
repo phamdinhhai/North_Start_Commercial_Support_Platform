@@ -45,10 +45,10 @@ export function WorkflowTemplatesCard({
         <div className="space-y-0.5">
           <CardTitle className="flex items-center gap-2 text-sm">
             <Layers className="size-4 text-teal-700" />
-            Danh mục mẫu tự động hóa có kiểm soát (AUT-T01 · AUT-T02 · AUT-T03)
+            Danh mục mẫu tự động hóa có kiểm soát
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Tái sử dụng hoàn toàn PilotWorkItem và nhật ký kiểm toán hiện hữu — không tạo hệ thống công việc song song.
+            Tạo công việc nội bộ có kiểm toán theo quy tắc hiện hành — không tự động gửi tin ra ngoài.
           </p>
         </div>
         <Button
@@ -63,25 +63,22 @@ export function WorkflowTemplatesCard({
           Xem tác động (Dry-run)
         </Button>
       </CardHeader>
-      <CardContent className="grid gap-2.5 pt-1 md:grid-cols-3">
+      <CardContent className="grid gap-3 pt-1 md:grid-cols-3">
         {PILOT_AUTOMATION_TEMPLATES.map((tpl) => (
           <div
             key={tpl.id}
             data-testid={`automation-template-${tpl.id.toLowerCase()}`}
-            className="rounded-lg border bg-muted/20 p-3 text-xs space-y-1.5"
+            title={tpl.ruleKeys}
+            className="rounded-lg border border-border/80 bg-muted/20 p-3 text-xs space-y-1.5"
           >
             <div className="flex items-center justify-between gap-1.5">
-              <Badge variant="outline" className="font-mono text-[10px]">
-                {tpl.id}
-              </Badge>
-              <Badge variant={killSwitchActive ? 'destructive' : 'secondary'} className="text-[10px]">
-                {killSwitchActive ? 'Đang ngắt Kill-Switch' : 'I-03 Không tự gửi'}
+              <span className="font-mono text-[10px] font-medium text-muted-foreground">{tpl.id}</span>
+              <Badge variant={killSwitchActive ? 'destructive' : 'outline'} className="text-[10px]">
+                {killSwitchActive ? 'Đang dừng' : 'Chỉ đề xuất nội bộ'}
               </Badge>
             </div>
-            <p className="font-medium text-foreground">{tpl.title}</p>
-            <p className="font-mono text-[10px] text-muted-foreground">{tpl.ruleKeys}</p>
-            <p className="text-[11px] text-muted-foreground">{tpl.authority}</p>
-            <p className="text-[10px] text-teal-800">Profile: {tpl.starterKits}</p>
+            <p className="font-semibold text-foreground">{tpl.title}</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{tpl.authority.replace(/\(PilotWorkItem\)\s*\+?\s*/g, '')}</p>
           </div>
         ))}
       </CardContent>

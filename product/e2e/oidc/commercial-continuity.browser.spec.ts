@@ -105,9 +105,9 @@ test("React commercial continuity opens persisted Conversation and authorized Le
   const conversationTrigger = page.getByTestId(`inspect-protected-context-${conversationId}`);
   await expect(conversationTrigger).toBeVisible();
   await expect(conversationTrigger.getByRole("heading")).toBeVisible();
-  await expect(
-    page.getByText(/Authority UNVERIFIED.*completeness UNKNOWN/).first(),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Nguồn", exact: true }).click();
+  await expect(page.getByTestId("inbox-provenance-drawer")).toContainText(/UNVERIFIED/);
+  await expect(page.getByTestId("inbox-provenance-drawer")).toContainText(/UNKNOWN/);
   const conversationCard = page.locator("article").filter({ has: conversationTrigger });
   const associatedLeadLink = conversationCard.getByTestId(`conversation-lead-${leadId}`);
   await expect(associatedLeadLink).toHaveAttribute("href", `#/leads/${leadId}/show`);

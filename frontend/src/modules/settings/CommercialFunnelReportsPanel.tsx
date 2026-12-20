@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Activity, ChevronDown, Clock, Download, Filter, Info, Layers, RefreshCw, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { CompactToolbar, MetricStrip, StatusChip, type MetricStripItem } from '@/design-system/components';
-import { formatReportPerspective, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
+import { formatPipelineName, formatReportPerspective, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
 import {
   formatVnd,
   resolveProfilePipelines,
@@ -267,7 +268,7 @@ export function CommercialFunnelReportsPanel() {
             className="h-8 rounded-md border bg-background px-2.5 text-xs"
             data-testid="funnel-report-pipeline-select"
           >
-            {pipelines.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pipelines.map((p) => <option key={p.id} value={p.id}>{formatPipelineName(p.name)}</option>)}
           </select>
           {branchesEnabled && (
             <select
@@ -332,15 +333,21 @@ export function CommercialFunnelReportsPanel() {
 
       <MetricStrip items={summaryMetrics} />
 
+      {!report.loading && totals.open === 0 && conversionRows.every((r) => (r.cohortSize ?? data?.cohortSize ?? 0) === 0) && occurrenceRows.every((r) => (r.transitionCount ?? r.enteredCount ?? r.occurrences ?? 0) === 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-card px-5 py-3.5 text-xs" data-testid="funnel-empty-diagnostic">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Chưa có cơ hội bán hàng trong kỳ {RANGE_LABELS.find(([k]) => k === dateRange)?.[1] ?? dateRange}</p>
+            <p className="mt-0.5 text-muted-foreground">Số liệu chuyển đổi sẽ cập nhật khi nhóm kinh doanh tạo cơ hội trong Tiến độ bán hàng.</p>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" className="h-8 text-xs" render={<Link to="/pipeline" />}>Mở Tiến độ bán hàng</Button>
+            <Button size="sm" variant="outline" className="h-8 text-xs" render={<Link to="/leads" />}>Danh sách Lead</Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
-        <PerspectiveCard
-          testId="report-funnel-conversion"
-          icon={TrendingUp}
-          title={PERSPECTIVES.conversion.title}
-          subtitle={PERSPECTIVES.conversion.subtitle}
-          hasRows={conversionRows.length > 0}
-          emptyText="Chưa có dữ liệu nhóm kỳ tiếp nhận trong khoảng thời gian đã chọn."
-        >
+        <PerspectiveCard testId="report-funnel-conversion" icon={TrendingUp} title={PERSPECTIVES.conversion.title} subtitle={PERSPECTIVES.conversion.subtitle} hasRows={conversionRows.length > 0} emptyText="Chưa có dữ liệu nhóm kỳ tiếp nhận trong khoảng thời gian đã chọn.">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b text-muted-foreground">
@@ -368,14 +375,7 @@ export function CommercialFunnelReportsPanel() {
           </table>
         </PerspectiveCard>
 
-        <PerspectiveCard
-          testId="report-funnel-status"
-          icon={Layers}
-          title={PERSPECTIVES.status.title}
-          subtitle={PERSPECTIVES.status.subtitle}
-          hasRows={statusRows.length > 0}
-          emptyText="Chưa có phân bổ theo giai đoạn trong khoảng thời gian đã chọn."
-        >
+        <PerspectiveCard testId="report-funnel-status" icon={Layers} title={PERSPECTIVES.status.title} subtitle={PERSPECTIVES.status.subtitle} hasRows={statusRows.length > 0} emptyText="Chưa có phân bổ theo giai đoạn trong khoảng thời gian đã chọn.">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b text-muted-foreground">

@@ -187,7 +187,18 @@ export function isRawUuid(value: string | null | undefined): boolean {
 export function formatShortCode(id: string | null | undefined): string {
   const clean = (id ?? '').trim();
   if (!clean) return '—';
-  return clean.length > 10 ? `#${clean.slice(0, 8)}` : clean;
+  if (clean.length <= 10) return clean;
+  if (/^[a-z]{2,8}_/i.test(clean) && !UUID_EXACT_RE.test(clean)) {
+    return `#…${clean.slice(-8)}`;
+  }
+  return `#${clean.slice(0, 8)}`;
+}
+
+export function formatPipelineName(name: string | null | undefined): string {
+  const raw = (name ?? '').trim();
+  if (!raw) return 'Quy trình bán hàng chuẩn';
+  if (/^standard sales pipeline$/i.test(raw)) return 'Quy trình bán hàng chuẩn';
+  return raw;
 }
 
 export function formatStageAgeVi(days: number | null | undefined): string {

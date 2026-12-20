@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { CompactToolbar, DisclosureSection, PageHeader } from '@/design-system/components';
-import { formatStageLabel } from '@/design-system/terminology';
+import { formatPipelineName, formatStageLabel } from '@/design-system/terminology';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import {
   resolveProfileCustomFields,
@@ -231,7 +231,7 @@ export function EducationPipelinePage() {
             </div>
             {pipelines.length > 1 && (
               <select aria-label="Chọn quy trình bán hàng" value={activePipelineId} onChange={e => { setSelectedPipelineId(e.target.value); setSelectedDealIds([]); }} className="h-8 rounded-md border border-border bg-background px-2.5 text-xs" data-testid="pipeline-switcher">
-                {pipelines.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {pipelines.map(p => <option key={p.id} value={p.id}>{formatPipelineName(p.name)}</option>)}
               </select>
             )}
             {branchesEnabled && (

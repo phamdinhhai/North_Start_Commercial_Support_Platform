@@ -197,23 +197,19 @@ export function InboxCustomer360Pane({
           )}
 
           {/* Native Identity & I-01/I-06 Boundary */}
-          <div className="space-y-1.5 rounded-lg border border-border/80 bg-slate-50/70 p-2.5">
+          <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/20 p-2.5">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="font-semibold text-[#17233B]">Định danh kênh nguồn</span>
+              <span className="font-semibold text-foreground">Định danh kênh nguồn</span>
               <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
-                <ShieldCheck className="size-3" aria-hidden="true" /> Không tự động gộp
+                <ShieldCheck className="size-3" aria-hidden="true" /> Không tự gộp
               </span>
             </div>
             <div className="flex flex-wrap gap-1 text-[10px]">
               <Badge variant="outline">Trang: {item.pageName?.trim() || maskShortId(item.pageId)}</Badge>
-              {profile?.psid && <Badge variant="outline" className="font-mono">PSID: {maskShortId(profile.psid, 8)}</Badge>}
-              {profile?.globalCustomerId && (
-                <Badge variant="outline" className="font-mono">GID: {maskShortId(profile.globalCustomerId, 8)}</Badge>
-              )}
               {item.crmCustomerId ? (
                 <Badge variant="secondary" className="bg-[#EEF4FF] text-[#2457D6]">Đã gắn Khách hàng 360</Badge>
               ) : (
-                <Badge variant="outline" className="text-amber-800">Tách biệt Lead (I-01/I-06)</Badge>
+                <Badge variant="outline" className="text-amber-800">Chưa liên kết Lead</Badge>
               )}
             </div>
           </div>
@@ -363,6 +359,18 @@ export function InboxCustomer360Pane({
                 <dt className="text-muted-foreground">Conversation ID</dt>
                 <dd className="truncate font-mono text-foreground" title={item.conversationId}>{item.conversationId}</dd>
               </div>
+              {profile?.psid && (
+                <div className="flex justify-between gap-2 py-1.5">
+                  <dt className="text-muted-foreground">PSID</dt>
+                  <dd className="truncate font-mono text-foreground" title={profile.psid}>{maskShortId(profile.psid, 10)}</dd>
+                </div>
+              )}
+              {profile?.globalCustomerId && (
+                <div className="flex justify-between gap-2 py-1.5">
+                  <dt className="text-muted-foreground">Global ID</dt>
+                  <dd className="truncate font-mono text-foreground" title={profile.globalCustomerId}>{maskShortId(profile.globalCustomerId, 10)}</dd>
+                </div>
+              )}
             </dl>
           </details>
         </div>

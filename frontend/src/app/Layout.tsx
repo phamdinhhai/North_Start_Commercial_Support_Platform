@@ -104,7 +104,7 @@ function AppSidebar() {
                     return (
                       <SidebarMenuItem key={item.to}>
                         <SidebarMenuButton
-                          className={`h-9 rounded-[7px] px-2.5 text-[13.5px] font-medium text-[#C7D6E5] transition-colors hover:bg-[#243B57] hover:text-white data-[active=true]:bg-[#315277] data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_3px_0_0_#6EABFF]${disabledInStable ? ' opacity-60' : ''}`}
+                          className={`h-9 rounded-[7px] px-2.5 text-[13.5px] font-medium text-[#C7D6E5] transition-colors hover:bg-[#243B57] hover:text-white data-[active=true]:bg-[#2C4F78] data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:ring-1 data-[active=true]:ring-white/10${disabledInStable ? ' opacity-60' : ''}`}
                           isActive={active}
                           tooltip={navTooltip}
                           render={
@@ -137,9 +137,11 @@ function AppSidebar() {
           ))}
         </nav>
       </SidebarContent>
-      <div className="mt-auto border-t border-[#243B57] px-3.5 py-3 text-xs text-[#95ABC4] group-data-[collapsible=icon]:hidden">
-        <p className="truncate font-semibold text-[#E2ECF7]" title={workspaceName}>{workspaceName}</p>
-        <p className="mt-0.5 truncate text-[11px] text-[#8FA7C4]">{formatRoleLabel(session.context?.role)}</p>
+      <div className="mt-auto border-t border-[#243B57] px-3.5 py-2.5 text-[11px] text-[#8FA7C4] group-data-[collapsible=icon]:hidden">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span className="truncate font-medium text-[#C7D6E5]">{formatRoleLabel(session.context?.role)}</span>
+        </span>
       </div>
     </Sidebar>
   );
@@ -304,7 +306,7 @@ export function Layout({ children }: { children?: ReactNode }) {
           main?.scrollIntoView({ block: 'start' });
         }}
       >
-        Skip to main content
+        Bỏ qua tới nội dung chính
       </a>
       <AppSidebar />
       <div className="ml-auto flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden peer-data-[state=expanded]:md:w-[calc(100%-var(--sidebar-width))] peer-data-[state=collapsed]:md:w-[calc(100%-var(--sidebar-width-icon)-1rem)]">

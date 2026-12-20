@@ -94,10 +94,7 @@ export function AdsPage() {
   return (
     <section className="min-w-0 space-y-2" aria-labelledby="ads-title">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <h1 id="ads-title" className="text-lg font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
-          <p className="text-xs text-muted-foreground">Hiệu suất chiến dịch &amp; chi tiêu theo tiền tệ gốc</p>
-        </div>
+        <h1 id="ads-title" className="text-lg font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo nền tảng quảng cáo">
           <button
             type="button"

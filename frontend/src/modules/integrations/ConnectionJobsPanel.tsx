@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { ErrorNotice, useRemote } from '@/app/shared';
+import { formatDateTimeVi } from '@/api/w4-types';
 import { northStart } from '@/providers/north-start';
 import type {
   IntegrationSyncJobListResponse,
@@ -57,7 +58,7 @@ function resolveScheduleIntervalMinutes(schedule: ConnectionScheduleRecord | nul
 
 export const SYNC_JOB_STATE_LABELS: Readonly<Record<IntegrationSyncJobState, string>> = {
   REQUESTED: 'Đã yêu cầu', QUEUED: 'Đã xếp hàng', RUNNING: 'Đang chạy',
-  PARTIAL: 'Đồng bộ một phần · Có thể tiếp tục (PARTIAL)', COMPLETED: 'Hoàn tất',
+  PARTIAL: 'Đồng bộ một phần · Có thể tiếp tục', COMPLETED: 'Hoàn tất',
   FAILED: 'Thất bại', RETRY_SCHEDULED: 'Chờ thử lại',
   REAUTHORIZATION_REQUIRED: 'Cần kết nối lại', PAUSED: 'Tạm dừng',
 };
@@ -211,7 +212,7 @@ function ConnectionScheduleSection({
               disabled={busy}
               title={schedule?.pauseReason ? `Lịch đang tạm dừng: ${schedule.pauseReason}` : 'Tiếp tục lịch đồng bộ định kỳ'}
               onClick={() => {
-                if (schedule?.pauseReason && !window.confirm(`Lịch đang tạm dừng (${schedule.pauseReason}). Chỉ tiếp tục khi Owner đã mở cổng O-SYNC. Tiếp tục?`)) return;
+                if (schedule?.pauseReason && !window.confirm(`Lịch đang tạm dừng (${schedule.pauseReason}). Chỉ tiếp tục khi đã được phê duyệt mở đồng bộ định kỳ. Tiếp tục?`)) return;
                 void mutateSchedule(`${scheduleBase}/resume`, 'POST', '{}', 'Không thể tiếp tục lịch đồng bộ.');
               }}
             >
@@ -221,13 +222,13 @@ function ConnectionScheduleSection({
         </div>
       )}
       <dl className="mt-2 grid gap-1 text-muted-foreground sm:grid-cols-2">
-        <div><dt className="inline font-medium text-foreground">Chạy gần nhất: </dt><dd className="inline">{schedule?.lastRunAt ?? 'Chưa có'}</dd></div>
+        <div><dt className="inline font-medium text-foreground">Chạy gần nhất: </dt><dd className="inline tabular-nums">{schedule?.lastRunAt ? formatDateTimeVi(schedule.lastRunAt) : 'Chưa có'}</dd></div>
         <div>
           <dt className="inline font-medium text-foreground">Chạy tiếp theo: </dt>
-          <dd className="inline" data-testid="schedule-next-run">
+          <dd className="inline tabular-nums" data-testid="schedule-next-run">
             {status === 'paused'
               ? 'Đang tạm dừng (không tự chạy)'
-              : (schedule?.nextRunAt ?? 'Chưa lên lịch')}
+              : (schedule?.nextRunAt ? formatDateTimeVi(schedule.nextRunAt) : 'Chưa lên lịch')}
           </dd>
         </div>
         <div><dt className="inline font-medium text-foreground">Lỗi liên tiếp: </dt><dd className="inline">{schedule?.consecutiveFailures ?? 0}</dd></div>
@@ -348,7 +349,7 @@ export function ConnectionJobsPanel({
           </Badge>
           {latestJob ? (
             <Badge variant={badgeVariantForState(latestJob.state)}>
-              {SYNC_JOB_STATE_LABELS[latestJob.state]} ({latestJob.state})
+              {SYNC_JOB_STATE_LABELS[latestJob.state]}
             </Badge>
           ) : (
             <Badge variant="outline">Đã xác thực · Chưa đồng bộ</Badge>
@@ -407,12 +408,12 @@ export function ConnectionJobsPanel({
       <dl className="mt-2.5 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
         <div>
           <dt className="inline font-medium text-foreground">Thành công gần nhất: </dt>
-          <dd className="inline">{latestSuccessful ? latestSuccessful.finishedAt ?? latestSuccessful.requestedAt : 'Chưa có'}</dd>
+          <dd className="inline tabular-nums">{latestSuccessful ? formatDateTimeVi(latestSuccessful.finishedAt ?? latestSuccessful.requestedAt) : 'Chưa có'}</dd>
         </div>
         <div>
           <dt className="inline font-medium text-foreground">Thất bại gần nhất: </dt>
-          <dd className="inline">
-            {latestFailed ? `${latestFailed.finishedAt ?? latestFailed.requestedAt}${latestFailed.errorCode ? ` (${latestFailed.errorCode})` : ''}` : 'Chưa có'}
+          <dd className="inline tabular-nums">
+            {latestFailed ? `${formatDateTimeVi(latestFailed.finishedAt ?? latestFailed.requestedAt)}${latestFailed.errorCode ? ` (${latestFailed.errorCode})` : ''}` : 'Chưa có'}
           </dd>
         </div>
       </dl>
@@ -429,7 +430,7 @@ export function ConnectionJobsPanel({
             <p className="mt-1 text-destructive">Mã lỗi: {latestJob.errorCode}</p>
           )}
           {latestJob.nextRetryAt && (
-            <p className="mt-1 text-muted-foreground">Thời điểm thử lại tiếp theo: {latestJob.nextRetryAt}</p>
+            <p className="mt-1 text-muted-foreground">Thời điểm thử lại tiếp theo: {formatDateTimeVi(latestJob.nextRetryAt)}</p>
           )}
         </div>
       )}
@@ -465,8 +466,8 @@ export function ConnectionJobsPanel({
                     <Badge variant={badgeVariantForState(job.state)}>{SYNC_JOB_STATE_LABELS[job.state]}</Badge>
                   </div>
                   <JobCountsSummary job={job} />
-                  <p className="mt-1 text-muted-foreground">
-                    Yêu cầu: {job.requestedAt}{job.finishedAt ? ` · Kết thúc: ${job.finishedAt}` : ''}{job.errorCode ? ` · Lỗi: ${job.errorCode}` : ''}
+                  <p className="mt-1 text-muted-foreground tabular-nums">
+                    Yêu cầu: {formatDateTimeVi(job.requestedAt)}{job.finishedAt ? ` · Kết thúc: ${formatDateTimeVi(job.finishedAt)}` : ''}{job.errorCode ? ` · Lỗi: ${job.errorCode}` : ''}
                   </p>
                   <p className="mt-1 text-foreground">{job.nextAction}</p>
                 </li>

@@ -29,7 +29,7 @@ export function AiIntelligenceBanner({
     <div
       data-testid={testId}
       className={cn(
-        'rounded-lg border border-teal-200/80 border-l-[3px] border-l-[#0D9488] bg-[#ECFDF5]/80 px-3.5 py-3 text-xs text-[#17233B]',
+        'rounded-lg border border-teal-200/90 bg-[#EDF8F6] px-3.5 py-2.5 text-xs text-foreground',
         className,
       )}
     >
@@ -84,13 +84,19 @@ export function SparkLineChart({
   const span = Math.max(maxVal - minVal, 1);
   const w = 480;
   const h = height;
-  const padL = 34;
+  const padL = 48;
   const padR = 14;
   const padT = 14;
   const padB = 26;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
   const ticks = [minVal, Math.round(minVal + span / 3), Math.round(minVal + (span * 2) / 3), maxVal];
+  const formatTick = (v: number): string => {
+    if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`;
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (v >= 10_000) return `${Math.round(v / 1_000)}K`;
+    return v.toLocaleString('vi-VN');
+  };
 
   const xOf = (idx: number) => padL + (labels.length === 1 ? plotW / 2 : (idx / (labels.length - 1)) * plotW);
   const yOf = (val: number) => padT + plotH - ((val - minVal) / span) * plotH;
@@ -108,8 +114,8 @@ export function SparkLineChart({
           return (
             <g key={tick}>
               <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#E2E8F0" strokeWidth="1" />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#64748B">
-                {tick}
+              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="#52657A">
+                {formatTick(tick)}
               </text>
             </g>
           );

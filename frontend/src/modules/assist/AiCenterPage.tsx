@@ -26,9 +26,9 @@ import { WorkforceQueueAndControlsPanel } from './WorkforceQueueAndControlsPanel
 type AiCenterTab = 'workspace' | 'catalog' | 'proposals' | 'runs' | 'governance';
 
 const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
-  DETERMINISTIC_RULES: 'DETERMINISTIC_RULES · Quy tắc xác định (Model tắt)',
-  MODEL_ASSISTED_TEST_DOUBLE: 'MODEL_ASSISTED_TEST_DOUBLE · Mô hình kiểm thử cục bộ',
-  MODEL_ASSISTED: 'MODEL_ASSISTED · Mô hình AI hỗ trợ (I-03 Draft-only)',
+  DETERMINISTIC_RULES: 'Chế độ quy tắc · Model ngoài đang tắt',
+  MODEL_ASSISTED_TEST_DOUBLE: 'Mô hình kiểm thử cục bộ',
+  MODEL_ASSISTED: 'Mô hình AI hỗ trợ · Chỉ đề xuất',
 };
 
 const RUNNABLE_ENDPOINTS: Partial<Record<DurableAgentId, string>> = {
@@ -200,33 +200,20 @@ export function AiCenterPage() {
       <div className="hidden lg:block">
         <PageHeader
           title="AI Workspace"
-          description="Trợ lý thương mại theo ngữ cảnh · Bảng phân tích có dẫn chứng, hộp thư duyệt đề xuất và quản trị Agent."
           meta={
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] text-amber-900">
-                <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 Chỉ đề xuất · Không tự gửi
+                <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ đề xuất · Không tự gửi
               </Badge>
-              <Badge variant="outline" className="text-[11px]" data-testid="ai-center-execution-mode">
+              <Badge variant="outline" className="text-[11px] text-muted-foreground" data-testid="ai-center-execution-mode">
                 {GENERATION_MODE_LABELS[generationMode]}
               </Badge>
             </div>
           }
           actions={
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={tab === 'governance' || tab === 'catalog' ? 'default' : 'outline'}
-                className="h-8 text-xs"
-                onClick={() => setTab(tab === 'workspace' ? 'catalog' : 'workspace')}
-              >
-                <Sliders className="mr-1.5 size-3.5" aria-hidden="true" />
-                {tab === 'workspace' ? 'Quản trị AI' : 'Về AI Workspace'}
-              </Button>
-              <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => setRefreshSignal((v) => v + 1)}>
-                <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Làm mới
-              </Button>
-            </div>
+            <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => setRefreshSignal((v) => v + 1)}>
+              <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Làm mới
+            </Button>
           }
         />
       </div>
@@ -265,25 +252,12 @@ export function AiCenterPage() {
           <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs shadow-xs" data-testid="ai-center-mobile-policy-panel">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] text-amber-900">
-                <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 Chỉ đề xuất · Không tự gửi
+                <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ đề xuất · Không tự gửi
               </Badge>
               <Badge variant="outline" className="max-w-full whitespace-normal text-[11px]">
                 {GENERATION_MODE_LABELS[generationMode]}
               </Badge>
             </div>
-            <p className="text-muted-foreground">
-              Trợ lý thương mại theo ngữ cảnh · Bảng phân tích có dẫn chứng, hộp thư duyệt đề xuất và quản trị Agent.
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              variant={tab === 'governance' || tab === 'catalog' ? 'default' : 'outline'}
-              className="h-7 text-[11px]"
-              onClick={() => { setTab(tab === 'workspace' ? 'catalog' : 'workspace'); setMobileInfoOpen(false); }}
-            >
-              <Sliders className="mr-1 size-3" aria-hidden="true" />
-              {tab === 'workspace' ? 'Quản trị AI' : 'Về AI Workspace'}
-            </Button>
           </div>
         )}
       </div>
@@ -312,9 +286,11 @@ export function AiCenterPage() {
           <TabsTrigger value="catalog" data-testid="ai-center-tab-catalog">
             <Bot className="mr-1.5 size-4" aria-hidden="true" /> Danh mục Agent
           </TabsTrigger>
-          <TabsTrigger value="governance" data-testid="ai-center-tab-governance">
-            <Sliders className="mr-1.5 size-4" aria-hidden="true" /> Quản trị Model
-          </TabsTrigger>
+          {canViewRuns && (
+            <TabsTrigger value="governance" data-testid="ai-center-tab-governance">
+              <Sliders className="mr-1.5 size-4" aria-hidden="true" /> Quản trị Model
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="workspace">

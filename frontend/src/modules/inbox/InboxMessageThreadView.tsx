@@ -93,8 +93,8 @@ export function InboxMessageThreadView({
                     }`}
                   >
                     {m.replyToMessageId && (
-                      <div className="mb-1.5 flex items-start gap-1 rounded-md border-l-2 border-[#2457D6] bg-white/70 px-2 py-1 text-[10px] text-muted-foreground">
-                        <Reply className="mt-0.5 size-3 shrink-0 text-[#2457D6]" aria-hidden="true" />
+                      <div className="mb-1.5 flex items-start gap-1.5 rounded-md border border-border/80 bg-white/80 px-2 py-1 text-[10px] text-muted-foreground">
+                        <Reply className="mt-0.5 size-3 shrink-0 text-primary" aria-hidden="true" />
                         <span className="line-clamp-1">
                           {repliedMsg?.utterance || `Trả lời tin nhắn ${maskShortId(m.replyToMessageId)}`}
                         </span>

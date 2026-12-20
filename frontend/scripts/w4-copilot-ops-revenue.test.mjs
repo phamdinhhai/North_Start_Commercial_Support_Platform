@@ -120,7 +120,7 @@ test('Revenue Intelligence page replaces /intelligence route cleanly with curren
   assert.match(revPage, /'30d'/);
   assert.match(revPage, /'all'/);
   assert.match(revPage, /Không cộng gộp đa tiền tệ/);
-  assert.match(revPage, /Doanh thu đã xác minh \(Verified Revenue\)/);
+  assert.match(revPage, /Doanh thu đã xác minh/);
   assert.match(revPage, /ADR-008/);
   assert.match(revPage, /Last-Touch/);
   assert.match(revPage, /First-Touch/);

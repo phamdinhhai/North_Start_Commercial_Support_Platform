@@ -44,8 +44,9 @@ test("React Native CRM independent business journeys (B, E, G) against real Post
   await signIn(page, "admin");
   await page.goto("app/#/settings");
 
-  // Verify Guided Onboarding card & Progressive Disclosure 3-tier CRM Config panel
+  // Verify Guided Onboarding card & Progressive Disclosure 3-tier CRM Config panel (Tab 3: Cấu hình CRM)
   await expect(page.getByTestId("workspace-onboarding-card")).toBeVisible();
+  await page.getByTestId("settings-tab-crm").click();
   await expect(page.getByTestId("crm-workspace-config-panel")).toBeVisible();
   await expect(page.getByTestId("crm-config-tier1-tab")).toBeVisible();
   await expect(page.getByTestId("crm-config-tier2-tab")).toBeVisible();

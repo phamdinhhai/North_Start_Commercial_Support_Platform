@@ -181,7 +181,9 @@ export function WorkspaceMembersPanel() {
     if (ok) setDirectSubject('');
   }
 
-  async function changeRole(id: string, nextRole: WorkspaceRole) {
+  async function changeRole(id: string, memberLabel: string, currentRole: WorkspaceRole, nextRole: WorkspaceRole) {
+    if (currentRole === nextRole) return;
+    if (!window.confirm(`Đổi vai trò của ${memberLabel} từ "${roleLabel(currentRole)}" sang "${roleLabel(nextRole)}"?`)) return;
     await mutateWorkspace(`/v1/workspace/memberships/${encodeURIComponent(id)}/role`, { baseRole: nextRole }, 'Đã cập nhật vai trò thành viên.', 'Không thể đổi vai trò.');
   }
 
@@ -363,7 +365,7 @@ export function WorkspaceMembersPanel() {
                           value={item.baseRole}
                           disabled={pending || isLastAdmin}
                           title={isLastAdmin ? 'Cần có ít nhất 1 Quản trị viên khác trước khi hạ quyền.' : undefined}
-                          onChange={e => void changeRole(item.id, e.target.value as WorkspaceRole)}
+                          onChange={e => void changeRole(item.id, memberLabel, item.baseRole, e.target.value as WorkspaceRole)}
                           className="h-8 rounded-md border bg-background px-2 text-xs disabled:opacity-50"
                         >
                           {ADMIN_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}

@@ -102,7 +102,6 @@ export function LeadDetail() {
       </Link>
 
       <PageHeader
-        eyebrow="Hồ sơ khách tiềm năng"
         title={d.lead.displayName}
         meta={
           <div className="flex flex-wrap items-center gap-1.5">

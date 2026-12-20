@@ -254,7 +254,6 @@ export function TasksPage({ board = false }: { readonly board?: boolean }) {
       {!board && (
         <PageHeader
           title="Trung tâm công việc"
-          description="Ưu tiên công việc cần xử lý theo hạn, tiếp nhận bàn giao và hoàn thành ngay tại chỗ."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-lg border border-border/80 bg-muted/30 p-0.5" role="group" aria-label="Chế độ hiển thị công việc">

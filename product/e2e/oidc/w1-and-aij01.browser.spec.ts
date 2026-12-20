@@ -19,9 +19,7 @@ async function openSignedInRole(
 
 async function readOwnUserIdFromSettingsUi(page: Page): Promise<string> {
   await page.goto("app/#/settings");
-  const advancedSummary = page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
-  await advancedSummary.waitFor({ state: "visible" });
-  await advancedSummary.click();
+  await page.getByTestId("settings-tab-advanced").click();
   const userValue = page.getByTestId("technical-user-id");
   await expect(userValue).toBeVisible();
   return (await userValue.innerText()).trim();
@@ -56,6 +54,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     // =========================================================================
     await admin.page.goto("app/#/knowledge");
     await expect(admin.page.getByTestId("knowledge-page")).toBeVisible();
+    await admin.page.getByRole("button", { name: /Tạo tài liệu mới|Thêm tài liệu đầu tiên/i }).first().click();
 
     const kbForm = admin.page.getByTestId("knowledge-editor-form");
     // PDX keeps optional document identifiers in a collapsed disclosure. Open
@@ -201,7 +200,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(admin.page.getByTestId("product-catalog-page")).toBeVisible();
     await admin.page.getByTestId("add-catalog-item-btn").click();
     await admin.page.locator("#catalog-code").fill("CRM-STD");
-    await admin.page.locator("#catalog-category").fill("service");
+    await admin.page.locator("#catalog-category").selectOption("service");
     await admin.page.locator("#catalog-name").fill("Gói Tư vấn CRM Standard");
     await admin.page.locator("#catalog-price-minor").fill("12000000");
     await admin.page.locator("#catalog-currency").selectOption("VND");
@@ -320,6 +319,7 @@ test("H0 UI-only Chromium/PG acceptance: AIJ-01 (KB draft->approve->Copilot->cor
     await expect(sales.page.getByTestId("intake-success-card")).toBeVisible();
 
     await sales.page.goto("app/#/tasks");
+    await sales.page.getByText("Tóm tắt ưu tiên trong ngày (AI Daily Brief)").click();
     await expect(sales.page.getByTestId("sales-daily-intelligence-card")).toBeVisible();
     await sales.page.getByTestId("sales-daily-brief-run-btn").click();
     await expect(sales.page.getByTestId("sales-daily-brief-result")).toBeVisible();

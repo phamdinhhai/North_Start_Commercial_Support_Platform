@@ -3,7 +3,8 @@ import { BarChart3, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { EmptyState, ErrorNotice, PageTitle } from '@/app/shared';
+import { EmptyState, ErrorNotice } from '@/app/shared';
+import { PageHeader } from '@/design-system/components';
 import { northStart, useSession } from '@/providers/north-start';
 import {
   formatChannelRoas,
@@ -25,6 +26,16 @@ const WINDOW_OPTIONS: ReadonlyArray<readonly [RevenueWindow, string]> = [
   ['30d', '30 ngày'],
   ['all', 'Toàn bộ'],
 ];
+
+function formatChannelLabel(channel: string): string {
+  const key = (channel ?? '').trim().toLowerCase();
+  if (key === 'meta' || key === 'meta-ads') return 'Meta Ads';
+  if (key === 'tiktok' || key === 'tiktok-ads') return 'TikTok Ads';
+  if (key === 'google' || key === 'google-ads') return 'Google Ads';
+  if (key === 'pancake') return 'Pancake';
+  if (key === 'unknown' || !key) return 'Chưa xác định kênh';
+  return channel;
+}
 
 export function RevenueIntelligencePage() {
   const { generation } = useSession();
@@ -85,9 +96,9 @@ export function RevenueIntelligencePage() {
 
   return (
     <div className="space-y-6" data-testid="revenue-intelligence-page">
-      <PageTitle
+      <PageHeader
         title="Đối soát Doanh thu & Phân bổ kênh"
-        action={
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border bg-card p-0.5" role="group" aria-label="Khung thời gian phân tích doanh thu">
               {WINDOW_OPTIONS.map(([key, label]) => (
@@ -105,7 +116,7 @@ export function RevenueIntelligencePage() {
                 </Button>
               ))}
             </div>
-            <Button size="sm" variant="outline" disabled={loading} aria-label="Làm mới dữ liệu Revenue Intelligence" onClick={() => setRevision(v => v + 1)}>
+            <Button size="sm" variant="outline" disabled={loading} aria-label="Làm mới dữ liệu doanh thu" onClick={() => setRevision(v => v + 1)}>
               <RefreshCw className={`mr-1.5 size-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" /> Làm mới
             </Button>
           </div>
@@ -141,7 +152,7 @@ export function RevenueIntelligencePage() {
       {/* Currency-Safe Revenue Corroboration Cards (Never summing mixed currencies) */}
       <section className="space-y-3" data-testid="currency-safe-revenue-section">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Đối soát doanh thu theo từng đơn vị tiền tệ (Currency-safe)</h2>
+          <h2 className="text-sm font-semibold">Đối soát doanh thu theo từng đơn vị tiền tệ</h2>
           <Badge variant="outline">Không cộng gộp đa tiền tệ</Badge>
         </div>
         {!loading && !error && currencies.length === 0 ? (
@@ -171,10 +182,10 @@ export function RevenueIntelligencePage() {
                       <p className="mt-1 text-base font-semibold tabular-nums text-amber-950">
                         {formatMoneyMinor(row.claimedPaymentsMinor, row.currency)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-amber-900/80">Claimed · Chưa tính doanh thu</p>
+                      <p className="mt-0.5 text-[11px] text-amber-900/80">Ghi nhận · Chưa tính doanh thu</p>
                     </div>
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
-                      <p className="text-[11px] font-medium text-emerald-900">Doanh thu đã xác minh (Verified Revenue)</p>
+                      <p className="text-[11px] font-medium text-emerald-900">Doanh thu đã xác minh</p>
                       <p className="mt-1 text-base font-semibold tabular-nums text-emerald-950">
                         {formatMoneyMinor(row.verifiedRevenueMinor, row.currency)}
                       </p>
@@ -183,14 +194,14 @@ export function RevenueIntelligencePage() {
                       </p>
                     </div>
                     <div className="rounded-lg border p-3">
-                      <p className="text-[11px] text-muted-foreground">Hoàn tiền (Refunds)</p>
+                      <p className="text-[11px] text-muted-foreground">Hoàn tiền</p>
                       <p className="mt-1 text-base font-semibold tabular-nums">
                         {formatMoneyMinor(row.refundedMinor, row.currency)}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">Bút toán ghi giảm append-only</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">Bút toán ghi giảm theo lịch sử</p>
                     </div>
-                    <div className="rounded-lg border bg-slate-50 p-3">
-                      <p className="text-[11px] text-muted-foreground">Đơn chưa đối soát (UNKNOWN)</p>
+                    <div className="rounded-lg border bg-muted/30 p-3">
+                      <p className="text-[11px] text-muted-foreground">Đơn chưa đối soát</p>
                       <p className="mt-1 text-base font-semibold tabular-nums">{row.uncorroboratedOrdersCount}</p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">Thiếu chứng từ xác minh</p>
                     </div>
@@ -235,34 +246,41 @@ export function RevenueIntelligencePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {channels.map(row => (
-                    <tr key={row.channel}>
-                      <td className="py-2.5 pr-3 font-medium">{row.channel}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.leads}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.deals}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{row.wonDeals}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums font-medium">{row.corroboratedOrders}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums font-semibold text-emerald-900">
-                        {formatCurrencyRecord(row.lastTouchVerifiedByCurrency)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">
-                        {formatCurrencyRecord(row.firstTouchVerifiedByCurrency)}
-                      </td>
-                      <td className="py-2.5 text-right tabular-nums">
-                        {formatChannelRoas(row)}
-                      </td>
-                    </tr>
-                  ))}
+                  {channels.map(row => {
+                    const lastTouchText = formatCurrencyRecord(row.lastTouchVerifiedByCurrency);
+                    const firstTouchText = formatCurrencyRecord(row.firstTouchVerifiedByCurrency);
+                    const roasText = formatChannelRoas(row);
+                    const lastTouchUnknown = lastTouchText === 'UNKNOWN';
+                    const firstTouchUnknown = firstTouchText === 'UNKNOWN';
+                    return (
+                      <tr key={row.channel}>
+                        <td className="py-2.5 pr-3 font-medium">{formatChannelLabel(row.channel)}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.leads}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.deals}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums">{row.wonDeals}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums font-medium">{row.corroboratedOrders}</td>
+                        <td className={`py-2.5 pr-3 text-right tabular-nums ${lastTouchUnknown ? 'text-muted-foreground' : 'font-semibold text-emerald-900'}`}>
+                          {lastTouchUnknown ? 'Chưa đối soát' : lastTouchText}
+                        </td>
+                        <td className={`py-2.5 pr-3 text-right tabular-nums ${firstTouchUnknown ? 'text-muted-foreground' : ''}`}>
+                          {firstTouchUnknown ? 'Chưa đối soát' : firstTouchText}
+                        </td>
+                        <td className={`py-2.5 text-right tabular-nums ${roasText === 'UNKNOWN' ? 'text-muted-foreground' : ''}`}>
+                          {roasText === 'UNKNOWN' ? 'Chưa đủ dữ liệu' : roasText}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {!channels.some((c) => /unallocated|chưa phân bổ|unknown/i.test(c.channel)) && (
                     <tr className="bg-amber-50/40 text-amber-950" data-testid="revenue-unallocated-bucket-row">
-                      <td className="py-2.5 pr-3 font-medium">Chưa phân bổ (Unallocated / Bảo toàn doanh thu)</td>
+                      <td className="py-2.5 pr-3 font-medium">Chưa phân bổ kênh</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">0</td>
-                      <td className="py-2.5 text-right tabular-nums">UNKNOWN</td>
+                      <td className="py-2.5 text-right tabular-nums text-muted-foreground">Chưa đủ dữ liệu</td>
                     </tr>
                   )}
                 </tbody>
@@ -277,7 +295,7 @@ export function RevenueIntelligencePage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="size-4" /> Phễu chuyển đổi & Rò rỉ thương mại (Funnel Leakage)
+              <BarChart3 className="size-4" /> Phễu chuyển đổi & Rò rỉ thương mại
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               Thống kê toàn không gian làm việc trong kỳ đã chọn. Đơn hàng trực tiếp gắn Khách hàng không yêu cầu đi qua Deal Pipeline.
@@ -287,13 +305,13 @@ export function RevenueIntelligencePage() {
             {funnelStages.length === 0 ? (
               <p className="text-xs text-muted-foreground">Chưa đủ dữ liệu phễu chuyển đổi (trạng thái: UNKNOWN).</p>
             ) : (
-              <ul className="space-y-2.5 text-xs">
+              <ul className="divide-y divide-border/70 text-xs">
                 {(() => {
                   const maxCount = Math.max(1, ...funnelStages.map(s => s.count));
                   return funnelStages.map(stage => {
                     const widthPct = stage.count > 0 ? Math.max(4, Math.round((stage.count / maxCount) * 100)) : 0;
                     return (
-                      <li key={stage.key} className="space-y-2 rounded-lg border p-3">
+                      <li key={stage.key} className="space-y-2 py-2.5 first:pt-0 last:pb-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-semibold">{stage.label}</p>
@@ -322,7 +340,7 @@ export function RevenueIntelligencePage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Tần suất đi qua từng trạng thái (Cohort)</CardTitle>
+            <CardTitle className="text-base">Tần suất đi qua từng trạng thái</CardTitle>
             <p className="text-xs text-muted-foreground">
               Đếm số Lead từng đi qua mỗi trạng thái trong lịch sử nối tiếp — không ghi đè mốc trạng thái trước.
             </p>

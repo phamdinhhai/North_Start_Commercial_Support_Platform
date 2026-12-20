@@ -171,7 +171,6 @@ export function Overview() {
   const actions = personaActions(role);
   const isBusy = summaryLoading || (summaryFallback && leads.loading);
   const windowLabel = WINDOW_LABELS.find(([k]) => k === windowKey)?.[1] ?? windowKey;
-  const greetingName = session.context?.displayName?.trim() || formatRoleLabel(role);
 
   const trend = summary?.leadTrend ?? [];
   const trendLabels = trend.map((p) => p.date);
@@ -231,12 +230,7 @@ export function Overview() {
       <PageHeader
         className="min-w-0"
         title="Tổng quan kinh doanh"
-        meta={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StatusChip label={`${greetingName} · ${windowLabel}`} tone="neutral" />
-            {isAcceptanceWorkspace && <StatusChip label="Không gian nghiệm thu" tone="warning" />}
-          </div>
-        }
+        meta={isAcceptanceWorkspace ? <StatusChip label="Không gian nghiệm thu" tone="warning" /> : undefined}
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
             <div className="flex max-w-full flex-wrap rounded-lg border border-border bg-card p-0.5" role="group" aria-label="Khung thời gian tổng hợp">
@@ -272,19 +266,17 @@ export function Overview() {
 
       <div className="@container space-y-2" data-testid="server-kpi-grid">
         <MetricStrip items={kpiItems} className="grid-cols-1 sm:grid-cols-1 lg:grid-cols-1 @lg:grid-cols-2 @4xl:grid-cols-4 [&>*]:min-w-0" />
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <p>
-            {summaryFallback
-              ? 'API tổng hợp máy chủ chưa khả dụng; đang hiển thị số liệu dự phòng theo phạm vi truy cập.'
-              : `Số liệu tổng hợp máy chủ (${windowLabel}) · ${activeConnections} nguồn ngoài hoạt động.`}
-          </p>
-          {!summaryLoading && !attentionEnabled && (
-            <span data-testid="overview-sla-disabled-indicator" className="inline-flex items-center gap-1.5">
-              <StatusChip label={formatUnavailableState('sla_disabled')} tone="neutral" dot={false} />
-              {isManagerOrAdmin && <Link to="/operations" className="font-medium text-primary hover:underline">Cấu hình SLA</Link>}
-            </span>
-          )}
-        </div>
+        {(summaryFallback || (!summaryLoading && !attentionEnabled)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            {summaryFallback && <p>Đang hiển thị số liệu dự phòng theo phạm vi truy cập.</p>}
+            {!summaryLoading && !attentionEnabled && (
+              <span data-testid="overview-sla-disabled-indicator" className="inline-flex items-center gap-1.5">
+                <StatusChip label={formatUnavailableState('sla_disabled')} tone="neutral" dot={false} />
+                {isManagerOrAdmin && <Link to="/operations" className="font-medium text-primary hover:underline">Cấu hình SLA</Link>}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Role-aware Quick Actions strip — prioritized above secondary tables (NS-02) */}
@@ -334,7 +326,7 @@ export function Overview() {
                 <div className="space-y-1">
                   <p className="font-semibold text-foreground">Chưa phát sinh Lead mới trong kỳ {windowLabel}</p>
                   <p className="text-muted-foreground">
-                    Hội thoại từ {activeConnections} nguồn kết nối chỉ tạo Lead khi tư vấn viên xác nhận tiếp nhận (bất biến I-01).
+                    Hội thoại từ {activeConnections} nguồn kết nối chỉ tạo Lead khi tư vấn viên xác nhận tiếp nhận.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

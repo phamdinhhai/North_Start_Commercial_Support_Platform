@@ -133,30 +133,38 @@ function ConversationWorkspace({
               className="h-8 pl-8 text-xs"
             />
           </div>
-          <ul className="space-y-1.5">
-            {visibleThreads.map((t) => {
-              const selected = activeThread?.id === t.id;
-              return (
-                <li key={t.id}>
-                  <button
-                    type="button"
-                    disabled={busy || history.loading}
-                    onClick={() => { void history.select(t.id); setMobileRailOpen(false); }}
-                    className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${
-                      selected
-                        ? 'border-[#2457D6]/35 bg-[#EEF4FF] text-[#17233B]'
-                        : 'border-transparent hover:bg-muted/40'
-                    }`}
-                  >
-                    <p className="truncate text-xs font-semibold text-[#17233B]">{t.title}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {t.turnCount} lượt · {t.contextLabel}{t.archived ? ' · Đã lưu trữ' : ''}
-                    </p>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {visibleThreads.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground" data-testid="ai-workspace-recent-empty">
+              {search.trim()
+                ? 'Không tìm thấy cuộc trò chuyện phù hợp.'
+                : 'Chưa có cuộc trò chuyện gần đây. Chọn câu hỏi gợi ý hoặc nhập yêu cầu mới.'}
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {visibleThreads.map((t) => {
+                const selected = activeThread?.id === t.id;
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      disabled={busy || history.loading}
+                      onClick={() => { void history.select(t.id); setMobileRailOpen(false); }}
+                      className={`w-full rounded-lg border px-3 py-2 text-left transition-colors ${
+                        selected
+                          ? 'border-[#2457D6]/35 bg-[#EEF4FF] text-[#17233B]'
+                          : 'border-transparent hover:bg-muted/40'
+                      }`}
+                    >
+                      <p className="truncate text-xs font-semibold text-[#17233B]">{t.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {t.turnCount} lượt · {t.contextLabel}{t.archived ? ' · Đã lưu trữ' : ''}
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
         <div className="space-y-2 border-t border-border pt-3">

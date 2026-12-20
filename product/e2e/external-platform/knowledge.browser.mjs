@@ -11,6 +11,7 @@ export async function verifyKnowledgeBrowser(admin, foreign, viewer) {
   const latestTerm = 'fixturesecondrevision';
   await admin.getByRole('link', { name: 'Kho tri thức' }).click();
   await expect(admin.getByRole('heading', { name: 'Kho tri thức' })).toBeVisible();
+  await admin.getByRole('button', { name: /Tạo tài liệu mới|Thêm tài liệu đầu tiên/i }).first().click();
   await admin.getByLabel('Mã tài liệu').fill(key);
   await admin.getByLabel('Tiêu đề').fill(title);
   await admin.getByLabel('Tham chiếu nguồn').fill('browser-fixture/playbook');

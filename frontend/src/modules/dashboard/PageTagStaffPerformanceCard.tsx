@@ -60,8 +60,10 @@ export function PageTagStaffPerformanceCard() {
       <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-2">
           <BarChart3 className="size-4 text-[#2457D6]" aria-hidden="true" />
-          <CardTitle className="text-sm font-semibold text-[#17233B]">Hiệu suất Kênh, Trang &amp; Nhân sự</CardTitle>
-          <Badge variant="outline" className="text-[11px]">Completeness: {data?.completeness ?? 'UNKNOWN'}</Badge>
+          <CardTitle className="text-sm font-semibold text-foreground">Hiệu suất Kênh, Trang &amp; Nhân sự</CardTitle>
+          <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+            {data?.completeness === 'COMPLETE' ? 'Đã đối soát đầy đủ' : 'Chưa đối soát đầy đủ'}
+          </Badge>
         </div>
         <Button type="button" size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => void load()} disabled={loading}>
           <RefreshCw className={`size-3 ${loading ? 'animate-spin' : ''}`} /> Làm mới
@@ -81,18 +83,24 @@ export function PageTagStaffPerformanceCard() {
                 </p>
               ) : (
                 <ul className="divide-y divide-border/70 rounded-lg border border-border">
-                  {(data?.pageStatistics ?? []).slice(0, 6).map((p) => (
-                    <li key={p.canonicalKey} className="flex items-center justify-between gap-2 px-3 py-2" data-testid="page-stat-row">
-                      <div>
-                        <p className="font-medium text-[#17233B]">Trang {p.pageId}</p>
-                        <p className="text-[10px] text-muted-foreground">{p.partitionDay ?? 'Chưa rõ ngày'}</p>
-                      </div>
-                      <span className="tabular-nums text-muted-foreground">
-                        Hội thoại: <strong>{p.metrics.inboundConversations ?? 'UNKNOWN'}</strong> · Phản hồi TB:{' '}
-                        <strong>{p.metrics.avgResponseSeconds ?? 'UNKNOWN'}</strong>
-                      </span>
-                    </li>
-                  ))}
+                  {(data?.pageStatistics ?? []).slice(0, 6).map((p) => {
+                    const isSample = /uat|synth|demo|test/i.test(p.pageId);
+                    return (
+                      <li key={p.canonicalKey} className="flex items-center justify-between gap-2 px-3 py-2" data-testid="page-stat-row">
+                        <div className="flex items-center gap-2">
+                          <div>
+                            <p className="font-medium text-foreground">Trang {p.pageId}</p>
+                            <p className="text-[10px] text-muted-foreground">{p.partitionDay ?? 'Chưa rõ ngày'}</p>
+                          </div>
+                          {isSample && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-900">Mẫu UAT</Badge>}
+                        </div>
+                        <span className="tabular-nums text-muted-foreground">
+                          Hội thoại: <strong>{p.metrics.inboundConversations ?? 'Chưa ghi nhận'}</strong> · Phản hồi TB:{' '}
+                          <strong>{p.metrics.avgResponseSeconds ?? 'Chưa ghi nhận'}</strong>
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -102,7 +110,7 @@ export function PageTagStaffPerformanceCard() {
               </p>
               {(data?.staffPerformance ?? []).length === 0 ? (
                 <p className="rounded-lg border border-dashed border-border p-2.5 text-muted-foreground">
-                  Chưa có dữ liệu hiệu suất nhân sự được đồng bộ (UNKNOWN).
+                  Chưa có dữ liệu hiệu suất nhân sự được đồng bộ.
                 </p>
               ) : (
                 <ul className="divide-y divide-border/70 rounded-lg border border-border">

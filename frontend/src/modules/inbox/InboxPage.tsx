@@ -77,9 +77,11 @@ export function InboxPage() {
             </Button>
           </div>
         </div>
-        <Badge variant="outline" className="gap-1.5 rounded-[5px] border-[#DCE4ED] bg-[#E9EFF8] px-2.5 py-1 text-xs font-semibold text-[#344E73]">
-          <LockKeyhole className="size-3.5" aria-hidden="true" /> Chỉ đọc
-        </Badge>
+        {mode !== 'native' && (
+          <Badge variant="outline" className="gap-1.5 rounded-[5px] border-[#DCE4ED] bg-[#E9EFF8] px-2.5 py-1 text-xs font-semibold text-[#344E73]">
+            <LockKeyhole className="size-3.5" aria-hidden="true" /> Chỉ đọc
+          </Badge>
+        )}
       </div>
 
       {mode === 'native' ? (

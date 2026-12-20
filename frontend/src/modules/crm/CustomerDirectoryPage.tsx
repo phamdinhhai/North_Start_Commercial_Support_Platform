@@ -323,7 +323,7 @@ export function CustomerDirectoryPage() {
                                       <Link to={`/leads/${encodeURIComponent(lead.leadId)}/show`} className="font-medium text-[#285BD1] hover:underline">{lead.displayName ?? formatShortCode(lead.leadId)}</Link>
                                       {leadStatus && <StatusChip label={leadStatus.label} tone={leadStatus.tone} />}
                                       {canManageLinks && (
-                                        <button type="button" title="Gỡ liên kết Lead" onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }} data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`} className="ml-0.5 text-[#52657A] hover:text-[#A52B28]"><Unlink2 className="size-3" aria-hidden="true" /></button>
+                                        <button type="button" title="Gỡ liên kết Lead" aria-label="Gỡ liên kết Lead" onClick={() => { setError(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'unlink', leadId: lead.leadId }); }} data-testid={`unlink-lead-btn-${customerId}-${lead.leadId}`} className="ml-0.5 text-[#52657A] hover:text-[#A52B28]"><Unlink2 className="size-3" aria-hidden="true" /></button>
                                       )}
                                     </span>
                                   );
@@ -340,21 +340,21 @@ export function CustomerDirectoryPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            <Button type="button" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setActiveCustomerId(customerId)} data-testid={`open-customer-360-btn-${customerId}`}>
+                            <Button type="button" size="sm" variant="outline" className="h-7 px-2.5 text-xs font-medium text-foreground hover:border-primary/40 hover:text-primary" onClick={() => setActiveCustomerId(customerId)} data-testid={`open-customer-360-btn-${customerId}`}>
                               Hồ sơ 360
                             </Button>
                             {canUseW1Commerce && (
-                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Đơn hàng & Báo giá" onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Đơn hàng & Báo giá" aria-label={`Đơn hàng và báo giá cho ${customer.displayName}`} onClick={() => { setError(''); setCommerceCustomer(customer); }} data-testid={`customer-w1-commerce-btn-${customerId}`}>
                                 <ShoppingCart className="size-3.5" aria-hidden="true" />
                               </Button>
                             )}
                             {canCreateRepeatEpisode && (
-                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Tái mua / Gia hạn" onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Tái mua / Gia hạn" aria-label={`Tạo cơ hội tái mua cho ${customer.displayName}`} onClick={() => { setError(''); setRepeatCustomer(customer); }} data-testid={`repeat-episode-btn-${customerId}`}>
                                 <RefreshCcw className="size-3.5" aria-hidden="true" />
                               </Button>
                             )}
                             {canManageLinks && (
-                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Liên kết Lead" onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }} data-testid={`link-lead-btn-${customerId}`}>
+                              <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" title="Liên kết Lead" aria-label={`Liên kết Lead cho ${customer.displayName}`} onClick={() => { setError(''); setTargetLeadId(''); setLinkReason(''); setLinkEvidenceRef(''); setLinkDialog({ customer, mode: 'link' }); }} data-testid={`link-lead-btn-${customerId}`}>
                                 <Link2 className="size-3.5" aria-hidden="true" />
                               </Button>
                             )}

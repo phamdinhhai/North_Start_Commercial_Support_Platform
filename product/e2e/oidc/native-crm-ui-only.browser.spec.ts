@@ -20,9 +20,7 @@ async function openSignedInRole(
 
 async function readOwnUserIdFromSettingsUi(page: Page): Promise<string> {
   await page.goto("app/#/settings");
-  const advancedSummary = page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
-  await advancedSummary.waitFor({ state: "visible" });
-  await advancedSummary.click();
+  await page.getByTestId("settings-tab-advanced").click();
   await expect(page.getByTestId("logout-boundary-card")).toBeVisible();
   const userValue = page.getByTestId("technical-user-id");
   await expect(userValue).toBeVisible();
@@ -343,10 +341,9 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     // -------------------------------------------------------------------------
     // 7a. Sales denied Manager/Admin CRM configuration in Settings
     await salesOwner.page.goto("app/#/settings");
-    const salesAdvanced = salesOwner.page.locator("details summary", { hasText: /Quản trị kỹ thuật/i }).first();
-    await salesAdvanced.waitFor({ state: "visible" });
-    await salesAdvanced.click();
+    await salesOwner.page.getByTestId("settings-tab-advanced").click();
     await expect(salesOwner.page.getByTestId("logout-boundary-card")).toBeVisible();
+    await expect(salesOwner.page.getByTestId("settings-tab-crm")).toHaveCount(0);
     await expect(salesOwner.page.getByTestId("crm-workspace-config-panel")).toHaveCount(0);
 
     // 7b. Sales denied Reports
