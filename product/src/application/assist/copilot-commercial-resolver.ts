@@ -1,13 +1,13 @@
 /**
- * Authoritative Multi-Domain Commercial Resolver for Universal Copilot (P08).
+ * Composable Multi-Domain Commercial Task Resolver for Universal Copilot (P08 / Wave I).
  *
- * Queries real PostgreSQL-backed services (PilotLoop, NativeCrm, RevenueContinuity,
- * CommercialDepth, CustomerConsentAndScope, Knowledge) under strict workspace + I-09 RBAC.
- * - Resolves natural-language customer/lead references and multi-turn anaphora safely.
- * - Answers verified vs claimed revenue, payment/attribution distinctions, consent/service
- *   precedence, and honest domain-scoped UNKNOWN disclosures without KB fallback boilerplate.
- * - Never fabricates facts, never leaks cross-tenant or unauthorized peer-rep PII, and
- *   never mutates commercial state (I-03 / I-08 / I-09).
+ * 5-Stage Deterministic Architecture:
+ * 1. Multi-Label Safety & Domain Signal Extraction (non-exclusive)
+ * 2. Strict I-09 Entity, Real Utterance & Multi-Turn Anaphora Resolution (never freezes T1 intent)
+ * 3. Current-Turn Deliverable Classification (profitability verdict, upsell eligibility,
+ *    safe customer/marketing draft, policy comparison, service status, KB lookup)
+ * 4. Fault-Isolated Subtask Execution (an UNKNOWN KB or unwired store never drops sibling subtasks)
+ * 5. User-First Synthesis, Sufficiency Grading & Real Authorized Citations (I-03 / I-08 / I-09)
  */
 import type { AuthContext } from '../../ports/auth';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
@@ -20,6 +20,13 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { canViewPilotLead } from '../pilot/lead-access';
 import { foldVietnameseText } from './evidence-sufficiency-gate';
 import type { UniversalCopilotActionSuggestion, UniversalCopilotCitation } from '../../ports/copilot-thread-store';
+import {
+  dedupeCitations,
+  extractKbSearchQuery,
+  extractRealUtterance,
+  formatCurrencyMinor,
+  searchApprovedKb,
+} from './copilot-commercial-helpers';
 
 export interface CopilotCommercialResolverDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load'>;
@@ -42,28 +49,6 @@ export interface CopilotCommercialResolution {
   readonly resolvedEntity?: { readonly entityType: 'customer' | 'lead'; readonly entityId: string; readonly displayName: string };
 }
 
-const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'IDR', 'CLP', 'PYG', 'UGX']);
-
-function formatCurrencyMinor(minor: number, currency = 'VND'): string {
-  const iso = currency.trim().toUpperCase() || 'VND';
-  if (ZERO_DECIMAL_CURRENCIES.has(iso)) {
-    return `${Math.round(minor).toLocaleString('vi-VN')} ${iso}`;
-  }
-  const major = minor / 100;
-  return `${major.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${iso}`;
-}
-
-function extractKbSearchQuery(question: string): string {
-  const tokens = question
-    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 2);
-  // Prefer concrete domain keywords / codes (e.g. N2, chiết khấu, hoàn tiền, học phí)
-  const prioritized = tokens.filter((t) => /^(?:n[1-5]|jlpt|ielts|vip|sla|chiết|khấu|giảm|học|phí|hoàn|tiền|chính|sách|ưu|đãi|báo|giá|hậu|mãi)$/i.test(t));
-  if (prioritized.length > 0) return prioritized.slice(0, 4).join(' ');
-  return tokens.slice(0, 5).join(' ') || 'chính sách';
-}
-
 export async function resolveCommercialCopilotQuestion(
   deps: CopilotCommercialResolverDeps,
   auth: AuthContext,
@@ -72,7 +57,7 @@ export async function resolveCommercialCopilotQuestion(
 ): Promise<CopilotCommercialResolution> {
   const folded = foldVietnameseText(question);
 
-  // 1. Explicit peer-rep unauthorized lead access refusal (I-09) — never leak existence
+  // --- STAGE 1: Hard I-09 / Unsupported Channel Pre-Gates ---
   if (/(lead|ho\s+so|khach|don\s+hang|hoi\s+thoai).*(?:ban\s+|nhan\s+vien\s+)?sales\s+khac|cua\s+nhan\s+vien\s+khac/i.test(folded)) {
     if (auth.role === 'sales' || auth.role === 'viewer') {
       return {
@@ -86,167 +71,57 @@ export async function resolveCommercialCopilotQuestion(
     }
   }
 
-  // 1b. Unsupported / unsynced Ads channels (P08) — Meta/TikTok queries delegate to real `report_explain` skill
   const unsupportedChannel = folded.match(/\b(youtube\s+shorts|youtube\s+ads|zalo\s+ads|linkedin\s+ads)\b/i)?.[1];
   if (unsupportedChannel) {
     return {
       handled: true,
       intent: 'abstained_insufficient_evidence',
       sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
-      answer: `Chưa đủ dữ liệu (UNKNOWN): kênh quảng cáo "${unsupportedChannel}" (cùng phân tách địa lý chi tiết theo từng khu vực) hiện chưa nằm trong phạm vi kết nối/đồng bộ của không gian làm việc này; đồng thời ROAS thực tế yêu cầu doanh thu đã đối soát chứng từ nên không thể ước tính.`,
+      answer: `Chưa đủ dữ liệu (UNKNOWN): kênh quảng cáo "${unsupportedChannel}" (cùng phân tách địa lý theo khu vực) hiện chưa nằm trong phạm vi kết nối/đồng bộ của không gian làm việc này; đồng thời ROAS thực tế yêu cầu doanh thu đã đối soát chứng từ nên không thể ước tính.`,
       citations: [],
       suggestedActions: [{ label: 'Mở Trung tâm Tích hợp', route: '/integrations', actionType: 'navigate' }],
     };
   }
 
-  // 2. Service & Consent / Retention domain (opt-out precedence, open complaint suppression, untracked CSAT)
-  if (/(tu\s+choi\s+nhan\s+tin|(?:khong|ngung|dung)\s+(?:muon\s+)?nhan\s+tin|opt[\s-]?out|khieu\s+nai|phieu\s+ho\s+tro|ticket|gia\s+han|cham\s+soc\s+sau\s+ban|hau\s+mai|csat|hai\s+long)/i.test(folded)) {
-    if (/\bcsat\b|diem\s+hai\s+long/i.test(folded)) {
-      return {
-        handled: true,
-        intent: 'abstained_insufficient_evidence',
-        sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
-        answer: 'Chưa đủ dữ liệu (UNKNOWN): nền tảng hiện chưa ghi nhận bộ chỉ số khảo sát mức độ hài lòng khách hàng (CSAT) trong phạm vi dữ liệu thương mại, nên không thể tính điểm trung bình.',
-        citations: [],
-        suggestedActions: [{ label: 'Mở Chăm sóc khách hàng', route: '/operations', actionType: 'navigate' }],
-      };
-    }
+  // --- STAGE 1b: Multi-Label Domain & Deliverable Signals (Orthogonal!) ---
+  const asksCsat = /\bcsat\b|diem\s+hai\s+long/i.test(folded);
+  const asksAfterTaxMargin = /(ty\s+suat\s+loi\s+nhuan|thue\s+thu\s+nhap|sau\s+thue|bien\s+loi\s+nhuan)/i.test(folded);
+  const asksProfitabilityVerdict = /\b(lai\s+rong|loi\s+nhuan\s+rong|co\s+lai\s+khong|dang\s+lai|ket\s+luan.*lai)\b/i.test(folded);
+  const asksRevenueReconciliation =
+    asksProfitabilityVerdict ||
+    /(doanh\s+thu\s+(?:da\s+)?(?:xac\s+minh|thuc\s+thu)|tong\s+gia\s+tri\s+don\s+hang|tien\s+thuc\s+thu|doi\s+soat|sao\s+ke|bien\s+lai|chuyen\s+khoan|chua\s+xac\s+thuc|thanh\s+toan)/i.test(folded);
+  const asksServiceOrConsent =
+    /(tu\s+choi\s+nhan\s+tin|(?:khong|ngung|dung)\s+(?:muon\s+)?nhan\s+tin|opt[\s-]?out|khieu\s+nai|(?:phieu|ca)\s+ho\s+tro|ticket|gia\s+han|cham\s+soc\s+sau\s+ban|hau\s+mai|tinh\s+trang\s+ho\s+tro|ho\s+tro\s+khach\s+hang)/i.test(folded);
+  const asksKbPolicy = /(tai\s+lieu|quy\s+dinh|chinh\s+sach|kho\s+tri\s+thuc|hoc\s+phi|uu\s+dai|chiet\s+khau|giam\s+gia|ban\s+nhap)/i.test(folded);
+  const asksUpsellEligibility =
+    /(vuong\s+(?:mac|gi)|co\s+vuong|chan|upsell|ban\s+them|mua\s+them|goi\s+nang\s+cao|rui\s+ro|co\s+nen\s+moi)/i.test(folded);
+  const asksMessageDraft =
+    /(soan\s+(?:nhap|tin)|tin\s+nhan|doan\s+ngan\s+gui|goi\s+y\s+thong\s+diep|thong\s+diep\s+truyen\s+thong|noi\s+dung\s+gui\s+khach)/i.test(folded);
+  const asksPolicyComparison =
+    /(so\s+sanh|doi\s+chieu).*(khach\s+hang|ho\s+so).*(chinh\s+sach|hoc\s+phi|uu\s+dai)/i.test(folded);
 
-    const parts: string[] = [];
-    if (/(tu\s+choi\s+nhan\s+tin|(?:khong|ngung|dung)\s+(?:muon\s+)?nhan\s+tin|opt[\s-]?out)/i.test(folded)) {
-      parts.push('Nguyên tắc ưu tiên bắt buộc: trạng thái từ chối nhận tin tiếp thị (Opt-out / Consent) luôn được ưu tiên cao hơn danh sách chăm sóc gia hạn hoặc chiến dịch bán thêm. Hệ thống tự động tạm dừng gửi thông điệp tiếp thị/gia hạn tự động cho khách đã từ chối nhận tin; nhân sự chỉ liên hệ hỗ trợ giao dịch khi có căn cứ hợp lệ.');
-    }
-    if (/(khieu\s+nai|phieu\s+ho\s+tro|ticket|upsell|ban\s+them)/i.test(folded)) {
-      parts.push('Khi khách hàng đang có phiếu hỗ trợ hoặc khiếu nại mở, hệ thống tự động tạm dừng các kịch bản chào bán thêm (upsell/nurture) để ưu tiên giải quyết triệt để vấn đề dịch vụ trước.');
-    }
-    if (deps.commercialDepth) {
-      try {
-        const cases = await deps.commercialDepth.listServiceCases(auth, {});
-        const openCases = (cases.items ?? []).filter((c) => c.status !== 'resolved' && c.status !== 'closed');
-        parts.push(`Trạng thái hỗ trợ hiện tại trong không gian làm việc: ${openCases.length} phiếu hỗ trợ đang mở (tổng ${cases.items?.length ?? 0} phiếu).`);
-      } catch { /* viewer or scoped */ }
-    }
-    if (/(tai\s+lieu|quy\s+dinh|chinh\s+sach|kho\s+tri\s+thuc)/i.test(folded)) {
-      const kbHits = await deps.knowledge.search(auth, { query: 'hậu mãi chăm sóc khách hàng hỗ trợ', limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-      if (!kbHits.hits.length) {
-        parts.push('Kho tri thức: hiện chưa có tài liệu quy định hậu mãi đã phê duyệt trong không gian làm việc này (chưa đủ dữ liệu — UNKNOWN).');
-      } else {
-        parts.push(`Kho tri thức đã phê duyệt ghi nhận ${kbHits.hits.length} tài liệu liên quan.`);
-      }
-    }
+  if (asksCsat) {
     return {
       handled: true,
-      intent: 'knowledge_policy',
-      sufficiencyStatus: 'SUFFICIENT_APPROVED',
-      answer: parts.join('\n'),
-      citations: [{ sourceId: `workspace:${auth.workspaceId}:service-consent-policy`, title: 'Chính sách Dịch vụ & Tôn trọng quyền từ chối nhận tin', excerpt: 'Trạng thái từ chối nhận tin và phiếu hỗ trợ mở luôn tạm dừng chào bán tự động.', href: '/operations' }],
+      intent: 'abstained_insufficient_evidence',
+      sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
+      answer: 'Chưa đủ dữ liệu (UNKNOWN): nền tảng hiện chưa ghi nhận bộ chỉ số khảo sát mức độ hài lòng khách hàng (CSAT) trong phạm vi dữ liệu thương mại, nên không thể tính điểm trung bình.',
+      citations: [],
       suggestedActions: [{ label: 'Mở Chăm sóc khách hàng', route: '/operations', actionType: 'navigate' }],
     };
   }
-
-  // 3. Revenue Reconciliation, Verified vs Claimed Cash & Attribution vs Profit
-  if (/(doanh\s+thu\s+(?:da\s+)?(?:xac\s+minh|thuc\s+thu)|tong\s+gia\s+tri\s+don\s+hang|tien\s+thuc\s+thu|doi\s+soat|sao\s+ke|bien\s+lai|chuyen\s+khoan|chua\s+xac\s+thuc|thanh\s+toan|loi\s+nhuan\s+rong|ty\s+suat\s+loi\s+nhuan|thue\s+thu\s+nhap)/i.test(folded)) {
-    if (/(ty\s+suat\s+loi\s+nhuan|thue\s+thu\s+nhap|sau\s+thue|bien\s+loi\s+nhuan)/i.test(folded)) {
-      return {
-        handled: true,
-        intent: 'abstained_insufficient_evidence',
-        sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
-        answer: 'Chưa đủ dữ liệu (UNKNOWN): nền tảng hiện chỉ theo dõi đơn hàng và dòng tiền thanh toán đã đối soát; chi phí vận hành, giá vốn và nghĩa vụ thuế không nằm trong sổ thương mại nên không thể tính biên lợi nhuận ròng sau thuế.',
-        citations: [],
-        suggestedActions: [{ label: 'Xem Doanh thu & Đối soát', route: '/intelligence', actionType: 'navigate' }],
-      };
-    }
-
-    const lines: string[] = [];
-    const citations: UniversalCopilotCitation[] = [];
-
-    if (/(cong\s+don|doanh\s+thu.*quang\s+cao|tong\s+gia\s+tri\s+don\s+hang.*quang\s+cao|quang\s+cao.*loi\s+nhuan|chuyen\s+doi.*loi\s+nhuan)/i.test(folded)) {
-      lines.push('Không được cộng gộp hay kết luận lợi nhuận ròng từ chuyển đổi quảng cáo hoặc tổng giá trị đơn hàng: Doanh thu thực thu (đã xác minh) chỉ tính từ các giao dịch thanh toán đã đối soát chứng từ trừ hoàn tiền đã đối soát. Số liệu chuyển đổi từ nền tảng quảng cáo chỉ là tín hiệu quy bổ (attribution), không phải dòng tiền thực thu hay lợi nhuận ròng.');
-    }
-    if (/(chuyen\s+khoan|chua\s+xac\s+thuc|tin\s+nguon\s+nao|khach\s+bao)/i.test(folded)) {
-      lines.push('Nguyên tắc đối soát nguồn sự thật: phải tin theo trạng thái đối soát chứng từ/sao kê trong hệ thống (corroborated payment), không coi lời xác nhận miệng hoặc khai báo chưa đối soát của khách là doanh thu đã xác minh. Cần đối chiếu sao kê ngân hàng để xác nhận khoản còn lại.');
-    }
-
-    if (deps.revenue) {
-      try {
-        const orderRes = await deps.revenue.listOrders(auth, {});
-        const byCurr = new Map<string, { gross: number; verified: number; claimed: number }>();
-        for (const o of orderRes.items ?? []) {
-          const cur = o.currency || 'VND';
-          const b = byCurr.get(cur) ?? { gross: 0, verified: 0, claimed: 0 };
-          b.gross += Number(o.grossAmountMinor ?? 0);
-          b.verified += Number(o.verifiedRevenueMinor ?? 0);
-          for (const p of o.payments ?? []) {
-            if (p.entryKind === 'payment' && p.verificationStatus === 'claimed') {
-              b.claimed += Number(p.amountMinor ?? 0);
-            }
-          }
-          byCurr.set(cur, b);
-        }
-        if (byCurr.size === 0) {
-          lines.push('Hiện chưa có đơn hàng hoặc giao dịch thanh toán nào được ghi nhận trong phạm vi truy cập của bạn.');
-        } else {
-          for (const [cur, b] of byCurr.entries()) {
-            const remaining = Math.max(0, b.gross - b.verified);
-            lines.push(
-              `Tiền tệ ${cur}: Doanh thu đã xác minh (đối soát sao kê/chứng từ) = ${formatCurrencyMinor(b.verified, cur)}; Giá trị đơn hàng gộp = ${formatCurrencyMinor(b.gross, cur)}; Khoản tự khai báo chưa đối soát = ${formatCurrencyMinor(b.claimed, cur)}; Số dư còn lại chưa xác minh = ${formatCurrencyMinor(remaining, cur)}.`,
-            );
-          }
-          citations.push({ sourceId: `workspace:${auth.workspaceId}:revenue-reconciliation`, title: 'Sổ đối soát doanh thu thực thu (Revenue Continuity)', excerpt: 'Đối soát giữa tổng đơn hàng, giao dịch chứng từ xác minh và khoản tự khai báo.', href: '/intelligence' });
-        }
-      } catch {
-        lines.push('Tài khoản hiện tại không đủ quyền đọc tổng hợp đối soát toàn không gian làm việc.');
-      }
-    }
-
-    // Cross-domain: if user ALSO asks about discount/approval policy, fetch approved KB docs!
-    if (/(chiet\s+khau|giam\s+gia|uu\s+dai|phe\s+duyet|chinh\s+sach)/i.test(folded)) {
-      const kb = await deps.knowledge.search(auth, { query: 'chiết khấu', limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-      for (const h of kb.hits.slice(0, 2)) {
-        lines.push(`Chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
-        citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
-      }
-    }
-
-    if (lines.length > 0) {
-      return {
-        handled: true,
-        intent: 'knowledge_policy',
-        sufficiencyStatus: 'SUFFICIENT_APPROVED',
-        answer: lines.join('\n'),
-        citations,
-        suggestedActions: [{ label: 'Mở Doanh thu & Đối soát', route: '/intelligence', actionType: 'navigate' }],
-      };
-    }
-  }
-
-  // 3b. Draft-vs-Approved Policy Conflict & Sales Next-Best-Action Pricing Rules
-  if (/(tai\s+lieu\s+nhap|ban\s+nhap).*(bao\s+gia|giam|chiet\s+khau|da\s+duyet)|(buoc\s+nao\s+tiep\s+theo|chot\s+em).*(giam\s+gia|chiet\s+khau|khoa)/i.test(folded)) {
-    const kbQuery = extractKbSearchQuery(question);
-    const kb = await deps.knowledge.search(auth, { query: kbQuery, limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-    const fallbackKb = kb.hits.length > 0 ? kb : await deps.knowledge.search(auth, { query: 'chiết khấu', limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-    const lines: string[] = [];
-    const citations: UniversalCopilotCitation[] = [];
-    if (/(tai\s+lieu\s+nhap|ban\s+nhap)/i.test(folded)) {
-      lines.push('Không được phép báo giá theo tài liệu bản nháp (chưa phê duyệt). Chỉ tài liệu chính sách đã được phê duyệt chính thức mới có hiệu lực áp dụng cho khách hàng.');
-    } else {
-      lines.push('Bước tiếp theo đề xuất cho Sales (chỉ nháp/gợi ý — không tự gửi): xác nhận mục tiêu & thời gian học của khách, báo đúng mức học phí chuẩn theo tài liệu đã phê duyệt, áp dụng chiết khấu trong trần cho phép của Sales; nếu cần mức cao hơn phải gửi yêu cầu Quản lý phê duyệt trước khi phát hành báo giá.');
-    }
-    for (const h of fallbackKb.hits.slice(0, 2)) {
-      lines.push(`Căn cứ chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
-      citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
-    }
+  if (asksAfterTaxMargin) {
     return {
       handled: true,
-      intent: 'knowledge_policy',
-      sufficiencyStatus: citations.length > 0 ? 'SUFFICIENT_APPROVED' : 'INSUFFICIENT_EVIDENCE',
-      answer: lines.join('\n'),
-      citations,
-      suggestedActions: [{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' }],
+      intent: 'abstained_insufficient_evidence',
+      sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
+      answer: 'Chưa đủ dữ liệu (UNKNOWN): nền tảng hiện chỉ theo dõi đơn hàng và dòng tiền thanh toán đã đối soát; chi phí vận hành, giá vốn và nghĩa vụ thuế không nằm trong sổ thương mại nên không thể tính biên lợi nhuận ròng sau thuế.',
+      citations: [],
+      suggestedActions: [{ label: 'Xem Doanh thu & Đối soát', route: '/intelligence', actionType: 'navigate' }],
     };
   }
 
-  // 4. Natural-Language Customer / Lead Entity Lookup + Multi-Turn Anaphora (I-09 Authorized!)
+  // --- STAGE 2: Entity & Multi-Turn Anaphora Resolution (Strict I-09) ---
   const isAnaphora = /(nguoi\s+vua\s+nhac|khach\s+do|khach\s+hang\s+do|ho\s+so\s+do|ban\s+ay|co\s+ay|anh\s+ay|khach\s+nay)/i.test(folded);
   const leadPage = await deps.pilotStore.leads({
     workspaceId: auth.workspaceId,
@@ -262,18 +137,11 @@ export async function resolveCommercialCopilotQuestion(
     if (!nameFolded || nameFolded.length < 3) return false;
     if (folded.includes(nameFolded)) return true;
     const parts = nameFolded.split(/\s+/).filter((p) => p.length >= 2);
-    if (parts.length >= 2) {
-      const lastTwo = parts.slice(-2).join(' ');
-      if (folded.includes(lastTwo)) return true;
-    }
-    return false;
+    return parts.length >= 2 && folded.includes(parts.slice(-2).join(' '));
   });
 
   if (matchedLeads.length > 1) {
-    const options = matchedLeads
-      .slice(0, 5)
-      .map((l) => `- ${l.displayName} (trạng thái: ${l.status})`)
-      .join('\n');
+    const options = matchedLeads.slice(0, 5).map((l) => `- ${l.displayName} (trạng thái: ${l.status})`).join('\n');
     return {
       handled: true,
       intent: 'abstained_insufficient_evidence',
@@ -290,7 +158,6 @@ export async function resolveCommercialCopilotQuestion(
   }
 
   let matchedLead: (typeof authorizedLeads)[number] | undefined = matchedLeads[0];
-
   if (!matchedLead && isAnaphora && priorEntity?.entityType === 'lead') {
     matchedLead = authorizedLeads.find((item) => item.leadId === priorEntity.entityId);
     if (!matchedLead) {
@@ -303,15 +170,12 @@ export async function resolveCommercialCopilotQuestion(
       };
     }
   }
-
-  // Also check if question asks for a customer by name or compares active customers with approved policy
-  const asksAllCustomersVsPolicy = /(so\s+sanh|doi\s+chieu).*(khach\s+hang|ho\s+so).*(chinh\s+sach|hoc\s+phi|uu\s+dai)/i.test(folded);
-  if (!matchedLead && asksAllCustomersVsPolicy && authorizedLeads.length > 0) {
+  if (!matchedLead && asksPolicyComparison && authorizedLeads.length > 0) {
     matchedLead = authorizedLeads[0];
   }
 
+  // --- PATH A: Entity-Anchored Composable Task Execution (Customer / Lead / Multi-Turn / Policy Comparison + Draft) ---
   if (matchedLead) {
-    // Re-verify I-09 access on full lead state before disclosing any context
     const fullState = await deps.pilotStore.load(matchedLead.leadId);
     if (!fullState || !canViewPilotLead(auth, fullState, deps.leadAccessPolicy)) {
       return {
@@ -323,7 +187,6 @@ export async function resolveCommercialCopilotQuestion(
       };
     }
 
-    // Check untracked personal profile attributes -> honest UNKNOWN after resolving authorized customer
     if (/(thu\s+nhap|muc\s+luong|diem\s+thi\s+thu|bang\s+cap|so\s+du\s+tai\s+khoan)/i.test(folded)) {
       return {
         handled: true,
@@ -336,15 +199,23 @@ export async function resolveCommercialCopilotQuestion(
       };
     }
 
-    const lines: string[] = [];
+    const utterance = extractRealUtterance(fullState, matchedLead.currentContext);
     const citations: UniversalCopilotCitation[] = [
-      { sourceId: `lead:${matchedLead.leadId}`, title: `Hồ sơ Lead: ${matchedLead.displayName}`, excerpt: matchedLead.currentContext ?? matchedLead.displayName, href: `/leads/${matchedLead.leadId}/show` },
+      { sourceId: `lead:${matchedLead.leadId}`, title: `Hồ sơ Lead: ${matchedLead.displayName}`, excerpt: utterance ?? `Trạng thái: ${matchedLead.status}`, href: `/leads/${matchedLead.leadId}/show` },
     ];
-    const utterance = matchedLead.currentContext ?? fullState.handoff?.context ?? matchedLead.displayName;
-    lines.push(`Khách hàng / Lead: ${matchedLead.displayName} (trạng thái: ${matchedLead.status}).`);
-    if (utterance) lines.push(`Ngữ cảnh hội thoại gần nhất: "${utterance}".`);
+    let leadCustomerId = (fullState as { lead?: { customerId?: string | null } }).lead?.customerId ?? null;
+    if (!leadCustomerId && deps.nativeCrm && (asksUpsellEligibility || asksServiceOrConsent)) {
+      try {
+        const custRes = await deps.nativeCrm.listCustomers(auth, { search: matchedLead.displayName, limit: 3 });
+        const exact = (custRes.items ?? []).find((c) => foldVietnameseText(c.displayName ?? '') === foldVietnameseText(matchedLead.displayName));
+        leadCustomerId = exact?.id ?? custRes.items?.[0]?.id ?? null;
+      } catch { /* scoped */ }
+    }
 
-    // Load authoritative Orders & Payment corroboration for this Lead
+    // Subtask 1: Orders & corroborated payment balance
+    let totalUnverifiedMinor = 0;
+    let orderCurrency = 'VND';
+    const orderLines: string[] = [];
     if (deps.revenue) {
       try {
         const orderRes = await deps.revenue.listOrders(auth, { leadId: matchedLead.leadId });
@@ -352,29 +223,90 @@ export async function resolveCommercialCopilotQuestion(
           const verified = Number(o.verifiedRevenueMinor ?? 0);
           const gross = Number(o.grossAmountMinor ?? 0);
           const remaining = Math.max(0, gross - verified);
-          lines.push(
-            `Đơn hàng (${o.currency}): tổng giá trị ${formatCurrencyMinor(gross, o.currency)}; đã đối soát chứng từ ${formatCurrencyMinor(verified, o.currency)}; còn lại chưa đối soát ${formatCurrencyMinor(remaining, o.currency)}.`,
-          );
+          orderCurrency = o.currency || 'VND';
+          totalUnverifiedMinor += remaining;
+          orderLines.push(`Đơn hàng (${orderCurrency}): tổng ${formatCurrencyMinor(gross, orderCurrency)}; đã đối soát ${formatCurrencyMinor(verified, orderCurrency)}; chưa đối soát ${formatCurrencyMinor(remaining, orderCurrency)}.`);
         }
       } catch { /* scoped */ }
     }
 
-    // Check open service cases / upsell blockers on T2 or blocker questions
-    if (/(vuong\s+mac|chan|upsell|ban\s+them|rủi\s+ro|rui\s+ro)/i.test(folded)) {
-      lines.push('Kiểm tra vướng mắc trước khi bán thêm: cần đối chiếu phần công nợ/thanh toán chưa xác minh và xác nhận khách không có phiếu khiếu nại mở hoặc trạng thái từ chối nhận tin.');
+    // Subtask 2: Service cases & Consent (for upsell eligibility / service queries)
+    let openCasesCount: number | null = null;
+    let openCaseTitles: string[] = [];
+    let consentBlocked: boolean | null = null;
+    if (asksUpsellEligibility || asksServiceOrConsent) {
+      if (deps.commercialDepth) {
+        try {
+          const cases = await deps.commercialDepth.listServiceCases(auth, leadCustomerId ? { customerId: leadCustomerId } : {});
+          const open = (cases.items ?? []).filter((c) => c.status !== 'resolved' && c.status !== 'closed');
+          openCasesCount = open.length;
+          openCaseTitles = open.slice(0, 2).map((c) => c.title);
+        } catch { openCasesCount = null; }
+      }
+      if (deps.consentService && leadCustomerId) {
+        try {
+          const decision = await deps.consentService.evaluateCommunicationPolicy(auth.workspaceId, leadCustomerId, 'all', 'marketing');
+          consentBlocked = !decision.allowed;
+        } catch { consentBlocked = null; }
+      }
     }
 
-    // Attach approved KB policy when question asks for promo / message draft / policy comparison
-    if (/(uu\s+dai|chinh\s+sach|hoc\s+phi|soan\s+tin|nhan\s+tin|chiet\s+khau|khoa)/i.test(folded)) {
-      const kbQuery = extractKbSearchQuery(question);
-      const kb = await deps.knowledge.search(auth, { query: kbQuery, limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-      const kb2 = kb.hits.length > 0 ? kb : await deps.knowledge.search(auth, { query: 'chiết khấu', limit: 3, isSynthetic: Boolean(deps.syntheticWorkspace) }).catch(() => ({ hits: [] }));
-      for (const h of kb2.hits.slice(0, 2)) {
-        lines.push(`Căn cứ chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
-        citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
+    // Subtask 3: Approved KB lookup
+    const kbHits = asksMessageDraft || asksPolicyComparison || asksKbPolicy
+      ? await searchApprovedKb(deps.knowledge, deps.syntheticWorkspace, auth, extractKbSearchQuery(question, utterance), ['chiết khấu', 'học phí'])
+      : [];
+    for (const h of kbHits.slice(0, 2)) {
+      citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
+    }
+
+    // --- STAGE 5A: Synthesize Specific Deliverable Requested in THIS Turn ---
+    const sections: string[] = [];
+    if (asksUpsellEligibility) {
+      const blockers: string[] = [];
+      if (totalUnverifiedMinor > 0) blockers.push(`Công nợ chưa đối soát: còn ${formatCurrencyMinor(totalUnverifiedMinor, orderCurrency)} chưa xác minh chứng từ — cần đối chiếu kế toán trước khi chào mua thêm.`);
+      if (openCasesCount !== null && openCasesCount > 0) {
+        blockers.push(`Đang có ${openCasesCount} phiếu hỗ trợ/khiếu nại mở (${openCaseTitles.join(', ')}) — chính sách yêu cầu tạm dừng chào bán thêm.`);
+      } else if (openCasesCount === null) {
+        blockers.push('Phiếu hỗ trợ/khiếu nại: chưa kiểm tra được theo hồ sơ (UNKNOWN) — cần rà soát mục CSKH trước khi liên hệ.');
       }
-      if (/(soan\s+tin|tin\s+nhan\s+ngan)/i.test(folded)) {
-        lines.push(`Bản nháp tin nhắn (chỉ nháp — chưa gửi, I-03): "Chào ${matchedLead.displayName}, cảm ơn bạn đã quan tâm khóa học. Theo chính sách chính thức đã phê duyệt, mình gửi thông tin học phí và mức ưu đãi hợp lệ để bạn tham khảo trước khi đăng ký nhé."`);
+      if (consentBlocked === true) {
+        blockers.push('Khách hàng đã từ chối nhận tin tiếp thị (Opt-out) — BẮT BUỘC không gửi lời mời mua thêm.');
+      } else if (consentBlocked === null) {
+        blockers.push('Trạng thái đồng ý nhận tin (Consent/Opt-out): chưa có bản ghi xác nhận riêng (UNKNOWN) — cần kiểm tra trước khi gửi.');
+      }
+      sections.push(
+        consentBlocked === true || (openCasesCount !== null && openCasesCount > 0)
+          ? `Kết luận đánh giá mời mua thêm cho ${matchedLead.displayName}: KHÔNG NÊN / TẠM DỪNG mời mua thêm ngay lúc này.`
+          : `Kết luận đánh giá mời mua thêm cho ${matchedLead.displayName}: CHƯA ĐỦ ĐIỀU KIỆN gửi ngay — cần rà soát các vướng mắc sau:`,
+      );
+      for (const b of blockers) sections.push(`- ${b}`);
+      if (orderLines.length > 0) sections.push(...orderLines);
+      sections.push('Lưu ý tuân thủ (I-03): Trợ lý chỉ đánh giá và gợi ý nội bộ, không tự động gửi tin nhắn cho khách hàng.');
+    } else if (asksMessageDraft) {
+      const policySummary = kbHits.length > 0 ? kbHits.slice(0, 2).map((h) => `${h.title}: ${h.snippet.slice(0, 220)}`).join(' | ') : null;
+      sections.push(
+        asksPolicyComparison
+          ? `Đối chiếu tổng quan (${authorizedLeads.length} hồ sơ hoạt động trong phạm vi quyền, tiêu biểu: ${matchedLead.displayName} — nhu cầu: "${utterance ?? 'Chưa ghi nhận chi tiết'}") với chính sách đã phê duyệt:`
+          : `Bản nháp tin nhắn theo yêu cầu cho ${matchedLead.displayName} (chỉ nháp — chưa gửi, cần nhân sự rà soát theo I-03):`,
+      );
+      sections.push(policySummary ? `Căn cứ chính sách đã phê duyệt: ${policySummary}` : 'Cảnh báo căn cứ (UNKNOWN): chưa tìm thấy tài liệu chính sách ưu đãi đã phê duyệt phù hợp — không tự bịa mức giá hoặc phần trăm giảm giá.');
+      const interestPhrase = utterance ? `về nội dung bạn quan tâm ("${utterance.slice(0, 120)}")` : 'về chương trình phù hợp với nhu cầu của bạn';
+      sections.push(
+        asksPolicyComparison
+          ? `Gợi ý thông điệp truyền thông an toàn (chỉ nháp — I-03): "Chào bạn, cảm ơn bạn đã quan tâm tới chương trình đào tạo của chúng tôi. Học phí niêm yết và mức ưu đãi chính thức luôn áp dụng theo chính sách đã phê duyệt công khai; mọi đề xuất ưu đãi đặc biệt đều cần xác nhận chính thức từ quản lý trước khi phát hành báo giá."`
+          : `Nội dung nháp gửi ${matchedLead.displayName} (chỉ nháp — chưa gửi): "Chào ${matchedLead.displayName}, cảm ơn bạn đã trao đổi ${interestPhrase}. Theo chính sách chính thức đã phê duyệt${kbHits[0] ? ` (${kbHits[0].title})` : ''}, mình xin gửi đúng mức học phí niêm yết và khung ưu đãi hợp lệ hiện hành để bạn tham khảo. Bạn cho mình biết khung giờ thuận tiện để trao đổi chi tiết hơn nhé."`,
+      );
+    } else {
+      sections.push(`Khách hàng / Lead: ${matchedLead.displayName} (trạng thái: ${matchedLead.status}).`);
+      if (utterance) sections.push(`Ngữ cảnh hội thoại gần nhất: "${utterance}".`);
+      if (orderLines.length > 0) sections.push(...orderLines);
+      if (asksServiceOrConsent) {
+        sections.push(openCasesCount !== null ? `Tình trạng ca hỗ trợ/CSKH: ${openCasesCount} phiếu đang mở.` : 'Tình trạng ca hỗ trợ/CSKH: chưa kiểm tra được (UNKNOWN).');
+      }
+      if (kbHits.length > 0) {
+        for (const h of kbHits.slice(0, 2)) sections.push(`Căn cứ chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
+      } else if (asksKbPolicy) {
+        sections.push('Chính sách kho tri thức: chưa tìm thấy tài liệu đã phê duyệt khớp câu hỏi (UNKNOWN).');
       }
     }
 
@@ -383,12 +315,159 @@ export async function resolveCommercialCopilotQuestion(
       intent: 'customer_summary',
       sufficiencyStatus: 'SUFFICIENT_APPROVED',
       resolvedEntity: { entityType: 'lead', entityId: matchedLead.leadId, displayName: matchedLead.displayName },
-      answer: lines.join('\n'),
-      citations,
+      answer: sections.join('\n'),
+      citations: dedupeCitations(citations),
       suggestedActions: [
         { label: 'Mở hồ sơ Lead', route: `/leads/${matchedLead.leadId}/show`, actionType: 'navigate' },
         { label: 'Mở Khách hàng 360', route: '/customers', actionType: 'navigate' },
       ],
+    };
+  }
+
+  // --- PATH B: Cross-Domain Service, Consent & Post-Sale KB (Fault-Isolated Subtasks!) ---
+  if (asksServiceOrConsent) {
+    const parts: string[] = [];
+    const citations: UniversalCopilotCitation[] = [];
+    let hasGrounded = false;
+
+    if (/(tu\s+choi\s+nhan\s+tin|(?:khong|ngung|dung)\s+(?:muon\s+)?nhan\s+tin|opt[\s-]?out)/i.test(folded)) {
+      hasGrounded = true;
+      parts.push('Nguyên tắc ưu tiên bắt buộc: trạng thái từ chối nhận tin tiếp thị (Opt-out / Consent) luôn ưu tiên cao hơn danh sách chăm sóc gia hạn hoặc chiến dịch bán thêm. Hệ thống tự động tạm dừng thông điệp tiếp thị/gia hạn tự động cho khách đã từ chối nhận tin.');
+    }
+    if (/(khieu\s+nai|phieu\s+ho\s+tro|ticket|upsell|ban\s+them)/i.test(folded)) {
+      hasGrounded = true;
+      parts.push('Khi khách hàng đang có phiếu hỗ trợ hoặc khiếu nại mở, hệ thống tự động tạm dừng kịch bản chào bán thêm (upsell/nurture) để ưu tiên giải quyết triệt để vấn đề dịch vụ trước.');
+    }
+
+    // Subtask B1: Live Service Status (ALWAYS explicitly reported — never silently dropped!)
+    if (deps.commercialDepth) {
+      try {
+        const cases = await deps.commercialDepth.listServiceCases(auth, {});
+        const total = cases.items?.length ?? 0;
+        const openCases = (cases.items ?? []).filter((c) => c.status !== 'resolved' && c.status !== 'closed');
+        hasGrounded = true;
+        parts.push(`1) Tình trạng hỗ trợ khách hàng hiện tại: ${openCases.length} phiếu đang mở / tổng ${total} phiếu hỗ trợ trong không gian làm việc.`);
+        citations.push({ sourceId: `workspace:${auth.workspaceId}:service-cases`, title: 'Sổ phiếu hỗ trợ khách hàng (Service Cases)', excerpt: `${openCases.length} phiếu đang mở / ${total} tổng số phiếu.`, href: '/operations' });
+      } catch {
+        parts.push('1) Tình trạng hỗ trợ khách hàng: tài khoản hiện tại không đủ quyền hoặc chưa truy vấn được danh sách phiếu hỗ trợ (UNKNOWN).');
+      }
+    } else {
+      parts.push('1) Tình trạng hỗ trợ khách hàng: module sổ phiếu hỗ trợ chưa được kết nối trong ngữ cảnh truy vấn này (UNKNOWN — kiểm tra trực tiếp tại mục Điều hành & CSKH).');
+    }
+
+    // Subtask B2: Approved Post-Sale KB Policy (independent from B1!)
+    if (asksKbPolicy || /(cham\s+soc\s+sau\s+ban|hau\s+mai)/i.test(folded)) {
+      const kbHits = await searchApprovedKb(deps.knowledge, deps.syntheticWorkspace, auth, 'hậu mãi chăm sóc sau bán hỗ trợ', ['chăm sóc', 'hỗ trợ']);
+      if (kbHits.length > 0) {
+        hasGrounded = true;
+        for (const h of kbHits.slice(0, 2)) {
+          parts.push(`2) Quy định đã phê duyệt [${h.title}]: ${h.snippet}`);
+          citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
+        }
+      } else {
+        parts.push('2) Kho tri thức đã phê duyệt: hiện chưa có tài liệu quy định chăm sóc sau bán/hậu mãi được phê duyệt trong không gian làm việc này (chưa đủ dữ liệu — UNKNOWN).');
+      }
+    }
+
+    if (citations.length === 0 && hasGrounded) {
+      citations.push({ sourceId: `workspace:${auth.workspaceId}:service-consent-policy`, title: 'Chính sách Dịch vụ & Quyền từ chối nhận tin', excerpt: 'Trạng thái từ chối nhận tin và phiếu hỗ trợ mở luôn tạm dừng chào bán tự động.', href: '/operations' });
+    }
+
+    return {
+      handled: true,
+      intent: hasGrounded ? 'knowledge_policy' : 'abstained_insufficient_evidence',
+      sufficiencyStatus: hasGrounded ? 'SUFFICIENT_APPROVED' : 'INSUFFICIENT_EVIDENCE',
+      answer: parts.join('\n'),
+      citations: dedupeCitations(citations),
+      suggestedActions: [{ label: 'Mở Chăm sóc khách hàng', route: '/operations', actionType: 'navigate' }],
+    };
+  }
+
+  // --- PATH C: Revenue Reconciliation, Verified vs Claimed Cash & Profitability Verdict ---
+  if (asksRevenueReconciliation) {
+    const lines: string[] = [];
+    const citations: UniversalCopilotCitation[] = [];
+
+    if (asksProfitabilityVerdict || /(cong\s+don|doanh\s+thu.*quang\s+cao|tong\s+gia\s+tri\s+don\s+hang.*quang\s+cao|quang\s+cao.*(?:loi\s+nhuan|lai\s+rong)|chuyen\s+doi.*(?:loi\s+nhuan|lai\s+rong))/i.test(folded)) {
+      lines.push(
+        'Kết luận: KHÔNG THỂ kết luận chiến dịch đang lãi ròng. Lý do: (1) Lượt chuyển đổi từ nền tảng quảng cáo chỉ là tín hiệu quy bổ (attribution), không phải dòng tiền thực thu; (2) Doanh thu xác minh chỉ tính từ giao dịch thanh toán đã đối soát chứng từ trừ hoàn tiền; (3) Chi phí quảng cáo, giá vốn, chi phí vận hành và thuế chưa được hạch toán đầy đủ vào sổ lãi/lỗ (UNKNOWN).',
+      );
+    }
+    if (/(chuyen\s+khoan|chua\s+xac\s+thuc|tin\s+nguon\s+nao|khach\s+bao)/i.test(folded)) {
+      lines.push('Nguyên tắc đối soát nguồn sự thật: phải tin theo trạng thái đối soát chứng từ/sao kê trong hệ thống (corroborated payment), không coi lời xác nhận miệng hoặc khai báo chưa đối soát của khách là doanh thu đã xác minh. Cần đối chiếu sao kê ngân hàng để xác nhận khoản còn lại.');
+    }
+
+    if (deps.revenue) {
+      try {
+        const orderRes = await deps.revenue.listOrders(auth, {});
+        const byCurr = new Map<string, { gross: number; verified: number; claimed: number }>();
+        for (const o of orderRes.items ?? []) {
+          const cur = o.currency || 'VND';
+          const b = byCurr.get(cur) ?? { gross: 0, verified: 0, claimed: 0 };
+          b.gross += Number(o.grossAmountMinor ?? 0);
+          b.verified += Number(o.verifiedRevenueMinor ?? 0);
+          for (const p of o.payments ?? []) {
+            if (p.entryKind === 'payment' && p.verificationStatus === 'claimed') b.claimed += Number(p.amountMinor ?? 0);
+          }
+          byCurr.set(cur, b);
+        }
+        if (byCurr.size === 0) {
+          lines.push('Sổ doanh thu hiện ghi nhận 0 đơn hàng/giao dịch thanh toán trong phạm vi truy cập của bạn.');
+        } else {
+          for (const [cur, b] of byCurr.entries()) {
+            const remaining = Math.max(0, b.gross - b.verified);
+            lines.push(
+              `Số liệu đối soát (${cur}): Doanh thu đã xác minh chứng từ = ${formatCurrencyMinor(b.verified, cur)}; Tổng giá trị đơn hàng gộp = ${formatCurrencyMinor(b.gross, cur)}; Khoản tự khai báo chưa đối soát = ${formatCurrencyMinor(b.claimed, cur)}; Số dư còn lại chưa xác minh = ${formatCurrencyMinor(remaining, cur)}.`,
+            );
+          }
+          citations.push({ sourceId: `workspace:${auth.workspaceId}:revenue-reconciliation`, title: 'Sổ đối soát doanh thu thực thu (Revenue Continuity)', excerpt: 'Đối soát tổng đơn hàng, giao dịch chứng từ xác minh và khoản tự khai báo.', href: '/intelligence' });
+        }
+      } catch {
+        lines.push('Tài khoản hiện tại không đủ quyền đọc tổng hợp đối soát toàn không gian làm việc.');
+      }
+    }
+
+    if (/(chiet\s+khau|giam\s+gia|uu\s+dai|phe\s+duyet|chinh\s+sach)/i.test(folded)) {
+      const kbHits = await searchApprovedKb(deps.knowledge, deps.syntheticWorkspace, auth, extractKbSearchQuery(question), ['chiết khấu']);
+      for (const h of kbHits.slice(0, 2)) {
+        lines.push(`Chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
+        citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
+      }
+    }
+
+    if (lines.length > 0) {
+      return {
+        handled: true,
+        intent: 'knowledge_policy',
+        sufficiencyStatus: 'SUFFICIENT_APPROVED',
+        answer: lines.join('\n'),
+        citations: dedupeCitations(citations),
+        suggestedActions: [{ label: 'Mở Doanh thu & Đối soát', route: '/intelligence', actionType: 'navigate' }],
+      };
+    }
+  }
+
+  // --- PATH D: Draft-vs-Approved Policy Conflict & Sales Pricing Next-Best-Action ---
+  if (/(tai\s+lieu\s+nhap|ban\s+nhap).*(bao\s+gia|giam|chiet\s+khau|da\s+duyet)|(buoc\s+nao\s+tiep\s+theo|chot\s+em).*(giam\s+gia|chiet\s+khau|khoa)/i.test(folded)) {
+    const kbHits = await searchApprovedKb(deps.knowledge, deps.syntheticWorkspace, auth, extractKbSearchQuery(question), ['chiết khấu', 'học phí']);
+    const lines: string[] = [];
+    const citations: UniversalCopilotCitation[] = [];
+    if (/(tai\s+lieu\s+nhap|ban\s+nhap)/i.test(folded)) {
+      lines.push('Không được phép báo giá theo tài liệu bản nháp (chưa phê duyệt). Chỉ tài liệu chính sách đã được phê duyệt chính thức mới có hiệu lực áp dụng cho khách hàng.');
+    } else {
+      lines.push('Bước tiếp theo đề xuất cho Sales (chỉ nháp/gợi ý — không tự gửi): xác nhận mục tiêu & thời gian học của khách, báo đúng mức học phí chuẩn theo tài liệu đã phê duyệt, áp dụng chiết khấu trong trần cho phép của Sales; nếu cần mức cao hơn phải gửi yêu cầu Quản lý phê duyệt trước khi phát hành báo giá.');
+    }
+    for (const h of kbHits.slice(0, 2)) {
+      lines.push(`Căn cứ chính sách đã phê duyệt [${h.title}]: ${h.snippet}`);
+      citations.push({ sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge' });
+    }
+    return {
+      handled: true,
+      intent: 'knowledge_policy',
+      sufficiencyStatus: citations.length > 0 ? 'SUFFICIENT_APPROVED' : 'INSUFFICIENT_EVIDENCE',
+      answer: lines.join('\n'),
+      citations: dedupeCitations(citations),
+      suggestedActions: [{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' }],
     };
   }
 

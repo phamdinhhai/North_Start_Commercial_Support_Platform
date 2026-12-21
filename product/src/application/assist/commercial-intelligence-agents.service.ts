@@ -230,6 +230,7 @@ export class CommercialIntelligenceAgentsService {
         },
       ],
       this.clock,
+      deps.permissionEvaluator,
     );
   }
 

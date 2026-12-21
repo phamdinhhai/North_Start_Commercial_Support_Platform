@@ -59,6 +59,7 @@ export interface UniversalCopilotDeps {
   readonly revenue?: Pick<RevenueContinuityService, 'listOrders' | 'getRevenueIntelligence'>;
   readonly commercialDepth?: Pick<CommercialDepthService, 'listServiceCases'>;
   readonly consentService?: CustomerConsentAndScopeService;
+  readonly adsReporting?: import('../../ports/ads-reporting').AdsReportingPageStore;
   readonly leadAccessPolicy: LeadAccessPolicy;
   readonly knowledge: Pick<KnowledgeService, 'search'>;
   readonly agents: CommercialIntelligenceAgentsService;
@@ -96,6 +97,7 @@ export class UniversalCopilotService {
       leadAccessPolicy: deps.leadAccessPolicy,
       knowledge: deps.knowledge,
       automation: deps.automation,
+      ...(deps.adsReporting ? { adsReporting: deps.adsReporting } : {}),
       syntheticWorkspace: this.syntheticWorkspace,
       clock: this.clock,
     });

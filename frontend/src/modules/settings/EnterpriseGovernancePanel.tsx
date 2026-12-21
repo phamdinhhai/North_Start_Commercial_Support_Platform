@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { ErrorNotice } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { PermissionMatrixCard } from './PermissionMatrixCard';
+import { CommandCenterCard } from './CommandCenterCard';
 
 interface OnboardingChecklistResponse {
   readonly workspaceName: string;
@@ -85,6 +87,7 @@ export function EnterpriseGovernancePanel() {
   const [perms, setPerms] = useState<EffectivePermResponse['evaluation'] | null>(null);
   const [workHub, setWorkHub] = useState<WorkHubSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'org' | 'matrix' | 'command'>('org');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -226,7 +229,37 @@ export function EnterpriseGovernancePanel() {
       {loading ? (
         <p className="text-sm text-muted-foreground">Đang tải cơ cấu tổ chức và quyền hiệu lực…</p>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-1.5 border-b border-border pb-3" role="tablist" aria-label="Quản trị doanh nghiệp">
+            {[
+              { id: 'org' as const, label: 'Cơ cấu tổ chức & Bàn giao' },
+              { id: 'matrix' as const, label: 'Ma trận phân quyền & Ủy quyền' },
+              { id: 'command' as const, label: 'Trung tâm Điều phối & RACI' },
+            ].map((tab) => (
+              <Button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                size="sm"
+                variant={activeTab === tab.id ? 'default' : 'ghost'}
+                className="h-8 text-xs"
+                onClick={() => setActiveTab(tab.id)}
+                data-testid={`gov-tab-${tab.id}`}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+
+          {activeTab === 'matrix' && (
+            <PermissionMatrixCard employees={employees} onChanged={() => void loadAll()} />
+          )}
+
+          {activeTab === 'command' && <CommandCenterCard />}
+
+          {activeTab === 'org' && (
+          <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Cơ cấu Chi nhánh · Phòng ban · Đội nhóm</h3>
@@ -415,6 +448,8 @@ export function EnterpriseGovernancePanel() {
                 />
               </form>
             </div>
+          )}
+          </div>
           )}
         </div>
       )}

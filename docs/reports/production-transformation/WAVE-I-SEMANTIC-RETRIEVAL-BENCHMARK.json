@@ -1,0 +1,104 @@
+{
+  "benchmark": "WAVE-I-SEMANTIC-RETRIEVAL-BENCHMARK",
+  "recordedAt": "2026-12-21T18:15:48.299Z",
+  "sidecarEndpoint": "http://127.0.0.1:18091",
+  "sidecarHealth": {
+    "status": "ready",
+    "offlineEnforced": true,
+    "networkCalls": 0,
+    "embeddingModel": {
+      "id": "intfloat/multilingual-e5-small",
+      "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "dimension": 384
+    },
+    "rerankerModel": {
+      "id": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+      "revision": "1427fd652930e4ba29e8149678df786c240d8825"
+    },
+    "loadedAt": "2026-12-21T18:15:46Z",
+    "error": null
+  },
+  "pinnedModels": {
+    "embedder": "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825"
+  },
+  "honestQualificationStatus": "REAL_OFFLINE_E5_AND_MMARCO_VERIFIED",
+  "lexicalOnly": {
+    "top1Recall": "4/4",
+    "elapsedMs": 2.77,
+    "details": [
+      {
+        "query": "khách xin bớt tiền học lớp N2 thì sales tự quyết được bao nhiêu?",
+        "expectedId": "doc-discount",
+        "top1Id": "doc-discount",
+        "score": 0.286,
+        "hit": true
+      },
+      {
+        "query": "học viên muốn rút tiền lại khi mới khai giảng 3 ngày",
+        "expectedId": "doc-refund",
+        "top1Id": "doc-refund",
+        "score": 0.636,
+        "hit": true
+      },
+      {
+        "query": "khách nhắn tin chờ bao lâu thì bị quá hạn trả lời?",
+        "expectedId": "doc-sla",
+        "top1Id": "doc-sla",
+        "score": 0.417,
+        "hit": true
+      },
+      {
+        "query": "khách bảo đừng gửi tin khuyến mãi nữa thì hệ thống có chặn không?",
+        "expectedId": "doc-consent",
+        "top1Id": "doc-consent",
+        "score": 0.286,
+        "hit": true
+      }
+    ]
+  },
+  "realOfflineSidecar": {
+    "status": "REAL_OFFLINE_E5_AND_MMARCO_VERIFIED",
+    "embeddingDimension": 384,
+    "top1Recall": "4/4",
+    "elapsedMs": 825.65,
+    "details": [
+      {
+        "query": "khách xin bớt tiền học lớp N2 thì sales tự quyết được bao nhiêu?",
+        "expectedId": "doc-discount",
+        "top1Id": "doc-discount",
+        "dense": 0.8636,
+        "rerank": 0.653,
+        "combined": 0.7372,
+        "hit": true
+      },
+      {
+        "query": "học viên muốn rút tiền lại khi mới khai giảng 3 ngày",
+        "expectedId": "doc-refund",
+        "top1Id": "doc-refund",
+        "dense": 0.8966,
+        "rerank": 0.5643,
+        "combined": 0.6972,
+        "hit": true
+      },
+      {
+        "query": "khách nhắn tin chờ bao lâu thì bị quá hạn trả lời?",
+        "expectedId": "doc-sla",
+        "top1Id": "doc-sla",
+        "dense": 0.875,
+        "rerank": 0.2954,
+        "combined": 0.5273,
+        "hit": true
+      },
+      {
+        "query": "khách bảo đừng gửi tin khuyến mãi nữa thì hệ thống có chặn không?",
+        "expectedId": "doc-consent",
+        "top1Id": "doc-consent",
+        "dense": 0.8449,
+        "rerank": 0.0118,
+        "combined": 0.345,
+        "hit": true
+      }
+    ]
+  }
+}

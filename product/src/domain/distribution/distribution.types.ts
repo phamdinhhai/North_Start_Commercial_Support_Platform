@@ -23,7 +23,8 @@ export interface DistributionFeatureConfig {
 }
 
 export function distributionEnabledForWorkspace(config: DistributionFeatureConfig, workspaceId?: string): boolean {
-  return config.enabled && !!workspaceId && (config.allowedWorkspaces?.includes(workspaceId) ?? true);
+  if (!config.enabled || !workspaceId || workspaceId === 'demo' || workspaceId.startsWith('demo-')) return false;
+  return config.allowedWorkspaces?.includes(workspaceId) ?? true;
 }
 
 /** Disabled by default until explicitly enabled by an authorized configuration seam. */

@@ -1,0 +1,226 @@
+{
+  "qualificationRun": "WAVE-I-PRODUCTION-QUALIFICATION-V1",
+  "executedAt": "2026-12-21T18:18:37.799Z",
+  "exactArtifact": {
+    "gitSha": "fc953aa60d4ab4f5ed464c39c9b16a513b91a42a",
+    "imageTag": "north-start-api:wave-i",
+    "imageDigest": "sha256:a938cecad5d524cd640bad973472ea3026ff3448038ba8ebe2ade91659778493",
+    "schemaHead": "103_wave_g_enterprise_governance_identity_ai_ops",
+    "orchestrationPath": "product/infra/production/qualification/docker-compose.qualification.yml"
+  },
+  "identityVerification": {
+    "preCreatedUsersCount": 0,
+    "newFounderSelfRegistered": true,
+    "newEmployeeSelfRegistered": true,
+    "emailVerificationProvider": "Keycloak 26.1.4 + Mailpit SMTP"
+  },
+  "ownerGatesStatus": "17/17 HOLD (zero live provider calls, $0 hosted LLM spend)",
+  "productionReleaseVerdict": "NO-GO (pending O-CRED, O-PAN, O-META, O-TIK, O-MEDIA, O-AI, O-PILOT, O-PROMOTE)",
+  "checksPassed": 12,
+  "checksTotal": 12,
+  "checks": [
+    {
+      "id": "Q01_EXACT_ARTIFACT_AND_READINESS",
+      "pass": true,
+      "detail": {
+        "gitSha": "fc953aa60d4ab4f5ed464c39c9b16a513b91a42a",
+        "imageDigest": "sha256:a938cecad5d524cd640bad973472ea3026ff3448038ba8ebe2ade91659778493",
+        "readyOut": "200 {\"status\":\"ok\",\"version\":\"0.1.0\",\"timestamp\":\"2026-12-21T18:17:55.278Z\",\"checks\":{\"store\":{\"status\":\"ok\",\"mode\":\"postgres\",\"durable\":true},\"database\":{\"status\":\"ok\",\"latencyMs\":0},\"migrations\":{\"status\":\"ok\"}}}"
+      }
+    },
+    {
+      "id": "Q02_PRODUCTION_LOGIN_NO_SANDBOX_LEAK",
+      "pass": true,
+      "detail": "Zero demo/persona shortcuts on production LoginPage"
+    },
+    {
+      "id": "Q03_REAL_NEW_USER_REGISTRATION_AND_DEDICATED_ENTERPRISE_PAGE",
+      "pass": true,
+      "detail": {
+        "founderEmail": "founder.wavei.9c695acb@enterprise.local",
+        "preCreatedAccountUsed": false,
+        "verifiedViaMailpit": true,
+        "landedOnDedicatedCreateEnterprisePage": true
+      }
+    },
+    {
+      "id": "Q04_ENTERPRISE_CREATED_VIA_UI",
+      "pass": true,
+      "detail": {
+        "workspaceId": "cong-ty-tnhh-thuong-mai-minh-phat",
+        "role": "admin"
+      }
+    },
+    {
+      "id": "Q05_ORG_UNIT_CREATED_VIA_UI",
+      "pass": true,
+      "detail": {
+        "unitCount": 1
+      }
+    },
+    {
+      "id": "Q06_INVITATION_ISSUED",
+      "pass": true,
+      "detail": {
+        "staffEmail": "staff.wavei.9c695acb@enterprise.local",
+        "role": "sales",
+        "status": 201
+      }
+    },
+    {
+      "id": "Q07_NEW_EMPLOYEE_REGISTERED_AND_ACCEPTED_INVITE",
+      "pass": true,
+      "detail": {
+        "staffUserId": "d028fe44-4bcb-4f07-971d-a62bd9f03880",
+        "role": "sales"
+      }
+    },
+    {
+      "id": "Q08_PERMISSION_MATRIX_AND_SERVER_403_ENFORCEMENT",
+      "pass": true,
+      "detail": {
+        "deniedOrgStatus": 403,
+        "deniedModelAdminStatus": 403
+      }
+    },
+    {
+      "id": "Q09_PRODUCTION_CAPABILITIES_ACTIVE",
+      "pass": true,
+      "detail": {
+        "distributionStatus": 200,
+        "attentionStatus": 200,
+        "kbIngestStatus": 201,
+        "knowledgeApproved": true
+      }
+    },
+    {
+      "id": "Q10_FULL_COMMERCIAL_LIFECYCLE_AND_AI_TASK_COMPLETION",
+      "pass": true,
+      "detail": {
+        "prodStatus": 200,
+        "custStatus": 201,
+        "intakeStatus": 201,
+        "quoteStatus": 201,
+        "orderStatus": 201,
+        "payClaimStatus": 201,
+        "payCorrobStatus": 200,
+        "caseStatus": 201,
+        "consentStatus": 201,
+        "autoEvalStatus": 200,
+        "copilotT1Status": 200,
+        "copilotT2Status": 200,
+        "copilotT2VerdictPreview": "Kết luận đánh giá mời mua thêm cho Nguyễn Thu Hà: KHÔNG NÊN / TẠM DỪNG mời mua thêm ngay lúc này.\n- Công nợ chưa đối soát: còn 5.750.000 VND chưa xác minh chứng từ — cần đối chiếu kế toán trước khi chào mua thêm.\n- Đang "
+      }
+    },
+    {
+      "id": "Q11_FOUR_VIEWPORT_IMPECCABLE_ZERO_OVERFLOW_ZERO_ERRORS",
+      "pass": true,
+      "detail": {
+        "screenshotsCaptured": 12,
+        "viewportsVerified": [
+          "1920x1080",
+          "1440x900",
+          "1280x800",
+          "390x844"
+        ],
+        "maxOverflowPx": 0,
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "Q12_WORKER_RESTART_AND_PG_BACKUP_RESTORE_DRILL",
+      "pass": true,
+      "detail": {
+        "workerStatusAfterRestart": "running",
+        "workerLastTickAt": "2026-12-21T18:18:22.255Z",
+        "pgDumpRestoreVerified": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-login-production-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "01-login-production-1440.png"
+    },
+    {
+      "name": "02-create-enterprise-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "02-create-enterprise-1440.png"
+    },
+    {
+      "name": "03-invite-accept-confirm-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "03-invite-accept-confirm-1440.png"
+    },
+    {
+      "name": "04-permission-matrix-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "04-permission-matrix-1440.png"
+    },
+    {
+      "name": "05-command-center-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "05-command-center-1440.png"
+    },
+    {
+      "name": "06-overview-populated-1920",
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0,
+      "fileName": "06-overview-populated-1920.png"
+    },
+    {
+      "name": "07-leads-populated-1280",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "fileName": "07-leads-populated-1280.png"
+    },
+    {
+      "name": "08-revenue-populated-1280",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "fileName": "08-revenue-populated-1280.png"
+    },
+    {
+      "name": "09-ai-center-populated-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "fileName": "09-ai-center-populated-1440.png"
+    },
+    {
+      "name": "10-operations-populated-1280",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "fileName": "10-operations-populated-1280.png"
+    },
+    {
+      "name": "11-settings-mobile-390",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "fileName": "11-settings-mobile-390.png"
+    },
+    {
+      "name": "12-overview-mobile-390",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "fileName": "12-overview-mobile-390.png"
+    }
+  ]
+}

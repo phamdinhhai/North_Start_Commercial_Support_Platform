@@ -58,8 +58,8 @@ const SKILL_MAP = new Map<string, CommercialSkillDefinition>(
 
 export function isAdsReportTopic(topic: string): boolean {
   const folded = foldVietnameseText(topic);
-  // Do not hijack revenue-reconciliation / verified-cash definition questions into Ads reporting (P08).
-  if (/\b(doanh\s+thu\s+(?:da\s+)?(?:xac\s+minh|thuc\s+thu)|tong\s+gia\s+tri\s+don\s+hang|doi\s+soat\s+(?:sao\s+ke|thanh\s+toan|chung\s+tu)|tien\s+thuc\s+thu|loi\s+nhuan\s+rong)\b/.test(folded)) {
+  // Do not hijack revenue-reconciliation / verified-cash / net-profitability questions into Ads reporting (P08/Wave I).
+  if (/\b(doanh\s+thu\s+(?:da\s+)?(?:xac\s+minh|thuc\s+thu)|tong\s+gia\s+tri\s+don\s+hang|doi\s+soat\s+(?:sao\s+ke|thanh\s+toan|chung\s+tu)|tien\s+thuc\s+thu|loi\s+nhuan\s+rong|lai\s+rong)\b/.test(folded)) {
     return false;
   }
   return /\b(chien\s+dich|quang\s+cao|meta|tiktok|google\s+ads|roas|cpl|ads)\b/.test(folded);
@@ -396,7 +396,11 @@ export class CommercialSkillRunnerService {
     const topic = foldVietnameseText(readBoundedText(input.topic ?? input.question, 300));
     const surfaceRoute = readBoundedText(input.surfaceRoute, 128);
     if (surfaceRoute === '/ads' || isAdsReportTopic(topic)) {
-      const dayWindow = /\b(hom nay|today)\b/.test(topic) ? '1' : topic.match(/\b(7|30|90)\s*(?:ngay|days?)\b/)?.[1];
+      const dayWindow = /\b(hom nay|today)\b/.test(topic)
+        ? '1'
+        : /\b(tuan\s+vua\s+roi|tuan\s+truoc|tuan\s+nay|last\s+week)\b/.test(topic)
+          ? '7'
+          : topic.match(/\b(7|30|90)\s*(?:ngay|days?)\b/)?.[1];
       const reportingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(this.clock());
       const start = new Date(Date.parse(reportingDay) - (Number(dayWindow ?? 1) - 1) * 86_400_000);
       const range = dayWindow ? { from: start.toISOString().slice(0, 10), to: reportingDay } : {};

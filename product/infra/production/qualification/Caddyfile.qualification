@@ -1,0 +1,36 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63079000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+https://app.qual.localhost:3595 {
+	tls /certs/qual-cert.pem /certs/qual-key.pem
+	import security_headers
+	reverse_proxy qual-api:3000 {
+		header_up X-Forwarded-Proto https
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+https://id.qual.localhost:8481 {
+	tls /certs/qual-cert.pem /certs/qual-key.pem
+	import security_headers
+	reverse_proxy qual-kc:8080 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

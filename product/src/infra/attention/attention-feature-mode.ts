@@ -14,14 +14,23 @@ export function attentionFeatureMode(env: NodeJS.ProcessEnv = process.env): bool
   ) {
     throw new Error('ATTENTION_CONFIGURATION_INVALID');
   }
+  const allowAllEnterprise =
+    deployment === 'production' && env.ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES === 'true';
   const requiresWorkspaceAllowlist = deployment === 'pilot' || deployment === 'production' || env.NODE_ENV === 'production';
-  if (requiresWorkspaceAllowlist && parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES).length === 0) {
+  if (requiresWorkspaceAllowlist && !allowAllEnterprise && parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES).length === 0) {
     throw new Error('ATTENTION_CONFIGURATION_INVALID');
   }
   return true;
 }
 
 export function resolveAttentionWorkspaceGate(env: NodeJS.ProcessEnv = process.env): (workspaceId: string) => boolean {
-  const allowed = attentionFeatureMode(env) ? parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES) : [];
-  return (workspaceId) => allowed.includes(workspaceId);
+  const enabled = attentionFeatureMode(env);
+  const deployment = enabled ? resolveDeploymentMode(env) : 'test';
+  const allowAllEnterprise =
+    enabled && deployment === 'production' && env.ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES === 'true';
+  const allowed = enabled ? parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES) : [];
+  return (workspaceId) => {
+    if (!workspaceId || workspaceId === 'demo' || workspaceId.startsWith('demo-')) return false;
+    return allowAllEnterprise || allowed.includes(workspaceId);
+  };
 }

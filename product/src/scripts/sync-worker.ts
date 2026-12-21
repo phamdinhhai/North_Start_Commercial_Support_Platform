@@ -12,6 +12,9 @@ import type {
   WorkerTickSummary,
 } from '../application/integration/recurring-sync-worker.service';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
+import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
+import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
 
 const DEFAULT_POLL_MS = 30_000;
 const MIN_POLL_MS = 1_000;
@@ -87,6 +90,11 @@ async function main(): Promise<void> {
   const workflowAutomation = automationEnabled
     ? app.get(WorkflowAutomationService, { strict: false })
     : null;
+  const workforceScheduleEnabled =
+    process.env.WORKFORCE_SCHEDULE_WORKER_ENABLED === 'true' && resolvePilotStoreMode() === 'postgres';
+  const db = workforceScheduleEnabled ? app.get(PostgresService, { strict: false }) : null;
+  const agentRuntime = workforceScheduleEnabled ? app.get(DurableAgentRuntimeService, { strict: false }) : null;
+  const workforceGov = db ? new PgWorkforceGovernanceStore(db) : null;
 
   let stopping = false;
   let timer: NodeJS.Timeout | null = null;
@@ -136,6 +144,60 @@ async function main(): Promise<void> {
       } catch (error) {
         const message = error instanceof Error ? error.name : 'UnknownError';
         console.error(`[sync-worker] workflow-automation tick failed (${message})`);
+      }
+    }
+
+    if (workforceGov && db && agentRuntime) {
+      try {
+        const now = new Date();
+        const dueRes = await db.query<{ workspace_id: string; agent_id: string; schedule_cron: string; owner_user_id: string; owner_role: 'admin' | 'manager' }>(
+          `SELECT s.workspace_id, s.agent_id, s.schedule_cron, s.owner_user_id::text, m.base_role AS owner_role
+             FROM agent_schedule_state s
+             JOIN memberships m
+               ON m.workspace_id = s.workspace_id
+              AND m.user_id = s.owner_user_id
+              AND m.status = 'active'
+              AND m.base_role IN ('admin', 'manager')
+            WHERE s.paused = FALSE AND s.schedule_cron IS NOT NULL AND length(trim(s.schedule_cron)) > 0
+            ORDER BY s.updated_at ASC
+            LIMIT 20`,
+        );
+        const matchesCronField = (expr: string, value: number): boolean => {
+          if (expr === '*') return true;
+          if (expr.startsWith('*/')) {
+            const step = Number.parseInt(expr.slice(2), 10);
+            return Number.isInteger(step) && step > 0 && value % step === 0;
+          }
+          return expr.split(',').some((p) => Number.parseInt(p.trim(), 10) === value);
+        };
+        const isCronDueNow = (cron: string): boolean => {
+          const parts = cron.trim().split(/\s+/);
+          if (parts.length !== 5) return false;
+          return matchesCronField(parts[1]!, now.getUTCHours()) && matchesCronField(parts[4]!, now.getUTCDay());
+        };
+        let triggered = 0;
+        let blocked = 0;
+        const bucket = now.toISOString().slice(0, 13);
+        for (const row of dueRes.rows) {
+          if (!isCronDueNow(row.schedule_cron)) continue;
+          const policy = await workforceGov.enforceAgentExecutionPolicy(row.workspace_id, row.agent_id).catch(() => ({ allowed: false }));
+          if (!policy.allowed) {
+            blocked += 1;
+            continue;
+          }
+          await agentRuntime
+            .runAgent(
+              { workspaceId: row.workspace_id, userId: row.owner_user_id, role: row.owner_role, isDemo: false },
+              row.agent_id,
+              { idempotencyKey: `sched:${row.workspace_id}:${row.agent_id}:${bucket}` },
+            )
+            .then(() => { triggered += 1; })
+            .catch(() => { blocked += 1; });
+        }
+        console.log(`[sync-worker] workforce-schedules active=${dueRes.rows.length} triggered=${triggered} blocked=${blocked}`);
+      } catch (error) {
+        const message = error instanceof Error ? error.name : 'UnknownError';
+        console.error(`[sync-worker] workforce-schedules tick failed (${message})`);
       }
     }
   };

@@ -102,4 +102,29 @@ describe('AIP-04 CommercialToolRegistryService — RBAC, tenant scope, bounds & 
     await expect(reg.executeTool(manager, 'ops.read_manager_exceptions', { simulateSlow: true }))
       .rejects.toMatchObject({ code: 'EXECUTION_TIMEOUT', status: 504 });
   });
+
+  it('Wave I: enforces functional permission bundles & explicit denies at non-HTTP AI tool boundary even within canonical role ceiling', async () => {
+    const reg = new CommercialToolRegistryService(
+      [
+        {
+          descriptor: createCommercialToolDescriptor({
+            toolId: 'ads.read_campaign_summary',
+            version: '1.0',
+            effectClass: 'R0_READ',
+            allowedRoles: ['admin', 'manager'],
+            description: 'Read campaign summary',
+          }),
+          allowedInputKeys: new Set([]),
+          execute: async () => ({
+            data: { campaigns: 1 },
+            provenance: { sourceService: 'ads', dataClassification: 'synthetic', authoritative: true, completeness: 'UNKNOWN' },
+          }),
+        },
+      ],
+      () => new Date('2026-12-21T00:00:00.000Z'),
+      async () => ({ effectiveCapabilities: ['revenue:read'], deniedCapabilities: ['ads:read'] }),
+    );
+    await expect(reg.executeTool(admin, 'ads.read_campaign_summary', {}))
+      .rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
 });

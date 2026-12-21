@@ -1,4 +1,5 @@
 import type { AuthContext, AuthRole } from '../../ports/auth';
+import type { EnterpriseCapability, EffectivePermissionEvaluation } from '../../domain/governance/enterprise-permission-bundles';
 import {
   CommercialToolError,
   type CommercialToolDescriptor,
@@ -7,6 +8,22 @@ import {
   type CommercialToolProvenance,
   type CommercialToolRegistry,
 } from '../../ports/commercial-tool-registry';
+
+export type CommercialToolEffectivePermissionEvaluator = (
+  actor: AuthContext,
+) => Promise<Pick<EffectivePermissionEvaluation, 'effectiveCapabilities' | 'deniedCapabilities'>>;
+
+const DEFAULT_TOOL_CAPABILITY: Readonly<Record<CommercialToolId, EnterpriseCapability>> = Object.freeze({
+  'crm.read_lead_context': 'crm:lead_read_assigned',
+  'crm.read_customer_360': 'crm:lead_read_assigned',
+  'kb.search_approved': 'ai:copilot_use',
+  'ops.read_manager_exceptions': 'inbox:manage_sla',
+  'ads.read_campaign_summary': 'ads:read',
+  'inbox.read_conversation_summary': 'inbox:read_assigned',
+  'assist.draft_qualification_proposal': 'ai:copilot_use',
+  'assist.draft_followup_proposal': 'ai:copilot_use',
+  'assist.draft_kb_steward_proposal': 'ai:copilot_use',
+});
 
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +54,7 @@ export function createCommercialToolDescriptor(input: {
   readonly version: string;
   readonly effectClass: 'R0_READ' | 'R1_PROPOSAL';
   readonly allowedRoles: readonly AuthRole[];
+  readonly requiredCapability?: EnterpriseCapability;
   readonly description: string;
   readonly maxOutputBytes?: number;
   readonly timeoutMs?: number;
@@ -46,6 +64,7 @@ export function createCommercialToolDescriptor(input: {
     version: input.version,
     effectClass: input.effectClass,
     allowedRoles: Object.freeze([...input.allowedRoles]),
+    requiredCapability: input.requiredCapability ?? DEFAULT_TOOL_CAPABILITY[input.toolId],
     description: input.description,
     maxOutputBytes: input.maxOutputBytes ?? 32_768,
     timeoutMs: input.timeoutMs ?? 5_000,
@@ -67,6 +86,7 @@ export class CommercialToolRegistryService implements CommercialToolRegistry {
   constructor(
     registeredTools: readonly RegisteredCommercialTool[],
     private readonly clock: () => Date = () => new Date(),
+    private readonly permissionEvaluator?: CommercialToolEffectivePermissionEvaluator,
   ) {
     for (const tool of registeredTools) {
       this.tools.set(tool.descriptor.toolId, tool);
@@ -106,6 +126,17 @@ export class CommercialToolRegistryService implements CommercialToolRegistry {
     }
     if (!tool.descriptor.allowedRoles.includes(auth.role)) {
       throw new CommercialToolError('FORBIDDEN', 403, `Role ${auth.role} is not authorized for ${toolId}`);
+    }
+    const reqCap = tool.descriptor.requiredCapability ?? DEFAULT_TOOL_CAPABILITY[toolId];
+    if (this.permissionEvaluator && reqCap) {
+      const effective = await this.permissionEvaluator(auth);
+      if (effective.deniedCapabilities.includes(reqCap) || !effective.effectiveCapabilities.includes(reqCap)) {
+        throw new CommercialToolError(
+          'FORBIDDEN',
+          403,
+          `Effective permission bundle denies capability ${reqCap} for tool ${toolId}`,
+        );
+      }
     }
 
     const inputObj = this.validateInput(rawInput, tool.allowedInputKeys);

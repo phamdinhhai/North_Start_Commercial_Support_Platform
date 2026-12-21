@@ -110,11 +110,14 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
 
   // --- AI Center, Model Admin & Workforce Governance ---
   { method: 'POST', pattern: /^\/ai-center\/proposals\/[^/]+\/(?:review|execute-work-item|edit|dispatch)$/, capability: 'ai:proposal_review', domain: 'ai' },
+  { method: 'POST', pattern: /^\/ai-center\/runs\/marketing-intelligence$/, capability: 'ads:optimization_manage', domain: 'ai' },
   { method: 'POST', pattern: /^\/ai-center\/(?:gateway\/policy|models|workforce\/schedules|workforce\/agents|core-brain\/recover-interrupted|runs\/recover-interrupted|recover-interrupted)/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PUT', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PATCH', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'DELETE', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
-  { method: 'POST', pattern: /^\/ai-center\/(?:copilot\/ask|skills\/|runs\/)/, capability: 'ai:copilot_use', domain: 'ai' },
+  { method: 'POST', pattern: /^\/ai-center\/(?:copilot\/(?:ask|stream)|core-brain\/ask|memory(?:\/|$)|skills\/|runs\/)/, capability: 'ai:copilot_use', domain: 'ai' },
+  { method: 'DELETE', pattern: /^\/ai-center\/memory\//, capability: 'ai:model_admin', domain: 'ai' },
+  { method: 'POST', pattern: /^\/copilot\//, capability: 'ai:copilot_use', domain: 'ai' },
 
   // --- Governed Automation ---
   { method: 'GET', pattern: /^\/automation\/dead-letters$/, capability: 'automation:activate', domain: 'automation' },

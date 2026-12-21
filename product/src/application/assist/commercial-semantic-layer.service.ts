@@ -353,16 +353,45 @@ export class CommercialSemanticLayerService {
         periodStart: dateRange.from, periodEnd: dateRange.to,
         provider: validProvider, advertiserScope, campaignSearch,
       });
-      const amounts = result.buckets.map(b =>
-        `${b.provider} (${b.timezone}, ${b.queryShape}): ${b.spend} ${b.currency}, ${b.clicks} lượt nhấp`);
-      const extraBuckets = result.buckets.length > 6 ? ` (+${result.buckets.length - 6} nhóm khác)` : '';
-      const truncatedNote = result.truncated ? ` [Chỉ quét ${result.scannedRows} bản ghi đầu tiên do chạm giới hạn]` : '';
       const period = dateRange.from || dateRange.to ? `${dateRange.from ?? '…'} – ${dateRange.to ?? '…'}` : 'toàn bộ thời gian';
-      const summary = `${result.totalRows} bản ghi (${period}). ${amounts.slice(0, 6).join('; ')}${extraBuckets}.${truncatedNote} Độ phủ nguồn chưa được đối soát.`;
       const distinctCurrencies = [...new Set(result.buckets.map(b => b.currency).filter(Boolean))];
       const resolvedCurrency = distinctCurrencies.length === 0
         ? 'UNKNOWN'
         : distinctCurrencies.length === 1 ? distinctCurrencies[0] : 'MULTI_CURRENCY_UNAGGREGATED';
+      let summary: string;
+      if (result.totalRows === 0) {
+        summary = `Chưa có dữ liệu báo cáo quảng cáo trong kỳ (${period}) (0 bản ghi; trạng thái: UNKNOWN). Mọi phân tích so sánh giữa Meta Ads, TikTok Ads và Google Ads đều tách riêng tuyệt đối theo từng tiền tệ (VND, USD) — không cộng gộp. Vui lòng kiểm tra kết nối hoặc lịch đồng bộ tại mục Quảng cáo & Chiến dịch.`;
+      } else {
+        const byCurrency = new Map<string, typeof result.buckets[number][]>();
+        for (const b of result.buckets) {
+          const cur = b.currency || 'UNKNOWN';
+          const list = byCurrency.get(cur) ?? [];
+          list.push(b);
+          byCurrency.set(cur, list);
+        }
+        const sections: string[] = [];
+        const wasteFlags: string[] = [];
+        for (const [cur, list] of byCurrency.entries()) {
+          const parts = list.slice(0, 6).map((b) => {
+            const spendNum = Number(b.spend ?? 0);
+            const clicksNum = Number(b.clicks ?? 0);
+            const imprNum = Number(b.impressions ?? 0);
+            const ctr = imprNum > 0 ? ((clicksNum / imprNum) * 100).toFixed(2) : null;
+            const cpc = clicksNum > 0 && spendNum > 0 ? Math.round(spendNum / clicksNum).toLocaleString('vi-VN') : null;
+            if (spendNum > 0 && clicksNum === 0) {
+              wasteFlags.push(`${b.provider} (${cur}): phát sinh chi phí ${b.spend} ${cur} nhưng 0 lượt nhấp (giả thuyết đốt phí cần kiểm tra)`);
+            } else if (imprNum >= 500 && ctr !== null && Number(ctr) < 0.8) {
+              wasteFlags.push(`${b.provider} (${cur}): CTR thấp ${ctr}% (${clicksNum} lượt nhấp / ${imprNum} hiển thị — giả thuyết nội dung/target kém hiệu quả)`);
+            }
+            const eff = [ctr ? `CTR ${ctr}%` : null, cpc ? `CPC ${cpc} ${cur}` : null].filter(Boolean).join(', ');
+            return `${b.provider} (${b.timezone}): chi phí ${b.spend} ${cur}, ${clicksNum} lượt nhấp${eff ? ` (${eff})` : ''}`;
+          });
+          sections.push(`Nhóm tiền tệ ${cur} (tách riêng, không gộp tiền tệ khác): ${parts.join('; ')}`);
+        }
+        const truncatedNote = result.truncated ? ` [Chỉ quét ${result.scannedRows} bản ghi đầu tiên do chạm giới hạn]` : '';
+        const flagNote = wasteFlags.length > 0 ? ` Cảnh báo tối ưu (giả thuyết — không thay doanh thu thực thu): ${wasteFlags.join('; ')}.` : '';
+        summary = `So sánh hiệu suất quảng cáo kỳ ${period} (${result.totalRows} bản ghi). ${sections.join(' | ')}.${flagNote}${truncatedNote} Độ phủ nguồn và doanh thu thực thu cần đối soát riêng.`;
+      }
       return this.wrap(
         'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
         {

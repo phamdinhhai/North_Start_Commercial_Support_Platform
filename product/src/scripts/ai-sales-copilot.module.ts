@@ -15,6 +15,7 @@ import { CoreBrainService } from '../application/assist/core-brain.service';
 import { GovernedRagRetriever } from '../application/assist/governed-rag-retriever';
 import { createMultiProviderModelAdapter } from '../infra/assist/multi-provider-model-adapters';
 import { LocalPythonSemanticBridge, PgDurableRagIndexStore } from '../infra/assist/durable-rag-index.store';
+import { HttpSemanticInferenceBridge } from '../infra/assist/http-semantic-bridge';
 import { GOVERNED_RAG_SOURCE, type GovernedRagSource } from '../ports/governed-rag';
 import { PgCopilotThreadStore } from '../infra/assist/pg-copilot-thread.store';
 import { resolveAuthMode } from '../ports/auth-mode';
@@ -44,6 +45,7 @@ import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import type { ModelManagementStore } from '../ports/model-management-store';
 import { PgAdsReportingStore } from '../infra/postgres/pg-ads-reporting.store';
+import { EnterprisePermissionsAndWorkhubService } from '../application/governance/enterprise-permissions-and-workhub.service';
 import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
 import { createPgMarketingAdsReader } from '../infra/assist/pg-marketing-ads-reader';
 import { CommercialDepthService } from '../application/revenue/commercial-depth.service';
@@ -149,12 +151,17 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     {
       provide: GovernedRagRetriever,
       inject: [GOVERNED_RAG_SOURCE, LocalPythonSemanticBridge],
-      useFactory: (source: GovernedRagSource, bridge: LocalPythonSemanticBridge | null) =>
-        new GovernedRagRetriever({
+      useFactory: (source: GovernedRagSource, localBridge: LocalPythonSemanticBridge | null) => {
+        const httpUrl = process.env.NORTH_START_SEMANTIC_HTTP_URL?.trim();
+        const activeBridge = httpUrl
+          ? new HttpSemanticInferenceBridge({ baseUrl: httpUrl })
+          : localBridge;
+        return new GovernedRagRetriever({
           source,
-          embeddingProvider: bridge ?? undefined,
-          reranker: bridge ? bridge.asReranker() : undefined,
-        }),
+          embeddingProvider: activeBridge ?? undefined,
+          reranker: activeBridge ? activeBridge.asReranker() : undefined,
+        });
+      },
     },
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
     AuditStore,
@@ -252,6 +259,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         GovernedRagRetriever,
         CommercialDepthService,
         CustomerConsentAndScopeService,
+        PostgresService,
         SYNTHETIC_PILOT_MODE,
       ],
       useFactory: (
@@ -264,9 +272,11 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         governedRagRetriever: GovernedRagRetriever,
         commercialDepth: CommercialDepthService,
         consentScope: CustomerConsentAndScopeService | null,
+        db: PostgresService,
         syntheticWorkspace: boolean,
-      ) =>
-        new CommercialIntelligenceAgentsService({
+      ) => {
+        const permSvc = resolvePilotStoreMode() === 'postgres' ? new EnterprisePermissionsAndWorkhubService(db) : null;
+        return new CommercialIntelligenceAgentsService({
           pilotLoop,
           leadAccessPolicy,
           nativeCrm,
@@ -276,8 +286,15 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           governedRagRetriever,
           commercialDepth,
           ...(consentScope ? { consentScope } : {}),
+          ...(permSvc
+            ? {
+                permissionEvaluator: (actor) =>
+                  permSvc.getEffectivePermissionsForUser(actor.workspaceId, actor.userId, actor.role),
+              }
+            : {}),
           syntheticWorkspace,
-        }),
+        });
+      },
     },
     {
       provide: DURABLE_AGENT_RUNTIME_STORE,

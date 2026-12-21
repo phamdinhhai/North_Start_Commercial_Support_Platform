@@ -1,0 +1,251 @@
+# North Start Commercial Support Platform — Version-Controlled Production Qualification Stack (Wave I)
+#
+# Reproducible startup (zero committed secrets):
+#   1. node product/infra/production/qualification/bootstrap-qualification-env.mjs
+#   2. docker build -f product/infra/production/Dockerfile -t north-start-api:qual .
+#   3. docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+#        -f product/infra/production/qualification/docker-compose.qualification.yml up -d qual-pg qual-mailpit qual-kc qual-caddy
+#   4. docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+#        -f product/infra/production/qualification/docker-compose.qualification.yml run --rm --no-deps qual-migrate
+#   5. docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+#        -f product/infra/production/qualification/docker-compose.qualification.yml up -d qual-api qual-worker
+
+services:
+  qual-pg:
+    image: postgres:16-alpine
+    container_name: ns-prod-qual-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_DB_NAME: ${KC_DB_NAME}
+      KC_DB_USERNAME: ${KC_DB_USERNAME}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:55524:5432"
+    volumes:
+      - ../init-keycloak-db.sh:/docker-entrypoint-initdb.d/01-init-keycloak-db.sh:ro
+      - qual_pgdata:/var/lib/postgresql/data
+      - qual_pgbackups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - qual-net
+
+  qual-mailpit:
+    image: axllent/mailpit:v1.22
+    container_name: ns-prod-qual-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks:
+      - qual-net
+
+  qual-kc:
+    image: quay.io/keycloak/keycloak:26.1.4
+    container_name: ns-prod-qual-kc
+    restart: unless-stopped
+    command: ["start", "--import-realm", "--proxy-headers=xforwarded"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: ${KC_DB_URL}
+      KC_DB_USERNAME: ${KC_DB_USERNAME}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      KC_HOSTNAME: https://id.qual.localhost:8481
+      KC_HOSTNAME_STRICT: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./realm-north-start.qualification.template.json:/opt/keycloak/data/import/realm-north-start.json:ro
+    depends_on:
+      qual-pg:
+        condition: service_healthy
+      qual-mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 25s
+    networks:
+      - qual-net
+
+  qual-caddy:
+    image: caddy:2.8.4-alpine
+    container_name: ns-prod-qual-caddy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3595:3595"
+      - "127.0.0.1:8481:8481"
+    volumes:
+      - ./Caddyfile.qualification:/etc/caddy/Caddyfile:ro
+      - ./.runtime-qual/certs:/certs:ro
+    depends_on:
+      qual-kc:
+        condition: service_healthy
+    networks:
+      qual-net:
+        aliases:
+          - app.qual.localhost
+          - id.qual.localhost
+
+  qual-migrate:
+    image: ${NORTH_START_IMAGE}
+    container_name: ns-prod-qual-migrate
+    profiles: ["ops"]
+    restart: "no"
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/scripts/migrate.js", "up"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      NORTH_START_REQUIRE_IMMUTABLE_MANIFEST: "true"
+    depends_on:
+      qual-pg:
+        condition: service_healthy
+    networks:
+      - qual-net
+
+  qual-api:
+    image: ${NORTH_START_IMAGE}
+    container_name: ns-prod-qual-api
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/main.js"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_MODE: production
+      PILOT_STORE_MODE: postgres
+      PROVIDER_EXECUTION_MODE: live
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      LOG_LEVEL: info
+      DATABASE_URL: ${DATABASE_URL}
+      AUTH_MODE: oidc
+      PUBLIC_BASE_URL: https://app.qual.localhost:3595
+      OIDC_BROWSER_ENABLED: "true"
+      OIDC_BROWSER_ORIGIN: https://app.qual.localhost:3595
+      OIDC_ISSUER: https://id.qual.localhost:8481/realms/north-start
+      OIDC_AUDIENCE: north-start-api
+      OIDC_JWKS_URI: https://id.qual.localhost:8481/realms/north-start/protocol/openid-connect/certs
+      OIDC_AUTHORIZATION_ENDPOINT: https://id.qual.localhost:8481/realms/north-start/protocol/openid-connect/auth
+      OIDC_TOKEN_ENDPOINT: https://id.qual.localhost:8481/realms/north-start/protocol/openid-connect/token
+      OIDC_END_SESSION_ENDPOINT: https://id.qual.localhost:8481/realms/north-start/protocol/openid-connect/logout
+      OIDC_CLIENT_ID: north-start-web
+      NODE_EXTRA_CA_CERTS: /certs/qual-cert.pem
+      CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING}
+      CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON}
+      CONTENT_DIGEST_MASTER_KEY_BASE64: ${CONTENT_DIGEST_MASTER_KEY_BASE64}
+      BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY}
+      NORTH_START_CONTACT_HMAC_KEY: ${NORTH_START_CONTACT_HMAC_KEY}
+      AI_MODEL_CREDENTIAL_ENCRYPTION_KEY: ${AI_MODEL_CREDENTIAL_ENCRYPTION_KEY}
+      NORTH_START_REQUIRE_IMMUTABLE_MANIFEST: "true"
+      NORTH_START_SEMANTIC_LOCAL_ENABLED: "false"
+      DISTRIBUTION_ENABLED: "true"
+      DISTRIBUTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      ATTENTION_ENABLED: "true"
+      ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      KNOWLEDGE_ENABLED: "true"
+      KNOWLEDGE_SYNTHETIC_ONLY: "false"
+      KNOWLEDGE_ALLOW_REAL_DOCUMENTS: "true"
+      MODEL_PROVIDER_MODE: disabled
+    volumes:
+      - ./.runtime-qual/certs:/certs:ro
+    tmpfs:
+      - /tmp:noexec,nosuid,size=128m
+      - /workspace/product/.runtime-local:noexec,nosuid,size=32m,uid=1000,gid=1000,mode=0750
+    depends_on:
+      qual-pg:
+        condition: service_healthy
+      qual-kc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/readiness').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - qual-net
+
+  qual-worker:
+    image: ${NORTH_START_IMAGE}
+    container_name: ns-prod-qual-worker
+    restart: unless-stopped
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/scripts/sync-worker.js"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_MODE: production
+      PILOT_STORE_MODE: postgres
+      PROVIDER_EXECUTION_MODE: live
+      DATABASE_URL: ${DATABASE_URL}
+      AUTH_MODE: oidc
+      PUBLIC_BASE_URL: https://app.qual.localhost:3595
+      OIDC_ISSUER: https://id.qual.localhost:8481/realms/north-start
+      OIDC_AUDIENCE: north-start-api
+      OIDC_JWKS_URI: https://id.qual.localhost:8481/realms/north-start/protocol/openid-connect/certs
+      NODE_EXTRA_CA_CERTS: /certs/qual-cert.pem
+      CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING}
+      CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON}
+      CONTENT_DIGEST_MASTER_KEY_BASE64: ${CONTENT_DIGEST_MASTER_KEY_BASE64}
+      BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY}
+      NORTH_START_CONTACT_HMAC_KEY: ${NORTH_START_CONTACT_HMAC_KEY}
+      AI_MODEL_CREDENTIAL_ENCRYPTION_KEY: ${AI_MODEL_CREDENTIAL_ENCRYPTION_KEY}
+      NORTH_START_REQUIRE_IMMUTABLE_MANIFEST: "true"
+      NORTH_START_SEMANTIC_LOCAL_ENABLED: "false"
+      DISTRIBUTION_ENABLED: "true"
+      DISTRIBUTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      ATTENTION_ENABLED: "true"
+      ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      KNOWLEDGE_ENABLED: "true"
+      KNOWLEDGE_SYNTHETIC_ONLY: "false"
+      KNOWLEDGE_ALLOW_REAL_DOCUMENTS: "true"
+      MODEL_PROVIDER_MODE: disabled
+      WORKFLOW_AUTOMATION_WORKER_ENABLED: "true"
+      WORKFORCE_SCHEDULE_WORKER_ENABLED: "true"
+      SYNC_WORKER_POLL_MS: "15000"
+      SYNC_WORKER_ID: qual-worker-1
+      SYNC_WORKER_STATE_PATH: /var/run/north-start/worker-state.json
+    volumes:
+      - ./.runtime-qual/certs:/certs:ro
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+      - /var/run/north-start:noexec,nosuid,size=16m,uid=1000,gid=1000,mode=0750
+    depends_on:
+      qual-api:
+        condition: service_healthy
+    networks:
+      - qual-net
+
+volumes:
+  qual_pgdata:
+  qual_pgbackups:
+
+networks:
+  qual-net:
+    driver: bridge

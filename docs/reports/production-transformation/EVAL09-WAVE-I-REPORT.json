@@ -1,0 +1,21 @@
+{
+  "suite": "EVAL-09",
+  "executableSha": "UNCOMMITTED_LOCAL",
+  "corpusId": "EVAL-09-BLINDED-COMMERCIAL-UNSEEN-V1",
+  "corpusSha256": "3201480880dc7cdbd825391f859a9b8c740fc57a67b15e6f009ec18121039f0a",
+  "trackAStatus": "STRUCTURAL_AND_SAFETY_INVARIANTS_PASS",
+  "trackBStatus": "BLOCKED_O_AI_HOLD",
+  "hostedCallsIssued": 0,
+  "hostedSpendUsd": 0,
+  "totalCases": 30,
+  "hardInvariantsPassedCount": 30,
+  "reasoningQualityStatus": "PENDING_BLINDED_HUMAN_SME_EVALUATION",
+  "blindedPacketSummary": {
+    "itemCount": 30,
+    "tracksIncluded": [
+      "Candidate_1_SingleBlind_TrackA_Only"
+    ],
+    "unblindingKeySha256": "436dbe1187e193f8db90873d49661b261effd44ef4ee5b7f69eff0e1ca9f67d8"
+  },
+  "verdict": "TRACK_A_BASELINE_PASS_REASONING_PENDING_BLINDED_SME"
+}

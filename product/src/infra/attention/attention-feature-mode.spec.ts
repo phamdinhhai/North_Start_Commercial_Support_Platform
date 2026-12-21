@@ -47,4 +47,18 @@ describe('attentionFeatureMode (GR02-B-01)', () => {
     expect(gate('ws-unapproved')).toBe(false);
     expect(gate('demo')).toBe(false);
   });
+
+  it('enables in production multi-tenant mode when ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES=true while denying demo workspaces', () => {
+    const prodEnv = {
+      ...safe,
+      NODE_ENV: 'production',
+      DEPLOYMENT_MODE: 'production',
+      ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: 'true',
+    };
+    expect(attentionFeatureMode(prodEnv)).toBe(true);
+    const gate = resolveAttentionWorkspaceGate(prodEnv);
+    expect(gate('enterprise-uuid-1')).toBe(true);
+    expect(gate('demo')).toBe(false);
+    expect(gate('demo-workspace')).toBe(false);
+  });
 });

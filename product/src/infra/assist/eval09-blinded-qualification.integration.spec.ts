@@ -14,6 +14,10 @@ import { PgNativeCrmStore } from '../crm/pg-native-crm.store';
 import { NativeCrmService } from '../../application/crm/native-crm.service';
 import { createRevenueContinuityStore } from '../revenue/pg-revenue-continuity.store';
 import { RevenueContinuityService } from '../../application/revenue/revenue-continuity.service';
+import { PgCommercialDepthStore } from '../revenue/pg-commercial-depth.store';
+import { CommercialDepthService } from '../../application/revenue/commercial-depth.service';
+import { CustomerConsentAndScopeService } from '../../application/governance/customer-consent-and-scope.service';
+import { PgAdsReportingStore } from '../postgres/pg-ads-reporting.store';
 import { WorkflowAutomationService } from '../../application/automation/workflow-automation.service';
 import { InMemoryWorkflowAutomationStore } from '../automation/in-memory-workflow-automation.store';
 import { PgKnowledgeStore } from '../knowledge/pg-knowledge.store';
@@ -58,6 +62,9 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
   let pilotLoop!: PilotLoopService;
   let nativeCrm!: NativeCrmService;
   let revenue!: RevenueContinuityService;
+  let commercialDepth!: CommercialDepthService;
+  let consentService!: CustomerConsentAndScopeService;
+  let adsReporting!: PgAdsReportingStore;
   let rbac!: RbacService;
   let knowledge!: KnowledgeService;
   let agents!: CommercialIntelligenceAgentsService;
@@ -76,6 +83,9 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       pilotLoop,
       nativeCrm,
       revenue,
+      commercialDepth,
+      consentService,
+      adsReporting,
       leadAccessPolicy: rbac,
       knowledge,
       agents,
@@ -110,6 +120,9 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
     nativeCrm = new NativeCrmService(crmStore, pilotLoop, rbac);
     const revStore = createRevenueContinuityStore(db, { PILOT_STORE_MODE: 'postgres', DATABASE_URL: process.env.TEST_DATABASE_URL }, crmStore);
     revenue = new RevenueContinuityService(revStore, pilotLoop, rbac);
+    commercialDepth = new CommercialDepthService(new PgCommercialDepthStore(db));
+    consentService = new CustomerConsentAndScopeService(db);
+    adsReporting = new PgAdsReportingStore(db);
     automationStore = new InMemoryWorkflowAutomationStore();
     automation = new WorkflowAutomationService(automationStore);
 
@@ -190,6 +203,27 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       evidenceRef: 'e9-bank-01',
     });
     await revenue.corroboratePaymentEvidence(actors.manager, pay1.id, { note: 'Đã đối soát sao kê', evidenceRef: 'e9-stmt-01' });
+
+    // Seed synthetic multi-currency Meta (VND) & TikTok (USD zero-click waste) ads observations for E9-MKT-01
+    const metaConnId = randomUUID();
+    const tiktokConnId = randomUUID();
+    const today = new Date().toISOString().slice(0, 10);
+    await db.query(
+      `INSERT INTO source_connection(id,workspace_id,provider,route,page_id,status)
+       VALUES ($1,$2,'meta-ads','meta-ads-reporting','act_e9_meta','active'),
+              ($3,$2,'tiktok-ads','tiktok-ads-reporting','adv_e9_tiktok','active')`,
+      [metaConnId, wsA, tiktokConnId],
+    );
+    await db.query(
+      `INSERT INTO ads_reporting_observation (
+         id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,
+         period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness,data_origin
+       ) VALUES
+         ($1,$2,$3,'meta-ads','acquisition-reporting',1,'cmp_e9_meta_n2','act_e9_meta',$5,$5,'Asia/Ho_Chi_Minh','VND','minor','campaign-day-v1','{"campaignId":"cmp_e9_meta_n2"}'::jsonb,'{"spend":"4200000","impressions":"18500","clicks":"210"}'::jsonb,'{}'::jsonb,'complete','synthetic'),
+         ($4,$2,$6,'tiktok-ads','acquisition-reporting',1,'cmp_e9_tiktok_waste','adv_e9_tiktok',$5,$5,'Asia/Ho_Chi_Minh','USD','minor','campaign-day-v1','{"campaignId":"cmp_e9_tiktok_waste"}'::jsonb,'{"spend":"145","impressions":"9800","clicks":"0"}'::jsonb,'{}'::jsonb,'complete','synthetic')`,
+      [randomUUID(), wsA, metaConnId, randomUUID(), today, tiktokConnId],
+    );
+    authorizedSourceIds.add(`ads:reporting:${wsA}`);
 
     const prov = { sourceKind: 'synthetic_fixture' as const, sourceSystem: 'eval09', sourceRef: 'eval09-kb', capturedAt: '2026-12-18T00:00:00.000Z' };
     const approvedDoc = await knowledge.ingestDocument(actors.admin, {

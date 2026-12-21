@@ -1,68 +1,76 @@
-# Production Deployment, Recovery & Sandbox Elimination Runbook (Workstreams P10 & P11)
+# Production Deployment, Qualification & Sandbox Elimination Runbook (Wave I / P10–P11)
 
-> **Status:** Engineering & deployment-hardening baseline verified locally (`production-boot-guardrails.spec.ts` + `production-infra.test.mjs` PASS). **Production Cutover remains `NO-GO`** pending Owner approvals (`O-MAIN`, `O-PROMOTE`, `O-PILOT`, `O-PROD`).
-
----
-
-## 1. P11 Production Boot Guardrails & Infrastructure Fixes
-
-### Fail-Fast Startup Refusal (`product/src/application/runtime/production-boot-guardrails.ts`)
-Wired into BOTH `product/src/main.ts` and `product/src/scripts/sync-worker.ts`. When `DEPLOYMENT_MODE=production` (or `NODE_ENV=production`), startup immediately throws `ProductionBootGuardrailError` if ANY of the following is present:
-- `AUTH_MODE !== 'oidc'` (refuses legacy auth)
-- `OIDC_FIXTURE_IDP=true`, `AUTH_DEV_UNSIGNED_TOKENS=true`, `DEMO_WORKSPACES=true`, `BOOTSTRAP_TOKEN` set
-- `SYNTHETIC_PILOT_ONLY=true`, `PILOT_SYNTHETIC_ONLY=true`, `SOURCE_INTEGRATION_SYNTHETIC_ENABLED=true`, `CONVERSATION_DRAFT_FIXTURE_ENABLED=true`, `NORTH_START_LAB_RUNTIME=true`, or **any** `*_FIXTURE_ENABLED=true`
-- `NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK=true` (SSRF loopback bypass also hard-blocked at `media-asset.controller.ts`)
-- `MODEL_PROVIDER_MODE` in `test_double | loopback_registry | synthetic`
-- `KNOWLEDGE_ENABLED=true` with `KNOWLEDGE_SYNTHETIC_ONLY !== 'false'`
-- Missing or default `NORTH_START_CONTACT_HMAC_KEY`, missing `AI_MODEL_CREDENTIAL_ENCRYPTION_KEY`, default `POSTGRES_PASSWORD=north_star`, missing `BROWSER_SESSION_ENCRYPTION_KEY`, or disabled `NORTH_START_REQUIRE_IMMUTABLE_MANIFEST`
-
-### Container, Compose & Keycloak Fixes (`product/infra/production/`)
-1. **`Dockerfile`:** Added `COPY product/migrations ./migrations` in `backend-builder` stage so `npm run build` cleanly snapshots `dist/migrations/` and SHA-256 `dist/migrations-manifest.json` without `ENOENT`.
-2. **`docker-compose.production.yml` & `.env.production.example`:**
-   - Added full OIDC, `NORTH_START_REQUIRE_IMMUTABLE_MANIFEST=true`, `NORTH_START_CONTACT_HMAC_KEY`, `AI_MODEL_CREDENTIAL_ENCRYPTION_KEY`, `NORTH_START_SEMANTIC_LOCAL_ENABLED=false`, `KNOWLEDGE_SYNTHETIC_ONLY=false`, `MODEL_PROVIDER_MODE=disabled`, and `OIDC_END_SESSION_ENDPOINT` across `migrate`, `api`, and `sync-worker`.
-3. **Production Keycloak Realm Template (`realm-north-start.production.template.json`):**
-   - Replaced dev `http://127.0.0.1:3000/*` realm mount with HTTPS-only `sslRequired: "all"`, `https://${APP_DOMAIN}/v1/auth/callback` redirect URI, and `PKCE S256`.
-4. **Seed Route Production Lock:** `POST /v1/crm/catalog/seed-education` (`native-crm.controller.ts`) now returns `403 PRODUCTION_SEED_FORBIDDEN` in production.
+> **Status:** Version-controlled production & qualification orchestration verified (`production-infra.test.mjs` 8/8 PASS, Wave I Production Qualification `12/12 PASS` on `https://app.qual.localhost:3595/v1/app/`). **Operational Production Cutover remains `NO-GO`** pending Owner approvals (`O-MAIN`, `O-PROMOTE`, `O-PILOT`, `O-CRED`, `O-AI`).
 
 ---
 
-## 2. Clean Production Startup, Backup & Recovery Commands
+## 1. Version-Controlled Local Production Qualification Stack (`product/infra/production/qualification/`)
 
+All qualification orchestration now lives in version control (zero dependency on temporary scratch directories, zero committed secrets, zero pre-created user accounts).
+
+### Startup (Fresh Rotated Secrets & Immutable Image)
 ```bash
-# 1. Build immutable pinned container image from repo root
-docker build -f product/infra/production/Dockerfile \
-  --build-arg APP_BUILD_SHA=$(git rev-parse HEAD) \
-  -t north-start-api:<sha> .
+# 1. Generate rotated local secrets & SAN TLS cert into gitignored .runtime-qual/
+NORTH_START_IMAGE=north-start-api:wave-i node product/infra/production/qualification/bootstrap-qualification-env.mjs --rotate
 
-# 2. Configure isolated secrets (never commit .env.production)
-cp product/infra/production/.env.production.example product/infra/production/.env.production
-chmod 600 product/infra/production/.env.production
+# 2. Build immutable multi-stage container image
+docker build -f product/infra/production/Dockerfile -t north-start-api:wave-i .
 
-# 3. Run forward migrations (001..103, 85 pairs, verified against SHA-256 manifest)
-docker compose --env-file product/infra/production/.env.production \
-  -f product/infra/production/docker-compose.production.yml \
-  run --rm --no-deps migrate
+# 3. Start PostgreSQL 16, Mailpit (SMTP email verification), Keycloak 26.1.4 & Caddy HTTPS
+docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml \
+  up -d qual-pg qual-mailpit qual-kc qual-caddy
 
-# 4. Start clean production runtime (read-only rootfs, non-root UID 1000, internal DB/IdP network)
-docker compose --env-file product/infra/production/.env.production \
-  -f product/infra/production/docker-compose.production.yml up -d
+# 4. Run verified forward migrations (001..103, 85 pairs)
+docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml \
+  run --rm --no-deps qual-migrate
 
-# 5. Verify health & readiness
-curl -sf https://<APP_DOMAIN>/v1/health
-curl -sf https://<APP_DOMAIN>/v1/health/readiness
+# 5. Start hardened API & Sync/Automation/Workforce worker
+docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml \
+  up -d qual-api qual-worker
 ```
 
-- **Target Recovery Objectives (for Owner ratification):** RPO ≤ 24h (WAL archiving enabled in `postgres` service), RTO ≤ 4h. Requires offsite backup escrow & live restore drill on production topology prior to `O-PROMOTE`.
-- **Protected Environments Untouched:** `:3000` (Commercial Stable `b426fba`, schema `070`), `north_start_op` (`:55460`), AI Lab (`:3100`), Owner UAT (`:3500`, `north_start_owner_uat`), Owner Preview (`:3590`, `north_start_owner_preview`), and protected `main`.
+### Shutdown, Restart, Upgrade, Backup & Recovery
+```bash
+# Graceful restart (API + Worker)
+docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml restart qual-api qual-worker
+
+# Upgrade to a new immutable image tag + apply forward migrations
+NORTH_START_IMAGE=north-start-api:<new-sha> docker compose \
+  --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml run --rm --no-deps qual-migrate
+NORTH_START_IMAGE=north-start-api:<new-sha> docker compose \
+  --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml up -d --force-recreate qual-api qual-worker
+
+# Logical PostgreSQL backup & verified restore drill
+docker exec ns-prod-qual-pg sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /backups/backup-$(date +%Y%m%d-%H%M%S).dump'
+docker exec ns-prod-qual-pg sh -lc 'pg_restore -U "$POSTGRES_USER" -d <target_db> --no-owner /backups/<file>.dump'
+
+# Full teardown (preserve volumes: omit -v; wipe volumes: include -v)
+docker compose --env-file product/infra/production/qualification/.runtime-qual/.env.qual \
+  -f product/infra/production/qualification/docker-compose.qualification.yml down
+```
 
 ---
 
-## 3. P10 Impeccable v4.13.16 Sandbox Elimination & Production UI Summary
+## 2. Production Boot Guardrails & Active Internal Capabilities
 
-Applied Impeccable v4.13.16 (`Operate` mode, `#0F1C36` Navy shell, `#2457D6` accent, plain business Vietnamese):
-- **`frontend/src/providers/north-start.tsx`:** Added `isProductionMode(session)` and fixed `workspaceClassification()` so production workspaces never default to `'synthetic'`.
-- **`frontend/src/app/Layout.tsx`:** Gated `"Không gian minh họa"` badge strictly out of `deploymentMode === 'production'`.
-- **`frontend/src/modules/integrations/IntegrationsPage.tsx`:** Gated `MetaPreLeadReview` and the entire `"Chẩn đoán & Công cụ môi trường cách ly"` sandbox block (`SyntheticProviderReadPanel`, `GovernedTagFixturePanel`, `MetaLeadQualificationPanel`, `P3 SEND_UNRESOLVED · P4 NOT_TESTED · P5 NOT_VERIFIED`) strictly out of production.
-- **`frontend/src/modules/assist/ModelManagementCenterPanel.tsx`:** Removed hardcoded `http://127.0.0.1:41999` default, `(AG-05)`, and `theo chuẩn I-03` from operator UI.
-- **`frontend/src/modules/tasks/SalesDailyIntelligenceCard.tsx`:** Replaced `AG-06 / AIX-05`, `I-03`, `AIP-04`, `DETERMINISTIC_RULES`, `MODEL_ASSISTED_TEST_DOUBLE`, and `#/ai-center` leaks with plain Vietnamese business copy while preserving test IDs.
-- **`frontend/src/modules/settings/EnterpriseGovernancePanel.tsx` (wired into `SettingsPage.tsx`):** New clean Impeccable Operate panel for Branch/Department/Team management, Effective Permissions inspection, and 6-step Enterprise Onboarding Checklist.
+Wired into BOTH `product/src/main.ts` and `product/src/scripts/sync-worker.ts`:
+- Fail-fast startup refusal if any dev/demo/fixture/test-double flag or default secret is set in `DEPLOYMENT_MODE=production`.
+- **Multi-Tenant HKDF Content Digest (`CONTENT_DIGEST_MASTER_KEY_BASE64`):** Derives deterministic per-workspace HMAC digest keys (`hkdf-v1`) so newly self-onboarded enterprises immediately support Knowledge governance and Lead ingestion without manual static restarts.
+- **Activated Safe Internal Production Capabilities (Wave I):**
+  - `DISTRIBUTION_ENABLED=true` + `DISTRIBUTION_ALLOW_ALL_ENTERPRISE_WORKSPACES=true` (production OIDC mode; `DISTRIBUTION_ALLOWED_WORKSPACES` still fails closed on empty/wildcard).
+  - `ATTENTION_ENABLED=true` + `ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES=true` (production OIDC+PG mode denying `demo` / `demo-*`; `ATTENTION_ALLOWED_WORKSPACES` still fails closed on empty/wildcard).
+  - `WORKFLOW_AUTOMATION_WORKER_ENABLED=true` and `WORKFORCE_SCHEDULE_WORKER_ENABLED=true` (internal draft-only evaluations & schedule ticks; `O-ACTIONS` external dispatch remains strictly forbidden).
+  - Optional isolated offline Semantic Retrieval Sidecar (`product/infra/semantic-sidecar/server.py`, `NORTH_START_SEMANTIC_HTTP_URL`, `HF_HUB_OFFLINE=1`, zero public egress).
+
+---
+
+## 3. Protected Environments (Strictly Untouched)
+
+- Commercial Stable `:3000` (`b426fba`, schema `070`), `north_start_op` (`:55460`), AI Lab (`:3100`), Owner UAT (`:3500`), Owner Preview (`:3590`), and protected `main`.
+- All 17/17 Owner Gates remain strictly `HOLD`.

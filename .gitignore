@@ -14,6 +14,7 @@
 product/infra/production/.env.production
 product/infra/production/.env.production.*
 !product/infra/production/.env.production.example
+product/infra/production/qualification/.runtime-qual/
 # Local operational runtime state and generated env (never commit)
 /product/.runtime-local/
 # Local provider sessions and credentials
@@ -35,3 +36,8 @@ Thumbs.db
 /*-*-??????-*.txt
 
 product/artifacts/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+# Python bytecode
+__pycache__/
+*.pyc

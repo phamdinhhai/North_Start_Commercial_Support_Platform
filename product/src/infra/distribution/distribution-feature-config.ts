@@ -33,6 +33,14 @@ export function resolveDistributionFeatureConfig(
     proposalTtlSeconds = parsed;
   }
 
-  const allowedWorkspaces = enabled ? parseWorkspaceAllowlist(env.DISTRIBUTION_ALLOWED_WORKSPACES) : undefined;
+  const deployment = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? '').trim().toLowerCase();
+  const allowAllEnterprise =
+    enabled
+    && env.DISTRIBUTION_ALLOW_ALL_ENTERPRISE_WORKSPACES === 'true'
+    && (deployment === 'production' || deployment === 'prod')
+    && env.AUTH_MODE === 'oidc';
+  const allowedWorkspaces = enabled && !allowAllEnterprise
+    ? parseWorkspaceAllowlist(env.DISTRIBUTION_ALLOWED_WORKSPACES)
+    : undefined;
   return Object.freeze({ enabled, proposalTtlSeconds, ...(allowedWorkspaces ? { allowedWorkspaces } : {}) });
 }

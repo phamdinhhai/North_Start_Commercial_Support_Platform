@@ -171,10 +171,33 @@ export class EnterprisePermissionsAndWorkhubService {
     const userFilter = effectiveScope === 'my' ? actor.userId : null;
     const [workItems, slaBreaches, serviceCases, approvals, aiProposals] = await Promise.all([
       this.db.query<Record<string, unknown>>(`SELECT id, lead_id, action, status, due_at, actor AS assignee_user_id, origin FROM pilot_work_item WHERE workspace_id = $1 AND status IN ('proposed','accepted','open','awaiting-external') AND ($2::text IS NULL OR actor = $2) ORDER BY due_at ASC NULLS LAST LIMIT 50`, [actor.workspaceId, userFilter]),
-      this.db.query<Record<string, unknown>>(`SELECT id, conversation_id, obligation_kind, lifecycle_state, due_at FROM attention_obligation WHERE workspace_id = $1 AND lifecycle_state IN ('OPEN_UNSCHEDULED','OPEN_SCHEDULED','BREACHING') ORDER BY due_at ASC NULLS LAST LIMIT 30`, [actor.workspaceId]),
+      this.db.query<Record<string, unknown>>(
+        `SELECT ao.id, ao.conversation_id, ao.obligation_kind, ao.lifecycle_state, ao.due_at
+           FROM attention_obligation ao
+          WHERE ao.workspace_id = $1
+            AND ao.lifecycle_state IN ('OPEN_UNSCHEDULED','OPEN_SCHEDULED','BREACHING')
+            AND ($2::text IS NULL OR EXISTS (
+              SELECT 1 FROM lead l
+              WHERE l.workspace_id = ao.workspace_id AND l.id = ao.effective_lead_id AND l.owner_user_id = $2
+            ))
+          ORDER BY ao.due_at ASC NULLS LAST LIMIT 30`,
+        [actor.workspaceId, userFilter],
+      ),
       this.db.query<Record<string, unknown>>(`SELECT id, title, severity, status, owner_user_id, resolution_sla_due_at FROM crm_service_case WHERE workspace_id = $1 AND status NOT IN ('resolved','closed') AND ($2::text IS NULL OR owner_user_id = $2) ORDER BY resolution_sla_due_at ASC NULLS LAST LIMIT 30`, [actor.workspaceId, userFilter]),
       this.db.query<Record<string, unknown>>(`SELECT id, approval_kind, target_entity_type, target_entity_id, requester_user_id, status, created_at, expires_at FROM business_approval_request WHERE workspace_id = $1 AND status = 'pending' AND ($2::text IS NULL OR requester_user_id = $2) ORDER BY created_at DESC LIMIT 30`, [actor.workspaceId, effectiveScope === 'my' && (actor.role === 'sales' || actor.role === 'viewer') ? actor.userId : null]),
-      this.db.query<Record<string, unknown>>(`SELECT id, agent_id, template_id, status, target_entity_type, target_entity_id, created_by, created_at FROM agent_action_proposal WHERE workspace_id = $1 AND status = 'pending_review' ORDER BY created_at DESC LIMIT 20`, [actor.workspaceId]),
+      this.db.query<Record<string, unknown>>(
+        `SELECT ap.id, ap.agent_id, ap.template_id, ap.status, ap.target_entity_type, ap.target_entity_id, ap.created_by, ap.created_at
+           FROM agent_action_proposal ap
+          WHERE ap.workspace_id = $1
+            AND ap.status = 'pending_review'
+            AND ($2::text IS NULL OR ap.created_by = $2 OR (
+              ap.target_entity_type = 'lead' AND EXISTS (
+                SELECT 1 FROM lead l WHERE l.workspace_id = ap.workspace_id AND l.id::text = ap.target_entity_id AND l.owner_user_id = $2
+              )
+            ))
+          ORDER BY ap.created_at DESC LIMIT 20`,
+        [actor.workspaceId, userFilter],
+      ),
     ]);
     return Object.freeze({
       scope: effectiveScope,

@@ -27,6 +27,7 @@ const AiCenterPage = lazy(() => import('@/modules/assist/AiCenterPage').then(mod
 const OperationsCenterPage = lazy(() => import('@/modules/operations/OperationsCenterPage').then(module => ({ default: module.OperationsCenterPage })));
 const RevenueIntelligencePage = lazy(() => import('@/modules/revenue/RevenueIntelligencePage').then(module => ({ default: module.RevenueIntelligencePage })));
 const InviteAcceptPage = lazy(() => import('@/modules/settings/InviteAcceptPage').then(module => ({ default: module.InviteAcceptPage })));
+const CreateEnterprisePage = lazy(() => import('@/modules/settings/CreateEnterprisePage').then(module => ({ default: module.CreateEnterprisePage })));
 
 const isInviteAcceptHash = (hash: string) => /^#\/invite\/accept(?:[?/]|$)/.test(hash);
 
@@ -48,7 +49,7 @@ function Workspace() {
     return <Suspense fallback={RouteFallback}><InviteAcceptPage /></Suspense>;
   }
   if (session.authenticated && session.hasMembership === false) {
-    return <Suspense fallback={RouteFallback}><InviteAcceptPage /></Suspense>;
+    return <Suspense fallback={RouteFallback}><CreateEnterprisePage /></Suspense>;
   }
   return session.authenticated ? <WorkspaceAdmin key={generation} /> : <LoginPage />;
 }

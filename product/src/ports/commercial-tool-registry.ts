@@ -10,6 +10,7 @@
  */
 
 import type { AuthContext, AuthRole } from './auth';
+import type { EnterpriseCapability } from '../domain/governance/enterprise-permission-bundles';
 
 export const COMMERCIAL_TOOL_REGISTRY = Symbol('COMMERCIAL_TOOL_REGISTRY');
 
@@ -51,6 +52,7 @@ export interface CommercialToolDescriptor {
   readonly version: string;
   readonly effectClass: CommercialToolEffectClass;
   readonly allowedRoles: readonly AuthRole[];
+  readonly requiredCapability?: EnterpriseCapability;
   readonly description: string;
   readonly maxOutputBytes: number;
   readonly timeoutMs: number;
