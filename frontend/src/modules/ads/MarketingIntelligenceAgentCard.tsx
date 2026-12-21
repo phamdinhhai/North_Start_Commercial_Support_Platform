@@ -45,7 +45,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
     try {
       const resp = await northStart.request<Ag05RunResponse>('/v1/ai-center/runs/marketing-intelligence', {
         method: 'POST',
-        body: JSON.stringify(provider ? { limit: 50 } : {}),
+        body: JSON.stringify(provider ? { limit: 500, provider } : { limit: 500 }),
         redirectOnForbidden: false,
       });
       setResult(resp);

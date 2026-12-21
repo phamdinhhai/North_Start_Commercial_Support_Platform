@@ -312,7 +312,7 @@ async function main() {
     report.scenarios.push({ id: 'SCENARIO_4_ONBOARDING_SERVICE_CASE_RETENTION_CONSENT', pass: true });
 
     // SCENARIO 5: Marketing Initiatives, Experiments & Conserved Attribution
-    await adminPage.goto(`${ORIGIN}/v1/app/#/ads`, { waitUntil: 'networkidle' });
+    await adminPage.goto(`${ORIGIN}/v1/app/#/ads?tab=optimization`, { waitUntil: 'networkidle' });
     await adminPage.locator('[data-testid="init-code-input"]').fill('PILOT-Q1-2027');
     await adminPage.locator('[data-testid="init-name-input"]').fill('Tuyển sinh IELTS Q1');
     await adminPage.locator('[data-testid="init-create-submit"]').click();

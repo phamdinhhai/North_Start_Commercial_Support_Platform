@@ -118,12 +118,14 @@ export class MarketingIntelligenceAgentService {
 
   async runMarketingIntelligence(
     actor: AuthContext | null,
-    options?: { readonly limit?: number; readonly triggerKey?: string },
+    options?: { readonly limit?: number; readonly triggerKey?: string; readonly provider?: string },
   ): Promise<MarketingIntelligenceRunResult> {
     const ctx = requireManager(actor);
     await this.assertNotKillSwitched(ctx.workspaceId);
     const limit = Math.max(1, Math.min(5000, Math.floor(options?.limit ?? 500)));
     const triggerKey = typeof options?.triggerKey === 'string' ? options.triggerKey.trim().slice(0, 80) : '';
+    const providerRaw = typeof options?.provider === 'string' ? options.provider.trim().toLowerCase() : '';
+    const providerFilter = ['meta-ads', 'tiktok-ads', 'google-ads'].includes(providerRaw) ? providerRaw : undefined;
 
     const run = await this.deps.store.createRun({
       workspaceId: ctx.workspaceId,
@@ -133,7 +135,7 @@ export class MarketingIntelligenceAgentService {
       generationMode: 'DETERMINISTIC_RULES',
       actorUserId: ctx.userId,
       actorRole: ctx.role,
-      inputSummary: { limit, ...(triggerKey ? { triggerKey } : {}) },
+      inputSummary: { limit, ...(triggerKey ? { triggerKey } : {}), ...(providerFilter ? { provider: providerFilter } : {}) },
       budgetTokensMax: 0,
       timeoutMs: 15_000,
     });
@@ -141,7 +143,8 @@ export class MarketingIntelligenceAgentService {
     const steps: AgentStepRecord[] = [];
     const startedMs = this.clock().getTime();
     try {
-      const rows = await this.deps.adsReader.listRecentObservations(ctx.workspaceId, limit);
+      const allRows = await this.deps.adsReader.listRecentObservations(ctx.workspaceId, limit);
+      const rows = providerFilter ? allRows.filter((r) => r.provider === providerFilter) : allRows;
       steps.push(await this.deps.store.appendStep({
         workspaceId: ctx.workspaceId,
         runId: run.id,
@@ -149,7 +152,7 @@ export class MarketingIntelligenceAgentService {
         stepKind: 'tool_call',
         toolId: 'ads.read_campaign_summary',
         status: 'completed',
-        provenanceJson: { observationsLoaded: rows.length, authoritative: true },
+        provenanceJson: { observationsLoaded: rows.length, ...(providerFilter ? { provider: providerFilter } : {}), authoritative: true },
         durationMs: Math.max(0, this.clock().getTime() - startedMs),
       }));
 

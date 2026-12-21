@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Download, ShieldCheck } from 'lucide-react';
-import { PlatformLogo } from '@/components/PlatformLogo';
+import { ChevronRight, Clock, Download, PlugZap, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { StatusChip } from '@/design-system/components';
 import type { CoverageItem } from '@/design-system/pdx-primitives';
 import { northStart, useSession } from '@/providers/north-start';
+import { AdsDailyObservationsTable } from './AdsDailyObservationsTable';
 import { AdsEntityReportingTable } from './AdsEntityReportingTable';
 import { AdsKpiScopeCards } from './AdsKpiScopeCards';
 import { AdsReportingControlBar, AdsScopeSelectorStrip } from './AdsReportingControlBar';
 import { AdsTrendAndCoverageRow } from './AdsTrendAndCoverageRow';
 import {
-  aggregateRowsByCampaign, buildAdsReportingCsv, chooseDefaultDataOrigin, computeRowCtr,
-  filterRowsForBucket, formatCurrencyAmount, formatDataOriginLabel, formatEntityLevelLabel,
-  formatIntegerMetric, listReportingAccounts, reportingProviders, resolveCampaignDisplayName,
-  resolveRowSpendAmount,
+  aggregateRowsByCampaign, buildAdsReportingCsv, chooseDefaultDataOrigin,
+  filterRowsForBucket, formatDataOriginLabel, formatEntityLevelLabel,
+  formatIntegerMetric, listReportingAccounts, reportingProviders,
   type AdsDataOriginFilter, type AdsEntityLevel, type AdsEntitySortBy,
-  type AdsReportingEntitiesResponse, type AdsReportingRow,
+  type AdsReportingEntitiesResponse, type AdsReportingEntityItem, type AdsReportingRow,
   type ReportingAccountOption, type ReportingFilters, type ReportingProvider,
 } from './ads-reporting-helpers';
 import { buildDailyTrendPlan, type AdsDailyBucket, type AdsMetricBucket } from './ads-scope-chart-plan';
@@ -32,9 +31,9 @@ type ReportingState =
   | { status: 'error' }
   | { status: 'ready'; rows: readonly AdsReportingRow[]; nextCursor: string | null; serverSummary?: ServerAdsSummary };
 type ReportingPage = { items: AdsReportingRow[]; nextCursor?: string | null; summary?: ServerAdsSummary };
+interface DrillCrumb { readonly level: AdsEntityLevel; readonly entityId: string; readonly label: string }
 
 const missing = 'Chưa có dữ liệu';
-const ENTITY_PAGE_LIMIT = 50;
 
 function normalizeLevelParam(level?: string): AdsEntityLevel {
   const v = (level ?? '').trim().toLowerCase();
@@ -55,10 +54,11 @@ function triggerCsvDownload(csv: string) {
 }
 
 export function DurableAdsReporting({
-  filters, accountFilter = '', searchKeyword = '', onAccountsDiscovered,
+  filters, accountFilter = '', searchKeyword = '', onAccountsDiscovered, onResetFilters,
 }: {
   readonly filters: ReportingFilters; readonly accountFilter?: string; readonly searchKeyword?: string;
   readonly onAccountsDiscovered?: (accounts: readonly ReportingAccountOption[]) => void;
+  readonly onResetFilters?: () => void;
 }) {
   const { generation } = useSession();
   const baseKey = JSON.stringify({ generation, filters, accountFilter, searchKeyword: searchKeyword.trim() });
@@ -70,15 +70,17 @@ export function DurableAdsReporting({
       searchKeyword={searchKeyword.trim()}
       filtered={Boolean(filters.provider || filters.periodStart || filters.periodEnd || accountFilter || searchKeyword.trim())}
       onAccountsDiscovered={onAccountsDiscovered}
+      onResetFilters={onResetFilters}
     />
   );
 }
 
 function ReportingRequest({
-  filters, accountFilter, searchKeyword, filtered, onAccountsDiscovered,
+  filters, accountFilter, searchKeyword, filtered, onAccountsDiscovered, onResetFilters,
 }: {
   readonly filters: ReportingFilters; readonly accountFilter: string; readonly searchKeyword: string;
   readonly filtered: boolean; readonly onAccountsDiscovered?: (accounts: readonly ReportingAccountOption[]) => void;
+  readonly onResetFilters?: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ReportingState>();
@@ -86,11 +88,13 @@ function ReportingRequest({
   const [autoResolvedOrigin, setAutoResolvedOrigin] = useState<AdsDataOriginFilter>('all');
   const [syntheticOnlyNotice, setSyntheticOnlyNotice] = useState(false);
   const [entityLevel, setEntityLevel] = useState<AdsEntityLevel>('campaign');
+  const [drillTrail, setDrillTrail] = useState<readonly DrillCrumb[]>([]);
   const [lockedBucket, setLockedBucket] = useState<AdsMetricBucket | null>(null);
   const [bucketIndex, setBucketIndex] = useState(0);
   const [tableView, setTableView] = useState<'campaign' | 'daily'>('campaign');
   const [sortBy, setSortBy] = useState<AdsEntitySortBy>('spend');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [entityLimit, setEntityLimit] = useState(50);
   const [entityOffset, setEntityOffset] = useState(0);
   const [entitiesState, setEntitiesState] = useState<{
     readonly loading: boolean; readonly data: AdsReportingEntitiesResponse | null; readonly fallback: boolean;
@@ -103,6 +107,7 @@ function ReportingRequest({
 
   const effectiveOrigin: AdsDataOriginFilter = dataOrigin === 'auto' ? autoResolvedOrigin : dataOrigin;
   const matchKpiScope = lockedBucket !== null;
+  const activeParentId = drillTrail.length > 0 ? drillTrail[drillTrail.length - 1]!.entityId : '';
 
   const reportingPath = useMemo(() => {
     const params = new URLSearchParams({
@@ -159,7 +164,7 @@ function ReportingRequest({
     const params = new URLSearchParams({
       entityLevel: lockedBucket ? normalizeLevelParam(lockedBucket.level) : entityLevel,
       dataOrigin: lockedBucket?.dataOrigin ?? effectiveOrigin,
-      sortBy, sortDir, limit: String(ENTITY_PAGE_LIMIT), offset: String(entityOffset),
+      sortBy, sortDir, limit: String(entityLimit), offset: String(entityOffset),
     });
     const effProvider = lockedBucket?.provider ?? filters.provider;
     if (effProvider) params.set('provider', effProvider);
@@ -167,13 +172,14 @@ function ReportingRequest({
     if (filters.periodEnd) params.set('periodEnd', filters.periodEnd);
     if (accountFilter) params.set('advertiserScope', accountFilter);
     if (searchKeyword) params.set('campaignSearch', searchKeyword);
+    if (activeParentId) params.set('parentEntityId', activeParentId);
     if (lockedBucket) {
       params.set('currency', lockedBucket.currency);
       params.set('timezone', lockedBucket.timezone);
       params.set('queryShape', lockedBucket.queryShape);
     }
     return `/v1/ads/reporting/entities?${params.toString()}`;
-  }, [filters, accountFilter, searchKeyword, entityLevel, effectiveOrigin, lockedBucket, sortBy, sortDir, entityOffset]);
+  }, [filters, accountFilter, searchKeyword, entityLevel, effectiveOrigin, lockedBucket, sortBy, sortDir, entityLimit, entityOffset, activeParentId]);
 
   useEffect(() => {
     if (tableView !== 'campaign') return;
@@ -215,11 +221,32 @@ function ReportingRequest({
   const activeScopeId = trendPlan.activeScopeId;
 
   function lockToBucket(b: AdsMetricBucket, idx: number) {
-    setBucketIndex(idx); setLockedBucket(b); setEntityLevel(normalizeLevelParam(b.level));
+    setBucketIndex(idx); setLockedBucket(b); setEntityLevel(normalizeLevelParam(b.level)); setDrillTrail([]);
     if (b.dataOrigin) setDataOrigin(b.dataOrigin === 'live' || b.dataOrigin === 'synthetic' ? b.dataOrigin : 'all');
     setEntityOffset(0);
   }
-  function unlockBucket() { setLockedBucket(null); setBucketIndex(0); setEntityOffset(0); }
+  function unlockBucket() { setLockedBucket(null); setBucketIndex(0); setDrillTrail([]); setEntityOffset(0); }
+
+  function handleDrillDown(item: AdsReportingEntityItem) {
+    const nextLevel: AdsEntityLevel = item.entityLevel === 'campaign' ? 'ad_set' : 'ad';
+    setLockedBucket(null);
+    setDrillTrail((prev) => [...prev, { level: item.entityLevel, entityId: item.entityId, label: item.displayName?.trim() || item.entityId }]);
+    setEntityLevel(nextLevel);
+    setEntityOffset(0);
+  }
+
+  function jumpToDrillIndex(idx: number) {
+    setLockedBucket(null);
+    if (idx < 0) {
+      setDrillTrail([]);
+      setEntityLevel('campaign');
+    } else {
+      const nextTrail = drillTrail.slice(0, idx + 1);
+      setDrillTrail(nextTrail);
+      setEntityLevel(nextTrail.length === 1 ? 'ad_set' : 'ad');
+    }
+    setEntityOffset(0);
+  }
 
   async function loadMore() {
     if (state?.status !== 'ready' || !state.nextCursor || pageRequest.current) return;
@@ -265,13 +292,13 @@ function ReportingRequest({
   const hasAnyData = visibleRows.length > 0 || (entitiesState.data?.items.length ?? 0) > 0;
 
   return (
-    <div className="space-y-2" data-testid="ads-reporting">
+    <div className="space-y-2.5" data-testid="ads-reporting">
       <AdsReportingControlBar
         effectiveOrigin={effectiveOrigin}
         entityLevel={entityLevel}
         syntheticOnlyNotice={syntheticOnlyNotice}
-        onChangeOrigin={(next) => { setDataOrigin(next); setLockedBucket(null); setBucketIndex(0); setEntityOffset(0); }}
-        onChangeLevel={(next) => { setEntityLevel(next); setLockedBucket(null); setEntityOffset(0); }}
+        onChangeOrigin={(next) => { setDataOrigin(next); setLockedBucket(null); setDrillTrail([]); setBucketIndex(0); setEntityOffset(0); }}
+        onChangeLevel={(next) => { setEntityLevel(next); setLockedBucket(null); setDrillTrail([]); setEntityOffset(0); }}
       />
 
       {!state && <div role="status" data-testid="ads-reporting-loading" className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">Đang tải báo cáo chiến dịch…</div>}
@@ -284,10 +311,32 @@ function ReportingRequest({
       )}
 
       {state?.status === 'ready' && !hasAnyData && (
-        <div className="rounded-xl border border-border bg-card p-6">
-          <p role="status" data-testid="ads-reporting-empty" className="text-sm text-muted-foreground">
-            {state.nextCursor ? 'Chưa có báo cáo phù hợp trong các bản ghi đã tải.' : filtered ? 'Không có báo cáo phù hợp. Hãy điều chỉnh bộ lọc.' : 'Workspace chưa có báo cáo chiến dịch.'}
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-card px-6 py-10 text-center">
+          <div className="flex size-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+            <PlugZap className="size-5" aria-hidden="true" />
+          </div>
+          <p role="status" data-testid="ads-reporting-empty" className="text-sm font-semibold text-[#17233B]">
+            {state.nextCursor ? 'Chưa có báo cáo phù hợp trong các bản ghi đã tải.' : filtered ? 'Không có báo cáo phù hợp bộ lọc hiện tại.' : 'Workspace chưa có báo cáo chiến dịch.'}
           </p>
+          <p className="max-w-lg text-xs text-muted-foreground">
+            {filtered
+              ? 'Thử mở rộng khoảng thời gian, chuyển nguồn dữ liệu (Live / Synthetic / Tất cả) hoặc đặt lại bộ lọc.'
+              : 'Kết nối tài khoản Meta Ads, TikTok Ads hoặc Google Ads tại Trung tâm tích hợp để kéo dữ liệu chi tiêu, lượt hiển thị, nhấp chuột và phân cấp quảng cáo.'}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+            {filtered && onResetFilters && (
+              <Button type="button" size="sm" variant="outline" onClick={onResetFilters}>Đặt lại bộ lọc</Button>
+            )}
+            {effectiveOrigin !== 'all' && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setDataOrigin('all')}>Xem tất cả nguồn dữ liệu</Button>
+            )}
+            <Link
+              to="/integrations"
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Kết nối nguồn quảng cáo
+            </Link>
+          </div>
         </div>
       )}
 
@@ -310,7 +359,7 @@ function ReportingRequest({
             onSelectBucket={lockToBucket}
           />
 
-          <section className="space-y-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-xs" aria-labelledby="ads-reporting-title">
+          <section className="space-y-2 rounded-xl border border-border bg-card px-3 py-2.5 shadow-2xs" aria-labelledby="ads-reporting-title">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id="ads-reporting-title" className="text-sm font-semibold text-[#17233B]">Báo cáo {formatEntityLevelLabel(entityLevel).toLowerCase()}</h2>
@@ -330,10 +379,10 @@ function ReportingRequest({
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <div className="inline-flex rounded-lg border border-border bg-muted/30 p-0.5 text-xs" role="group" aria-label="Chế độ xem bảng chiến dịch">
-                  <button type="button" onClick={() => setTableView('campaign')} aria-pressed={tableView === 'campaign'} data-testid="ads-view-campaign-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'campaign' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <button type="button" onClick={() => setTableView('campaign')} aria-pressed={tableView === 'campaign'} data-testid="ads-view-campaign-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'campaign' ? 'bg-white text-[#2457D6] shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}>
                     Theo {formatEntityLevelLabel(entityLevel).toLowerCase()} ({entitiesState.data ? formatIntegerMetric(entitiesState.data.totalEntities) : fallbackCampaigns.length})
                   </button>
-                  <button type="button" onClick={() => setTableView('daily')} aria-pressed={tableView === 'daily'} data-testid="ads-view-daily-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'daily' ? 'bg-white text-[#2457D6] shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}>
+                  <button type="button" onClick={() => setTableView('daily')} aria-pressed={tableView === 'daily'} data-testid="ads-view-daily-btn" className={`rounded-md px-2 py-0.5 font-medium ${tableView === 'daily' ? 'bg-white text-[#2457D6] shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}>
                     Theo ngày ({scopedRows.length})
                   </button>
                 </div>
@@ -342,6 +391,27 @@ function ReportingRequest({
                 </Button>
               </div>
             </div>
+
+            {drillTrail.length > 0 && (
+              <nav aria-label="Đường dẫn phân cấp quảng cáo" className="flex flex-wrap items-center gap-1 rounded-lg border border-[#2457D6]/20 bg-[#EEF4FF]/60 px-2.5 py-1 text-xs" data-testid="ads-drill-breadcrumb">
+                <button type="button" onClick={() => jumpToDrillIndex(-1)} className="font-medium text-[#2457D6] hover:underline">
+                  Tất cả chiến dịch
+                </button>
+                {drillTrail.map((crumb, idx) => (
+                  <span key={`${crumb.level}:${crumb.entityId}`} className="inline-flex items-center gap-1">
+                    <ChevronRight className="size-3 text-slate-400" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => jumpToDrillIndex(idx)}
+                      className={idx === drillTrail.length - 1 ? 'font-semibold text-[#17233B]' : 'font-medium text-[#2457D6] hover:underline'}
+                    >
+                      {crumb.label}
+                    </button>
+                  </span>
+                ))}
+                <span className="ml-auto text-[11px] text-slate-500">Đang xem cấp: {formatEntityLevelLabel(entityLevel)}</span>
+              </nav>
+            )}
 
             {exportStatus === 'failed' && <p role="alert" className="text-xs text-destructive">Xuất chưa hoàn tất. Hãy thử lại.</p>}
 
@@ -352,68 +422,20 @@ function ReportingRequest({
                 loading={entitiesState.loading && !entitiesState.fallback}
                 sortBy={sortBy}
                 sortDir={sortDir}
+                pageSize={entityLimit}
                 onToggleSort={(col) => { if (sortBy === col) setSortDir((d) => (d === 'desc' ? 'asc' : 'desc')); else { setSortBy(col); setSortDir('desc'); } setEntityOffset(0); }}
                 onChangeOffset={setEntityOffset}
+                onChangePageSize={(next) => { setEntityLimit(next); setEntityOffset(0); }}
+                onDrillDown={handleDrillDown}
               />
             ) : (
-              <>
-                <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Bảng số liệu theo ngày" tabIndex={0}>
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-muted/40 text-xs text-muted-foreground">
-                      <tr>
-                        {['Chiến dịch', 'Nền tảng', 'Kỳ báo cáo', 'Lượt hiển thị', 'Lượt nhấp', 'CTR', 'Chi tiêu', 'Độ phủ'].map((name) => (
-                          <th key={name} scope="col" className="px-2.5 py-2 font-medium">{name}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/70">
-                      {scopedRows.map((row) => {
-                        const ctr = computeRowCtr(row);
-                        const amount = resolveRowSpendAmount(row);
-                        const rawSpend = typeof row.latestMetrics.spend === 'string' && row.latestMetrics.spend.trim() ? row.latestMetrics.spend.trim() : null;
-                        const spendDisplay = rawSpend ?? (amount === null ? missing : formatCurrencyAmount(amount, row.currency));
-                        const displayName = resolveCampaignDisplayName(row);
-                        const coverage = row.completeness === 'complete' ? 'Ghi nhận đầy đủ (chưa đối soát)' : row.completeness === 'partial' ? 'Một phần' : 'Chưa xác định';
-                        return (
-                          <tr key={row.id} className="hover:bg-muted/20" data-testid="ads-daily-observation-row">
-                            <td className="px-2.5 py-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className={displayName ? 'font-medium text-[#17233B]' : 'font-medium text-amber-900'}>{displayName ?? 'Chưa có tên từ nền tảng'}</span>
-                                {typeof row.revision === 'number' && row.revision > 0 && (
-                                  <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] text-teal-800">Rev {row.revision}</span>
-                                )}
-                              </div>
-                              <p className="font-mono text-[11px] text-muted-foreground">{row.nativeResourceId}</p>
-                              <p className="font-mono text-[10px] text-muted-foreground">{row.currency} / {row.units}</p>
-                            </td>
-                            <td className="whitespace-nowrap px-2.5 py-2 text-xs">
-                              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                                <PlatformLogo platform={row.provider} size="sm" /><span>{reportingProviders[row.provider] ?? row.provider}</span>
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-2.5 py-2 text-xs text-muted-foreground">
-                              <div>{row.periodStart} – {row.periodEnd}</div><div className="font-mono text-[10px]">{row.accountTimezone}</div>
-                            </td>
-                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{typeof row.latestMetrics.impressions === 'number' ? formatIntegerMetric(row.latestMetrics.impressions) : (row.latestMetrics.impressions ?? missing)}</td>
-                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums">{typeof row.latestMetrics.clicks === 'number' ? formatIntegerMetric(row.latestMetrics.clicks) : (row.latestMetrics.clicks ?? missing)}</td>
-                            <td className="px-2.5 py-2 font-mono text-xs tabular-nums text-muted-foreground">{ctr !== null ? `${ctr.toFixed(2)}%` : missing}</td>
-                            <td className="px-2.5 py-2 font-mono text-xs font-semibold tabular-nums text-[#17233B]">
-                              <span title={String(row.latestMetrics.spend ?? row.latestMetrics.costMicros ?? row.latestMetrics.cost_micros ?? missing)}>{spendDisplay}</span>
-                            </td>
-                            <td className="px-2.5 py-2"><StatusChip label={coverage} tone="warning" dot={false} /></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {state.nextCursor && (
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? 'Đang tải thêm…' : 'Tải thêm bản ghi'}</Button>
-                    {loadMoreError && <p role="alert" className="text-xs text-destructive">Không tải được trang tiếp theo. Hãy thử lại.</p>}
-                  </div>
-                )}
-              </>
+              <AdsDailyObservationsTable
+                rows={scopedRows}
+                hasNextCursor={Boolean(state.nextCursor)}
+                loadingMore={loadingMore}
+                loadMoreError={loadMoreError}
+                onLoadMore={() => void loadMore()}
+              />
             )}
           </section>
 

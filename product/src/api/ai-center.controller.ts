@@ -384,7 +384,7 @@ export class AiCenterController {
   @RouteConfig({ bodyLimit: 4096 })
   runMarketingIntelligence(
     @Headers() headers: Record<string, string | undefined>,
-    @Body() body?: { readonly limit?: number; readonly triggerKey?: string },
+    @Body() body?: { readonly limit?: number; readonly triggerKey?: string; readonly provider?: string },
   ) {
     return this.run(headers, async (ctx) => {
       if (!this.marketingAgent) throw new HttpException({ code: 'MARKETING_AGENT_UNAVAILABLE' }, 503);

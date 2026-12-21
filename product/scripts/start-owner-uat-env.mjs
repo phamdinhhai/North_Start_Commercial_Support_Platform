@@ -261,25 +261,46 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     [randomUUID(), WORKSPACE_ID, connId, supEnv, JSON.stringify({ occurredAt: '2026-12-18T12:00:00Z', displayName: 'Trần Thu Hà' })],
   );
 
-  // 4. Ads Hierarchy (Meta VND + TikTok USD, strictly tagged data_origin = 'synthetic' + ads_entity_metadata)
-  await db.query(
-    `INSERT INTO ads_reporting_observation
-       (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness,data_origin)
-     VALUES
-       ($1::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/campaigns/cmp-ielts-q4','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"cmp-ielts-q4","campaignName":"IELTS Intensive Q4 2026"}'::jsonb,'{"spend":4500000,"impressions":82000,"clicks":1950,"conversions":14}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
-       ($2::uuid,$5,$6::uuid,'meta-ads','acquisition-reporting',1,'act_uat_edu_01/adsets/as-hn-1824','act_uat_edu_01','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"cmp-ielts-q4","campaignId":"cmp-ielts-q4","adSetName":"AdSet Hà Nội 18-24"}'::jsonb,'{"spend":2700000,"impressions":49000,"clicks":1200,"conversions":9}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
-       ($3::uuid,$5,$7::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/campaigns/tt-crm-b2b','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','campaign','{"entityLevel":"campaign","campaignId":"tt-crm-b2b","campaignName":"CRM SaaS B2B Q4"}'::jsonb,'{"spend":320,"impressions":41000,"clicks":860,"conversions":6}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic'),
-       ($4::uuid,$5,$7::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001999/adgroups/tt-ag-hcm','77001999','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','USD','currency-major-decimal','ad_set','{"entityLevel":"ad_set","parentEntityId":"tt-crm-b2b","campaignId":"tt-crm-b2b","adSetName":"AdGroup HCM SME Founders"}'::jsonb,'{"spend":180,"impressions":24000,"clicks":510,"conversions":4}'::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic')`,
-    [randomUUID(), randomUUID(), randomUUID(), randomUUID(), WORKSPACE_ID, metaAdsConnId, tiktokAdsConnId],
-  );
+  // 4. Ads Hierarchy (Meta VND + TikTok USD, multi-day 3-level campaign -> ad_set -> ad, strictly tagged data_origin = 'synthetic')
+  const synthObs = [
+    // Meta VND — Campaign cmp-ielts-q4 (3 days) + AdSet as-hn-1824 + Ads ad-ielts-01 & ad-ielts-02
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/campaigns/cmp-ielts-q4', 'act_uat_edu_01', '2026-12-14', 'VND', 'campaign', { entityLevel: 'campaign', campaignId: 'cmp-ielts-q4', campaignName: 'IELTS Intensive Q4 2026' }, { spend: 3800000, impressions: 68000, clicks: 1580, leads: 11, conversions: 11 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/campaigns/cmp-ielts-q4', 'act_uat_edu_01', '2026-12-15', 'VND', 'campaign', { entityLevel: 'campaign', campaignId: 'cmp-ielts-q4', campaignName: 'IELTS Intensive Q4 2026' }, { spend: 4500000, impressions: 82000, clicks: 1950, leads: 14, conversions: 14 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/campaigns/cmp-ielts-q4', 'act_uat_edu_01', '2026-12-16', 'VND', 'campaign', { entityLevel: 'campaign', campaignId: 'cmp-ielts-q4', campaignName: 'IELTS Intensive Q4 2026' }, { spend: 4100000, impressions: 74500, clicks: 1790, leads: 13, conversions: 13 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/campaigns/cmp-ielts-retarget', 'act_uat_edu_01', '2026-12-15', 'VND', 'campaign', { entityLevel: 'campaign', campaignId: 'cmp-ielts-retarget', campaignName: 'IELTS Retargeting Học thử' }, { spend: 2650000, impressions: 41000, clicks: 210, leads: 0, conversions: 0 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/adsets/as-hn-1824', 'act_uat_edu_01', '2026-12-15', 'VND', 'ad_set', { entityLevel: 'ad_set', parentEntityId: 'cmp-ielts-q4', campaignId: 'cmp-ielts-q4', adSetName: 'AdSet Hà Nội 18-24' }, { spend: 2700000, impressions: 49000, clicks: 1200, leads: 9, conversions: 9 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/adsets/as-hcm-2235', 'act_uat_edu_01', '2026-12-15', 'VND', 'ad_set', { entityLevel: 'ad_set', parentEntityId: 'cmp-ielts-q4', campaignId: 'cmp-ielts-q4', adSetName: 'AdSet HCM Người đi làm' }, { spend: 1800000, impressions: 33000, clicks: 750, leads: 5, conversions: 5 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/ads/ad-ielts-01', 'act_uat_edu_01', '2026-12-15', 'VND', 'ad', { entityLevel: 'ad', parentEntityId: 'as-hn-1824', campaignId: 'cmp-ielts-q4', creativeId: 'cr-uat-ielts-hero', adName: 'META_mess_ielts70_HN_VideoLoTrinh' }, { spend: 1900000, impressions: 34000, clicks: 880, leads: 7, conversions: 7, video_p25_watched_actions: 3100, video_thruplay_watched_actions: 1120 }],
+    [metaAdsConnId, 'meta-ads', 'act_uat_edu_01/ads/ad-ielts-02', 'act_uat_edu_01', '2026-12-15', 'VND', 'ad', { entityLevel: 'ad', parentEntityId: 'as-hn-1824', campaignId: 'cmp-ielts-q4', adName: 'META_mess_ielts70_HN_BannerHocBong' }, { spend: 800000, impressions: 15000, clicks: 320, leads: 2, conversions: 2 }],
+    // TikTok USD — Campaign tt-crm-b2b (3 days) + AdGroup tt-ag-hcm + Ad tt-ad-demo-01
+    [tiktokAdsConnId, 'tiktok-ads', 'advertisers/77001999/campaigns/tt-crm-b2b', '77001999', '2026-12-14', 'USD', 'campaign', { entityLevel: 'campaign', campaignId: 'tt-crm-b2b', campaignName: 'CRM SaaS B2B Q4' }, { spend: 280, impressions: 36500, clicks: 740, leads: 5, conversions: 5 }],
+    [tiktokAdsConnId, 'tiktok-ads', 'advertisers/77001999/campaigns/tt-crm-b2b', '77001999', '2026-12-15', 'USD', 'campaign', { entityLevel: 'campaign', campaignId: 'tt-crm-b2b', campaignName: 'CRM SaaS B2B Q4' }, { spend: 320, impressions: 41000, clicks: 860, leads: 6, conversions: 6 }],
+    [tiktokAdsConnId, 'tiktok-ads', 'advertisers/77001999/campaigns/tt-crm-b2b', '77001999', '2026-12-16', 'USD', 'campaign', { entityLevel: 'campaign', campaignId: 'tt-crm-b2b', campaignName: 'CRM SaaS B2B Q4' }, { spend: 345, impressions: 44800, clicks: 940, leads: 7, conversions: 7 }],
+    [tiktokAdsConnId, 'tiktok-ads', 'advertisers/77001999/adgroups/tt-ag-hcm', '77001999', '2026-12-15', 'USD', 'ad_set', { entityLevel: 'ad_set', parentEntityId: 'tt-crm-b2b', campaignId: 'tt-crm-b2b', adSetName: 'AdGroup HCM SME Founders' }, { spend: 180, impressions: 24000, clicks: 510, leads: 4, conversions: 4 }],
+    [tiktokAdsConnId, 'tiktok-ads', 'advertisers/77001999/ads/tt-ad-demo-01', '77001999', '2026-12-15', 'USD', 'ad', { entityLevel: 'ad', parentEntityId: 'tt-ag-hcm', campaignId: 'tt-crm-b2b', creativeId: 'cr-uat-tt-crm-demo', adName: 'TIKTOK_lead_crm_SME_CaseStudy60s' }, { spend: 180, impressions: 24000, clicks: 510, leads: 4, conversions: 4, video_p25_watched_actions: 4200, video_p100_watched_actions: 980, video_thruplay_watched_actions: 1850 }],
+  ];
+  for (const [cId, prov, nativeId, scope, day, cur, qShape, dims, mets] of synthObs) {
+    await db.query(
+      `INSERT INTO ads_reporting_observation
+         (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness,data_origin)
+       VALUES
+         ($1::uuid,$2,$3::uuid,$4,'acquisition-reporting',1,$5,$6,$7,$7,'Asia/Ho_Chi_Minh',$8,'currency-major-decimal',$9,$10::jsonb,$11::jsonb,'{"executionMode":"synthetic"}'::jsonb,'complete','synthetic')`,
+      [randomUUID(), WORKSPACE_ID, cId, prov, nativeId, scope, day, cur, qShape, JSON.stringify(dims), JSON.stringify(mets)],
+    );
+  }
   await db.query(
     `INSERT INTO ads_entity_metadata
        (workspace_id,provider,advertiser_scope,entity_level,entity_id,native_resource_id,parent_entity_id,campaign_id,entity_name,status,objective,currency,account_timezone)
      VALUES
        ($1,'meta-ads','act_uat_edu_01','campaign','cmp-ielts-q4','act_uat_edu_01/campaigns/cmp-ielts-q4',NULL,'cmp-ielts-q4','IELTS Intensive Q4 2026','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'meta-ads','act_uat_edu_01','campaign','cmp-ielts-retarget','act_uat_edu_01/campaigns/cmp-ielts-retarget',NULL,'cmp-ielts-retarget','IELTS Retargeting Học thử','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
        ($1,'meta-ads','act_uat_edu_01','ad_set','as-hn-1824','act_uat_edu_01/adsets/as-hn-1824','cmp-ielts-q4','cmp-ielts-q4','AdSet Hà Nội 18-24','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'meta-ads','act_uat_edu_01','ad_set','as-hcm-2235','act_uat_edu_01/adsets/as-hcm-2235','cmp-ielts-q4','cmp-ielts-q4','AdSet HCM Người đi làm','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'meta-ads','act_uat_edu_01','ad','ad-ielts-01','act_uat_edu_01/ads/ad-ielts-01','as-hn-1824','cmp-ielts-q4','META_mess_ielts70_HN_VideoLoTrinh','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
+       ($1,'meta-ads','act_uat_edu_01','ad','ad-ielts-02','act_uat_edu_01/ads/ad-ielts-02','as-hn-1824','cmp-ielts-q4','META_mess_ielts70_HN_BannerHocBong','ACTIVE','OUTCOME_LEADS','VND','Asia/Ho_Chi_Minh'),
        ($1,'tiktok-ads','77001999','campaign','tt-crm-b2b','advertisers/77001999/campaigns/tt-crm-b2b',NULL,'tt-crm-b2b','CRM SaaS B2B Q4','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh'),
-       ($1,'tiktok-ads','77001999','ad_set','tt-ag-hcm','advertisers/77001999/adgroups/tt-ag-hcm','tt-crm-b2b','tt-crm-b2b','AdGroup HCM SME Founders','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh')
+       ($1,'tiktok-ads','77001999','ad_set','tt-ag-hcm','advertisers/77001999/adgroups/tt-ag-hcm','tt-crm-b2b','tt-crm-b2b','AdGroup HCM SME Founders','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh'),
+       ($1,'tiktok-ads','77001999','ad','tt-ad-demo-01','advertisers/77001999/ads/tt-ad-demo-01','tt-ag-hcm','tt-crm-b2b','TIKTOK_lead_crm_SME_CaseStudy60s','ENABLE','LEAD_GENERATION','USD','Asia/Ho_Chi_Minh')
      ON CONFLICT (workspace_id, provider, advertiser_scope, entity_level, entity_id) DO NOTHING`,
     [WORKSPACE_ID],
   );
@@ -287,7 +308,8 @@ async function seedRepresentativeSyntheticFixtures(db, adminActor, app) {
     `INSERT INTO adaptive_reconciled_record
        (workspace_id,canonical_key,provider,account_or_resource,object_type,native_key,partition_day,lifecycle_state,latest_effective_at,occurred_at,first_ingested_at,last_ingested_at,resolved_fields,field_provenance)
      VALUES
-       ($1,'meta-ads|act_uat_edu_01|ads_creative|cr-uat-ielts-hero','meta-ads','act_uat_edu_01','ads_creative','cr-uat-ielts-hero','2026-12-15','active',now(),now(),now(),now(),'{"title":"Video Lộ Trình IELTS 7.0 Trong 12 Tuần","videoP25":3100,"thruplay":1120,"impressions":82000,"clicks":1950,"spend":4500000,"linkedAdIds":["ad-ielts-01"]}'::jsonb,'{}'::jsonb),
+       ($1,'meta-ads|act_uat_edu_01|ads_creative|cr-uat-ielts-hero','meta-ads','act_uat_edu_01','ads_creative','cr-uat-ielts-hero','2026-12-15','active',now(),now(),now(),now(),'{"title":"Video Lộ Trình IELTS 7.0 Trong 12 Tuần","currency":"VND","videoP25":3100,"thruplay":1120,"impressions":82000,"clicks":1950,"spend":4500000,"linkedAdIds":["ad-ielts-01"]}'::jsonb,'{}'::jsonb),
+       ($1,'tiktok-ads|77001999|ads_creative|cr-uat-tt-crm-demo','tiktok-ads','77001999','ads_creative','cr-uat-tt-crm-demo','2026-12-15','active',now(),now(),now(),now(),'{"title":"Case Study CRM SME 60s — Tăng 2x tỷ lệ chốt","currency":"USD","videoP25":4200,"videoP100":980,"thruplay":1850,"impressions":24000,"clicks":510,"spend":180,"linkedAdIds":["tt-ad-demo-01"]}'::jsonb,'{}'::jsonb),
        ($1,'pancake|pg-uat-edu-01|page_statistics|2026-12-15','pancake','pg-uat-edu-01','page_statistics','2026-12-15','2026-12-15','active',now(),now(),now(),now(),'{"inboundConversations":118,"avgResponseSeconds":null}'::jsonb,'{}'::jsonb)`,
     [WORKSPACE_ID],
   );

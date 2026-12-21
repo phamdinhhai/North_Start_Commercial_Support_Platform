@@ -201,21 +201,16 @@ async function run() {
 
     // === JOURNEY A: Ads Hierarchy Drilldown + Creative Intelligence + AG-05 + Revenue Attribution ===
     await page.goto(`http://127.0.0.1:${port}/v1/app/#/ads`, { waitUntil: 'networkidle' });
-    const hierarchySummary = page.locator('details:has([data-testid="ads-hierarchy-explorer"]) > summary');
-    if (await hierarchySummary.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await hierarchySummary.click();
-    }
-    await page.waitForSelector('[data-testid="ads-hierarchy-explorer"]');
-    const allOriginBtn = page.locator('[data-testid="hierarchy-origin-all"]');
-    if (await allOriginBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await allOriginBtn.click();
-    }
-    await page.waitForSelector('[data-testid="ads-hierarchy-row"]');
-    assert.ok(await page.locator('[data-testid="ads-hierarchy-row"]').count() >= 1);
+    await page.waitForSelector('[data-testid="ads-campaign-summary-row"]');
+    assert.ok(await page.locator('[data-testid="ads-campaign-summary-row"]').count() >= 1);
     await page.locator('[data-testid^="ads-drill-"]').first().click();
     await page.waitForSelector('text=AdSet Hanoi 18-24');
+    await page.locator('[data-testid="ads-tab-creatives"]').click();
+    await page.waitForSelector('[data-testid="creative-non-causal-disclosure"]');
     assert.ok(await page.locator('[data-testid="creative-non-causal-disclosure"]').isVisible());
     assert.ok(await page.locator('[data-testid="creative-intelligence-card"]').count() >= 1);
+    await page.locator('[data-testid="ads-tab-optimization"]').click();
+    await page.waitForSelector('[data-testid="run-ag05-marketing-btn"]');
     await page.locator('[data-testid="run-ag05-marketing-btn"]').click();
     await page.waitForSelector('[data-testid="ag05-run-result"]');
     await page.waitForSelector('[data-testid="ag05-currency-buckets"]');

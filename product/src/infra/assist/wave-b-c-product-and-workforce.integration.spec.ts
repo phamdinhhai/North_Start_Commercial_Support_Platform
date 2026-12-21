@@ -215,4 +215,53 @@ suite('Wave B & Wave C Durable Product Read Models, 4-Tier Memory, NL Drafts & A
     });
     expect(dispatched2.idempotentReplay).toBe(true);
   });
+
+  it('Creative Intelligence Reader: surfaces synced ad-level observations + entity metadata + lazy-cache streamUrl without zero-coercing missing metrics', async () => {
+    const ws = `creative-ad-fallback-${randomUUID()}`;
+    await db.query('INSERT INTO workspace(id,name) VALUES($1,$1)', [ws]);
+    const admin: AuthContext = { workspaceId: ws, userId: 'adm-cr', role: 'admin', isDemo: false };
+    const srcStore = new PgSourceIntegrationStore(db);
+    const conn = await srcStore.createConnection(admin, { provider: 'tiktok-ads', route: 'tiktok-ads-live', pageId: '77001122' });
+
+    await db.query(
+      `INSERT INTO ads_reporting_observation
+         (id,workspace_id,connection_id,provider,purpose,credential_version,native_resource_id,advertiser_scope,period_start,period_end,account_timezone,currency,units,query_shape,dimensions,metrics,context_digest,completeness)
+       VALUES
+         ($1::uuid,$2,$3::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001122/ads/ad-tt-901','77001122','2026-12-15','2026-12-15','Asia/Ho_Chi_Minh','VND','tiktok','ad','{"entityLevel":"ad","adId":"ad-tt-901"}'::jsonb,'{"spend":1500000,"impressions":22000,"clicks":440}'::jsonb,'{}'::jsonb,'complete'),
+         ($4::uuid,$2,$3::uuid,'tiktok-ads','acquisition-reporting',1,'advertisers/77001122/ads/ad-tt-901','77001122','2026-12-16','2026-12-16','Asia/Ho_Chi_Minh','VND','tiktok','ad','{"entityLevel":"ad","adId":"ad-tt-901"}'::jsonb,'{"spend":1000000,"impressions":18000,"clicks":360}'::jsonb,'{}'::jsonb,'complete')`,
+      [randomUUID(), ws, conn.id, randomUUID()],
+    );
+    await db.query(
+      `INSERT INTO ads_entity_metadata
+         (workspace_id,provider,advertiser_scope,entity_level,entity_id,native_resource_id,parent_entity_id,campaign_id,entity_name,status,currency,account_timezone)
+       VALUES
+         ($1,'tiktok-ads','77001122','ad','ad-tt-901','advertisers/77001122/ads/ad-tt-901','ag-1','cmp-1','TIKTOK_mess_IELTS_VideoHook01','ENABLE','VND','Asia/Ho_Chi_Minh')`,
+      [ws],
+    );
+    const assetId = randomUUID();
+    await db.query(
+      `INSERT INTO media_asset_record
+         (asset_id,workspace_id,domain,storage_mode,state,provider,source_object_ref,source_url)
+       VALUES
+         ($1::uuid,$2,'ad_creative','reference_only','reference_only','tiktok-ads','ad-tt-901','https://cdn.example.invalid/thumb.jpg')`,
+      [assetId, ws],
+    );
+
+    const reader = new PgAdsCreativeIntelligenceReader(db);
+    const res = await reader.listCreatives(admin, { provider: 'tiktok-ads' });
+    expect(res.causalAttributionClaimed).toBe(false);
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0]).toMatchObject({
+      creativeId: 'ad-tt-901',
+      provider: 'tiktok-ads',
+      title: 'TIKTOK_mess_IELTS_VideoHook01',
+      spend: 2500000,
+      impressions: 40000,
+      clicks: 800,
+      videoP25: null,
+      thruplay: null,
+      assetAvailability: 'REFERENCE_ONLY',
+      streamUrl: `/v1/media/${assetId}/stream`,
+    });
+  });
 });

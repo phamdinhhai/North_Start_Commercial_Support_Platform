@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { FlaskConical, Megaphone, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { FlaskConical, Megaphone, Plus, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,9 +8,21 @@ import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, useSession, NorthStartPermissionProvider } from '@/providers/north-start';
 import type { MarketingInitiativeItem, OptimizationExperimentItem } from '@/api/governance-commercial-types';
+import { reportingProviders, type AdsReportingEntitiesResponse, type AdsReportingEntityItem } from './ads-reporting-helpers';
 
-export function MarketingInitiativesExperimentsPanel() {
-  const { session } = useSession();
+export interface ExperimentPrefillRequest {
+  readonly provider: string;
+  readonly targetRef: string;
+  readonly hypothesis: string;
+  readonly nonce: number;
+}
+
+export function MarketingInitiativesExperimentsPanel({
+  prefillExperiment,
+}: {
+  readonly prefillExperiment?: ExperimentPrefillRequest | null;
+}) {
+  const { session, generation } = useSession();
   const canManage = NorthStartPermissionProvider.canManage(session);
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -21,16 +33,54 @@ export function MarketingInitiativesExperimentsPanel() {
   const [code, setCode] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [campaigns, setCampaigns] = useState('');
+  const [pickedInitCampaign, setPickedInitCampaign] = useState('');
 
   // Experiment form
   const [provider, setProvider] = useState('meta-ads');
   const [targetRef, setTargetRef] = useState('');
   const [hypothesis, setHypothesis] = useState('');
 
+  // Synced entities for dropdown selection (no forced manual ID typing)
+  const [syncedCampaigns, setSyncedCampaigns] = useState<readonly AdsReportingEntityItem[]>([]);
+
+  useEffect(() => {
+    if (!canManage) return;
+    const controller = new AbortController();
+    void northStart.request<AdsReportingEntitiesResponse>(
+      '/v1/ads/reporting/entities?entityLevel=campaign&dataOrigin=all&sortBy=spend&sortDir=desc&limit=100&offset=0',
+      { signal: controller.signal, redirectOnForbidden: false },
+    ).then((res) => {
+      if (!controller.signal.aborted && Array.isArray(res?.items)) {
+        setSyncedCampaigns(res.items);
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [canManage, generation]);
+
+  useEffect(() => {
+    if (!prefillExperiment) return;
+    setProvider(prefillExperiment.provider);
+    setTargetRef(prefillExperiment.targetRef);
+    setHypothesis(prefillExperiment.hypothesis);
+  }, [prefillExperiment]);
+
+  const providerCampaignOptions = useMemo(
+    () => syncedCampaigns.filter((c) => c.provider === provider),
+    [syncedCampaigns, provider],
+  );
+
   const initiatives = useRemote<{ items: MarketingInitiativeItem[] }>(canManage ? '/v1/lifecycle/initiatives?limit=20' : null, rev);
   const experiments = useRemote<{ items: OptimizationExperimentItem[] }>(canManage ? '/v1/lifecycle/experiments?limit=20' : null, rev);
 
   if (!canManage) return null;
+
+  function appendSyncedCampaignRef() {
+    if (!pickedInitCampaign) return;
+    const current = campaigns.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!current.includes(pickedInitCampaign)) current.push(pickedInitCampaign);
+    setCampaigns(current.join(', '));
+    setPickedInitCampaign('');
+  }
 
   async function submitInitiative(e: FormEvent) {
     e.preventDefault();
@@ -108,7 +158,30 @@ export function MarketingInitiativesExperimentsPanel() {
                 <Input id="init-name" required value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Tuyển sinh IELTS Quý 1" data-testid="init-name-input" />
               </div>
             </div>
-            <Input value={campaigns} onChange={e => setCampaigns(e.target.value)} placeholder="Mã campaign liên kết (VD: meta:camp-1, tiktok:camp-2)" />
+            {syncedCampaigns.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Chọn chiến dịch đã đồng bộ để liên kết"
+                  value={pickedInitCampaign}
+                  onChange={(e) => setPickedInitCampaign(e.target.value)}
+                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  <option value="">Chọn nhanh chiến dịch đã đồng bộ ({syncedCampaigns.length})…</option>
+                  {syncedCampaigns.map((c) => {
+                    const ref = `${c.provider}:${c.entityId}`;
+                    return (
+                      <option key={`${c.provider}:${c.entityId}:${c.currency}`} value={ref}>
+                        [{reportingProviders[c.provider] ?? c.provider}] {c.displayName || c.entityId}
+                      </option>
+                    );
+                  })}
+                </select>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1 px-2 text-xs" onClick={appendSyncedCampaignRef} disabled={!pickedInitCampaign}>
+                  <Plus className="size-3" /> Thêm
+                </Button>
+              </div>
+            )}
+            <Input value={campaigns} onChange={e => setCampaigns(e.target.value)} placeholder="Danh sách chiến dịch liên kết (chọn ở trên hoặc nhập thủ công)" />
             <div className="flex justify-end">
               <Button type="submit" size="sm" disabled={busy} data-testid="init-create-submit">Tạo chiến dịch tổng hợp</Button>
             </div>
@@ -147,8 +220,25 @@ export function MarketingInitiativesExperimentsPanel() {
                 <option value="tiktok-ads">TikTok Ads</option>
                 <option value="google-ads">Google Ads</option>
               </select>
-              <Input required value={targetRef} onChange={e => setTargetRef(e.target.value)} placeholder="Mã campaign/adset áp dụng *" data-testid="exp-target-input" />
+              {providerCampaignOptions.length > 0 ? (
+                <select
+                  aria-label="Chọn chiến dịch áp dụng thí nghiệm"
+                  value={providerCampaignOptions.some((c) => `${c.provider}:${c.entityId}` === targetRef) ? targetRef : ''}
+                  onChange={(e) => { if (e.target.value) setTargetRef(e.target.value); }}
+                  className="h-9 rounded-md border bg-background px-2 text-xs"
+                >
+                  <option value="">Chọn chiến dịch {reportingProviders[provider as keyof typeof reportingProviders] ?? provider}…</option>
+                  {providerCampaignOptions.map((c) => (
+                    <option key={`${c.entityId}:${c.currency}`} value={`${c.provider}:${c.entityId}`}>
+                      {c.displayName || c.entityId}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="flex items-center text-[11px] text-muted-foreground">Nhập hoặc chọn từ Hàng đợi tối ưu</div>
+              )}
             </div>
+            <Input required value={targetRef} onChange={e => setTargetRef(e.target.value)} placeholder="Mã campaign/adset áp dụng *" data-testid="exp-target-input" />
             <Input required value={hypothesis} onChange={e => setHypothesis(e.target.value)} placeholder="Giả thuyết & hành động tối ưu thủ công *" data-testid="exp-hypothesis-input" />
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1 text-[11px] text-muted-foreground">

@@ -206,6 +206,12 @@ suite('W07-03 Core Brain Scope Revalidation & W08-03/W08-04 Marketing Intelligen
     const allProposals = await runtimeStore.listProposals(ws, { limit: 50 });
     expect(allProposals.filter((p) => p.agentId === 'AG-05_MARKETING_INTELLIGENCE')).toHaveLength(2);
 
+    // Provider-scoped AG-05 run filters strictly to requested provider!
+    const metaOnly = await marketingAgent.runMarketingIntelligence(manager, { triggerKey: 'meta-scoped-check', provider: 'meta-ads' });
+    expect(metaOnly.bucketsByProviderCurrency).toHaveLength(1);
+    expect(metaOnly.bucketsByProviderCurrency[0]?.provider).toBe('meta-ads');
+    expect(metaOnly.bucketsByProviderCurrency[0]?.currency).toBe('VND');
+
     // W08-04: Recover stale AG-05 run stuck in `running` & verify AgentOps metrics surface AG-05!
     const stuck = await runtimeStore.createRun({
       workspaceId: ws, agentId: 'AG-05_MARKETING_INTELLIGENCE', agentVersion: '1.0', triggerKind: 'scheduled_preview',

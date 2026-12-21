@@ -1,4 +1,4 @@
-import { ArrowUpDown, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { ArrowUpDown, ChevronLeft, ChevronRight, Info, Layers } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,10 +8,12 @@ import {
   reportingProviders,
   type AdsEntitySortBy,
   type AdsReportingEntitiesResponse,
+  type AdsReportingEntityItem,
   type AggregatedCampaignDisplayRow,
 } from './ads-reporting-helpers';
 
 const UNKNOWN_LABEL = 'Chưa có dữ liệu';
+const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 
 function hasNonAdditiveSkipped(val: readonly string[] | boolean | undefined): boolean {
   return Array.isArray(val) ? val.length > 0 : Boolean(val);
@@ -35,16 +37,22 @@ export function AdsEntityReportingTable({
   loading,
   sortBy,
   sortDir,
+  pageSize = 50,
   onToggleSort,
   onChangeOffset,
+  onChangePageSize,
+  onDrillDown,
 }: {
   readonly serverEntities: AdsReportingEntitiesResponse | null;
   readonly fallbackCampaigns: readonly AggregatedCampaignDisplayRow[];
   readonly loading: boolean;
   readonly sortBy: AdsEntitySortBy;
   readonly sortDir: 'asc' | 'desc';
+  readonly pageSize?: number;
   readonly onToggleSort: (col: AdsEntitySortBy) => void;
   readonly onChangeOffset: (nextOffset: number) => void;
+  readonly onChangePageSize?: (nextLimit: number) => void;
+  readonly onDrillDown?: (item: AdsReportingEntityItem) => void;
 }) {
   const useServer = serverEntities !== null;
   const items = serverEntities?.items ?? [];
@@ -90,15 +98,15 @@ export function AdsEntityReportingTable({
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200/90 bg-slate-50 text-xs text-slate-600">
             <tr>
-              <th scope="col" className="max-w-[240px] whitespace-nowrap px-2.5 py-1.5 font-medium">Thực thể / Chiến dịch</th>
-              <th scope="col" className="whitespace-nowrap px-2 py-1.5 font-medium">Nền tảng</th>
-              <th scope="col" aria-sort={ariaSortFor('periodEnd')} className="whitespace-nowrap px-2 py-1.5 font-medium">{useServer ? renderSortButton('periodEnd', 'Kỳ dữ liệu') : 'Kỳ dữ liệu'}</th>
-              <th scope="col" aria-sort={ariaSortFor('impressions')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('impressions', 'Lượt hiển thị') : 'Lượt hiển thị'}</th>
-              <th scope="col" aria-sort={ariaSortFor('clicks')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('clicks', 'Lượt nhấp') : 'Lượt nhấp'}</th>
-              <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-medium">CTR</th>
-              <th scope="col" className="whitespace-nowrap px-2 py-1.5 text-right font-medium">CPC / CPM</th>
-              <th scope="col" aria-sort={ariaSortFor('leads')} className="whitespace-nowrap px-2 py-1.5 text-right font-medium">{useServer ? renderSortButton('leads', 'Kết quả gốc / Chi phí') : 'Kết quả gốc / Chi phí'}</th>
-              <th scope="col" aria-sort={ariaSortFor('spend')} className="sticky right-0 z-10 whitespace-nowrap bg-slate-50 px-2.5 py-1.5 text-right font-medium shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
+              <th scope="col" className="min-w-[190px] max-w-[230px] whitespace-nowrap px-2 py-2 font-medium">Thực thể / Chiến dịch</th>
+              <th scope="col" className="whitespace-nowrap px-1.5 py-2 font-medium">Nền tảng</th>
+              <th scope="col" aria-sort={ariaSortFor('periodEnd')} className="whitespace-nowrap px-1.5 py-2 font-medium">{useServer ? renderSortButton('periodEnd', 'Kỳ dữ liệu') : 'Kỳ dữ liệu'}</th>
+              <th scope="col" aria-sort={ariaSortFor('impressions')} className="whitespace-nowrap px-1.5 py-2 text-right font-medium">{useServer ? renderSortButton('impressions', 'Hiển thị') : 'Hiển thị'}</th>
+              <th scope="col" aria-sort={ariaSortFor('clicks')} className="whitespace-nowrap px-1.5 py-2 text-right font-medium">{useServer ? renderSortButton('clicks', 'Nhấp') : 'Nhấp'}</th>
+              <th scope="col" className="whitespace-nowrap px-1.5 py-2 text-right font-medium">CTR</th>
+              <th scope="col" className="whitespace-nowrap px-1.5 py-2 text-right font-medium">CPC / CPM</th>
+              <th scope="col" aria-sort={ariaSortFor('leads')} className="whitespace-nowrap px-1.5 py-2 text-right font-medium">{useServer ? renderSortButton('leads', 'Kết quả / Chi phí') : 'Kết quả / Chi phí'}</th>
+              <th scope="col" aria-sort={ariaSortFor('spend')} className="sticky right-0 z-10 whitespace-nowrap bg-slate-50 px-2 py-2 text-right font-medium shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">{useServer ? renderSortButton('spend', 'Chi tiêu') : 'Chi tiêu'}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
@@ -130,13 +138,15 @@ export function AdsEntityReportingTable({
                   const periodLabel = item.minPeriodStart === item.maxPeriodEnd
                     ? item.minPeriodStart
                     : `${item.minPeriodStart} – ${item.maxPeriodEnd}`;
+                  const canDrill = Boolean(onDrillDown) && (item.entityLevel === 'campaign' || item.entityLevel === 'ad_set' || item.entityLevel === 'adgroup');
+                  const drillLabel = item.entityLevel === 'campaign' ? 'Nhóm QC' : 'Quảng cáo';
                   return (
                     <tr
                       key={`${item.provider}|${item.entityLevel}|${item.entityId}|${item.currency}|${item.dataOrigin}`}
                       className="transition-colors hover:bg-slate-50/80"
                       data-testid="ads-campaign-summary-row"
                     >
-                      <td className="max-w-[260px] px-2.5 py-2">
+                      <td className="max-w-[230px] px-2 py-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {resolved ? (
                             <span className="truncate font-medium text-slate-900" title={item.displayName ?? undefined}>{item.displayName}</span>
@@ -155,35 +165,48 @@ export function AdsEntityReportingTable({
                             <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">SYNTHETIC</span>
                           )}
                         </div>
-                        <p
-                          className="mt-0.5 truncate text-[11px] text-slate-500"
-                          title={`ID đầy đủ: ${canonicalId} · ${item.currency} / ${item.units} · Nguồn: ${item.queryShape} · ${item.accountTimezone}`}
-                        >
-                          {formatEntityLevelLabel(item.entityLevel)} · {item.currency} · {item.dayCount} ngày · #{canonicalId.slice(-6)}
-                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                          <p
+                            className="truncate text-[11px] text-slate-500"
+                            title={`ID đầy đủ: ${canonicalId} · ${item.currency} / ${item.units} · Nguồn: ${item.queryShape} · ${item.accountTimezone}`}
+                          >
+                            {formatEntityLevelLabel(item.entityLevel)} · {item.currency} · {item.dayCount} ngày · #{canonicalId.slice(-6)}
+                          </p>
+                          {canDrill && onDrillDown && (
+                            <button
+                              type="button"
+                              onClick={() => onDrillDown(item)}
+                              data-testid={`ads-drill-${item.entityId}`}
+                              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-[#2457D6] hover:bg-[#EEF4FF]"
+                            >
+                              <Layers className="size-2.5" aria-hidden="true" />
+                              Xem {drillLabel}
+                            </button>
+                          )}
+                        </div>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-xs">
+                      <td className="whitespace-nowrap px-1.5 py-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
                           <PlatformLogo platform={item.provider} size="sm" />
                           <span>{reportingProviders[item.provider] ?? item.provider}</span>
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-xs text-slate-600" title={`Múi giờ tài khoản: ${item.accountTimezone}`}>
+                      <td className="whitespace-nowrap px-1.5 py-2 text-xs text-slate-600" title={`Múi giờ tài khoản: ${item.accountTimezone}`}>
                         <div>{periodLabel}</div>
                         <div className="text-[10px] text-slate-400">{item.accountTimezone}</div>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-slate-800">
+                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-xs tabular-nums text-slate-800">
                         {item.impressions !== null ? formatIntegerMetric(item.impressions) : UNKNOWN_LABEL}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-slate-800">
+                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-xs tabular-nums text-slate-800">
                         {item.clicks !== null ? formatIntegerMetric(item.clicks) : UNKNOWN_LABEL}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right text-xs font-medium tabular-nums text-slate-700">{ctrText}</td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right text-[11px] tabular-nums text-slate-600">
+                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-xs font-medium tabular-nums text-slate-700">{ctrText}</td>
+                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-[11px] tabular-nums text-slate-600">
                         <div>CPC: <span className="text-slate-800">{cpcText}</span></div>
                         <div className="text-slate-500">CPM: {cpmText}</div>
                       </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums">
+                      <td className="whitespace-nowrap px-1.5 py-2 text-right text-xs tabular-nums">
                         {resultCount !== null ? (
                           <>
                             <div className="font-medium text-slate-900">
@@ -196,7 +219,7 @@ export function AdsEntityReportingTable({
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="sticky right-0 whitespace-nowrap bg-white px-2.5 py-2 text-right text-xs font-semibold tabular-nums text-[#17233B] shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">
+                      <td className="sticky right-0 whitespace-nowrap bg-white px-2 py-2 text-right text-xs font-semibold tabular-nums text-[#17233B] shadow-[-4px_0_6px_-4px_rgba(15,23,42,0.08)]">
                         {spendText}
                       </td>
                     </tr>
@@ -249,7 +272,22 @@ export function AdsEntityReportingTable({
             Đang xem <strong>{startIdx}–{endIdx}</strong> / <strong>{formatIntegerMetric(serverEntities.totalEntities)}</strong> thực thể
             {' '}(tổng hợp từ <strong>{formatIntegerMetric(serverEntities.totalObservations)}</strong> bản ghi ngày)
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {onChangePageSize && (
+              <label className="inline-flex items-center gap-1 text-[11px]">
+                <span>Số dòng:</span>
+                <select
+                  aria-label="Số thực thể mỗi trang"
+                  value={pageSize}
+                  onChange={(e) => onChangePageSize(Number(e.target.value))}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
+                >
+                  {PAGE_SIZE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Button
               type="button"
               size="sm"

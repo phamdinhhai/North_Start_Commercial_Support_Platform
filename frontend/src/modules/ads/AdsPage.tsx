@@ -1,13 +1,17 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { RotateCcw, Search } from 'lucide-react';
+import { BarChart3, Film, RotateCcw, Search, Sparkles } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { computeDatePresetRange } from './ads-reporting-helpers';
-import { AdsHierarchyExplorer } from './AdsHierarchyExplorer';
+import { AdsOptimizationQueuePanel } from './AdsOptimizationQueuePanel';
 import { CreativeIntelligenceTab } from './CreativeIntelligenceTab';
 import { MarketingIntelligenceAgentCard } from './MarketingIntelligenceAgentCard';
-import { MarketingInitiativesExperimentsPanel } from './MarketingInitiativesExperimentsPanel';
+import {
+  MarketingInitiativesExperimentsPanel,
+  type ExperimentPrefillRequest,
+} from './MarketingInitiativesExperimentsPanel';
 import {
   DurableAdsReporting,
   reportingProviders,
@@ -15,6 +19,8 @@ import {
   type ReportingFilters,
   type ReportingProvider,
 } from './DurableAdsReporting';
+
+type AdsWorkspaceTab = 'performance' | 'creatives' | 'optimization';
 
 const fieldClass = 'h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -24,8 +30,20 @@ const DATE_PRESETS = [
   { days: 90 as const, label: '90 ngày', testId: 'ads-preset-90d' },
 ];
 
+const WORKSPACE_TABS: readonly { readonly id: AdsWorkspaceTab; readonly label: string; readonly icon: typeof BarChart3; readonly testId: string }[] = [
+  { id: 'performance', label: 'Hiệu suất Quảng cáo', icon: BarChart3, testId: 'ads-tab-performance' },
+  { id: 'creatives', label: 'Nội dung quảng cáo', icon: Film, testId: 'ads-tab-creatives' },
+  { id: 'optimization', label: 'Tối ưu & Thí nghiệm', icon: Sparkles, testId: 'ads-tab-optimization' },
+];
+
+function resolveTab(raw: string | null): AdsWorkspaceTab {
+  if (raw === 'creatives' || raw === 'optimization') return raw;
+  return 'performance';
+}
+
 export function AdsPage() {
   const [params, setParams] = useSearchParams();
+  const activeTab = resolveTab(params.get('tab'));
   const appliedProvider = params.get('provider') as ReportingProvider | null;
   const advertiserScope = params.get('advertiserScope') ?? '';
   const appliedSearch = params.get('campaignSearch') ?? '';
@@ -41,6 +59,7 @@ export function AdsPage() {
   const [periodEnd, setPeriodEnd] = useState(filters.periodEnd ?? '');
   const [activePreset, setActivePreset] = useState<7 | 30 | 90 | null>(null);
   const [accounts, setAccounts] = useState<readonly ReportingAccountOption[]>([]);
+  const [prefillExperiment, setPrefillExperiment] = useState<ExperimentPrefillRequest | null>(null);
 
   const invalidDates = Boolean(periodStart && periodEnd && periodStart > periodEnd);
   const hasActiveControls = Boolean(provider || accountFilter || searchKeyword.trim() || periodStart || periodEnd);
@@ -48,9 +67,11 @@ export function AdsPage() {
   function applyScope(
     start: string,
     end: string,
-    overrides?: { readonly provider?: ReportingProvider | ''; readonly accountFilter?: string },
+    overrides?: { readonly provider?: ReportingProvider | ''; readonly accountFilter?: string; readonly tab?: AdsWorkspaceTab },
   ) {
     const next = new URLSearchParams();
+    const effTab = overrides?.tab ?? activeTab;
+    if (effTab !== 'performance') next.set('tab', effTab);
     const effAccount = overrides?.accountFilter !== undefined ? overrides.accountFilter : accountFilter;
     const effProvider = overrides?.provider !== undefined ? overrides.provider : provider;
     const slash = effAccount.indexOf('/');
@@ -65,7 +86,6 @@ export function AdsPage() {
 
   const handleAccountsDiscovered = useCallback((nextAccounts: readonly ReportingAccountOption[]) => {
     setAccounts(nextAccounts);
-
   }, []);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -89,14 +109,23 @@ export function AdsPage() {
     setPeriodStart('');
     setPeriodEnd('');
     setActivePreset(null);
-    setParams({}, { replace: true });
+    const next = new URLSearchParams();
+    if (activeTab !== 'performance') next.set('tab', activeTab);
+    setParams(next, { replace: true });
+  }
+
+  function selectTab(nextTab: AdsWorkspaceTab) {
+    applyScope(periodStart, periodEnd, { tab: nextTab });
   }
 
   return (
-    <section className="min-w-0 space-y-2" aria-labelledby="ads-title">
+    <section className="min-w-0 space-y-3" aria-labelledby="ads-title">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 id="ads-title" className="text-lg font-semibold tracking-tight">Quảng cáo và chiến dịch</h1>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo nền tảng quảng cáo">
+        <div>
+          <h1 id="ads-title" className="text-lg font-semibold tracking-tight text-[#17233B]">Quảng cáo &amp; Chiến dịch</h1>
+          <p className="text-xs text-muted-foreground">Theo dõi hiệu suất đa nền tảng, phân tích Creative và hàng đợi tối ưu theo dữ liệu đồng bộ.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo nền tảng quảng cáo">
           <button
             type="button"
             aria-pressed={!appliedProvider}
@@ -141,129 +170,152 @@ export function AdsPage() {
         </div>
       </header>
 
-      <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-1.5 rounded-xl border border-border bg-card px-3 py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh khoảng thời gian">
-            <span className="mr-1 text-xs font-medium text-muted-foreground">Khoảng nhanh:</span>
-            {DATE_PRESETS.map((preset) => (
-              <Button
-                key={preset.days}
-                type="button"
-                size="sm"
-                variant={activePreset === preset.days ? 'default' : 'outline'}
-                onClick={() => applyDatePreset(preset.days)}
-                data-testid={preset.testId}
-                className="h-6 px-2 text-xs"
-              >
-                {preset.label}
-              </Button>
-            ))}
-          </div>
-          {hasActiveControls && (
-            <Button type="button" variant="ghost" size="sm" onClick={resetAllFilters} className="h-6 px-2 text-xs">
-              <RotateCcw className="mr-1 size-3" aria-hidden="true" />
-              Đặt lại
-            </Button>
-          )}
-        </div>
+      <Tabs value={activeTab} onValueChange={(v) => selectTab(resolveTab(String(v)))} className="space-y-3">
+        <TabsList
+          className="flex-wrap justify-start gap-1 max-w-full group-data-[orientation=horizontal]/tabs:h-auto min-h-9 [&_[data-slot=tabs-trigger]]:h-auto [&_[data-slot=tabs-trigger]]:min-h-8 [&_[data-slot=tabs-trigger]]:flex-none"
+          aria-label="Phân khu Quảng cáo"
+        >
+          {WORKSPACE_TABS.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <TabsTrigger key={tab.id} value={tab.id} data-testid={tab.testId}>
+                <Icon className="mr-1.5 size-4" aria-hidden="true" />
+                {tab.label}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
 
-        <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1.3fr_1.4fr_1fr_1fr_auto]">
-          <label className="grid gap-0.5 text-xs font-medium">
-            Tài khoản / Nguồn
-            <select
-              aria-label="Lọc theo tài khoản quảng cáo"
-              className={fieldClass}
-              value={accountFilter}
-              onChange={(e) => {
-                const nextAcc = e.target.value;
-                setAccountFilter(nextAcc);
-                applyScope(periodStart, periodEnd, { accountFilter: nextAcc });
-              }}
-            >
-              <option value="">Tất cả tài khoản ({accounts.length})</option>
-              {accountFilter && !accounts.some(acc => `${acc.provider}/${acc.id}` === accountFilter) && (
-                <option value={accountFilter}>Tài khoản đang lọc</option>
-              )}
-              {accounts.map((acc) => (
-                <option key={acc.provider + acc.id} value={acc.provider + '/' + acc.id}>{acc.label}</option>
+        <form onSubmit={applyFilters} aria-label="Bộ lọc báo cáo" className="space-y-1.5 rounded-xl border border-border bg-card px-3 py-2 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh khoảng thời gian">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">Khoảng nhanh:</span>
+              {DATE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.days}
+                  type="button"
+                  size="sm"
+                  variant={activePreset === preset.days ? 'default' : 'outline'}
+                  onClick={() => applyDatePreset(preset.days)}
+                  data-testid={preset.testId}
+                  className="h-6 px-2 text-xs"
+                >
+                  {preset.label}
+                </Button>
               ))}
-            </select>
-          </label>
+            </div>
+            {hasActiveControls && (
+              <Button type="button" variant="ghost" size="sm" onClick={resetAllFilters} className="h-6 px-2 text-xs">
+                <RotateCcw className="mr-1 size-3" aria-hidden="true" />
+                Đặt lại
+              </Button>
+            )}
+          </div>
 
-          <label className="grid gap-0.5 text-xs font-medium">
-            Tìm chiến dịch
-            <span className="relative block">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[1.2fr_1.4fr_0.9fr_0.9fr_auto]">
+            <label className="grid gap-0.5 text-xs font-medium">
+              Tài khoản / Nguồn
+              <select
+                aria-label="Lọc theo tài khoản quảng cáo"
+                className={fieldClass}
+                value={accountFilter}
+                onChange={(e) => {
+                  const nextAcc = e.target.value;
+                  setAccountFilter(nextAcc);
+                  applyScope(periodStart, periodEnd, { accountFilter: nextAcc });
+                }}
+              >
+                <option value="">Tất cả tài khoản ({accounts.length})</option>
+                {accountFilter && !accounts.some(acc => `${acc.provider}/${acc.id}` === accountFilter) && (
+                  <option value={accountFilter}>Tài khoản đang lọc</option>
+                )}
+                {accounts.map((acc) => (
+                  <option key={acc.provider + acc.id} value={acc.provider + '/' + acc.id}>{acc.label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="grid gap-0.5 text-xs font-medium">
+              Tìm chiến dịch / Quảng cáo
+              <span className="relative block">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Tìm kiếm chiến dịch"
+                  className={`${fieldClass} pl-8`}
+                  value={searchKeyword}
+                  maxLength={160}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  placeholder="Tên chiến dịch, mã quảng cáo…"
+                  data-testid="ads-search-input"
+                />
+              </span>
+            </label>
+
+            <label className="grid gap-0.5 text-xs font-medium">
+              Từ ngày
               <input
-                type="search"
-                aria-label="Tìm kiếm chiến dịch"
-                className={`${fieldClass} pl-8`}
-                value={searchKeyword}
-                maxLength={160}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder="Tên chiến dịch, mã nguồn…"
-                data-testid="ads-search-input"
+                className={fieldClass}
+                type="date"
+                value={periodStart}
+                onChange={(e) => { setPeriodStart(e.target.value); setActivePreset(null); }}
               />
-            </span>
-          </label>
+            </label>
 
-          <label className="grid gap-0.5 text-xs font-medium">
-            Từ ngày
-            <input
-              className={fieldClass}
-              type="date"
-              value={periodStart}
-              onChange={(e) => { setPeriodStart(e.target.value); setActivePreset(null); }}
-            />
-          </label>
+            <label className="grid gap-0.5 text-xs font-medium">
+              Đến ngày
+              <input
+                className={fieldClass}
+                type="date"
+                value={periodEnd}
+                onChange={(e) => { setPeriodEnd(e.target.value); setActivePreset(null); }}
+                aria-invalid={invalidDates}
+                aria-describedby={invalidDates ? 'ads-date-error' : undefined}
+              />
+            </label>
 
-          <label className="grid gap-0.5 text-xs font-medium">
-            Đến ngày
-            <input
-              className={fieldClass}
-              type="date"
-              value={periodEnd}
-              onChange={(e) => { setPeriodEnd(e.target.value); setActivePreset(null); }}
-              aria-invalid={invalidDates}
-              aria-describedby={invalidDates ? 'ads-date-error' : undefined}
-            />
-          </label>
+            <button
+              type="submit"
+              disabled={invalidDates}
+              className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+            >
+              Áp dụng
+            </button>
+          </div>
 
-          <button
-            type="submit"
-            disabled={invalidDates}
-            className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
-          >
-            Áp dụng
-          </button>
-        </div>
+          {invalidDates && (
+            <p id="ads-date-error" role="alert" className="text-sm text-destructive">
+              Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.
+            </p>
+          )}
+        </form>
 
-        {invalidDates && (
-          <p id="ads-date-error" role="alert" className="text-sm text-destructive">
-            Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.
-          </p>
-        )}
-      </form>
+        <TabsContent value="performance" className="mt-0">
+          <DurableAdsReporting
+            filters={filters}
+            accountFilter={advertiserScope}
+            searchKeyword={appliedSearch}
+            onAccountsDiscovered={handleAccountsDiscovered}
+            onResetFilters={resetAllFilters}
+          />
+        </TabsContent>
 
-      <DurableAdsReporting
-        filters={filters}
-        accountFilter={advertiserScope}
-        searchKeyword={appliedSearch}
-        onAccountsDiscovered={handleAccountsDiscovered}
-      />
+        <TabsContent value="creatives" className="mt-0">
+          <CreativeIntelligenceTab provider={appliedProvider ?? ''} accountFilter={advertiserScope} />
+        </TabsContent>
 
-      <details className="rounded-xl border border-slate-200/90 bg-card shadow-2xs">
-        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-[#17233B] hover:bg-slate-50/70">
-          Khám phá phân cấp sâu (Chiến dịch → Nhóm quảng cáo → Quảng cáo)
-          <span className="ml-2 text-xs font-normal text-muted-foreground">Bấm để mở rộng drill-down theo từng tầng</span>
-        </summary>
-        <div className="border-t border-slate-100 p-3">
-          <AdsHierarchyExplorer filters={filters} accountFilter={advertiserScope} />
-        </div>
-      </details>
-      <CreativeIntelligenceTab provider={appliedProvider ?? ''} />
-      <MarketingInitiativesExperimentsPanel />
-      <MarketingIntelligenceAgentCard provider={appliedProvider ?? undefined} />
+        <TabsContent value="optimization" className="mt-0 space-y-3">
+          <AdsOptimizationQueuePanel
+            filters={filters}
+            accountFilter={advertiserScope}
+            onSelectTargetForExperiment={(prov, targetRef, hypothesis) => {
+              setPrefillExperiment({ provider: prov, targetRef, hypothesis, nonce: Date.now() });
+            }}
+          />
+          <MarketingIntelligenceAgentCard provider={appliedProvider ?? undefined} />
+          <MarketingInitiativesExperimentsPanel prefillExperiment={prefillExperiment} />
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }
