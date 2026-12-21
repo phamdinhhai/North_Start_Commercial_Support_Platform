@@ -14,7 +14,7 @@
 | **Engineering (`L0–L4`)** | **`PASS`** | `docs/program/evidence/post-closure-hosted-ci-4920799.json` · `post-closure-e2e-4920799.json` · `post-closure-qa-4920799.json` |
 | **Live Provider Qualification (`L5`)** | **`HOLD`** | `docs/program/evidence/post-closure-qualification-dryrun-4920799.json` (4 fail-closed runners ready; 0 live provider requests issued) |
 | **AI Quality (`Offline` vs `Hosted L5`)** | **Offline `PASS` · Hosted `HOLD`** | `docs/program/evidence/post-closure-eval08-4920799.json` (`EVAL-08` 24/24, 4 independent dimensions `1.0`, `$0` hosted spend) + `pilot-readiness-eval07-23c532f.json` (`EVAL-07` 18/18); `O-AI` strictly `HOLD` |
-| **Human Usability (`L6` — 5-Role UAT)** | **`PENDING`** | `docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md` · `05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json` |
+| **Human Usability (`L6` — Six-Persona UAT)** | **`PENDING`** | `docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md` · `05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json` |
 | **Operational / Production** | **`NO-GO`** | All 17 gates strictly `HOLD`; Commercial Stable (`:3000`), `north_start_op` (`:55460`), AI Lab (`:3100`), `main`, Owner UAT (`:3500`) 100% untouched |
 
 ---
@@ -48,5 +48,5 @@
 1. **`O-CRED` (Prerequisite):** Confirm issuer revocation/rotation & closure of `CRED-2026-12-17-MCP-01` prior to any live MCP or shared credential execution.
 2. **Bounded L5 Live Provider Grants (`O-PAN` → `O-MEDIA`, `O-META`, `O-TIK`, `O-EXTRA`):** Issue signed, narrow read-only grant files matching `docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md` to unlock the executable qualification runners.
 3. **L5 Hosted AI Qualification (`O-AI`):** Explicitly authorize hosted LLM provider, spend cap, and data-egress policy if evaluation beyond offline `EVAL-07`/`EVAL-08` is desired.
-4. **L6 Five-Role Human UAT (`O-PILOT`):** Conduct the 5-role human UAT sessions on isolated candidate `4920799` and score against `05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json`.
+4. **L6 Six-Persona Human UAT (`O-PILOT`):** Conduct the 6-persona human UAT sessions (19 tasks) on the isolated candidate build and score against `05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json`.
 5. **Operational & Production Gates (`O-SYNC`, `O-REPAIR`, `O-ACTIONS`, `O-FIN`, `O-FUL`, `O-CLEANUP`, `O-MAIN`, `O-PROMOTE`, `O-PROD`):** Remain strictly `HOLD` (`NO-GO`) until L5/L6 sign-off.

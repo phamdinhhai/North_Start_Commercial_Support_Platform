@@ -167,6 +167,7 @@ test('P1-3 & P1-2 regressions: stateless secret check, mandatory HMAC when verif
     );
     assert.equal(fetchCalls, 1);
     assert.equal(spoofRes.receipt.status, 'QUALIFIED_WITH_DISCREPANCIES');
+    assert.equal(spoofRes.receipt.qualificationTier, 'LIVE_SUBSET_DISCREPANCY');
     assert.equal(spoofRes.receipt.observed.magicByteVerifiedCount, 0);
     assert.equal(spoofRes.receipt.observed.mimeMismatchCount, 1);
   } finally {

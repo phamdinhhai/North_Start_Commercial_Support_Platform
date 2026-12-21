@@ -85,9 +85,10 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
         recArgs,
       ),
       this.db.query<Record<string, unknown>>(
-        `SELECT asset_id, source_object_ref, state, storage_mode, source_url
+        `SELECT asset_id, source_object_ref, state, storage_mode, source_url,
+                (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes
            FROM media_asset_record
-          WHERE workspace_id = $1 AND domain = 'ad_creative' AND state <> 'revoked'`,
+          WHERE workspace_id = $1 AND domain = 'ad_creative' AND state <> 'revoked' AND revoked_at IS NULL`,
         [actor.workspaceId],
       ),
       this.db.query<Record<string, unknown>>(
@@ -156,13 +157,14 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
       ),
     ]);
 
-    const mediaByRef = new Map<string, { assetId: string; state: string; storageMode: string; sourceUrl: string | null }>();
+    const mediaByRef = new Map<string, { assetId: string; state: string; storageMode: string; sourceUrl: string | null; hasCachedBytes: boolean }>();
     for (const m of mediaRes.rows) {
       mediaByRef.set(String(m.source_object_ref), {
         assetId: String(m.asset_id),
         state: String(m.state),
         storageMode: String(m.storage_mode),
         sourceUrl: typeof m.source_url === 'string' && m.source_url.trim() ? m.source_url.trim() : null,
+        hasCachedBytes: Boolean(m.has_cached_bytes),
       });
     }
 
@@ -279,14 +281,17 @@ export class PgAdsCreativeIntelligenceReader implements AdsCreativeIntelligenceR
       return { referralsCount, qualifiedLeadsCount, wonLeadsCount };
     };
 
+    const allowLazyFetch = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
     const resolveMedia = (keys: readonly string[]) => {
       for (const key of keys) {
         const media = mediaByRef.get(key);
         if (media) {
-          const canStream = media.storageMode !== 'reference_only' || (media.sourceUrl !== null && /^https?:\/\//i.test(media.sourceUrl));
+          const canStream =
+            media.hasCachedBytes ||
+            (allowLazyFetch && media.storageMode === 'reference_only' && media.sourceUrl !== null && /^https?:\/\//i.test(media.sourceUrl));
           return {
-            assetAvailability: (media.storageMode === 'reference_only' ? 'REFERENCE_ONLY' : 'AVAILABLE') as 'AVAILABLE' | 'REFERENCE_ONLY',
-            assetUnavailableReason: null,
+            assetAvailability: (media.hasCachedBytes ? 'AVAILABLE' : 'REFERENCE_ONLY') as 'AVAILABLE' | 'REFERENCE_ONLY',
+            assetUnavailableReason: canStream ? null : 'Tài sản media chưa có bản đệm và chế độ tải trực tiếp đang tắt (O-MEDIA HOLD).',
             streamUrl: canStream ? `/v1/media/${encodeURIComponent(media.assetId)}/stream` : null,
           };
         }

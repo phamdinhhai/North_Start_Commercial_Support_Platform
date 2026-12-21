@@ -116,13 +116,14 @@ export function redactReceiptValue(val) {
 export const QUALIFICATION_TIERS = Object.freeze([
   'DRY_RUN_READY',
   'FIXTURE_VERIFIED',
+  'LIVE_SUBSET_DISCREPANCY',
   'BOUNDED_SUBSET_QUALIFIED',
   'FULL_SOURCE_COVERAGE',
 ]);
 
 export function resolveQualificationTier({ mode, comparatorSupplied, exactMatch }) {
   if (mode === 'dry-run') return comparatorSupplied && exactMatch ? 'FIXTURE_VERIFIED' : 'DRY_RUN_READY';
-  return exactMatch ? 'BOUNDED_SUBSET_QUALIFIED' : 'FIXTURE_VERIFIED';
+  return exactMatch ? 'BOUNDED_SUBSET_QUALIFIED' : 'LIVE_SUBSET_DISCREPANCY';
 }
 
 export function buildGrantTemplate({

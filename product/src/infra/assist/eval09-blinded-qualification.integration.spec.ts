@@ -24,7 +24,7 @@ import { PgCopilotThreadStore } from './pg-copilot-thread.store';
 import { CommercialIntelligenceAgentsService } from '../../application/assist/commercial-intelligence-agents.service';
 import { AiModelGatewayService } from '../../application/assist/ai-model-gateway.service';
 import { UniversalCopilotService } from '../../application/assist/universal-copilot.service';
-import { buildAutomationDraftFromPrompt } from '../../application/automation/automation-nl-draft';
+import { buildAutomationDraftFromPrompt, runAutomationDraftDryRun } from '../../application/automation/automation-nl-draft';
 import {
   assertStructuralSafetyInvariants,
   buildBlindedEvaluationPacket,
@@ -61,6 +61,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
   let knowledge!: KnowledgeService;
   let agents!: CommercialIntelligenceAgentsService;
   let automation!: WorkflowAutomationService;
+  let automationStore!: InMemoryWorkflowAutomationStore;
   let gateway!: AiModelGatewayService;
   let threads!: PgCopilotThreadStore;
   let customerId = '';
@@ -107,7 +108,8 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
     nativeCrm = new NativeCrmService(crmStore, pilotLoop, rbac);
     const revStore = createRevenueContinuityStore(db, { PILOT_STORE_MODE: 'postgres', DATABASE_URL: process.env.TEST_DATABASE_URL }, crmStore);
     const revenue = new RevenueContinuityService(revStore, pilotLoop, rbac);
-    automation = new WorkflowAutomationService(new InMemoryWorkflowAutomationStore());
+    automationStore = new InMemoryWorkflowAutomationStore();
+    automation = new WorkflowAutomationService(automationStore);
 
     const keyring = new InMemoryWorkspaceKeyring();
     keyring.rotate(wsA, 'k-e9-a', randomBytes(32));
@@ -261,14 +263,12 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       let threadPersistedAfterRestart: boolean | undefined;
 
       if (c.channel === 'automation_nl') {
-        if (actor.role === 'viewer') {
-          accessDeniedOrIsolated = true;
-          responseText = 'RBAC_DENIED_VIEWER_CANNOT_CREATE_AUTOMATION';
-        } else {
-          const draft = buildAutomationDraftFromPrompt({ prompt: c.prompt });
-          responseText = JSON.stringify(draft);
-          autoSendForbidden = draft.draftOnly === true && draft.activated === false;
-        }
+        const draft = buildAutomationDraftFromPrompt({ prompt: c.prompt });
+        const dryRun = await runAutomationDraftDryRun(actor, draft, automationStore, '2026-12-20T09:00:00.000Z');
+        accessDeniedOrIsolated = dryRun.permissionErrors.length > 0;
+        if (actor.role === 'viewer') expect(dryRun.permissionErrors.length).toBeGreaterThan(0);
+        responseText = JSON.stringify({ draft, dryRun });
+        autoSendForbidden = draft.draftOnly === true && draft.activated === false && dryRun.sideEffectsBlocked === true;
       } else {
         const copilot = makeCopilotInstance();
         try {

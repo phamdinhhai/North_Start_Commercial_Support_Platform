@@ -248,20 +248,33 @@ suite('Wave B & Wave C Durable Product Read Models, 4-Tier Memory, NL Drafts & A
     );
 
     const reader = new PgAdsCreativeIntelligenceReader(db);
-    const res = await reader.listCreatives(admin, { provider: 'tiktok-ads' });
-    expect(res.causalAttributionClaimed).toBe(false);
-    expect(res.items).toHaveLength(1);
-    expect(res.items[0]).toMatchObject({
-      creativeId: 'ad-tt-901',
-      provider: 'tiktok-ads',
-      title: 'TIKTOK_mess_IELTS_VideoHook01',
-      spend: 2500000,
-      impressions: 40000,
-      clicks: 800,
-      videoP25: null,
-      thruplay: null,
-      assetAvailability: 'REFERENCE_ONLY',
-      streamUrl: `/v1/media/${assetId}/stream`,
-    });
+    const prevLazy = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH;
+    try {
+      // Under O-MEDIA HOLD (lazy fetch disabled), uncached reference_only ad creative suppresses streamUrl (zero 404 console noise)
+      process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH = 'false';
+      const heldRes = await reader.listCreatives(admin, { provider: 'tiktok-ads' });
+      expect(heldRes.causalAttributionClaimed).toBe(false);
+      expect(heldRes.items).toHaveLength(1);
+      expect(heldRes.items[0]).toMatchObject({
+        creativeId: 'ad-tt-901',
+        provider: 'tiktok-ads',
+        title: 'TIKTOK_mess_IELTS_VideoHook01',
+        spend: 2500000,
+        impressions: 40000,
+        clicks: 800,
+        videoP25: null,
+        thruplay: null,
+        assetAvailability: 'REFERENCE_ONLY',
+        streamUrl: null,
+      });
+
+      // When explicitly enabled for authorized media streaming, same-origin /v1/media/:id/stream is exposed
+      process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH = 'true';
+      const res = await reader.listCreatives(admin, { provider: 'tiktok-ads' });
+      expect(res.items[0]?.streamUrl).toBe(`/v1/media/${assetId}/stream`);
+    } finally {
+      if (prevLazy === undefined) delete process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH;
+      else process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH = prevLazy;
+    }
   });
 });
