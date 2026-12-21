@@ -35,7 +35,7 @@ export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revi
       <CardContent className="space-y-3 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">Mốc đối soát đến ngày (As-of):</span>
+            <span className="text-muted-foreground">Tính đến ngày:</span>
             <input
               type="date"
               value={asOfDate}
@@ -79,7 +79,7 @@ export function RevenuePeriodsAndAttributionPanels({ revision }: { readonly revi
                         <div key={m} className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
                           <span className="font-medium text-[#17233B]">{m}</span>
                           <span className="text-muted-foreground">
-                            Cohort đơn: {fmtMoney(b.orderCohortByMonthMinor[m] ?? 0, b.currency)} · Tiền thu: {fmtMoney(b.verifiedCashByMonthMinor[m] ?? 0, b.currency)}
+                            Giá trị đơn trong tháng: {fmtMoney(b.orderCohortByMonthMinor[m] ?? 0, b.currency)} · Thực thu: {fmtMoney(b.verifiedCashByMonthMinor[m] ?? 0, b.currency)}
                           </span>
                         </div>
                       ))}

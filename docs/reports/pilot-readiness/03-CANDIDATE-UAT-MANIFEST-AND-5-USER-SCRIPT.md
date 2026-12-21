@@ -1,72 +1,67 @@
-# North Start (LosaCRM) — Isolated Candidate UAT Environment Manifest & Five-User Usability Script
+# North Start — Candidate UAT Environment Manifest & Measurable 5-Role Human UAT Script (L6)
 
-> **Candidate Branch:** `candidate/unified-runtime-closure` · **Schema Head:** `102_wave_de_commerce_service_initiatives_forecast` (84 migration pairs)
-> **Protected Baselines (100% Untouched):** Commercial Stable `:3000` (`b426fba`, schema `070`), `north_start_op` (`:55460`), AI Lab (`:3100`), protected `main`, and live Owner UAT DB `north_start_owner_uat` (`:55501`, 36,982 Pancake receipts).
+> **Status Separation (Never Conflate):**
+> - **L0–L4 Engineering Readiness:** Verified offline/PG16/Playwright on pinned candidate SHA (see `docs/program/CURRENT_CHECKPOINT.md`).
+> - **L5 Live Provider & Hosted AI Qualification:** Strictly **`HOLD`** (`O-CRED`, `O-PAN`, `O-MEDIA`, `O-META`, `O-TIK`, `O-AI`).
+> - **L6 Five-Role Human Usability Acceptance:** **PENDING** (requires 5 real role-specific human operators executing this script & rubric).
+> - **Operational / Production Readiness:** Strictly **`NO-GO`** until L5 & L6 pass and applicable Owner Gates are signed.
 
 ---
 
-## 1. Isolated Candidate UAT Environment Manifest
+## 1. Isolated Candidate UAT Environment Manifest (Never Mutate Protected Baselines)
 
-| Parameter | Exact Configuration |
+| Parameter | Required Isolated Value |
 |---|---|
-| **Reproducible Runner** | `product/scripts/qa/verify-final-pilot-readiness-e2e.mjs` (committed inside authoritative repo) |
-| **Application Origin** | Ephemeral isolated loopback `http://127.0.0.1:3598/v1/app/` (never collides with `:3000`, `:3100`, or `:3500`) |
-| **Auth / Identity Provider** | Local OIDC Fixture IdP (`http://127.0.0.1:3597`, `AUTH_MODE=oidc`, `AUTH_DEV_UNSIGNED_TOKENS=false`, `DEMO_WORKSPACES=false`) |
-| **PostgreSQL Database** | Isolated disposable DB `ns_candidate_uat_pilot` on `ns-unified-qa-pg:55501` (full Migrations `001..102`) |
-| **Safety Flags (Fail-Closed)** | `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`, `MODEL_PROVIDER_MODE=deterministic`, hosted LLM disabled (`$0` spend), external sends & recurring provider sync disabled (`17/17 Owner Gates HOLD`) |
-| **Populated Acceptance World** | 2+ imported & connected Customers, duplicate identity candidate, Qualification Candidate promoted with `automatic_observation`/`system` provenance, 2 mutually exclusive Deals (`8M` vs `12M VND`), Pricing Policy (`5%` sales cap), Manager Approval (SoD + live `crm_order` target), Issued/Accepted Quote → Converted Order → Corroborated `9.000.000 VND` Payment, Service Case (replied → resolved → reopened), Onboarding Plan + Auto-Suppressed Retention Schedule, Consent Opt-Out Ledger, Marketing Initiative + Manual Experiment, Operational Exception, Bounded Workflow DAG, Resource Scope + Offboarding Preview |
-| **Viewport Verification Matrix** | Desktop `1920×1080`, `1440×900`, `1280×800`, and Mobile `390×844` — `0px` horizontal overflow, `0` page errors, `0` HTTP 5xx, `0` background `403`s for restricted roles |
+| **Authoritative Workspace & Branch** | `D:/AI-for-Enterprise/ns-unified-runtime-closure` · `candidate/unified-runtime-closure` |
+| **Pinned Candidate Runtime** | Exact build matching `product/dist/build-identity.json` (`CURRENT_CHECKPOINT.md` Executable SHA) |
+| **Isolated Runtime Origin & DB** | Ephemeral loopback port (e.g. `http://127.0.0.1:3598/v1/app/`) + dedicated disposable PG16 DB (Migrations `001..102`) |
+| **Protected Baselines (100% Untouched)** | Commercial Stable `:3000` (`b426fba`), `north_start_op` (`:55460`), AI Lab (`:3100`), protected `main`, Owner UAT `:3500` / `north_start_owner_uat` |
+| **Safety Locks Enforced** | `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`, Hosted AI disabled (`$0` spend, `O-AI HOLD`), `O-SYNC` paused, `O-ACTIONS HOLD` (0 external sends/mutations) |
+| **Populated Acceptance World Seed** | Reproducible via `node product/scripts/qa/verify-final-pilot-readiness-e2e.mjs` (customers, leads, deals, catalog, discount cap 5%, quotes, orders, corroborated payment, service cases, consent, populated Meta/TikTok Ads, approved/draft KB, workflows) |
+| **Machine-Readable Scoring Rubric** | `docs/reports/pilot-readiness/05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json` |
 
 ---
 
-## 2. Five-User Role-Based UAT Script (L6 — Separate Owner Execution)
+## 2. Quantitative Acceptance Thresholds (L6 Pass / Fail Gate)
 
-> **Participants:** 5 real business operators (15–20 minutes each, think-aloud protocol, zero developer intervention except recording observations).
-
-### User 1 — Sales Representative A (`sales` — Primary Daily Operator)
-- **Tasks:**
-  1. Open `/leads` and `/inbox`, locate an assigned Lead promoted from a connected conversation, and log a `zalo_personal` contact attempt with `manual_declared` evidence.
-  2. Open `/customers` → Customer 360 → check official pricing via `DeterministicPricingWidget` (`new_buyer` / `vip`) with a discount exceeding the 5% cap → verify the system explains approval is required (and rejects unauthorized bypass).
-  3. Enroll the Lead in Nurture on `/leads/:id/show`, then record a customer reply and verify Nurture stops immediately without sending external messages.
-- **Expected Outcomes:** Task completion `<= 5 min` without asking for UUIDs or calling HTTP; clear Vietnamese status labels; zero confusing engineering codes.
-
-### User 2 — Sales Representative B (`sales` — Peer Isolation & Pool Claim)
-- **Tasks:**
-  1. Verify User 1's private Lead/Candidate/Retention records are NOT visible or editable (`403` / hidden cleanly without broken screens).
-  2. Open `/operations` → Lead Pool, claim a reclaimed Lead from the shared pool, and verify immediate access on `/leads/:id/show` and `/pipeline` (with `0` background `403` errors).
-- **Expected Outcomes:** Atomic single-winner claim succeeds cleanly; peer records strictly isolated (`I-09`).
-
-### User 3 — CSKH / Post-Sale Onboarding Specialist (`sales` / operator scope)
-- **Tasks:**
-  1. Open Customer 360 → **Hỗ trợ sau bán**: open a support case, log first response, resolve, and reopen after a failed fix.
-  2. Switch to **Triển khai & Tái mua**: create an onboarding plan, accept handoff, complete step 1, and schedule a retention check-in → confirm the prominent Vietnamese auto-suppression banner warns that sales push is paused due to the open support case.
-  3. Switch to **Quyền riêng tư**: record a marketing opt-out and verify effective status immediately updates to blocked.
-- **Expected Outcomes:** Support cases never create fake sales Leads; retention auto-suppression is immediately visible and understandable.
-
-### User 4 — Sales & Marketing Manager (`manager` — Supervisor & Approvals)
-- **Tasks:**
-  1. Open `/operations` → **Phê duyệt nghiệp vụ**: review a discount exception submitted by User 1, inspect impact preview, and approve (verify User 1 cannot self-approve).
-  2. Open `/pipeline` → expand **Dự báo doanh thu có trọng số theo tiền tệ** → verify mutually exclusive `8M`/`12M` deals collapse to `12M VND` without double-counting.
-  3. Open `/intelligence` → verify **Đối chiếu doanh thu theo tháng tạo đơn & thực thu** displays exact corroborated `9.000.000 VND` separately from unverified claims.
-  4. Open `/ads` → create a cross-platform Marketing Initiative and log a manual Optimization Experiment (confirming zero external platform mutation).
-- **Expected Outcomes:** Clear decision context, truthful numbers across Pipeline/Revenue/Ads, zero silent data fabrication.
-
-### User 5 — Workspace Administrator (`admin` — Governance, Identity & Offboarding)
-- **Tasks:**
-  1. Open `/customers` → expand Identity Review → compare a duplicate-phone candidate and manually confirm a non-merging relationship link (`I-06`).
-  2. Open `/operations` → **Ngoại lệ vận hành** and **Quy trình phối hợp đa bước**: resolve an exception and complete parallel workflow steps (`finance_check` + `ops_check`).
-  3. Open `/settings` → **Nhân sự**: assign a Page scope to User 1, then run **Xem trước tác động bàn giao khi nhân sự nghỉ việc** and verify open items vs preserved historic won records.
-  4. Verify read-only `viewer` account navigating `/pipeline` and `/customers` sees clean permission boundaries with `0` console/403 errors.
-- **Expected Outcomes:** Full governance control without developer scripts or raw database access.
+A candidate passes L6 Human UAT **only** when ALL 5 quantitative thresholds are satisfied across all 5 participants:
+1. **Task Completion Rate (TCR):** `>= 90%` unassisted across all 15 tasks, AND **`100%`** on critical safety/governance tasks (T-ADM-01, T-MGR-01, T-SLS-02, T-MKT-02, T-VWR-01).
+2. **Time-to-Completion (TTC):** Median TTC `<= targetSeconds` on `>= 80%` of tasks, and `0` tasks exceeding `hardMaxSeconds`.
+3. **Navigation Friction:** Median clicks `<= targetClicks`, `<= 1` unintended backtrack per task, **`0`** dead-ends or terminology confusion stops requiring engineering explanation.
+4. **Business Correctness:** **`100%`** accuracy on commercial truth checks (real customer names vs IDs, corroborated revenue vs gross/claimed, discount cap enforcement, RBAC/SoD denial, non-causal Ads disclosure).
+5. **User Usability Feedback:** Mean **SUS >= 75 / 100**, Mean **SEQ >= 5.5 / 7** per task, and `0` unresolved P0/P1 operator usability blockers.
 
 ---
 
-## 3. Measurable UAT Completion & Sign-Off Criteria
+## 3. Role-Specific Human UAT Tasks (5 Roles × 3 Tasks = 15 Measured Tasks)
 
-| Criterion | Pass Threshold |
-|---|---|
-| **Critical Task Completion Rate** | `>= 90%` across all 5 role scripts without facilitator rescue |
-| **Unresolved P0 / P1 Usability Defects** | `0` P0, `0` P1 (visual clipping, broken navigation, misleading data, or role leakage) |
-| **Engineering Leakage Check** | `0` unexplained internal tracking codes (`BG-xx`, raw DB enums) blocking comprehension |
-| **Trust & Commercial Honesty** | All 5 users correctly distinguish Verified Cash Revenue vs Claimed Payment vs Weighted Forecast and confirm AI remains draft-only |
-| **Owner Sign-Off** | Recorded independently by Owner in `OWNER_DECISION_QUEUE.json` prior to `O-PROMOTE` / `O-PILOT` |
+### Role 1 — Workspace Admin (`admin`)
+- **T-ADM-01 (Critical Safety, TTC <= 90s, <= 5 clicks):** Open Settings -> Nhân sự & Phân quyền -> Assign a Page scope to a Sales Rep -> preview offboarding impact -> revoke the scope. Verify real display names (no raw UUID entry) and preserved audit history.
+- **T-ADM-02 (TTC <= 120s, <= 6 clicks):** Open Knowledge -> create & approve an official tuition policy doc -> verify technical `Mã tài liệu` & `Tham chiếu nguồn` stay cleanly collapsed under optional disclosure.
+- **T-ADM-03 (TTC <= 90s, <= 4 clicks):** Open Integration Center -> inspect resource portfolio, route controls, and verify recurring live schedules remain paused under `O-SYNC HOLD` with zero fabricated sync percentages.
+
+### Role 2 — Commercial Manager (`manager`)
+- **T-MGR-01 (Critical Safety, TTC <= 90s, <= 5 clicks):** Open Operations & SLA -> `Phê duyệt nghiệp vụ` -> review a Sales discount exception (`> 5%` cap), inspect Vietnamese impact summary & requester name, approve with structured reason.
+- **T-MGR-02 (TTC <= 120s, <= 6 clicks):** Open `Sơ loại, Kho Lead chung & Quy trình` -> reclaim an inactive Lead (confirming authoritative last-activity protection for active appointments) -> review `Ngoại lệ vận hành` and defer/resolve an exception.
+- **T-MGR-03 (TTC <= 90s, <= 4 clicks):** Open `Doanh thu & Đối soát` -> compare corroborated verified revenue vs gross orders & unverified claims by currency (`VND`), verify `Tính đến ngày` period reconciliation without mixing currencies.
+
+### Role 3 — Sales Representative (`sales`)
+- **T-SLS-01 (TTC <= 120s, <= 6 clicks):** Claim a Lead from Lead Pool -> open Lead Detail -> log a Zalo cá nhân contact attempt (`Zalo cá nhân`, localized timestamp) -> enroll/stop nurture.
+- **T-SLS-02 (Critical Safety, TTC <= 120s, <= 6 clicks):** Open Customer 360 -> verify real customer name, Vietnamese quote/order statuses (`Đã chuyển đơn hàng`, `Đã thanh toán`), attempt a `10%` Quote without Manager approval (confirm clear `403` denial), then submit approval and convert approved Quote to Order.
+- **T-SLS-03 (TTC <= 90s, <= 5 clicks):** Open `Tiến độ bán hàng` (Pipeline Kanban) -> verify every Deal card shows real Customer name (never `#shortId`), move a Deal to next stage, and verify Customer 360 timeline updates immediately.
+
+### Role 4 — Marketing Analyst (`manager` / marketing operator)
+- **T-MKT-01 (TTC <= 120s, <= 6 clicks):** Open `Quảng cáo & Chiến dịch` -> filter populated Meta Ads (`VND`) vs TikTok Ads (`USD`), inspect hierarchy & Creative library without mixed-currency totals or raw `(ADR-008 / I-08)` jargon.
+- **T-MKT-02 (Critical Safety, TTC <= 90s, <= 5 clicks):** Create a cross-channel initiative and log an optimization experiment -> verify disclosure confirms internal-only logging (`0` external ad platform mutations).
+- **T-MKT-03 (TTC <= 90s, <= 4 clicks):** Open `Doanh thu & Đối soát` -> inspect First-Touch / Last-Touch attribution table and confirm platform conversions remain strictly separate from verified revenue.
+
+### Role 5 — Read-Only Viewer (`viewer`)
+- **T-VWR-01 (Critical Safety, TTC <= 60s, <= 5 clicks):** Navigate across Overview, Leads, Pipeline, Revenue, and Reports -> verify **zero** red error banners, **zero** background `403` console/network failures, and all mutation controls are cleanly hidden/disabled.
+- **T-VWR-02 (TTC <= 60s, <= 3 clicks):** Open a Customer 360 record -> verify read-only overview works cleanly while Service Case/Consent mutation forms display clear Vietnamese permission guidance.
+- **T-VWR-03 (TTC <= 60s, <= 3 clicks):** Resize to mobile (`390×844`) on Inbox & Operations -> verify readable layout, zero horizontal overflow, and clean single-column navigation.
+
+---
+
+## 4. Session Execution & Sign-Off Capture
+
+Record participant timings, click counts, SEQ (`1–7`), SUS (`0–100`), friction observations, and final L6 decision directly into a dated copy of `docs/reports/pilot-readiness/05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json`.

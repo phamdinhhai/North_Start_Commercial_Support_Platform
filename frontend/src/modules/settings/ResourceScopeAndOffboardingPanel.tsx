@@ -7,11 +7,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { labelStatus } from '@/modules/operations/business-labels';
+import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
+import { useAssigneeDirectory } from '@/modules/crm/use-assignee-directory';
 import { northStart } from '@/providers/north-start';
 import type { OffboardingPreviewResponse, WorkspaceResourceScopeItem } from '@/api/governance-commercial-types';
 
 export function ResourceScopeAndOffboardingPanel() {
   const [rev, setRev] = useState(0);
+  const assigneeDirectory = useAssigneeDirectory();
   const [userId, setUserId] = useState('');
   const [resourceKind, setResourceKind] = useState<WorkspaceResourceScopeItem['resourceKind']>('page');
   const [resourceId, setResourceId] = useState('');
@@ -132,7 +135,7 @@ export function ResourceScopeAndOffboardingPanel() {
               {items.map(it => (
                 <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 rounded border px-2.5 py-2" data-testid={`scope-row-${it.id}`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[#17233B]">{it.userId}</span>
+                    <span className="font-semibold text-[#17233B]">{resolveAssigneeDisplayName(it.userId, assigneeDirectory)}</span>
                     <Badge variant="outline">{labelStatus(it.resourceKind)}: {it.resourceId}</Badge>
                     <Badge variant="secondary">{labelStatus(it.scopeRole)}</Badge>
                     {!it.active && <Badge variant="destructive">Đã thu hồi</Badge>}

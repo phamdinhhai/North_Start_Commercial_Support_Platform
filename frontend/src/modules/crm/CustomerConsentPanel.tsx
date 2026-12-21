@@ -132,9 +132,9 @@ export function CustomerConsentPanel({ customerId, canEdit }: Props) {
           <div className="grid gap-1">
             <Label htmlFor="cn-status" className="text-xs">Trạng thái mới</Label>
             <select id="cn-status" value={status} onChange={e => setStatus(e.target.value as typeof status)} className="h-9 rounded-md border bg-background px-2" data-testid="consent-status-select">
-              <option value="opted_out">Từ chối (Opt-out)</option>
-              <option value="granted">Đồng ý (Granted)</option>
-              <option value="unknown">Chưa rõ (Unknown)</option>
+              <option value="opted_out">Từ chối nhận tin</option>
+              <option value="granted">Đồng ý</option>
+              <option value="unknown">Chưa xác định</option>
             </select>
           </div>
           <div className="grid gap-1 sm:col-span-2">

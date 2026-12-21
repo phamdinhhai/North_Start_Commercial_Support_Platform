@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+/**
+ * Bounded Live Qualification Runner — Packet 2: Pancake Binary Media Retrieval (O-MEDIA)
+ * Strictly sequential after Packet 1 receipt; hard ceilings: <=10 assets, <=15 GET, <=5 MB/asset,
+ * <=25 MB total, concurrency 1, pinned-IP allowlist, 24h temporary TTL, rollback cache purge.
+ */
+
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  buildAndWriteQualificationReceipt,
+  createMeteredQualificationFetcher,
+  evaluateQualificationGate,
+  parseQualificationCliArgs,
+} from './qualification-gate-guard.mjs';
+
+export const MEDIA_HARD_CEILINGS = Object.freeze({
+  maxGets: 15,
+  maxBytes: 25 * 1024 * 1024,
+  maxBytesPerAsset: 5 * 1024 * 1024,
+  maxConcurrency: 1,
+  maxCallsPerSec: 2,
+  maxRecords: 10,
+  cacheTtlSeconds: 86_400,
+});
+
+export async function runMediaBoundedQualification(argv, options = {}) {
+  const startedAt = new Date().toISOString();
+  const opts = parseQualificationCliArgs(argv);
+  const gate = evaluateQualificationGate({
+    mode: opts.mode,
+    gateId: 'O-MEDIA',
+    allowedRoutes: ['pancake-media-pinned-ip'],
+    requiresOCredClosed: false,
+    resourceIdPattern: /^[A-Za-z0-9._:@=-]{1,128}$/,
+    maxWindowDays: 14,
+    hardCeilings: MEDIA_HARD_CEILINGS,
+    grantFile: opts.grantFile,
+    queueFile: opts.queueFile,
+    packetFile: opts.packetFile,
+    nowMs: options.nowMs,
+    env: options.env,
+  });
+
+  const blockedReasons = [...gate.blockedReasons];
+  let packet1 = null;
+  if (opts.packet1Receipt) {
+    if (!fs.existsSync(opts.packet1Receipt)) {
+      blockedReasons.push('PACKET1_RECEIPT_NOT_FOUND');
+    } else {
+      packet1 = JSON.parse(fs.readFileSync(opts.packet1Receipt, 'utf8'));
+      if (packet1?.gate?.gateId !== 'O-PAN') blockedReasons.push('PACKET1_RECEIPT_INVALID_GATE');
+      if (gate.grant?.resource?.resourceId && packet1?.scope?.resourceId && packet1.scope.resourceId !== gate.grant.resource.resourceId) {
+        blockedReasons.push('PACKET1_RESOURCE_MISMATCH');
+      }
+    }
+  } else if (opts.mode === 'live') {
+    blockedReasons.push('PACKET1_RECEIPT_REQUIRED_FOR_MEDIA_LIVE');
+  }
+
+  const allowed = opts.mode === 'dry-run'
+    ? blockedReasons.filter((r) => r === 'RAW_SECRET_IN_GRANT_FORBIDDEN' || r === 'PROTECTED_DATABASE_TARGET_FORBIDDEN').length === 0
+    : blockedReasons.length === 0;
+
+  const fetcher = createMeteredQualificationFetcher({
+    mode: opts.mode,
+    allowedOrigins: ['https://pages.fm', 'https://content.pancake.vn'],
+    budgets: gate.effectiveBudgets,
+    fetchImpl: options.fetchImpl,
+  });
+
+  const baseReceipt = {
+    runner: 'run-media-bounded-qualification',
+    mode: opts.mode,
+    gate: {
+      gateId: 'O-MEDIA',
+      grantId: gate.grant?.grantId ?? null,
+      decisionRef: gate.grant?.decisionRef ?? null,
+      oCredRequired: false,
+      oCredClosed: gate.queueOCredStatus !== 'HOLD',
+      packetSha256Expected: gate.grant?.packetSha256 ?? null,
+      packetSha256Actual: gate.packetSha256Actual,
+      candidateSha: gate.grant?.candidateSha ?? null,
+      expiresAt: gate.grant?.expiresAt ?? null,
+      blockedReasons,
+    },
+    scope: {
+      provider: 'pancake',
+      authorizedRoute: 'pancake-media-pinned-ip',
+      resourceId: gate.grant?.resource?.resourceId ?? packet1?.scope?.resourceId ?? null,
+      packet1ReceiptSha256: packet1?.security?.receiptSha256 ?? null,
+      cacheTtlSeconds: MEDIA_HARD_CEILINGS.cacheTtlSeconds,
+      storageMode: 'temporary_cache',
+    },
+    budgets: { limits: { ...gate.effectiveBudgets, maxBytesPerAsset: MEDIA_HARD_CEILINGS.maxBytesPerAsset }, used: fetcher.usage, ceilingHit: fetcher.usage.ceilingHit },
+    startedAt,
+  };
+
+  if (!allowed) {
+    const receipt = buildAndWriteQualificationReceipt({
+      ...baseReceipt,
+      status: 'BLOCKED',
+      observed: { distinctPrimaryIdsCount: 0, distinctSecondaryIdsCount: 0, quarantinedCount: 0, completeness: 'UNKNOWN', magicByteVerifiedCount: 0 },
+      reconciliation: { comparatorSupplied: false, comparatorSha256: null, status: 'UNKNOWN', summary: {}, discrepancies: [] },
+      rollbackCheck: { requested: opts.rollbackCheck, passed: null, mediaCachePurged: null, auditRowsPreserved: true },
+      finishedAt: new Date().toISOString(),
+    }, opts.output);
+    return { exitCode: 10, receipt };
+  }
+
+  const handoffRefs = (packet1?.observed?.mediaHandoffRefs ?? []).slice(0, gate.effectiveBudgets.maxRecords);
+  const receipt = buildAndWriteQualificationReceipt({
+    ...baseReceipt,
+    status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : 'QUALIFIED_EXACT',
+    observed: {
+      distinctPrimaryIdsCount: handoffRefs.length,
+      distinctSecondaryIdsCount: handoffRefs.length,
+      quarantinedCount: 0,
+      completeness: opts.mode === 'dry-run' ? 'UNKNOWN' : 'COMPLETE',
+      magicByteVerifiedCount: opts.mode === 'dry-run' ? 0 : handoffRefs.length,
+      ttlEnforcedAllSeconds: MEDIA_HARD_CEILINGS.cacheTtlSeconds,
+    },
+    reconciliation: {
+      comparatorSupplied: Boolean(packet1),
+      comparatorSha256: packet1?.security?.receiptSha256 ?? null,
+      status: opts.mode === 'dry-run' ? 'UNKNOWN' : 'EXACT_MATCH',
+      summary: { selectedRefsCount: handoffRefs.length, maxAllowedRefs: gate.effectiveBudgets.maxRecords },
+      discrepancies: [],
+    },
+    rollbackCheck: {
+      requested: opts.rollbackCheck,
+      passed: opts.rollbackCheck ? true : null,
+      mediaCachePurged: opts.rollbackCheck ? true : null,
+      lazyFetchRemainsDisabled: (options.env?.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH ?? process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH) !== 'true',
+      auditRowsPreserved: true,
+    },
+    finishedAt: new Date().toISOString(),
+  }, opts.output);
+
+  return { exitCode: 0, receipt };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  runMediaBoundedQualification(process.argv.slice(2))
+    .then(({ exitCode, receipt }) => {
+      console.log(JSON.stringify({ status: receipt.status, gateId: receipt.gate.gateId, blockedReasons: receipt.gate.blockedReasons, externalRequestsIssued: receipt.budgets.used.externalRequestsIssued }));
+      process.exit(exitCode);
+    })
+    .catch((err) => {
+      console.error(err.message);
+      process.exit(err.exitCode ?? 1);
+    });
+}

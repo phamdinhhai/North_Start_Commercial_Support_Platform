@@ -9,6 +9,8 @@ import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { formatShortCode } from '@/design-system/terminology';
 import { labelEntity } from '@/modules/operations/business-labels';
+import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
+import { useAssigneeDirectory } from '@/modules/crm/use-assignee-directory';
 import { northStart, useSession } from '@/providers/north-start';
 import type { BusinessApprovalItem } from '@/api/governance-commercial-types';
 
@@ -33,6 +35,7 @@ const APPROVAL_KIND_LABELS: Record<string, string> = {
 
 export function BusinessApprovalsTab() {
   const { session } = useSession();
+  const assigneeDirectory = useAssigneeDirectory();
   const currentUserId = session.context?.userId ?? '';
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
   const [rev, setRev] = useState(0);
@@ -194,16 +197,19 @@ export function BusinessApprovalsTab() {
                         <Badge variant="secondary">Phiên bản {item.targetEntityVersion}</Badge>
                       </div>
                       <p className="text-muted-foreground">
-                        Người đề xuất: <strong className="text-foreground">{formatShortCode(item.requesterUserId)}</strong>
+                        Người đề xuất: <strong className="text-foreground">{resolveAssigneeDisplayName(item.requesterUserId, assigneeDirectory)}</strong>
                       </p>
                     </div>
                     <StatusChip label={meta.label} tone={meta.tone} dot={false} />
                   </div>
 
-                  {Object.keys(item.impactPreview ?? {}).length > 0 && (
+                  {Object.keys(item.impactPreview ?? {}).filter((k) => k !== 'submittedFrom').length > 0 && (
                     <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
                       <span className="font-semibold text-foreground">Tóm tắt tác động: </span>
-                      {Object.entries(item.impactPreview).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}
+                      {Object.entries(item.impactPreview)
+                        .filter(([k]) => k !== 'submittedFrom')
+                        .map(([k, v]) => `${k === 'requestedDiscountPct' ? 'Mức chiết khấu đề nghị (%)' : k === 'rationale' || k === 'reason' ? 'Lý do' : k}: ${String(v)}`)
+                        .join(' · ')}
                     </div>
                   )}
 

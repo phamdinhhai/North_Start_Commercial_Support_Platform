@@ -23,6 +23,9 @@ import { Customer360DealsTab, Customer360TasksTab } from './Customer360DealsTask
 import { CustomerServiceCasesPanel } from './CustomerServiceCasesPanel';
 import { CustomerOnboardingRetentionPanel } from './CustomerOnboardingRetentionPanel';
 import { CustomerConsentPanel } from './CustomerConsentPanel';
+import { labelStatus } from '../operations/business-labels';
+import { resolveAssigneeDisplayName } from './assignee-display';
+import { useAssigneeDirectory } from './use-assignee-directory';
 
 type WorkspaceTab = 'overview' | 'conversations' | 'notes' | 'deals' | 'commerce' | 'tasks' | 'service' | 'onboarding' | 'consent';
 type TimelineKind = 'lead' | 'deal' | 'quote' | 'order';
@@ -133,9 +136,11 @@ export function Customer360RecordWorkspace({
   const conversations = timelineRes.data?.conversations ?? [];
   const linkedLeadIds = new Set(linkedLeads.map((l) => l.leadId));
   const relatedTasks = (queueRes.data?.items ?? []).filter((w) => Boolean(w.leadId && linkedLeadIds.has(w.leadId)));
+  const assigneeDirectory = useAssigneeDirectory();
   const primaryDeal = customerDeals[0];
   const primaryLead = linkedLeads[0] ? leadById.get(linkedLeads[0].leadId) : undefined;
   const ownerLabel = primaryDeal?.ownerUserId ?? primaryLead?.ownerUserId ?? null;
+  const ownerDisplayName = ownerLabel ? resolveAssigneeDisplayName(ownerLabel, assigneeDirectory) : 'Chưa phân công';
   const contactPoints = customer.contactPoints ?? [];
   const channels = customer.channels ?? [];
   const isRepeat = customerDeals.length > 1 || linkedLeads.length > 1;
@@ -151,7 +156,7 @@ export function Customer360RecordWorkspace({
       id: `lead-${l.leadId}`, kind: 'lead', badge: 'Lead liên kết',
       title: l.displayName ?? formatShortCode(l.leadId),
       valueLabel: l.status ? formatLeadStatus(l.status).label : undefined,
-      detail: openContext || 'Liên kết thủ công có kiểm chứng (I-01/I-06, không tự gộp danh tính).',
+      detail: openContext || 'Liên kết thủ công đã xác minh.',
     })),
     ...customerDeals.map((d): TimelineEventItem => ({
       id: `deal-${d.id ?? d.dealId ?? d.title}`, kind: 'deal', badge: formatStageLabel(d.stageKey),
@@ -161,13 +166,13 @@ export function Customer360RecordWorkspace({
     })),
     ...quotes.map((q): TimelineEventItem => ({
       id: `quote-${q.id}`, kind: 'quote', badge: `Báo giá ${q.quoteNumber} · v${q.versionNo}`,
-      title: `Trạng thái: ${q.status}`, valueLabel: formatW1Money(q.totalMinor, q.currency),
-      detail: 'Báo giá có phiên bản và snapshot giá bất biến từ danh mục.',
+      title: `Trạng thái: ${labelStatus(q.status)}`, valueLabel: formatW1Money(q.totalMinor, q.currency),
+      detail: 'Báo giá lưu phiên bản và mức giá cố định theo danh mục tại thời điểm lập.',
     })),
     ...orders.map((o): TimelineEventItem => ({
-      id: `order-${o.id}`, kind: 'order', badge: `Đơn hàng · ${o.orderStatus}`,
+      id: `order-${o.id}`, kind: 'order', badge: `Đơn hàng · ${labelStatus(o.orderStatus)}`,
       title: 'Đơn hàng trực tiếp gắn Khách hàng 360', valueLabel: formatW1Money(o.grossAmountMinor, o.currency),
-      detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'UNKNOWN (chờ đối soát chứng từ)'}`,
+      detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'Chưa đối soát chứng từ'}`,
     })),
   ];
 
@@ -184,7 +189,7 @@ export function Customer360RecordWorkspace({
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 text-foreground">
               <UserRound className="size-3 text-muted-foreground" aria-hidden="true" />
-              Phụ trách: <strong className="font-medium">{ownerLabel ? formatShortCode(ownerLabel) : 'Chưa phân công'}</strong>
+              Phụ trách: <strong className="font-medium">{ownerDisplayName}</strong>
             </span>
             <span className="hidden sm:inline">·</span>
             <span>{conversations.length} Hội thoại · {linkedLeads.length} Lead · {customerDeals.length} Cơ hội</span>
@@ -259,7 +264,7 @@ export function Customer360RecordWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-5 border-t border-border pt-3 text-xs" role="tablist" aria-label="Phân mục Hồ sơ Khách hàng 360">
+        <div className="flex flex-nowrap gap-4 overflow-x-auto whitespace-nowrap border-t border-border pt-3 text-xs" role="tablist" aria-label="Phân mục Hồ sơ Khách hàng 360">
           {([
             ['overview', 'Tổng quan'],
             ['conversations', `Hội thoại (${conversations.length})`],
@@ -421,20 +426,26 @@ export function Customer360RecordWorkspace({
                 </Button>
               )}
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              {quotes.map((q) => (
-                <div key={q.id} className="space-y-1 rounded-lg border border-border p-3">
-                  <div className="flex justify-between font-semibold text-[#17233B]"><span>{q.quoteNumber} (v{q.versionNo})</span><span className="tabular-nums">{formatW1Money(q.totalMinor, q.currency)}</span></div>
-                  <p className="text-muted-foreground">Trạng thái: {q.status}</p>
-                </div>
-              ))}
-              {orders.map((o) => (
-                <div key={o.id} className="space-y-1 rounded-lg border border-border p-3">
-                  <div className="flex justify-between font-semibold text-[#17233B]"><span>Đơn hàng ({o.orderStatus})</span><span className="tabular-nums">{formatW1Money(o.grossAmountMinor, o.currency)}</span></div>
-                  <p className="text-muted-foreground">Xác minh tiền thu: {o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'UNKNOWN'}</p>
-                </div>
-              ))}
-            </div>
+            {quotes.length === 0 && orders.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border p-5 text-center text-muted-foreground">
+                Chưa có báo giá hoặc đơn hàng nào gắn với khách hàng này.
+              </div>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {quotes.map((q) => (
+                  <div key={q.id} className="space-y-1 rounded-lg border border-border p-3">
+                    <div className="flex justify-between font-semibold text-[#17233B]"><span>{q.quoteNumber} (v{q.versionNo})</span><span className="tabular-nums">{formatW1Money(q.totalMinor, q.currency)}</span></div>
+                    <p className="text-muted-foreground">Trạng thái: {labelStatus(q.status)}</p>
+                  </div>
+                ))}
+                {orders.map((o) => (
+                  <div key={o.id} className="space-y-1 rounded-lg border border-border p-3">
+                    <div className="flex justify-between font-semibold text-[#17233B]"><span>Đơn hàng · {labelStatus(o.orderStatus)}</span><span className="tabular-nums">{formatW1Money(o.grossAmountMinor, o.currency)}</span></div>
+                    <p className="text-muted-foreground">Xác minh tiền thu: {o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'Chưa đối soát chứng từ'}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

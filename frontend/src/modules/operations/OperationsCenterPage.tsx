@@ -28,8 +28,14 @@ export function OperationsCenterPage() {
         {tab === 'distribution'
           ? 'Đang xem tab Điều phối phân bổ.'
           : tab === 'attention'
-            ? 'Đang xem tab Giờ làm việc và nghĩa vụ phản hồi SLA.'
-            : 'Đang xem tab Tự động hóa nội bộ có kiểm soát.'}
+            ? 'Đang xem tab Hạn phản hồi SLA và giờ làm việc.'
+            : tab === 'approvals'
+              ? 'Đang xem tab Phê duyệt nghiệp vụ.'
+              : tab === 'exceptions'
+                ? 'Đang xem tab Ngoại lệ vận hành.'
+                : tab === 'execution'
+                  ? 'Đang xem tab Sơ loại, Kho Lead chung và Quy trình.'
+                  : 'Đang xem tab Tự động hóa nội bộ có kiểm soát.'}
       </div>
 
       {!canManage ? (
@@ -50,7 +56,7 @@ export function OperationsCenterPage() {
               <SlidersHorizontal className="mr-1.5 size-4" aria-hidden="true" /> Điều phối phân bổ
             </TabsTrigger>
             <TabsTrigger value="attention" data-testid="ops-tab-attention">
-              <Clock className="mr-1.5 size-4" aria-hidden="true" /> Attention & Giờ làm việc SLA
+              <Clock className="mr-1.5 size-4" aria-hidden="true" /> Hạn phản hồi SLA &amp; Giờ làm việc
             </TabsTrigger>
             <TabsTrigger value="approvals" data-testid="ops-tab-approvals">
               <CheckSquare className="mr-1.5 size-4" aria-hidden="true" /> Phê duyệt nghiệp vụ
@@ -59,7 +65,7 @@ export function OperationsCenterPage() {
               <AlertTriangle className="mr-1.5 size-4" aria-hidden="true" /> Ngoại lệ vận hành
             </TabsTrigger>
             <TabsTrigger value="execution" data-testid="ops-tab-execution">
-              <Layers className="mr-1.5 size-4" aria-hidden="true" /> Sơ loại, Lead Pool &amp; DAG
+              <Layers className="mr-1.5 size-4" aria-hidden="true" /> Sơ loại, Kho Lead chung &amp; Quy trình
             </TabsTrigger>
             <TabsTrigger value="automation" data-testid="ops-tab-automation">
               <Workflow className="mr-1.5 size-4" aria-hidden="true" /> Tự động hóa nội bộ có kiểm soát

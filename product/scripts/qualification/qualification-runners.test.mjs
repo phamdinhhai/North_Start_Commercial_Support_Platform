@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createMeteredQualificationFetcher, PACKET_DOC_REL, REPO_ROOT, sha256Hex } from './qualification-gate-guard.mjs';
+import { runPancakeBoundedQualification } from './run-pancake-bounded-qualification.mjs';
+import { runMediaBoundedQualification } from './run-media-bounded-qualification.mjs';
+import { runMetaBoundedQualification } from './run-meta-bounded-qualification.mjs';
+import { runTikTokBoundedQualification } from './run-tiktok-bounded-qualification.mjs';
+
+const throwingFetch = async () => {
+  throw new Error('EXTERNAL_NETWORK_MUST_NOT_BE_CALLED');
+};
+
+test('all 4 runners fail closed in --mode=live under held Owner Gates with ZERO network calls', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-qual-live-hold-'));
+  try {
+    const r1 = await runPancakeBoundedQualification([`--mode=live`, `--output=${path.join(tmp, 'p1.json')}`], { fetchImpl: throwingFetch });
+    const r2 = await runMediaBoundedQualification([`--mode=live`, `--output=${path.join(tmp, 'p2.json')}`], { fetchImpl: throwingFetch });
+    const r3 = await runMetaBoundedQualification([`--mode=live`, `--output=${path.join(tmp, 'p3.json')}`], { fetchImpl: throwingFetch });
+    const r4 = await runTikTokBoundedQualification([`--mode=live`, `--route=mcp`, `--output=${path.join(tmp, 'p4.json')}`], { fetchImpl: throwingFetch });
+
+    for (const r of [r1, r2, r3, r4]) {
+      assert.equal(r.exitCode, 10);
+      assert.equal(r.receipt.status, 'BLOCKED');
+      assert.equal(r.receipt.budgets.used.externalRequestsIssued, 0);
+      assert.ok(r.receipt.gate.blockedReasons.some((x) => x.startsWith('GATE_IN_HOLD:')));
+    }
+    assert.ok(r1.receipt.gate.blockedReasons.includes('O_CRED_NOT_CLOSED_IN_QUEUE'));
+    assert.ok(r2.receipt.gate.blockedReasons.includes('PACKET1_RECEIPT_REQUIRED_FOR_MEDIA_LIVE'));
+    assert.ok(r4.receipt.gate.blockedReasons.includes('O_CRED_NOT_CLOSED_IN_QUEUE'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('all 4 runners reject raw secrets, wildcard resources, expired grants, and POST methods fail-closed', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-qual-sec-'));
+  try {
+    const badGrant = path.join(tmp, 'bad-grant.json');
+    fs.writeFileSync(badGrant, JSON.stringify({
+      gateId: 'O-META',
+      decisionRef: 'DEC-1',
+      packetSha256: '0'.repeat(64),
+      authorizedRoute: 'meta-direct-graph',
+      resource: { resourceId: 'act_*' },
+      issuedAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2026-12-02T00:00:00.000Z',
+      access_token: 'EAAB_LEAKED_TOKEN_SHOULD_FAIL_1234567890',
+    }));
+    const r = await runMetaBoundedQualification([`--mode=live`, `--grant-file=${badGrant}`], { fetchImpl: throwingFetch });
+    assert.equal(r.exitCode, 10);
+    assert.ok(r.receipt.gate.blockedReasons.includes('RAW_SECRET_IN_GRANT_FORBIDDEN'));
+    assert.ok(r.receipt.gate.blockedReasons.includes('INVALID_SINGLE_RESOURCE_ID'));
+    assert.ok(r.receipt.gate.blockedReasons.includes('PACKET_SHA256_MISMATCH'));
+    assert.ok(r.receipt.gate.blockedReasons.includes('GRANT_EXPIRED_OR_NOT_YET_ACTIVE'));
+
+    const fetcher = createMeteredQualificationFetcher({
+      mode: 'live',
+      allowedOrigins: ['https://graph.facebook.com'],
+      budgets: { maxGets: 2, maxBytes: 1024, maxConcurrency: 1 },
+      fetchImpl: throwingFetch,
+    });
+    await assert.rejects(() => fetcher.requestGet('https://graph.facebook.com/v25.0/act_1', { method: 'POST' }), /WRITE_METHOD_FORBIDDEN/);
+    assert.equal(fetcher.usage.writeAttempted, true);
+    assert.equal(fetcher.usage.externalRequestsIssued, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('all 4 runners succeed in --mode=dry-run with exact reconciliation math, Packet 1->2 handoff, and UNKNOWN when comparator omitted', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-qual-dry-'));
+  try {
+    const p1Out = path.join(tmp, 'p1-receipt.json');
+    const p1Comp = path.join(tmp, 'p1-comp.json');
+    fs.writeFileSync(p1Comp, JSON.stringify({ conversationIds: ['conv-dry-01'], messageIds: ['msg-dry-01', 'msg-dry-02'] }));
+
+    const r1 = await runPancakeBoundedQualification([`--mode=dry-run`, `--comparator=${p1Comp}`, `--output=${p1Out}`, '--rollback-check']);
+    assert.equal(r1.exitCode, 0);
+    assert.equal(r1.receipt.status, 'DRY_RUN_READY');
+    assert.equal(r1.receipt.reconciliation.status, 'EXACT_MATCH');
+    assert.equal(r1.receipt.observed.mediaHandoffRefs.length, 1);
+    assert.equal(r1.receipt.rollbackCheck.passed, true);
+
+    const r2 = await runMediaBoundedQualification([`--mode=dry-run`, `--packet1-receipt=${p1Out}`, '--rollback-check']);
+    assert.equal(r2.exitCode, 0);
+    assert.equal(r2.receipt.observed.distinctPrimaryIdsCount, 1);
+    assert.equal(r2.receipt.rollbackCheck.mediaCachePurged, true);
+
+    // Meta CSV exact match + TikTok omitted comparator -> UNKNOWN
+    const metaCsv = path.join(tmp, 'meta.csv');
+    fs.writeFileSync(metaCsv, 'date,entity_id,currency,spend,impressions,clicks,conversions\n2026-12-11,cmp_meta_1,VND,1500000,12000,240,12\n');
+    const r3 = await runMetaBoundedQualification([`--mode=dry-run`, `--comparator=${metaCsv}`, '--rollback-check']);
+    assert.equal(r3.exitCode, 0);
+    assert.equal(r3.receipt.reconciliation.status, 'EXACT_MATCH');
+    assert.equal(r3.receipt.observed.completeness, 'COMPLETE');
+
+    const r4 = await runTikTokBoundedQualification([`--mode=dry-run`, '--route=direct-oauth', '--rollback-check']);
+    assert.equal(r4.exitCode, 0);
+    assert.equal(r4.receipt.reconciliation.status, 'UNKNOWN');
+    assert.equal(r4.receipt.observed.completeness, 'UNKNOWN');
+    assert.equal(r4.receipt.observed.nativeMetricsSeparateFromCrmLead, true);
+
+    // Verify packet SHA matches live doc on disk
+    const actualSha = sha256Hex(fs.readFileSync(path.join(REPO_ROOT, PACKET_DOC_REL)));
+    assert.equal(r1.receipt.gate.packetSha256Actual, actualSha);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

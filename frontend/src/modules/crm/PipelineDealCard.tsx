@@ -140,7 +140,7 @@ export function PipelineDealCard({
                 className="h-7 px-1.5 text-[11px]"
                 disabled={busy}
                 onClick={() => onOpenTransition(deal)}
-                title="Chuyển tầng / Delay / Cancel"
+                title="Đổi giai đoạn / Tạm hoãn / Hủy"
               >
                 <ArrowRightLeft className="size-3" aria-hidden="true" />
               </Button>

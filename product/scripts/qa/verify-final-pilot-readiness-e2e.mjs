@@ -89,7 +89,8 @@ async function checkViewportAndCapture(page, route, label, width, height, report
     const leakedBg = /\(BG-\d+/i.test(bodyText);
     const leakedHold = /O-ACTIONS HOLD/.test(bodyText);
     const leakedAppend = /\(append-only\)/i.test(bodyText);
-    return { overflowPx, leakedBg, leakedHold, leakedAppend };
+    const leakedTech = /\(W1\)|W2 \/ Kho W3|\bOD-05\b|\/v1\/distribution\/proposals|\(ADR-008 \/ I-08\)|\bzalo_personal\b/.test(bodyText);
+    return { overflowPx, leakedBg, leakedHold, leakedAppend, leakedTech };
   });
   let screenshotFile = null;
   if (SCREENSHOT_DIR) {
@@ -97,7 +98,7 @@ async function checkViewportAndCapture(page, route, label, width, height, report
     screenshotFile = `${label}-${width}x${height}.png`;
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, screenshotFile), fullPage: false });
   }
-  const pass = metrics.overflowPx <= 2 && !metrics.leakedBg && !metrics.leakedHold && !metrics.leakedAppend;
+  const pass = metrics.overflowPx <= 2 && !metrics.leakedBg && !metrics.leakedHold && !metrics.leakedAppend && !metrics.leakedTech;
   report.viewportChecks.push({ route, label, width, height, ...metrics, screenshotFile, pass });
   assert.ok(pass, `Viewport/Impeccable check failed on ${route} @ ${width}x${height}: ${JSON.stringify(metrics)}`);
 }

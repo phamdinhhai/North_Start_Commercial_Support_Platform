@@ -45,6 +45,7 @@ const titles: Record<Action, string> = {
 
 const CHANNEL_LABELS: Readonly<Record<string, string>> = {
   phone: 'Điện thoại', message: 'Tin nhắn', email: 'Email', other: 'Kênh khác',
+  zalo_personal: 'Zalo cá nhân', zalo: 'Zalo', facebook: 'Facebook', tiktok: 'TikTok', pancake: 'Pancake',
 };
 
 const RESULT_LABELS: Readonly<Record<string, string>> = {
@@ -52,7 +53,10 @@ const RESULT_LABELS: Readonly<Record<string, string>> = {
 };
 
 function truthLabel(status?: string): string {
-  return !status || status.toLowerCase() === 'unknown' ? formatUnavailableState('incomplete_data') : status;
+  if (!status || status.toLowerCase() === 'unknown') return formatUnavailableState('incomplete_data');
+  if (status.toLowerCase() === 'recorded') return 'Đã ghi nhận';
+  if (status.toLowerCase() === 'verified') return 'Đã xác minh';
+  return status;
 }
 
 export function LeadDetail() {
@@ -283,7 +287,9 @@ function ContactHistory({ id, revision }: { readonly id: string; readonly revisi
                 </p>
                 <p className="mt-1 text-muted-foreground">{a.reason}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {a.occurredAt === 'unknown' ? 'Thời điểm: Chưa rõ' : a.occurredAt} · Do nhân sự ghi nhận
+                  {a.occurredAt === 'unknown'
+                    ? 'Thời điểm: Chưa rõ'
+                    : new Date(a.occurredAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })} · Do nhân sự ghi nhận
                 </p>
               </div>
             ))}

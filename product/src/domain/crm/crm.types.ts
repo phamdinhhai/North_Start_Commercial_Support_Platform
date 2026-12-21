@@ -182,6 +182,7 @@ export interface CrmDeal {
   readonly id: string;
   readonly workspaceId: string;
   readonly leadId: string;
+  readonly leadDisplayName?: string | null;
   readonly customerId: string | null;
   readonly productId: string | null;
   readonly pipelineId: string;

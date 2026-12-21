@@ -334,12 +334,36 @@ export class CommercialIntelligenceAgentsService {
 
     const { detail, orders, quotes } = toolResult.data;
     const linkedLeadsCount = detail.linkedLeadIds.length;
-    const analyzed = analyzeCustomerCommercialIntelligence({ orders, quotes, linkedLeadsCount });
+    let openServiceCasesCount = 0;
+    if (this.deps.commercialDepth && actor) {
+      const cases = await this.deps.commercialDepth
+        .listServiceCases(actor, { customerId: detail.customer.id, limit: 20 })
+        .catch(() => ({ items: [] }));
+      openServiceCasesCount = cases.items.filter((c) => c.status !== 'resolved' && c.status !== 'closed').length;
+    }
+    let salesOptedOut = false;
+    if (this.deps.consentScope) {
+      const policy = await this.deps.consentScope
+        .evaluateCommunicationPolicy(toolResult.workspaceId, detail.customer.id, 'all', 'sales_outreach')
+        .catch(() => ({ allowed: true, status: 'unknown' }));
+      salesOptedOut = policy.allowed === false;
+    }
+    const analyzed = analyzeCustomerCommercialIntelligence({
+      orders,
+      quotes,
+      linkedLeadsCount,
+      openServiceCasesCount,
+      salesOptedOut,
+    });
     const revenueByCurrency: CurrencyAmountSummary[] = [...analyzed.revenueByCurrency];
     const openQuotesCount = analyzed.openQuotesCount;
     const acceptedQuotesCount = analyzed.unconvertedAcceptedQuotesCount;
     const repeatCustomer = analyzed.repeatCustomer;
     const recommendations: AgentActionRecommendation[] = [...analyzed.recommendations];
+    const topRec = recommendations[0];
+    const topActionSuffix = topRec
+      ? ` Hành động ưu tiên [${topRec.priority.toUpperCase()}]: ${topRec.title} — ${topRec.rationale}`
+      : '';
 
     const currencySummary = revenueByCurrency.length > 0
       ? revenueByCurrency.map((r) => `${r.grossOrdersMinor.toLocaleString('en-US')} ${r.currency} (xác minh: ${r.corroboratedOrdersCount > 0 ? `${r.verifiedRevenueMinor.toLocaleString('en-US')} ${r.currency}` : 'UNKNOWN'})`).join('; ')
@@ -352,7 +376,7 @@ export class CommercialIntelligenceAgentsService {
       customerId: detail.customer.id,
       customerDisplayName: detail.customer.displayName,
       generatedAt: this.clock().toISOString(),
-      summary: `Khách hàng "${detail.customer.displayName}" có ${analyzed.activeOrdersCount} đơn hàng hoạt động${analyzed.cancelledOrdersCount > 0 ? ` (${analyzed.cancelledOrdersCount} đã hủy)` : ''}, ${quotes.length} báo giá (${acceptedQuotesCount} chờ chuyển đổi), ${linkedLeadsCount} Lead liên kết (${analyzed.verifiedRepeatPurchase ? 'khách mua lặp lại đã xác minh' : analyzed.repeatInquiry ? 'hỏi nhiều lần, chưa có mua lặp lại xác minh' : 'chưa ghi nhận mua lặp lại'}). Tổng giá trị đơn theo tiền tệ: ${currencySummary}.`,
+      summary: `Khách hàng "${detail.customer.displayName}" có ${analyzed.activeOrdersCount} đơn hàng hoạt động${analyzed.cancelledOrdersCount > 0 ? ` (${analyzed.cancelledOrdersCount} đã hủy)` : ''}, ${quotes.length} báo giá (${acceptedQuotesCount} chờ chuyển đổi), ${linkedLeadsCount} Lead liên kết (${analyzed.verifiedRepeatPurchase ? 'khách mua lặp lại đã xác minh' : analyzed.repeatInquiry ? 'hỏi nhiều lần, chưa có mua lặp lại xác minh' : 'chưa ghi nhận mua lặp lại'}). Tổng giá trị đơn theo tiền tệ: ${currencySummary}.${topActionSuffix}`,
       linkedLeadsCount,
       ordersCount: analyzed.activeOrdersCount,
       quotesCount: quotes.length,

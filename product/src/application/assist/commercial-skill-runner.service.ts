@@ -6,6 +6,7 @@ import { rankHybridKnowledgeHits } from '../knowledge/hybrid-retrieval-ranker';
 import type { AiSalesCopilotService } from './ai-sales-copilot.service';
 import type { CommercialIntelligenceAgentsService } from './commercial-intelligence-agents.service';
 import type { CommercialSemanticLayerService } from './commercial-semantic-layer.service';
+import type { GovernedRagRetriever } from './governed-rag-retriever';
 import {
   COMMERCIAL_SKILL_REGISTRY,
   type CommercialSkillDefinition,
@@ -43,6 +44,7 @@ export interface CommercialSkillExecutionResult {
 export interface CommercialSkillRunnerDeps {
   readonly semanticLayer: CommercialSemanticLayerService;
   readonly knowledge: Pick<KnowledgeService, 'search'>;
+  readonly governedRagRetriever?: Pick<GovernedRagRetriever, 'retrieve'>;
   readonly agents?: Partial<Pick<CommercialIntelligenceAgentsService, 'generateCustomerIntelligence' | 'generateManagerOpsBrief' | 'generateKnowledgeStewardBrief'>>;
   readonly salesCopilot?: Pick<AiSalesCopilotService, 'analyzeLead' | 'analyzeConversation'>;
   readonly syntheticWorkspace?: boolean;
@@ -258,10 +260,12 @@ export class CommercialSkillRunnerService {
       throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Customer intelligence provider unavailable');
     }
     const intel = await this.deps.agents.generateCustomerIntelligence(actor, { customerId });
+    const topRec = intel.recommendations[0];
+    const dealActionSuffix = topRec ? ` Đề xuất ưu tiên: ${topRec.title} — ${topRec.rationale}` : '';
     return {
       status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const,
       summary: skillId === 'deal_analyze'
-        ? `Phân tích Deal "${intel.customerDisplayName}": ${intel.acceptedQuotesCount} báo giá đã chấp thuận, ${intel.openQuotesCount} báo giá mở, ${intel.ordersCount} đơn hàng W1.`
+        ? `Phân tích cơ hội "${intel.customerDisplayName}": ${intel.acceptedQuotesCount} báo giá đã chấp thuận, ${intel.openQuotesCount} báo giá mở, ${intel.ordersCount} đơn hàng.${dealActionSuffix}`
         : intel.summary,
       artifact: {
         customerId: intel.customerId, displayName: intel.customerDisplayName,
@@ -281,6 +285,30 @@ export class CommercialSkillRunnerService {
   private async runKnowledgeGrounded(actor: AuthContext, skillId: 'product_match' | 'knowledge_draft_reply', input: Record<string, unknown>) {
     const query = readBoundedText(input.query ?? input.question, 600);
     if (query.length < 2) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `${skillId} requires query or question`);
+    if (this.deps.governedRagRetriever) {
+      const rag = await this.deps.governedRagRetriever.retrieve(actor, { query, limit: 4 });
+      if (rag.status !== 'GROUNDED' || rag.citations.length === 0) {
+        const suf: EvidenceSufficiencyStatus =
+          rag.abstentionReason === 'CONFLICTING_VERSIONS_UNRESOLVED' ? 'CONTRADICTORY_EVIDENCE' : 'INSUFFICIENT_EVIDENCE';
+        return {
+          status: 'abstained' as const, sufficiencyStatus: suf,
+          summary: `Chưa đủ tài liệu đã phê duyệt trong Kho tri thức để trả lời chắc chắn câu hỏi này (trạng thái căn cứ: ${suf}). Không tự suy diễn chính sách hay báo giá — vui lòng bổ sung tài liệu vào Kho tri thức hoặc chuyển Quản lý xác nhận.`,
+          artifact: { matchedDocumentsCount: 0, reasonCode: rag.abstentionReason ?? 'NO_AUTHORIZED_EVIDENCE' },
+          citations: [],
+        };
+      }
+      const ragCitations: CommercialSkillCitation[] = rag.citations.map((c) => ({
+        sourceId: `kb:${c.documentId}:r${c.version}`, title: c.title,
+        excerpt: safeEvidenceExcerpt(c.title, c.excerpt, query) || c.excerpt.slice(0, 240), href: '/knowledge',
+      }));
+      const answer = `Căn cứ tài liệu đã phê duyệt trong Kho tri thức:\n` + ragCitations.map((c, i) => `[${i + 1}] ${c.title}: ${c.excerpt}`).join('\n');
+      return {
+        status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const,
+        summary: answer,
+        artifact: { matchedDocumentsCount: ragCitations.length, retrievalMode: rag.retrievalMode, draftOnly: true },
+        citations: ragCitations,
+      };
+    }
     const nowMs = this.clock().getTime();
     const search = await this.deps.knowledge.search(actor, { query: query.slice(0, 256), isSynthetic: this.syntheticWorkspace, limit: 5 }).catch(() => ({ hits: [] }));
     const rawCandidates = search.hits.map((h) => {

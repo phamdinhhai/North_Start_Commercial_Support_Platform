@@ -165,7 +165,12 @@ function scoreLexicalBm25(query: string, chunks: readonly GovernedRagChunkRecord
     const hasProductMatch = queryEntities.productCodes.some((c) => docEntities.productCodes.includes(c));
     if (hasJlptMatch) norm = Math.min(1, norm + 0.15);
     if (hasProductMatch) norm = Math.min(1, norm + 0.1);
-    if (queryTokens.length >= 3 && matchedTokens <= 1 && !hasJlptMatch && !hasProductMatch) {
+    if (
+      !hasJlptMatch &&
+      !hasProductMatch &&
+      ((queryTokens.length >= 3 && matchedTokens <= 1) ||
+        (queryTokens.length >= 5 && matchedTokens / queryTokens.length < 0.4))
+    ) {
       norm = Math.min(norm, 0.18);
     }
     scores.set(d.chunk.chunkId, Number(norm.toFixed(6)));

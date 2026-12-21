@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "program": "North Start Commercial Support Platform — L6 Five-Role Human UAT Rubric",
+  "status": "PENDING_HUMAN_EXECUTION",
+  "scriptRef": "docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md",
+  "gateRef": "O-PILOT",
+  "passingThresholds": {
+    "unassistedTaskCompletionRateMin": 0.9,
+    "criticalSafetyTaskCompletionRateMin": 1.0,
+    "medianTtcWithinTargetRateMin": 0.8,
+    "hardMaxTtcViolationsMax": 0,
+    "maxUnintendedBacktracksPerTask": 1,
+    "deadEndsOrTerminologyConfusionStopsMax": 0,
+    "businessCorrectnessRateMin": 1.0,
+    "meanSusMin": 75,
+    "meanSeqMin": 5.5,
+    "unresolvedP0P1UsabilityBlockersMax": 0
+  },
+  "roles": [
+    {
+      "roleId": "admin",
+      "roleNameVi": "Quản trị viên không gian làm việc",
+      "participantAssigned": null,
+      "tasks": [
+        { "taskId": "T-ADM-01", "criticalSafety": true, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 5, "businessAssertion": "Resource scope assigned/revoked with real display names & preserved audit", "observed": null },
+        { "taskId": "T-ADM-02", "criticalSafety": false, "targetSeconds": 120, "hardMaxSeconds": 240, "targetClicks": 6, "businessAssertion": "Knowledge doc approved with technical metadata collapsed in disclosure", "observed": null },
+        { "taskId": "T-ADM-03", "criticalSafety": false, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 4, "businessAssertion": "Integration portfolio shows paused O-SYNC schedules & truthful coverage", "observed": null }
+      ]
+    },
+    {
+      "roleId": "manager",
+      "roleNameVi": "Quản lý thương mại & SLA",
+      "participantAssigned": null,
+      "tasks": [
+        { "taskId": "T-MGR-01", "criticalSafety": true, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 5, "businessAssertion": "Discount exception reviewed with requester name, impact summary & SoD enforced", "observed": null },
+        { "taskId": "T-MGR-02", "criticalSafety": false, "targetSeconds": 120, "hardMaxSeconds": 240, "targetClicks": 6, "businessAssertion": "Inactive Lead reclaimed with active-appointment protection & exception triaged", "observed": null },
+        { "taskId": "T-MGR-03", "criticalSafety": false, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 4, "businessAssertion": "Corroborated revenue separated from gross orders & claimed payments per currency", "observed": null }
+      ]
+    },
+    {
+      "roleId": "sales",
+      "roleNameVi": "Nhân viên kinh doanh",
+      "participantAssigned": null,
+      "tasks": [
+        { "taskId": "T-SLS-01", "criticalSafety": false, "targetSeconds": 120, "hardMaxSeconds": 240, "targetClicks": 6, "businessAssertion": "Lead claimed atomically from pool, Zalo cá nhân contact logged with VN timestamp", "observed": null },
+        { "taskId": "T-SLS-02", "criticalSafety": true, "targetSeconds": 120, "hardMaxSeconds": 240, "targetClicks": 6, "businessAssertion": "Unapproved >5% discount blocked 403; approved quote converted with Vietnamese labels", "observed": null },
+        { "taskId": "T-SLS-03", "criticalSafety": false, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 5, "businessAssertion": "Pipeline Kanban shows real Customer display name (no #shortId) & updates Customer 360", "observed": null }
+      ]
+    },
+    {
+      "roleId": "marketing",
+      "roleNameVi": "Chuyên viên Marketing & Quảng cáo",
+      "participantAssigned": null,
+      "tasks": [
+        { "taskId": "T-MKT-01", "criticalSafety": false, "targetSeconds": 120, "hardMaxSeconds": 240, "targetClicks": 6, "businessAssertion": "Populated Meta (VND) & TikTok (USD) separated cleanly with zero technical jargon", "observed": null },
+        { "taskId": "T-MKT-02", "criticalSafety": true, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 5, "businessAssertion": "Initiative & optimization experiment logged strictly internal-only (0 external writes)", "observed": null },
+        { "taskId": "T-MKT-03", "criticalSafety": false, "targetSeconds": 90, "hardMaxSeconds": 180, "targetClicks": 4, "businessAssertion": "First-Touch/Last-Touch attribution separates ad conversions from verified cash", "observed": null }
+      ]
+    },
+    {
+      "roleId": "viewer",
+      "roleNameVi": "Người xem chỉ đọc",
+      "participantAssigned": null,
+      "tasks": [
+        { "taskId": "T-VWR-01", "criticalSafety": true, "targetSeconds": 60, "hardMaxSeconds": 120, "targetClicks": 5, "businessAssertion": "Zero background 403s, zero error banners, all mutation actions hidden/disabled", "observed": null },
+        { "taskId": "T-VWR-02", "criticalSafety": false, "targetSeconds": 60, "hardMaxSeconds": 120, "targetClicks": 3, "businessAssertion": "Customer 360 read-only tabs work cleanly with plain-Vietnamese permission notes", "observed": null },
+        { "taskId": "T-VWR-03", "criticalSafety": false, "targetSeconds": 60, "hardMaxSeconds": 120, "targetClicks": 3, "businessAssertion": "Mobile 390x844 views render with 0px overflow and usable touch navigation", "observed": null }
+      ]
+    }
+  ],
+  "feedbackTemplate": {
+    "susScore": null,
+    "seqScoresByTask": {},
+    "frictionLog": [],
+    "ownerSignOffDecision": "PENDING",
+    "signedAt": null
+  }
+}

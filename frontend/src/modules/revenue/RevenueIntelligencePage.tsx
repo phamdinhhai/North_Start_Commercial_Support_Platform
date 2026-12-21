@@ -132,7 +132,7 @@ export function RevenueIntelligencePage() {
           <span className="flex items-center gap-2 font-medium">
             <ShieldCheck className="size-4 shrink-0 text-[#146760]" aria-hidden="true" />
             <span>
-              Minh bạch: Độ đầy đủ <strong>{completeness}</strong> · {revenueRuleLabel}
+              Minh bạch: Độ đầy đủ <strong>{completeness === 'UNKNOWN' ? 'Chưa xác định' : completeness}</strong> · {revenueRuleLabel}
             </span>
           </span>
           <span className="flex items-center gap-2">
@@ -147,7 +147,7 @@ export function RevenueIntelligencePage() {
 
       <ErrorNotice message={error} />
       <div aria-live="polite" aria-atomic="true">
-        {loading && <p className="text-sm text-muted-foreground">Đang tải dữ liệu Revenue Intelligence…</p>}
+        {loading && <p className="text-sm text-muted-foreground">Đang tải báo cáo đối soát doanh thu…</p>}
       </div>
 
       {/* Currency-Safe Revenue Corroboration Cards (Never summing mixed currencies) */}

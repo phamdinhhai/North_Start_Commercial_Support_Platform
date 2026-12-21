@@ -14,12 +14,13 @@ import {
 import { DistributionPolicyPanel } from './DistributionPolicyPanel';
 import { resolveAssigneeDisplayName } from '@/modules/crm/assignee-display';
 import { useAssigneeDirectory } from '@/modules/crm/use-assignee-directory';
+import { labelStatus } from './business-labels';
 
 type StatusFilter = 'all' | 'proposed' | 'expired' | 'stale';
 
 function visibilityBadge(item: DistributionProposalView) {
   if (item.isStale || item.visibilityState === 'stale') {
-    return <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">Cần rà soát (Stale)</Badge>;
+    return <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">Cần rà soát lại</Badge>;
   }
   if (item.isExpiredAsOfRead || item.visibilityState === 'expired') {
     return <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700">Đã hết hạn</Badge>;
@@ -27,7 +28,7 @@ function visibilityBadge(item: DistributionProposalView) {
   if (item.visibilityState === 'active') {
     return <Badge variant="outline" className="border-teal-300 bg-teal-50 text-teal-900">Đang chờ xác nhận</Badge>;
   }
-  return <Badge variant="outline">UNKNOWN</Badge>;
+  return <Badge variant="outline">Chưa xác định</Badge>;
 }
 
 export function DistributionCenterTab() {
@@ -50,7 +51,7 @@ export function DistributionCenterTab() {
     setData(null);
 
     if (session.distributionEnabled === false) {
-      setError('Tính năng Điều phối phân bổ (Distribution) hiện đang tắt trên workspace này theo chính sách OD-05.');
+      setError('Tính năng Điều phối phân bổ hiện đang tắt trên không gian làm việc này theo cấu hình quản trị.');
       setLoading(false);
       return () => {
         epochRef.current += 1;
@@ -155,7 +156,7 @@ export function DistributionCenterTab() {
             <p className="mt-2 text-2xl font-semibold tabular-nums" data-testid="dist-review-count">
               {loading ? '…' : reviewCount}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">Hồ sơ thay đổi (stale) hoặc trạng thái UNKNOWN</p>
+            <p className="mt-1 text-xs text-muted-foreground">Hồ sơ đã thay đổi hoặc chưa đủ dữ liệu xác minh</p>
           </CardContent>
         </Card>
       </div>
@@ -165,7 +166,7 @@ export function DistributionCenterTab() {
           <div>
             <CardTitle className="text-base">Danh sách đề xuất phân bổ Lead</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              {data?.asOf ? `Cập nhật lúc ${formatDateTimeVi(data.asOf)} · Phạm vi: ${data.scope}` : 'Dữ liệu chỉ đọc từ /v1/distribution/proposals'}
+              {data?.asOf ? `Cập nhật lúc ${formatDateTimeVi(data.asOf)} · Phạm vi: ${data.scope}` : 'Danh sách chỉ đọc, chờ tải dữ liệu đề xuất phân bổ'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +200,10 @@ export function DistributionCenterTab() {
           </div>
           {!loading && !error && items.length === 0 && (
             <EmptyState title="Chưa có đề xuất phân bổ nào">
-              Bạn có thể tạo đề xuất phân bổ từ trang Báo cáo & Ngoại lệ quản lý mà không làm thay đổi trách nhiệm tự động.
+              <span>Bạn có thể tạo đề xuất phân bổ từ trang{' '}
+                <Link to="/reports" className="font-medium text-primary hover:underline">Báo cáo &amp; Ngoại lệ quản lý</Link>{' '}
+                mà không làm thay đổi trách nhiệm tự động.
+              </span>
             </EmptyState>
           )}
           {!loading && !error && items.length > 0 && (
@@ -235,11 +239,11 @@ export function DistributionCenterTab() {
                       </td>
                       <td className="py-3 pr-3">{visibilityBadge(item)}</td>
                       <td className="py-3 pr-3">
-                        <p>{item.fairnessDisclosure?.strategy ?? 'UNKNOWN'}</p>
+                        <p>{item.fairnessDisclosure?.strategy ? labelStatus(item.fairnessDisclosure.strategy) : 'Chưa xác định'}</p>
                         <p className="text-[11px] text-muted-foreground">
                           {item.capacity?.status === 'known'
                             ? `Đã giữ ${item.capacity.reservedCount}/${item.capacity.capacityLimit} (còn ${item.capacity.remainingCapacity})`
-                            : 'Công suất: UNKNOWN'}
+                            : 'Công suất: Chưa xác định'}
                         </p>
                       </td>
                       <td className="py-3 pr-3 text-muted-foreground">

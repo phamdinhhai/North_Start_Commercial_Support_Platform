@@ -39,8 +39,8 @@ export function CustomerSuccessRetentionPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-[#17233B]">
           <HeartHandshake className="size-4 text-emerald-700" aria-hidden="true" />
-          Chăm sóc sau bán &amp; Gia hạn (W1)
-          <Badge variant="outline" className="text-[10px]">Không ghi sổ kế toán W2 / Kho W3</Badge>
+          Chăm sóc sau bán &amp; Gia hạn
+          <Badge variant="outline" className="text-[10px]">Phạm vi chăm sóc khách hàng</Badge>
         </div>
         {canCreateRepeat && (
           <Button

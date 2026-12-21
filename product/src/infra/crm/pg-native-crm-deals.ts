@@ -44,15 +44,17 @@ export async function listDealsQuery(
     filters.push(`d.sub_status_category = $${values.length}`);
   }
   const salesUser = query.authorizedSalesUserId?.trim() || null;
-  let joinClause = '';
+  let leadJoin = 'LEFT JOIN lead ld ON ld.workspace_id = d.workspace_id AND ld.id = d.lead_id';
   if (salesUser) {
     values.push(salesUser);
-    joinClause = 'JOIN lead ld ON ld.workspace_id = d.workspace_id AND ld.id = d.lead_id';
+    leadJoin = 'JOIN lead ld ON ld.workspace_id = d.workspace_id AND ld.id = d.lead_id';
     filters.push(SALES_LEAD_ACCESS_EXISTS('ld', 'd.workspace_id', `$${values.length}`));
   }
   const res = await db.query<CrmDealRow>(
-    `SELECT d.* FROM crm_deal d
-      ${joinClause}
+    `SELECT d.*, COALESCE(cc.display_name, ld.display_name) AS lead_display_name
+       FROM crm_deal d
+       ${leadJoin}
+       LEFT JOIN crm_customer cc ON cc.workspace_id = d.workspace_id AND cc.id = d.customer_id
       WHERE ${filters.join(' AND ')}
       ORDER BY d.updated_at DESC, d.id ASC`,
     values,

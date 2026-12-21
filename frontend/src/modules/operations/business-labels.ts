@@ -76,6 +76,18 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Đã hủy',
   compensated: 'Đã hoàn tác',
   returned_rework: 'Trả về làm lại',
+  // Quotes, orders & ads statuses
+  draft: 'Bản nháp',
+  issued: 'Đã phát hành',
+  converted: 'Đã chuyển đơn hàng',
+  paid: 'Đã thanh toán',
+  partially_paid: 'Thanh toán một phần',
+  ACTIVE: 'Đang chạy',
+  PAUSED: 'Tạm dừng',
+  ARCHIVED: 'Đã lưu trữ',
+  round_robin: 'Chia xoay vòng',
+  lowest_load: 'Ưu tiên người ít việc nhất',
+  manager_order: 'Theo thứ tự quản lý',
   // Consent & Resource scopes
   granted: 'Đã đồng ý',
   opted_out: 'Đã từ chối',

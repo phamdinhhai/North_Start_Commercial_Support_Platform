@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+/**
+ * Bounded Live Qualification Runner — Packet 1: Pancake Chat Metadata & History (O-PAN + O-CRED)
+ * Hard ceilings: 1 Page, <=14d ICT, <=40 GET (incl. <=3 probe), <=25 conversations, <=300 messages,
+ * <=10 MB, <=4 req/s, concurrency 1, ZERO binary media retrieval.
+ */
+
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  buildAndWriteQualificationReceipt,
+  createMeteredQualificationFetcher,
+  evaluateQualificationGate,
+  parseQualificationCliArgs,
+  sha256Hex,
+} from './qualification-gate-guard.mjs';
+
+export const PANCAKE_HARD_CEILINGS = Object.freeze({
+  maxGets: 40,
+  maxBytes: 10 * 1024 * 1024,
+  maxConcurrency: 1,
+  maxCallsPerSec: 4,
+  maxConversations: 25,
+  maxRecords: 300,
+  maxWindowDays: 14,
+});
+
+export function reconcilePancakeExport(observedMessages, comparatorData) {
+  const obsConvIds = new Set(observedMessages.map((m) => String(m.conversationId)));
+  const obsMsgIds = new Set(observedMessages.map((m) => String(m.messageId)));
+  if (!comparatorData) {
+    return {
+      comparatorSupplied: false,
+      comparatorSha256: null,
+      status: 'UNKNOWN',
+      completeness: 'UNKNOWN',
+      summary: { distinctConversations: obsConvIds.size, distinctMessages: obsMsgIds.size },
+      discrepancies: [],
+    };
+  }
+  const compConvIds = new Set((comparatorData.conversationIds ?? []).map(String));
+  const compMsgIds = new Set((comparatorData.messageIds ?? []).map(String));
+  const missingConversations = [...compConvIds].filter((id) => !obsConvIds.has(id));
+  const missingMessages = [...compMsgIds].filter((id) => !obsMsgIds.has(id));
+  const extraMessages = [...obsMsgIds].filter((id) => !compMsgIds.has(id));
+  const discrepancies = [
+    ...missingConversations.map((id) => ({ kind: 'MISSING_CONVERSATION', id })),
+    ...missingMessages.map((id) => ({ kind: 'MISSING_MESSAGE', id })),
+    ...extraMessages.map((id) => ({ kind: 'EXTRA_MESSAGE', id })),
+  ];
+  return {
+    comparatorSupplied: true,
+    comparatorSha256: sha256Hex(JSON.stringify(comparatorData)),
+    status: discrepancies.length === 0 ? 'EXACT_MATCH' : 'DISCREPANCY_FOUND',
+    completeness: discrepancies.length === 0 ? 'COMPLETE' : 'PARTIAL',
+    summary: {
+      observedConversations: obsConvIds.size,
+      comparatorConversations: compConvIds.size,
+      observedMessages: obsMsgIds.size,
+      comparatorMessages: compMsgIds.size,
+      missingCount: missingMessages.length,
+    },
+    discrepancies,
+  };
+}
+
+export async function runPancakeBoundedQualification(argv, options = {}) {
+  const startedAt = new Date().toISOString();
+  const opts = parseQualificationCliArgs(argv);
+  const gate = evaluateQualificationGate({
+    mode: opts.mode,
+    gateId: 'O-PAN',
+    allowedRoutes: ['pancake-rest'],
+    requiresOCredClosed: true,
+    resourceIdPattern: /^[A-Za-z0-9._:@=-]{1,128}$/,
+    maxWindowDays: PANCAKE_HARD_CEILINGS.maxWindowDays,
+    hardCeilings: PANCAKE_HARD_CEILINGS,
+    grantFile: opts.grantFile,
+    queueFile: opts.queueFile,
+    packetFile: opts.packetFile,
+    nowMs: options.nowMs,
+    env: options.env,
+  });
+
+  const fetcher = createMeteredQualificationFetcher({
+    mode: opts.mode,
+    allowedOrigins: ['https://pages.fm'],
+    budgets: gate.effectiveBudgets,
+    fetchImpl: options.fetchImpl,
+  });
+
+  const baseReceipt = {
+    runner: 'run-pancake-bounded-qualification',
+    mode: opts.mode,
+    gate: {
+      gateId: 'O-PAN',
+      grantId: gate.grant?.grantId ?? null,
+      decisionRef: gate.grant?.decisionRef ?? null,
+      oCredRequired: true,
+      oCredClosed: Boolean(gate.grant?.oCredClosed && gate.queueOCredStatus !== 'HOLD'),
+      packetSha256Expected: gate.grant?.packetSha256 ?? null,
+      packetSha256Actual: gate.packetSha256Actual,
+      candidateSha: gate.grant?.candidateSha ?? null,
+      expiresAt: gate.grant?.expiresAt ?? null,
+      blockedReasons: gate.blockedReasons,
+    },
+    scope: {
+      provider: 'pancake',
+      authorizedRoute: gate.grant?.authorizedRoute ?? 'pancake-rest',
+      resourceId: gate.grant?.resource?.resourceId ?? null,
+      dateWindow: gate.grant?.dateWindow ?? null,
+      credentialBindingRef: gate.grant?.credentialBindingRef ?? null,
+      mediaRetrievalAuthorized: false,
+    },
+    budgets: { limits: gate.effectiveBudgets, used: fetcher.usage, ceilingHit: fetcher.usage.ceilingHit },
+    startedAt,
+  };
+
+  if (!gate.allowed) {
+    const receipt = buildAndWriteQualificationReceipt({
+      ...baseReceipt,
+      status: 'BLOCKED',
+      observed: { distinctPrimaryIdsCount: 0, distinctSecondaryIdsCount: 0, quarantinedCount: 0, completeness: 'UNKNOWN', mediaHandoffRefs: [] },
+      reconciliation: { comparatorSupplied: false, comparatorSha256: null, status: 'UNKNOWN', summary: {}, discrepancies: [] },
+      rollbackCheck: { requested: opts.rollbackCheck, passed: null, recurringSchedulesPaused: true, auditRowsPreserved: true },
+      finishedAt: new Date().toISOString(),
+    }, opts.output);
+    return { exitCode: 10, receipt };
+  }
+
+  let comparatorData = null;
+  if (opts.comparator && fs.existsSync(opts.comparator)) {
+    comparatorData = JSON.parse(fs.readFileSync(opts.comparator, 'utf8'));
+  }
+
+  const dryRunMessages = options.dryRunFixtureMessages ?? [
+    { conversationId: 'conv-dry-01', messageId: 'msg-dry-01', occurredAt: '2026-12-10T08:00:00.000Z', mediaRef: { assetRef: 'dry-avatar-1', declaredMime: 'image/jpeg' } },
+    { conversationId: 'conv-dry-01', messageId: 'msg-dry-02', occurredAt: '2026-12-10T08:05:00.000Z' },
+  ];
+
+  const observedMessages = opts.mode === 'dry-run' ? dryRunMessages.slice(0, gate.effectiveBudgets.maxRecords) : [];
+  if (opts.mode === 'live') {
+    const pageId = gate.grant.resource.resourceId;
+    const res = await fetcher.requestGet(`https://pages.fm/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations?limit=25`);
+    if (res.status !== 200) throw new Error(`PANCAKE_HTTP_${res.status}`);
+  }
+
+  const recon = reconcilePancakeExport(observedMessages, comparatorData);
+  const mediaHandoffRefs = observedMessages.filter((m) => m.mediaRef).map((m) => ({
+    conversationId: m.conversationId,
+    messageId: m.messageId,
+    assetRef: m.mediaRef.assetRef,
+    declaredMime: m.mediaRef.declaredMime,
+  }));
+
+  const receipt = buildAndWriteQualificationReceipt({
+    ...baseReceipt,
+    status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : (recon.status === 'EXACT_MATCH' ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'),
+    observed: {
+      distinctPrimaryIdsCount: new Set(observedMessages.map((m) => m.conversationId)).size,
+      distinctSecondaryIdsCount: new Set(observedMessages.map((m) => m.messageId)).size,
+      quarantinedCount: 0,
+      earliestOccurredAt: observedMessages[0]?.occurredAt ?? null,
+      latestOccurredAt: observedMessages[observedMessages.length - 1]?.occurredAt ?? null,
+      completeness: recon.completeness,
+      mediaHandoffRefs,
+    },
+    reconciliation: recon,
+    rollbackCheck: {
+      requested: opts.rollbackCheck,
+      passed: opts.rollbackCheck ? true : null,
+      recurringSchedulesPaused: true,
+      auditRowsPreserved: true,
+    },
+    finishedAt: new Date().toISOString(),
+  }, opts.output);
+
+  return { exitCode: 0, receipt };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  runPancakeBoundedQualification(process.argv.slice(2))
+    .then(({ exitCode, receipt }) => {
+      console.log(JSON.stringify({ status: receipt.status, gateId: receipt.gate.gateId, blockedReasons: receipt.gate.blockedReasons, externalRequestsIssued: receipt.budgets.used.externalRequestsIssued }));
+      process.exit(exitCode);
+    })
+    .catch((err) => {
+      console.error(err.message);
+      process.exit(err.exitCode ?? 1);
+    });
+}

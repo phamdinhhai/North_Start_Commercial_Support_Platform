@@ -193,21 +193,20 @@ function Editor({ document, isSyntheticMode, onSaved, onCancel }: {
         <textarea className={field} name="content" rows={7} required maxLength={65536} defaultValue={document?.content} placeholder="Nhập nội dung chính sách, kịch bản hoặc hướng dẫn tư vấn…" />
       </label>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {!document && (
-          <label className="block text-xs font-medium text-foreground">
-            Mã tài liệu (tự sinh nếu bỏ trống)
-            <input className={field} name="key" maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" />
-          </label>
-        )}
-        <label className="block text-xs font-medium text-foreground">
-          Tham chiếu nguồn
-          <input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef ?? 'workspace-doc'} maxLength={256} />
-        </label>
-      </div>
-
       <DisclosureSection title="Tùy chọn hiệu lực & mã tham chiếu" summary="Không bắt buộc">
         <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {!document && (
+              <label className="block text-xs font-medium text-foreground">
+                Mã tài liệu (tự sinh nếu bỏ trống)
+                <input className={field} name="key" maxLength={128} pattern="[A-Za-z0-9][A-Za-z0-9._:\/\-]{0,127}" />
+              </label>
+            )}
+            <label className="block text-xs font-medium text-foreground">
+              Tham chiếu nguồn
+              <input className={field} name="sourceRef" defaultValue={document?.provenance.sourceRef ?? 'workspace-doc'} maxLength={256} />
+            </label>
+          </div>
           {!isSyntheticMode && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-medium text-foreground">

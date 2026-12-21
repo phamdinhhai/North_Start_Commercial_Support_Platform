@@ -1,4 +1,6 @@
-# North Start Unified Runtime Closure — Authoritative Checkpoint
+> **HISTORICAL EVIDENCE ANCHOR (2026-12-18 — SUPERSEDED):** This document preserves the historical `ac6a6c6b` / `102`-suite milestone evidence from 2026-12-18 and MUST NOT be read as the active candidate runtime identity. For the authoritative current executable candidate SHA, migration head (`102`), Hosted CI, `EVAL-07`/`EVAL-08`, Impeccable v4.13.16 visual acceptance, and 17 `HOLD` Owner Gates, consult **`docs/program/CURRENT_CHECKPOINT.md`**.
+
+# North Start Unified Runtime Closure — Authoritative Checkpoint (Historical Anchor 2026-12-18)
 
 - **Date:** 2026-12-18 ICT (Updated post-Live Data Qualification & Final P02/P03 Closure Directive §1–§4)
 - **Single-Owner Integration & Execution Owner:** Antigravity (Codex retired as an independent agent per Owner Directive)

@@ -61,7 +61,7 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
     return (
       <div className="pt-2 text-xs" data-testid="c360-service-cases-panel">
         <EmptyState title="Giới hạn quyền xem hồ sơ hỗ trợ sau bán">
-          Tài khoản hiện tại chỉ có quyền xem hồ sơ tổng quan — cần quyền Sales hoặc Quản lý để truy cập và xử lý Service Case.
+          Tài khoản hiện tại chỉ có quyền xem hồ sơ tổng quan — cần quyền Sales hoặc Quản lý để truy cập và xử lý hồ sơ hỗ trợ.
         </EmptyState>
       </div>
     );
@@ -96,10 +96,10 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
       )}
 
       {res.loading && !items.length ? (
-        <p className="text-muted-foreground">Đang tải danh sách Service Case…</p>
+        <p className="text-muted-foreground">Đang tải danh sách hồ sơ hỗ trợ…</p>
       ) : items.length === 0 ? (
         <EmptyState title="Chưa có hồ sơ hỗ trợ sau bán">
-          Mở Service Case khi khách hàng cần bảo hành, đổi lịch hoặc khiếu nại (không tạo nhầm Lead bán hàng mới).
+          Mở hồ sơ hỗ trợ khi khách hàng cần bảo hành, đổi lịch hoặc khiếu nại (không tạo nhầm Lead bán hàng mới).
         </EmptyState>
       ) : (
         <div className="space-y-2.5">
@@ -143,7 +143,7 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
                         await northStart.request(`/v1/commercial/service-cases/${encodeURIComponent(sc.id)}/events`, {
                           method: 'POST', redirectOnForbidden: false, body: JSON.stringify({ type: 'resolve_issue', resolutionNote: 'Đã xử lý xong yêu cầu khách hàng' }),
                         });
-                      }, 'Đã hoàn tất xử lý Service Case.')}
+                      }, 'Đã hoàn tất xử lý hồ sơ hỗ trợ.')}
                     >
                       <CheckCircle2 className="mr-1 size-3.5" aria-hidden="true" /> Giải quyết xong
                     </Button>
@@ -155,7 +155,7 @@ export function CustomerServiceCasesPanel({ customerId, canEdit }: Props) {
                         await northStart.request(`/v1/commercial/service-cases/${encodeURIComponent(sc.id)}/events`, {
                           method: 'POST', redirectOnForbidden: false, body: JSON.stringify({ type: 'reopen_after_failed_fix' }),
                         });
-                      }, 'Đã mở lại Service Case để tiếp tục xử lý.')}
+                      }, 'Đã mở lại hồ sơ hỗ trợ để tiếp tục xử lý.')}
                     >
                       <RotateCcw className="mr-1 size-3.5" aria-hidden="true" /> Mở lại
                     </Button>

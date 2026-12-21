@@ -8,7 +8,12 @@ import {
   type DurableAgentRuntimeStore,
 } from '../../ports/durable-agent-runtime';
 import { MANAGER_ROLES, withExecutionSupport } from './durable-agent-runtime.helpers';
-import { deduplicateAdsRowsByGrain, type ScopedAdsObservationRow } from './marketing-scoped-metrics';
+import {
+  aggregateScopedAdsMetrics,
+  deduplicateAdsRowsByGrain,
+  type ScopedAdsObservationRow,
+  type ScopedAdsSummaryResult,
+} from './marketing-scoped-metrics';
 
 export interface MarketingAdsRowSummary {
   readonly provider: string;
@@ -54,6 +59,8 @@ export interface MarketingIntelligenceRunResult {
   readonly summary: string;
   readonly bucketsByProviderCurrency: readonly MarketingCurrencyBucket[];
   readonly proposals: readonly AgentActionProposalRecord[];
+  readonly coverage?: ScopedAdsSummaryResult['coverage'];
+  readonly hypotheses?: ScopedAdsSummaryResult['hypotheses'];
   readonly generationMode: 'DETERMINISTIC_RULES';
   readonly autoSendForbidden: true;
   readonly commercialStateMutated: false;
@@ -115,7 +122,7 @@ export class MarketingIntelligenceAgentService {
   ): Promise<MarketingIntelligenceRunResult> {
     const ctx = requireManager(actor);
     await this.assertNotKillSwitched(ctx.workspaceId);
-    const limit = Math.max(1, Math.min(200, Math.floor(options?.limit ?? 100)));
+    const limit = Math.max(1, Math.min(5000, Math.floor(options?.limit ?? 500)));
     const triggerKey = typeof options?.triggerKey === 'string' ? options.triggerKey.trim().slice(0, 80) : '';
 
     const run = await this.deps.store.createRun({
@@ -146,10 +153,14 @@ export class MarketingIntelligenceAgentService {
         durationMs: Math.max(0, this.clock().getTime() - startedMs),
       }));
 
-      // GR-M01 (QA P2-1): Deduplicate daily-vs-rolling overlap and enforce matched-validity pairs for weightedCtrPct.
-      const deduped = deduplicateAdsRowsByGrain(
-        rows.map((r): ScopedAdsObservationRow => ({ ...r, dataOrigin: 'live' })),
-      );
+      // GR-M01 (QA P2-1): Deduplicate daily-vs-rolling overlap, enforce matched-validity pairs,
+      // and separate observed facts from diagnostic hypotheses with explicit coverage disclosure.
+      const scopedRows: ScopedAdsObservationRow[] = rows.map((r) => ({ ...r, dataOrigin: 'live' }));
+      const scopedSummary = aggregateScopedAdsMetrics(scopedRows, {
+        totalAvailableRows: rows.length,
+        truncated: rows.length >= limit,
+      });
+      const deduped = deduplicateAdsRowsByGrain(scopedRows);
       const bucketMap = new Map<string, {
         provider: string; currency: string; entities: Set<string>;
         spend: number; hasSpend: boolean; impressions: number; hasImpressions: boolean; clicks: number; hasClicks: boolean;
@@ -238,13 +249,21 @@ export class MarketingIntelligenceAgentService {
 
       const summary = buckets.length === 0
         ? 'Chưa có dữ liệu quảng cáo hợp lệ trong không gian làm việc (UNKNOWN).'
-        : `Phân tích ${rows.length} dòng báo cáo quảng cáo trên ${buckets.length} nhóm (nền tảng × tiền tệ) và phát hành ${proposals.length} đề xuất rà soát thủ công (không tự ghi nền tảng ngoài, không suy diễn doanh thu).`;
+        : `Phân tích ${rows.length} dòng báo cáo quảng cáo (phạm vi: ${scopedSummary.coverage.mode}, loại trùng lặp: ${scopedSummary.coverage.deduplicatedOverlapRows}) trên ${buckets.length} nhóm (nền tảng × tiền tệ), ghi nhận ${scopedSummary.hypotheses.length} giả thuyết chẩn đoán và phát hành ${proposals.length} đề xuất rà soát thủ công (không tự ghi nền tảng ngoài, không suy diễn doanh thu).`;
 
       const completed = await this.deps.store.completeRun({
         workspaceId: ctx.workspaceId,
         runId: run.id,
         status: 'completed',
-        outputJson: { summary, buckets, proposalIds: proposals.map((p) => p.id), externalPlatformMutated: false, causalAttributionClaimed: false },
+        outputJson: {
+          summary,
+          buckets,
+          coverage: scopedSummary.coverage,
+          hypothesesCount: scopedSummary.hypotheses.length,
+          proposalIds: proposals.map((p) => p.id),
+          externalPlatformMutated: false,
+          causalAttributionClaimed: false,
+        },
         toolsInvoked: ['ads.read_campaign_summary'],
         stepCount: steps.length,
         errorCode: null,
@@ -256,6 +275,8 @@ export class MarketingIntelligenceAgentService {
         summary,
         bucketsByProviderCurrency: Object.freeze(buckets),
         proposals: Object.freeze(proposals),
+        coverage: scopedSummary.coverage,
+        hypotheses: scopedSummary.hypotheses,
         generationMode: 'DETERMINISTIC_RULES' as const,
         autoSendForbidden: true as const,
         commercialStateMutated: false as const,

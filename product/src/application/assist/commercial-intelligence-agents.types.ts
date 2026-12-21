@@ -1,3 +1,4 @@
+import type { AuthContext } from '../../ports/auth';
 import type { ModelGenerationMode } from '../../ports/model-provider';
 import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { NativeCrmService } from '../crm/native-crm.service';
@@ -120,6 +121,12 @@ export interface CommercialIntelligenceDeps {
   readonly automation: Pick<WorkflowAutomationService, 'getRules' | 'listActions' | 'listRuns'>;
   readonly knowledge: Pick<KnowledgeService, 'listDocuments' | 'search'>;
   readonly governedRagRetriever?: Pick<GovernedRagRetriever, 'retrieve'>;
+  readonly commercialDepth?: {
+    listServiceCases(ctx: AuthContext, filter?: { customerId?: string; limit?: number }): Promise<{ readonly items: ReadonlyArray<{ readonly status: string }> }>;
+  };
+  readonly consentScope?: {
+    evaluateCommunicationPolicy(workspaceId: string, customerId: string, channel: string, purpose: string): Promise<{ readonly allowed: boolean; readonly status: string }>;
+  };
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
 }

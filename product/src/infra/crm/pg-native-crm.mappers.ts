@@ -118,6 +118,7 @@ export interface CrmDealRow {
   id: string;
   workspace_id: string;
   lead_id: string;
+  lead_display_name?: string | null;
   customer_id: string | null;
   product_id: string | null;
   pipeline_id: string;
@@ -267,6 +268,7 @@ export function mapDeal(row: CrmDealRow): CrmDeal {
     id: row.id,
     workspaceId: row.workspace_id,
     leadId: row.lead_id,
+    ...(row.lead_display_name ? { leadDisplayName: row.lead_display_name } : {}),
     customerId: row.customer_id,
     productId: row.product_id,
     pipelineId: row.pipeline_id,

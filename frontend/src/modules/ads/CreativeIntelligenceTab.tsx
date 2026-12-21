@@ -81,8 +81,9 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
       <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-amber-950" data-testid="creative-non-causal-disclosure">
         <Info className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
         <p>
-          {data?.disclosure ||
-            'Chỉ số Creative & Video là quan sát mô tả theo nguồn đồng bộ (non-causal); không tự khẳng định tác động nhân quả lên doanh thu hoặc chất lượng Lead.'}
+          {(data?.disclosure
+            ? data.disclosure.replace(/\s*\(ADR-008\s*\/\s*I-08\)/gi, '')
+            : 'Chỉ số sáng tạo & video chỉ phản ánh quan sát theo nguồn đồng bộ, không tự khẳng định tác động nhân quả lên doanh thu hoặc chất lượng Lead.')}
         </p>
       </div>
 
@@ -105,13 +106,15 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-[#17233B]">{item.title || item.creativeId}</p>
-                  <p className="text-[11px] text-muted-foreground">{item.provider}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {item.provider === 'meta-ads' ? 'Meta Ads' : item.provider === 'tiktok-ads' ? 'TikTok Ads' : item.provider === 'google-ads' ? 'Google Ads' : item.provider}
+                  </p>
                 </div>
                 <Badge
                   variant={item.assetAvailability === 'AVAILABLE' ? 'secondary' : 'outline'}
                   className={item.assetAvailability === 'UNAVAILABLE' ? 'border-amber-300 text-amber-800' : ''}
                 >
-                  {item.assetAvailability === 'AVAILABLE' ? 'Media sẵn sàng' : item.assetAvailability}
+                  {item.assetAvailability === 'AVAILABLE' ? 'Media sẵn sàng' : 'Chưa có media'}
                 </Badge>
               </div>
               {item.assetAvailability === 'AVAILABLE' && item.streamUrl && (
@@ -130,27 +133,27 @@ export function CreativeIntelligenceTab({ provider }: { readonly provider?: Repo
               <dl className="grid grid-cols-2 gap-1.5 border-t border-border/70 pt-2 text-[11px]">
                 <div>
                   <dt className="text-muted-foreground">Chi tiêu</dt>
-                  <dd className="font-semibold tabular-nums">{item.spend !== null ? `${item.spend} ${item.currency ?? ''}`.trim() : 'UNKNOWN'}</dd>
+                  <dd className="font-semibold tabular-nums">{item.spend !== null ? `${item.spend} ${item.currency ?? ''}`.trim() : 'Chưa có dữ liệu'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Ad liên kết</dt>
+                  <dt className="text-muted-foreground">Quảng cáo liên kết</dt>
                   <dd className="font-semibold tabular-nums">{item.linkedAdIds?.length ?? 0}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Video 25%</dt>
-                  <dd className="font-semibold tabular-nums">{item.videoP25 ?? 'UNKNOWN'}</dd>
+                  <dt className="text-muted-foreground">Xem video 25%</dt>
+                  <dd className="font-semibold tabular-nums">{item.videoP25 ?? 'Chưa có dữ liệu'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">ThruPlay</dt>
-                  <dd className="font-semibold tabular-nums">{item.thruplay ?? 'UNKNOWN'}</dd>
+                  <dt className="text-muted-foreground">Xem hết video (ThruPlay)</dt>
+                  <dd className="font-semibold tabular-nums">{item.thruplay ?? 'Chưa có dữ liệu'}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Hiển thị / Nhấp</dt>
-                  <dd className="font-semibold tabular-nums">{item.impressions ?? 'UNKNOWN'} / {item.clicks ?? 'UNKNOWN'}</dd>
+                  <dd className="font-semibold tabular-nums">{item.impressions ?? 'Chưa có dữ liệu'} / {item.clicks ?? 'Chưa có dữ liệu'}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">Lead WS (non-causal)</dt>
-                  <dd className="font-semibold tabular-nums">Q:{item.qualifiedLeadsCount ?? 0} · W:{item.wonLeadsCount ?? 0}</dd>
+                  <dt className="text-muted-foreground">Lead cùng không gian</dt>
+                  <dd className="font-semibold tabular-nums">Đạt chuẩn: {item.qualifiedLeadsCount ?? 0} · Thắng: {item.wonLeadsCount ?? 0}</dd>
                 </div>
               </dl>
             </article>

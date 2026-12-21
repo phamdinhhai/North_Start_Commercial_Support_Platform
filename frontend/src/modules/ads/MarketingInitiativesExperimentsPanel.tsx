@@ -161,7 +161,9 @@ export function MarketingInitiativesExperimentsPanel() {
             <div key={exp.id} className="rounded-lg border p-2.5" data-testid={`experiment-row-${exp.id}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[#17233B]">{exp.targetEntityRef}</span>
-                <Badge variant="secondary">{exp.provider}</Badge>
+                <Badge variant="secondary">
+                  {exp.provider === 'meta-ads' ? 'Meta Ads' : exp.provider === 'tiktok-ads' ? 'TikTok Ads' : exp.provider === 'google-ads' ? 'Google Ads' : exp.provider}
+                </Badge>
               </div>
               <p className="mt-1 text-muted-foreground">{exp.hypothesis}</p>
             </div>
