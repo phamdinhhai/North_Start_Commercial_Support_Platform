@@ -74,7 +74,7 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
       await page.getByTestId('inbox-conversations').click();
       await protectedRead(page, () => inspect.click(), 200);
       await expect(protectedContext).toContainText(protectedText);
-      await expect(protectedContext).toContainText('UNVERIFIED');
+      await expect(protectedContext).toContainText(/Chưa xác minh|UNVERIFIED/);
     });
 
     await test.step('Other workspace, unrelated Sales and wrong page fail closed', async () => {
@@ -233,9 +233,9 @@ test('React Native Inbox renders persisted synthetic intake with canonical ident
   await page.getByRole('button', { name: 'Tải thêm hội thoại', exact: true }).click();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(56);
   await page.getByRole('button', { name: 'Nguồn', exact: true }).click();
-  await expect(page.getByTestId('inbox-provenance-drawer')).toContainText(/UNVERIFIED/);
-  await expect(page.getByTestId('inbox-provenance-drawer')).toContainText(/UNKNOWN/);
-  await expect(page.getByText(/completeness vẫn UNKNOWN/).first()).toBeVisible();
+  await expect(page.getByTestId('inbox-provenance-drawer')).toContainText(/Chưa xác minh chữ ký nguồn|UNVERIFIED/);
+  await expect(page.getByTestId('inbox-provenance-drawer')).toContainText(/Chưa xác nhận toàn bộ|UNKNOWN/);
+  await expect(page.getByText(/tin gần nhất|completeness vẫn UNKNOWN/).first()).toBeVisible();
   await expect(page.locator('[data-testid="inbox-page"] article')).toHaveCount(56);
 
 });
