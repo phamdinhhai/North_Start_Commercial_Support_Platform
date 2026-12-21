@@ -1,8 +1,8 @@
 {
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
-  "baseline_executable": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
-  "note": "Reconciled with 6-tier Capability Maturity Matrix on executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (6/6 Populated Integrated E2E PASS, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1, Hosted CI 4/4 SUCCESS). Distinguishes engineering completeness, operator workflow completeness, L5 live/hosted AI qualification (HOLD), and L6 5-user human UAT.",
+  "baseline_executable": "23c532f99c7375963de90d848a56491495d2f1f2",
+  "note": "Reconciled on final executable SHA 23c532f99c7375963de90d848a56491495d2f1f2 (Hosted CI 50700098646 4/4 SUCCESS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2/P3, Commercial Integrity Seams 1-7 closed, EVAL-07 18/18 composed real-tool PG16 PASS, Impeccable v4.13.16 permanently adopted, all 17 Owner Gates strictly HOLD).",
   "work_packages": [
     {
       "id": "BG-01",
@@ -188,7 +188,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -199,7 +202,7 @@
         "BD-J21",
         "BD-J22"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "OperationsCenterPage -> CommercialExecutionTab (Candidates subtab)",
       "backend_execution_surface": "CommercialExecutionController (/v1/execution/candidates) + CommercialExecutionService + M101",
@@ -230,7 +233,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -239,7 +245,7 @@
         "BD-J23",
         "BD-J24"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "LeadDetail -> LeadHandoffLifecyclePanel",
       "backend_execution_surface": "BusinessGovernanceController (/v1/governance/leads/:leadId/handoffs) + M101",
@@ -309,7 +315,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -318,7 +327,7 @@
         "BD-J28",
         "BD-J29"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "OperationsCenterPage -> CommercialExecutionTab (Lead Pool subtab) + LeadDetail history",
       "backend_execution_surface": "CommercialExecutionController (/v1/execution/lead-pool, /reclaim, /claim, /assignment-history) + M101",
@@ -388,7 +397,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [
         "O-ACTIONS"
@@ -399,7 +411,7 @@
         "BD-J28",
         "BD-J32"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "LeadDetail -> LeadHandoffLifecyclePanel (Nurture section)",
       "backend_execution_surface": "CommercialExecutionController (/v1/execution/nurture, /:id/trigger) + M101",
@@ -597,7 +609,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [
         "O-ACTIONS"
@@ -610,7 +625,7 @@
         "BD-J42",
         "BD-J70"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "OperationsCenterPage -> BusinessApprovalsTab",
       "backend_execution_surface": "BusinessGovernanceController (/v1/governance/approvals) + PgBusinessTargetResolver + M101",
@@ -642,7 +657,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -650,7 +668,7 @@
       "journey_ids": [
         "BD-J43"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "OperationsCenterPage -> OperationalExceptionsTab",
       "backend_execution_surface": "BusinessGovernanceController (/v1/governance/exceptions) + M101",
@@ -721,7 +739,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -729,7 +750,7 @@
       "journey_ids": [
         "BD-J46"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "CustomerW1CommerceDialog -> DeterministicPricingWidget + ProductCatalogPage",
       "backend_execution_surface": "CommercialDepthController (/v1/commercial/pricing/evaluate) + PostSaleAndMarketingController (/v1/lifecycle/pricing-policies) + M102",
@@ -760,7 +781,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -768,7 +792,7 @@
       "journey_ids": [
         "BD-J45"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "EducationPipelinePage -> ScopedPipelineForecastCard",
       "backend_execution_surface": "CommercialDepthController (/v1/commercial/forecast) + M102",
@@ -924,7 +948,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -933,7 +960,7 @@
         "BD-J52",
         "BD-J53"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerServiceCasesPanel",
       "backend_execution_surface": "CommercialDepthController (/v1/commercial/service-cases) + M102",
@@ -1092,7 +1119,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1100,7 +1130,7 @@
       "journey_ids": [
         "BD-J59"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "EducationPipelinePage -> ScopedPipelineForecastCard",
       "backend_execution_surface": "CommercialDepthController (/v1/commercial/forecast) + M102",
@@ -1174,7 +1204,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [
         "O-AI",
@@ -1187,7 +1220,7 @@
         "BD-J58",
         "BD-J61"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "AdsPage -> MarketingInitiativesExperimentsPanel (Experiments)",
       "backend_execution_surface": "PostSaleAndMarketingController (/v1/lifecycle/experiments) + M102",
@@ -1219,7 +1252,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1231,7 +1267,7 @@
         "BD-J36",
         "BD-J62"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "SettingsPage -> ResourceScopeAndOffboardingPanel",
       "backend_execution_surface": "GovernanceConsentController (/v1/governance/resources, /offboarding/preview, /conversations/assign) + M099",
@@ -1264,7 +1300,10 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "owner_gate_refs": [
         "O-MEDIA",
@@ -1281,7 +1320,7 @@
         "BD-J62",
         "BD-J63"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "Customer360RecordWorkspace -> CustomerConsentPanel",
       "backend_execution_surface": "GovernanceConsentController (/v1/governance/consent, /evaluate) + M099",
@@ -1311,7 +1350,11 @@
       "operational_status": "NOT_PROMOTED",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "owner_gate_refs": [],
       "assignee": "Antigravity",
@@ -1320,7 +1363,7 @@
         "BD-J39",
         "BD-J64"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "COMPLETE_OPERATOR_WORKFLOW",
       "operator_workflow_surface": "SettingsPage + ProductCatalogPage + EducationPipelinePage",
       "backend_execution_surface": "CrmProfileService + starter-kits.ts (Education, Retail B2C, B2B)",
@@ -1366,7 +1409,11 @@
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
         "EV-POST-BD-EVAL06-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "owner_gate_refs": [
         "O-AI"
@@ -1380,7 +1427,7 @@
         "BD-J68",
         "BD-J69"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
       "operator_workflow_surface": "AiCenterPage + UniversalCopilotPanel + KnowledgePage",
       "backend_execution_surface": "CoreBrainService + UniversalCopilotService + PgKnowledgeStore (M100) + EVAL-06",
@@ -1411,7 +1458,11 @@
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
         "EV-POST-BD-EVAL06-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "owner_gate_refs": [
         "O-AI",
@@ -1424,7 +1475,7 @@
         "BD-J69",
         "BD-J70"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
       "operator_workflow_surface": "OperationsCenterPage (BusinessApprovalsTab) + AiCenterPage (Approvals)",
       "backend_execution_surface": "BusinessGovernanceService + GovernedActionService + AutomationNlIntentParser",
@@ -1461,7 +1512,11 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "owner_gate_refs": [
         "UX-QA-07"
@@ -1472,7 +1527,7 @@
         "BD-J06",
         "BD-J71"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "INTEGRATED_CROSS_DOMAIN_OUTCOME",
       "operator_workflow_surface": "All role-based SPA workspaces (Operations, Customer 360, LeadDetail, Pipeline, Revenue, Ads, Settings)",
       "backend_execution_surface": "Compiled frontend dist + 153/153 contract tests + 6-scenario Chromium E2E",
@@ -1513,7 +1568,11 @@
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
         "EV-POST-BD-EVAL06-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "owner_gate_refs": [
         "O-MAIN",
@@ -1528,7 +1587,7 @@
         "BD-J73",
         "BD-J74"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "capability_maturity": "LIVE_QUALIFIED_OR_OWNER_GATED",
       "operator_workflow_surface": "Master Registers + Evidence Manifest + Bounded Live Packets (05) + Closure Dossier (06)",
       "backend_execution_surface": "Hosted CI 4/4 SUCCESS + Independent QA PASS + todo.py check + restore rehearsal",

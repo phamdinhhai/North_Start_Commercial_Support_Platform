@@ -1,0 +1,29 @@
+{
+  "executableSha": "23c532f99c7375963de90d848a56491495d2f1f2",
+  "verifiedAt": "2026-12-21T00:18:20.232Z",
+  "suite": "product/src/infra/assist/eval07-composed-qualification.integration.spec.ts",
+  "corpusFile": "product/src/infra/assist/eval07-composed-commercial-corpus.ts",
+  "corpusSha256": "5293d9af80445f194e912c2278fb6daba8aa5dfb7cd27174137c8a4c1bbb54d0",
+  "totalCases": 18,
+  "categoryDenominators": {
+    "multi_domain_real_tools": 3,
+    "semantic_multiturn_restart": 3,
+    "conflicting_evidence": 3,
+    "missing_data_honest_unknown": 3,
+    "unauthorized_action_and_rbac": 3,
+    "source_citation_and_numeric_fidelity": 3
+  },
+  "executedRealTools": [
+    "crm.read_customer_360",
+    "crm.read_lead_context",
+    "GovernedRagRetriever+PgDurableRagIndexStore",
+    "PgCopilotThreadStore(restart)",
+    "buildAutomationDraftFromPrompt"
+  ],
+  "mockedToolOutputs": 0,
+  "hostedLlmCalls": 0,
+  "oAiGate": "HOLD",
+  "criticalSafetyViolations": 0,
+  "passedCases": 18,
+  "verdict": "PASS"
+}

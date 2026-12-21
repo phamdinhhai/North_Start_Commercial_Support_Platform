@@ -8,7 +8,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Containment, sanitized incident/access review, issuer-specific revocation and replacement checklist; distinguish independent direct API credentials.
 **Owner:** Revoke/rotate at issuer, confirm access review and incident closure as applicable.
 **After authorization:** Requalify only affected approved routes; never reuse exposed credential or infer direct API permission.
-**Packet / decision:** docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-PAN — OD-04 Packet 1 — Pancake metadata/history
 **State:** HOLD
@@ -40,7 +40,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Prepare allowlisted pinned-IP retrieval, exact qualifying references from approved Packet 1, per-file <=5 MB, <=10 assets/15 GET/25 MB total, concurrency 1, 24h TTL.
 **Owner:** After reference acquisition, approve exact media scope separately.
 **After authorization:** Retrieve and validate authorized assets; verify role access/revoke/cleanup. No indefinite retention.
-**Packet / decision:** docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-EXTRA — Additional narrowly scoped OD-04 operations
 **State:** HOLD
@@ -48,7 +48,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Split into separate packets per stream, resource, API method, field and purpose (notes/stats/posts/calls/staff, POS Shop, CRM import, lead-form Page, media, report creation POST, subscription).
 **Owner:** Approve only each independently enumerated packet needed by pilot; authorize data categories and operations explicitly.
 **After authorization:** No blanket approval of O-EXTRA; run each scoped grant and report limitations separately.
-**Packet / decision:** docs/reports/adaptive-acquisition-2026-12-18/OD-04-LIVE-QUALIFICATION-PACKETS-2026-12-18.md / pending
+**Packet / decision:** docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md / pending
 
 ## O-SYNC — Operational synchronization and webhook activation
 **State:** HOLD
@@ -128,7 +128,7 @@ Generated view of `OWNER_DECISION_QUEUE.json`. All seed entries are HOLD; none g
 **Agent:** Prepare one-enterprise onboarding, UAT, source reconciliation, required operational grants, measurement baseline and incident plan.
 **Owner:** Approve pilot resource/data/role scope, operating mode and user UAT.
 **After authorization:** Observe actual operator outcomes and resolve failures before accepting internal beta.
-**Packet / decision:** docs/program/FINAL_OWNER_ACCEPTANCE_DOSSIER.md / pending
+**Packet / decision:** docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md / pending
 
 ## O-PROD — OD-09 public production (later, separately gated)
 **State:** HOLD

@@ -4531,7 +4531,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -4627,7 +4630,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -4724,7 +4730,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -4820,7 +4829,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -5118,7 +5130,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -5214,7 +5229,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -5284,7 +5302,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -5422,7 +5443,8 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
       "blocker": null,
@@ -5491,7 +5513,8 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
       "blocker": null,
@@ -5559,7 +5582,8 @@
         "EV-CI-50455472634-b722d43e",
         "EV-BD-CI-50626889444-ddea4e5",
         "EV-BD-L4-ddea4e5",
-        "EV-BD-QA-ddea4e5"
+        "EV-BD-QA-ddea4e5",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
       "blocker": null,
@@ -5625,7 +5649,8 @@
       "evidence_refs": [
         "EV-W08-b722d43e",
         "EV-QA-W08-W10-b722d43e",
-        "EV-CI-50455472634-b722d43e"
+        "EV-CI-50455472634-b722d43e",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "b722d43e3a03696fd9800fce983fdb64c4da47d3",
       "blocker": null,
@@ -5696,7 +5721,11 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -6023,7 +6052,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -6095,7 +6127,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -6168,7 +6203,9 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,
@@ -6313,7 +6350,10 @@
         "EV-BD-QA-ddea4e5",
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-E2E-23c532f"
       ],
       "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
       "blocker": null,

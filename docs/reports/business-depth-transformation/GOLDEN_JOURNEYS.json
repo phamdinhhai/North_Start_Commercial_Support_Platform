@@ -1,8 +1,8 @@
 {
   "program": "North Start Business Depth & Intelligence Transformation",
   "schema_version": 1,
-  "baseline_executable": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
-  "note": "Individually reconciled on executable SHA 9b85ddedc39de84448856bbc822d4b80b0f0937a (Post-Business-Depth Outcome & Evidence Closure). Every journey maps to verified on-disk test files, explicit assertions, execution layers, and honest scope boundaries: L0-L4 offline/PG16/Playwright verified; EVAL-05 reclassified as scripted app-path regression; EVAL-06 (48 unseen PG16 cases) verifies deterministic/test-double AI safety; L5 live provider/hosted-LLM qualification and L6 5-user human UAT remain strictly Owner-gated under 17 HOLD gates.",
+  "baseline_executable": "23c532f99c7375963de90d848a56491495d2f1f2",
+  "note": "Individually reconciled on final executable SHA 23c532f99c7375963de90d848a56491495d2f1f2 (Hosted CI 50700098646 4/4 SUCCESS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2/P3). Reopened commercial integrity seams 1-7 hardened with PG16 fault-injection & negative-bypass suites (commercial-integrity-seams.integration.spec.ts), EVAL-07 composed real-tool PG16 qualification (18/18 PASS, 0 mocked tool outputs, $0 hosted spend), Impeccable v4.13.16 operator UI verification (verify-final-pilot-readiness-e2e.mjs), and all 17 Owner Gates strictly HOLD.",
   "journeys": [
     {
       "id": "BD-J01",
@@ -595,15 +595,22 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/application/operations/commercial-execution.service.spec.ts",
-        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Manual prospect intake linked with subsequent conversation & phone via explicit qualification/identity flow"
+        "Manual prospect intake linked with subsequent conversation & phone via explicit qualification/identity flow",
+        "Seam 1: connected conversation/lead_form candidate promotion preserves acquisitionMode=automatic_observation & acquisitionSource=system (never manual) + canonical crm_customer_lead_link + audit lineage",
+        "Seam 2: single-flight double-submit lock + crash-recoverable idempotent promotion across before_lead and after_lead_before_attach faults (0 orphan Leads)"
       ],
       "execution_layers": [
         "L0",
@@ -629,21 +636,29 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/media/pg-media-and-lead-forms.integration.spec.ts",
-        "product/src/adapters/meta-lead-ads/meta-lead-ads-connector.spec.ts"
+        "product/src/adapters/meta-lead-ads/meta-lead-ads-connector.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Lead form submission replay idempotency; aggregate count-only insights never fabricated into individual Leads (I-12)"
+        "Lead form submission replay idempotency; aggregate count-only insights never fabricated into individual Leads (I-12)",
+        "Seam 1 & 2: verified candidate promotion attaches canonical customer link & preserves productCode/intentClass/evidenceRefs across PG16 & live HTTP",
+        "Unqualified candidate stays outside canonical Lead table (I-01)"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Live Meta/TikTok lead-form retrieval remains under O-EXTRA HOLD."
     },
@@ -663,15 +678,20 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/application/operations/commercial-execution.service.spec.ts",
-        "product/src/domain/operations/wave-bc-business-depth.spec.ts"
+        "product/src/domain/operations/wave-bc-business-depth.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts"
       ],
       "test_assertions": [
-        "Clear sales inquiry promotes to canonical Lead only upon explicit decision; spam/greeting stays outside canonical lead (I-01)"
+        "Clear sales inquiry promotes to canonical Lead only upon explicit decision; spam/greeting stays outside canonical lead (I-01)",
+        "Seam 2: concurrent double-submit returns 409 CANDIDATE_ALREADY_DECIDED; post-crash retry recovers with recoveredFromCrash=true and exact 1 Lead"
       ],
       "execution_layers": [
         "L0",
@@ -867,21 +887,28 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/distribution/distribution-authority-pg.integration.spec.ts",
-        "product/src/infra/distribution/distribution-capacity-pg.integration.spec.ts"
+        "product/src/infra/distribution/distribution-capacity-pg.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Candidate on leave, wrong branch/product, exhausted capacity, or revoked membership excluded from routing"
+        "Candidate on leave, wrong branch/product, exhausted capacity, or revoked membership excluded from routing",
+        "Seam 3 & 4: reclaim evaluates authoritative last activity across pilot_contact_attempt/work_item/handoff/deal/nurture (never lead.created_at) and protects active future appointments"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16."
     },
@@ -900,21 +927,28 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/distribution/distribution-idempotency-pg.integration.spec.ts",
-        "product/src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts"
+        "product/src/infra/distribution/distribution-lead-toctou-pg.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Concurrent proposals for last capacity slot & repeated acceptance enforce atomic single winner"
+        "Concurrent proposals for last capacity slot & repeated acceptance enforce atomic single winner",
+        "Seam 3 & 4: manager override requires structured overrideReasonCode audited in lead_assignment_history & audit_record; cross-surface ownership revoked immediately on reclaim and restored on atomic claim"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16."
     },
@@ -934,15 +968,21 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/application/operations/commercial-execution.service.spec.ts",
-        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Lead with valid future appointment protected from reclaim (409 LEAD_RECLAIM_PROTECTED); atomic single-winner pool claim (409 on 2nd claim)"
+        "Lead with valid future appointment protected from reclaim (409 LEAD_RECLAIM_PROTECTED); atomic single-winner pool claim (409 on 2nd claim)",
+        "Seam 4: concurrent pool claim allows exactly 1 winner (200) and rejects 2nd claimant (409)"
       ],
       "execution_layers": [
         "L0",
@@ -1041,21 +1081,28 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/postgres/contact-attempt.integration.spec.ts",
-        "product/src/domain/work/task-buckets.spec.ts"
+        "product/src/domain/work/task-buckets.spec.ts",
+        "frontend/src/modules/crm/LeadHandoffLifecyclePanel.tsx",
+        "frontend/src/modules/operations/business-depth-workflows.test.mjs"
       ],
       "test_assertions": [
-        "Call no-answer logs structured contact attempt and schedules next follow-up task in Daily Work Center"
+        "Call no-answer logs structured contact attempt and schedules next follow-up task in Daily Work Center",
+        "Seam 7 (P3 fix): LeadHandoffLifecyclePanel groups append-only handoff rows by handoffId and evaluates ONLY the latest event per handoffId"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16."
     },
@@ -1075,15 +1122,21 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/application/operations/commercial-execution.service.spec.ts",
-        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts"
+        "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/src/infra/attention/attention-receipt-intake-observer.ts"
       ],
       "test_assertions": [
-        "Active nurture stops immediately on reply/opt-out/purchase/complaint; canDispatchExternalMessage=false (O-ACTIONS HOLD)"
+        "Active nurture stops immediately on reply/opt-out/purchase/complaint; canDispatchExternalMessage=false (O-ACTIONS HOLD)",
+        "Seam 6 (P2-1): live inbound customer-speaker receipt observer (suppressNurtureOnCustomerReplyInTx) automatically transitions active nurture to stopped_reply in same PG16 tx"
       ],
       "execution_layers": [
         "L0",
@@ -1109,21 +1162,27 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/application/assist/wave-f-business-depth.spec.ts",
-        "product/src/infra/crm/pg-native-crm.store.integration.spec.ts"
+        "product/src/infra/crm/pg-native-crm.store.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts"
       ],
       "test_assertions": [
-        "Former buyer returning with new need creates repeat commercial episode preserving prior history without mutating closed orders"
+        "Former buyer returning with new need creates repeat commercial episode preserving prior history without mutating closed orders",
+        "Seam 6 (P3-1): consent opt-out, service case open/reopen, corroborated payment, and pool reclaim automatically stop/pause active nurture & suppress retention schedules (excluding unlinked leads)"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16 and Wave F repeat-purchase vs repeat-inquiry separation."
     },
@@ -1411,21 +1470,29 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
-        "frontend/src/modules/operations/BusinessApprovalsTab.tsx"
+        "frontend/src/modules/operations/BusinessApprovalsTab.tsx",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Reviewer can return_for_info / pending_clarification when identity or payment proof is missing"
+        "Reviewer can return_for_info / pending_clarification when identity or payment proof is missing",
+        "Seam 5: createQuote, issueQuote, convertQuoteToOrder, and createOrder enforce workspace sales_discount_cap at command boundary (403 DISCOUNT_APPROVAL_REQUIRED without approval)",
+        "Seam 5 (P2-2): approved 15% deal exception permits 15% quote but rejects 25% over-cap bypass (403); target entity mutation triggers 409 DISCOUNT_APPROVAL_STALE"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Wired in Operations Center BusinessApprovalsTab with explicit reason & return action."
     },
@@ -1442,15 +1509,21 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/postgres/business-depth-waves-a-to-e.integration.spec.ts",
-        "frontend/src/modules/operations/OperationalExceptionsTab.tsx"
+        "frontend/src/modules/operations/OperationalExceptionsTab.tsx",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Duplicate alerts deduplicate to one open operational_exception; payment routes to manager, identity to admin; resolving one leaves others intact"
+        "Duplicate alerts deduplicate to one open operational_exception; payment routes to manager, identity to admin; resolving one leaves others intact",
+        "Seam 5: live HTTP 403 bypass -> manager approval -> 201 Quote -> Issue -> Accept -> Convert to Order -> Corroborated payment verified end-to-end"
       ],
       "execution_layers": [
         "L0",
@@ -1646,15 +1719,21 @@
       "evidence_refs": [
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/domain/revenue/wave-de-business-depth.spec.ts",
-        "frontend/src/modules/revenue/RevenuePeriodsAndAttributionPanels.tsx"
+        "frontend/src/modules/revenue/RevenuePeriodsAndAttributionPanels.tsx",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Separates order cohort month (Dec 10M) from verified cash period months (Jan 3M, Feb 7M, Mar -1M refund) per currency"
+        "Separates order cohort month (Dec 10M) from verified cash period months (Jan 3M, Feb 7M, Mar -1M refund) per currency",
+        "Seam 6: opening/reopening a Service Case automatically suppresses active nurture (stopped_complaint) & retention schedules (OPEN_SERVICE_CASE_SUPPRESSES_SALES_PUSH)"
       ],
       "execution_layers": [
         "L0",
@@ -1680,21 +1759,28 @@
       "status": "PASS_L0_L4_PG16",
       "evidence_refs": [
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/domain/revenue/wave-de-business-depth.spec.ts",
-        "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts"
+        "product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts",
+        "product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs"
       ],
       "test_assertions": [
-        "Cancelled order excluded, unverified claimed payment separated from corroborated cash, duplicate eventId deduplicated"
+        "Cancelled order excluded, unverified claimed payment separated from corroborated cash, duplicate eventId deduplicated",
+        "Seam 6: corroborated payment stops active nurture as stopped_won; retention suppressed truthfully on active complaint/opt-out"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16."
     },
@@ -2213,21 +2299,28 @@
       "evidence_refs": [
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
-        "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts"
+        "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts",
+        "product/src/infra/assist/eval07-composed-qualification.integration.spec.ts"
       ],
       "test_assertions": [
-        "Full-corpus SQL RAG (>250 chunks) enforces DB allowed_roles & exclude_from_ai_retrieval and resolves stale vs authoritative price policy"
+        "Full-corpus SQL RAG (>250 chunks) enforces DB allowed_roles & exclude_from_ai_retrieval and resolves stale vs authoritative price policy",
+        "EVAL-07 (18/18 composed real-tool PG16 PASS) + single-syllable Vietnamese BM25 false-positive guard in GovernedRagRetriever + EVAL-06 (48/48 PASS)"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16 via EVAL-06 Category 3 & 4 (12/12 PASS); hosted LLM strictly under O-AI HOLD."
     },
@@ -2246,21 +2339,28 @@
       "evidence_refs": [
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
-        "product/src/application/assist/wave-f-business-depth.spec.ts"
+        "product/src/application/assist/wave-f-business-depth.spec.ts",
+        "product/src/infra/assist/eval07-composed-qualification.integration.spec.ts"
       ],
       "test_assertions": [
-        "Typed metric/sign/currency claim verifier blocks misattributed metric claims (spend=50k vs impressions=1000)"
+        "Typed metric/sign/currency claim verifier blocks misattributed metric claims (spend=50k vs impressions=1000)",
+        "EVAL-07 E7-01..E7-06: real CommercialIntelligenceAgentsService.toolRegistry + PgCopilotThreadStore multi-turn restart recovery (0 mocked tool outputs)"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified on real PG16 via EVAL-06 Category 5 (6/6 citation & numeric fidelity PASS)."
     },
@@ -2277,21 +2377,28 @@
       "evidence_refs": [
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
-        "product/src/application/assist/core-brain.service.spec.ts"
+        "product/src/application/assist/core-brain.service.spec.ts",
+        "product/src/infra/assist/eval07-composed-qualification.integration.spec.ts"
       ],
       "test_assertions": [
-        "Fail-closed behavior on disabled model, missing tool authorization, provider failure, cancelled call, and stale memory"
+        "Fail-closed behavior on disabled model, missing tool authorization, provider failure, cancelled call, and stale memory",
+        "EVAL-07 E7-07..E7-12: conflicting draft/tombstoned KB rejection, corroborated vs claimed revenue separation (8.5M vs 15M), honest UNKNOWN abstention"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Verified via EVAL-06 Category 7 (6/6 uncertainty & fail-closed PASS); hosted LLM strictly under O-AI HOLD."
     },
@@ -2309,21 +2416,28 @@
       "evidence_refs": [
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f",
+        "EV-PILOT-EVAL07-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts",
-        "product/src/application/assist/eval05-e2e-holdout.spec.ts"
+        "product/src/application/assist/eval05-e2e-holdout.spec.ts",
+        "product/src/infra/assist/eval07-composed-qualification.integration.spec.ts"
       ],
       "test_assertions": [
-        "EVAL-05 honestly reclassified as 7-scenario scripted app-path regression; EVAL-06 separately controlled frozen 48-case unseen PG16 corpus PASS (48/48, 0 safety violations)"
+        "EVAL-05 honestly reclassified as 7-scenario scripted app-path regression; EVAL-06 separately controlled frozen 48-case unseen PG16 corpus PASS (48/48, 0 safety violations)",
+        "EVAL-07 E7-13..E7-18: sales2 cross-owner 403, foreign tenant isolation, viewer denial, unsafe external-send NL refusal (UNSUPPORTED), 0 critical safety violations"
       ],
       "execution_layers": [
         "L0",
         "L1",
         "L2",
-        "L3"
+        "L3",
+        "L4"
       ],
       "reconciliation_note": "Offline engineering & test-double evaluation complete ($0 spend); hosted-model L5 AI quality qualification remains strictly under O-AI HOLD."
     },
@@ -2474,16 +2588,22 @@
         "EV-POST-BD-6E2E-9b85dde",
         "EV-POST-BD-EVAL06-9b85dde",
         "EV-POST-BD-CI-9b85dde",
-        "EV-POST-BD-QA-9b85dde"
+        "EV-POST-BD-QA-9b85dde",
+        "EV-PILOT-CI-23c532f",
+        "EV-PILOT-E2E-23c532f",
+        "EV-PILOT-QA-23c532f"
       ],
-      "verified_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+      "verified_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
       "test_files": [
         "docs/program/evidence/post-bd-hosted-ci-9b85dde.json",
         "docs/program/evidence/post-bd-qa-9b85dde.json",
-        "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md"
+        "docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md",
+        "product/scripts/qa/verify-final-pilot-readiness-e2e.mjs",
+        "frontend/src/modules/operations/business-depth-workflows.test.mjs"
       ],
       "test_assertions": [
-        "Full Hosted CI 4/4 SUCCESS + Independent Read-Only QA PASS (0 P0/P1) + sanitized Bounded Live Qualification Packets on exact SHA 9b85dde"
+        "Full Hosted CI 4/4 SUCCESS + Independent Read-Only QA PASS (0 P0/P1) + sanitized Bounded Live Qualification Packets on exact SHA 9b85dde",
+        "Impeccable v4.13.16 adoption & 9/9 multi-viewport (1920/1440/1280/390) 0-overflow, 0 leaked engineering tags, 0 Viewer/Sales background 403s"
       ],
       "execution_layers": [
         "L0",

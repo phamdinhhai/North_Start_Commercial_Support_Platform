@@ -1,0 +1,18 @@
+{
+  "executable_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
+  "auditor_conversation_id": "8e6aa0ef-7627-4233-944a-5bca69f5d4c7",
+  "audited_at": "2026-12-21T00:18:38Z",
+  "verdict": "PASS",
+  "p0": [],
+  "p1": [],
+  "p2": [],
+  "p3": [],
+  "verified_remediations": {
+    "P2-1_inbound_reply_nurture_suppression": "PASS",
+    "P2-2_approved_discount_cap_binding": "PASS",
+    "P3-1_unlink_guard_on_suppression_hook": "PASS",
+    "P3-2_markdown_dollar_cleanup": "PASS",
+    "self_contained_e2e_and_hygiene": "PASS"
+  },
+  "prior_audit_sha": "576f946b868c5c877fa392904d106d39807eda8e"
+}

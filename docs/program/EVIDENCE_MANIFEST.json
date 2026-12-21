@@ -4980,6 +4980,329 @@
       },
       "reviewer": "independent-readonly-qa-8e6aa0ef",
       "result": "PASS"
+    },
+    {
+      "id": "EV-PILOT-CI-23c532f",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
+      "artifact_ref": "docs/program/evidence/pilot-readiness-hosted-ci-23c532f.json",
+      "sha256": "747bac4e51ff645f055d16003c80d1af0a0a039247332b19492e949fc08beece",
+      "scope": "Hosted CI Run 50700098646 on 23c532f99c7375963de90d848a56491495d2f1f2: 4/4 SUCCESS (product 115/115 PG16 suites incl. commercial-integrity-seams & EVAL-07 + >=80% coverage + restore 001..102; Browser operator workflow; React frontend 153/153; Focused J02 & Ads PG16)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-hosted-ci",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOT-E2E-23c532f",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-05",
+        "W10-01"
+      ],
+      "executable_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
+      "artifact_ref": "docs/program/evidence/pilot-readiness-e2e-23c532f.json",
+      "sha256": "4731d1c19cbc898be6369c04ddc77e0bc1cf04869fdcd3a8137a807b32528564",
+      "scope": "Reproducible in-repo verify-final-pilot-readiness-e2e.mjs on 23c532f: 6/6 populated E2E scenarios PASS, Seam 1 connected provenance + Seam 5 live HTTP 403 DISCOUNT_APPROVAL_REQUIRED bypass/approve/201, 9/9 Impeccable multi-viewport (1920/1440/1280/390) 0-overflow & 0-leak checks, Viewer/Sales 0 background 403s, real NestJS restart recovery PASS",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOT-EVAL07-23c532f",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W08-01",
+        "W08-02",
+        "W08-03",
+        "W08-04",
+        "W08-05",
+        "W09-04"
+      ],
+      "executable_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
+      "artifact_ref": "docs/program/evidence/pilot-readiness-eval07-23c532f.json",
+      "sha256": "040ffe9f1b014ac1b6ae5c387b69a507af17da38bf71eac957480dc60f835264",
+      "scope": "EVAL-07 Composed Real Commercial Tool & PG16 Retrieval Qualification (18/18 frozen cases, 6/6 categories 100%, 0 critical safety violations, 0 mocked tool outputs, 0 hosted LLM calls under O-AI HOLD)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "criteria_by_task": {
+        "W08-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOT-QA-23c532f",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "23c532f99c7375963de90d848a56491495d2f1f2",
+      "artifact_ref": "docs/program/evidence/pilot-readiness-qa-23c532f.json",
+      "sha256": "413a49624b8579ca6096882dbeebdf15f7762550096c56969be37e4a36cdb3fc",
+      "scope": "Independent Read-Only QA Audit (8e6aa0ef) on 23c532f: PASS (0 P0, 0 P1, 0 P2, 0 P3; all commercial integrity seams 1-7, EVAL-07, Impeccable v4.13.16 adoption, 17-gate reconciliation & UAT manifest verified on disk)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
     }
   ]
 }

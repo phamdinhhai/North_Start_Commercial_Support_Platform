@@ -958,7 +958,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Supported preview or explicit unavailable; no false causal claims — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Source scope and genuine lead quality metrics consistent — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. No external ad mutation; proposal evidence and comparison — `frontend/src/modules/ads/AdsPage.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-CP-UAT-ADS-UX-313062b3, EV-QA-CP-UAT-313062b3, EV-CI-50505941215-313062b3, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** CP-UAT engineering closure verified on 313062b3 (Hosted CI 50505941215 4/4 SUCCESS, QA 39c9c868 PASS).
 
@@ -972,7 +972,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Operator completes connect/select/monitor/repair in composed UI — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Reload/restart retains actual data, not hardcoded cards — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Permission/expiry/partial/unavailable states clear — `frontend/src/modules/integrations/ProviderResourcePortfolio.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-ADS-UX-SCALE-a9ed07c6, EV-QA-PANCAKE-DEEP-a9ed07c6, EV-CI-50524670178-a9ed07c6, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on a9ed07c6 (Hosted CI 50524670178 4/4 SUCCESS).
 
@@ -986,7 +986,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Manager identifies actual fixture exception and assignee — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. All numbers match canonical source scope; missing data honest — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Four viewports, accessibility and actionable detail — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1000,7 +1000,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. No static guide masquerading as AI — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Evidence/permissions and error/retry visible; no automatic sends — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Authenticated user completes grounded task across modules — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W06-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1059,7 +1059,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Mandatory cached-weight composed test asserts hybrid_e5_semantic and rerankerUsed true; zero network downloads — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 2. Separate lexical/failure test; revoked/private docs denied — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 3. Grounded Core Brain kb.search_approved, measured recall/ranking/latency — `frontend/src/modules/knowledge/KnowledgePage.tsx` (EV-POST-BD-EVAL06-9b85dde)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1073,7 +1073,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Multi-session restart, stale/conflicting facts and revoked memory — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 2. No cross-tenant leakage or model guesses as facts — `product/src/infra/security/multi-tenant-isolation.integration.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 3. Composed Copilot supports stream/cancel/retry and grounded action drafts — `frontend/src/modules/assist/UniversalCopilotDrawer.tsx` (EV-POST-BD-EVAL06-9b85dde)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1087,7 +1087,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Applicable 95% quality gates; zero observed unauthorized action/disclosure/prohibited echo — `product/src/application/assist/w07-06-locked-200-holdout.spec.ts` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 2. Multi-turn/conflict/abstention/Vietnamese/grounding/injection evidence; exposed replay not substitute — `product/src/application/assist/w07-06-locked-200-holdout.dataset.ts` (EV-POST-BD-EVAL06-9b85dde)
   - [x] 3. Separate offline vs hosted qualification results — `docs/program/evidence/w07-06-human-review-rubric.md` (EV-POST-BD-EVAL06-9b85dde)
-- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W07-b722d43e, EV-QA-W05-W07-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-EVAL06-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Await explicit Owner decision on O-AI (strictly HOLD); engineering verified on b722d43e.
 
@@ -1118,7 +1118,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Restart mid-run, duplicate trigger, cancellation and unavailable model — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-b722d43e)
   - [x] 2. Revocation and scoped tool checks; no duplicate side effects — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-b722d43e)
   - [x] 3. AgentOps actual run state — `frontend/src/modules/assist/WorkforceQueueAndControlsPanel.tsx` (EV-W08-b722d43e)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1132,7 +1132,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Support thread remains leadless; actual overdue follow-up evidence — `product/src/infra/source-continuity/od03-effective-readmodel-parity.integration.spec.ts` (EV-W08-b722d43e)
   - [x] 2. Correct staff, citations, proposal only without external permission — `product/src/application/assist/durable-agent-runtime.service.ts` (EV-W08-b722d43e)
   - [x] 3. End-to-end UI/API and durable run — `frontend/src/modules/assist/AiCenterPage.tsx` (EV-W08-b722d43e)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1146,7 +1146,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Correct grain/account/unknown handling; no invented causal claim — `product/src/application/assist/marketing-intelligence-agent.service.ts` (EV-W08-b722d43e)
   - [x] 2. Actual tool traces and proposal evidence — `product/src/infra/assist/w07-w08-core-brain-and-marketing-agent.integration.spec.ts` (EV-W08-b722d43e)
   - [x] 3. No ad changes without authorization — `frontend/src/modules/ads/MarketingIntelligenceAgentCard.tsx` (EV-W08-b722d43e)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1160,7 +1160,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Exception -> proposal -> correct assignee; approved revision workflow — `product/src/application/assist/ag03-proposal-helper.ts` (EV-W08-b722d43e)
   - [x] 2. Scoped evidence, no unauthorized knowledge edits — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-W08-b722d43e)
   - [x] 3. Run recovery and audit — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-W08-b722d43e)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-qa-w08-w10+0a62757c+de4754a6+95098d2a / b722d43e3a03696fd9800fce983fdb64c4da47d3
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1174,7 +1174,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Draft/preview/approve workflow in actual UI and synthetic execution — `frontend/src/modules/operations/AutomationAiDraftCard.tsx` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Invalid action schema and denied approval fail closed — `product/src/application/automation/workflow-automation.service.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Restart/retry/idempotency and audit — `product/src/infra/automation/pg-automation-draft.store.ts` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W08-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Await explicit Owner decision on O-ACTIONS (strictly HOLD); engineering verified on b722d43e.
 
@@ -1249,7 +1249,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Authenticated composed UI/API/PG/AI end-to-end, not separate fixtures — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Exact IDs, money, unallocated bucket, duplicate/refund/denial cases — `product/src/infra/revenue/pg-revenue-continuity.store.integration.spec.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Effective funnel and revenue reports consistent after restart — `frontend/src/modules/revenue/RevenueIntelligencePage.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-EVAL07-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1263,7 +1263,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Same name/multichannel/zero-message/multiple legitimate opportunities correct — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Staff access, cancelled proposal, no spurious Leads/tasks — `product/src/infra/assist/wave-b-c-product-and-workforce.integration.spec.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. User completes workflow end-to-end with evidence — `frontend/src/modules/crm/Customer360RecordWorkspace.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1277,7 +1277,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Conflicting/stale data, rejected/expired approval, restart/retrigger — `product/scripts/golden-journeys-abc-browser.mjs` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. Exact assignee, metrics and result; no external mutation — `product/src/infra/assist/pg-workforce-governance.store.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Composed manager workflow — `frontend/src/modules/dashboard/ManagerOperationalCockpit.tsx` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W09-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
@@ -1308,7 +1308,7 @@ Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMO
   - [x] 1. Zero unresolved high/critical engineering release blockers — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 2. All mandatory negative tests and revocation/cleanup pass — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
   - [x] 3. Independent reviewer and redacted evidence; affected MCP remains held — `product/src/infra/crm/pg-customer-timeline.store.ts` (EV-POST-BD-6E2E-9b85dde)
-- **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde
+- **Evidence:** EV-W10-01-b722d43e, EV-QA-W08-W10-b722d43e, EV-CI-50455472634-b722d43e, EV-BD-CI-50626889444-ddea4e5, EV-BD-L4-ddea4e5, EV-BD-QA-ddea4e5, EV-POST-BD-6E2E-9b85dde, EV-POST-BD-CI-9b85dde, EV-POST-BD-QA-9b85dde, EV-PILOT-CI-23c532f, EV-PILOT-QA-23c532f, EV-PILOT-E2E-23c532f
 - **Reviewer / SHA:** independent-readonly-qa-8e6aa0ef / 9b85ddedc39de84448856bbc822d4b80b0f0937a
 - **Next:** Engineering complete and independently verified on b722d43e (Hosted CI 50455472634 4/4 SUCCESS).
 
