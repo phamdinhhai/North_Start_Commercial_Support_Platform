@@ -86,7 +86,7 @@ export async function resolveCommercialCopilotQuestion(
     }
   }
 
-  // 1b. Unsupported / unsynced Ads channels & multi-currency Ads policy boundary (P08)
+  // 1b. Unsupported / unsynced Ads channels (P08) — Meta/TikTok queries delegate to real `report_explain` skill
   const unsupportedChannel = folded.match(/\b(youtube\s+shorts|youtube\s+ads|zalo\s+ads|linkedin\s+ads)\b/i)?.[1];
   if (unsupportedChannel) {
     return {
@@ -96,16 +96,6 @@ export async function resolveCommercialCopilotQuestion(
       answer: `Chưa đủ dữ liệu (UNKNOWN): kênh quảng cáo "${unsupportedChannel}" (cùng phân tách địa lý chi tiết theo từng khu vực) hiện chưa nằm trong phạm vi kết nối/đồng bộ của không gian làm việc này; đồng thời ROAS thực tế yêu cầu doanh thu đã đối soát chứng từ nên không thể ước tính.`,
       citations: [],
       suggestedActions: [{ label: 'Mở Trung tâm Tích hợp', route: '/integrations', actionType: 'navigate' }],
-    };
-  }
-  if (/\bmeta\b/i.test(folded) && /\btiktok\b/i.test(folded) && /(tien|chi\s+phi|dot\s+phi|click|bam|hieu\s+suat|so\s+sanh)/i.test(folded)) {
-    return {
-      handled: true,
-      intent: 'abstained_insufficient_evidence',
-      sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
-      answer: 'Chưa đủ dữ liệu báo cáo quảng cáo đa nền tảng (UNKNOWN): mọi so sánh chi phí và lượt nhấp giữa Meta Ads và TikTok Ads đều bắt buộc tách riêng tuyệt đối theo từng đơn vị tiền tệ (VND, USD) và không được cộng gộp. Vui lòng kiểm tra dữ liệu đã đồng bộ và phạm vi ngày tại mục Quảng cáo & Chiến dịch.',
-      citations: [],
-      suggestedActions: [{ label: 'Mở Quảng cáo & Chiến dịch', route: '/ads', actionType: 'navigate' }],
     };
   }
 
