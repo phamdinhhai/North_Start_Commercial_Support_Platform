@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpException,
   Inject,
+  Optional,
   Param,
   Post,
   Query,
@@ -14,7 +15,11 @@ import {
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
-import { WorkflowAutomationError } from '../ports/workflow-automation';
+import {
+  AUTOMATION_DEAD_LETTER_STORE,
+  WorkflowAutomationError,
+  type AutomationDeadLetterStore,
+} from '../ports/workflow-automation';
 
 const ALLOWED_RUNS_QUERY_KEYS = new Set(['limit']);
 const ALLOWED_ACTIONS_QUERY_KEYS = new Set(['limit', 'status']);
@@ -33,6 +38,7 @@ export class WorkflowAutomationController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(WorkflowAutomationService) private readonly service: WorkflowAutomationService,
+    @Optional() @Inject(AUTOMATION_DEAD_LETTER_STORE) private readonly deadLetters?: AutomationDeadLetterStore | null,
   ) {}
 
   private async run<T>(
@@ -216,5 +222,60 @@ export class WorkflowAutomationController {
     @Body() body: unknown,
   ) {
     return this.run(headers, (ctx) => this.service.cancelAction(ctx, findingId, body));
+  }
+
+  @Get('dead-letters')
+  @Header('Cache-Control', 'no-store')
+  listDeadLetters(
+    @Headers() headers: Record<string, string | undefined>,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx || ctx.isDemo) throw new WorkflowAutomationError('UNAUTHORIZED', 401);
+      if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new WorkflowAutomationError('FORBIDDEN', 403);
+      if (!this.deadLetters) return { items: [] };
+      const parsedLimit = limit ? Number.parseInt(limit, 10) : 30;
+      return { items: await this.deadLetters.list(ctx.workspaceId, status, Number.isFinite(parsedLimit) ? parsedLimit : 30) };
+    });
+  }
+
+  @Post('dead-letters/:id/replay')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  replayDeadLetter(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx || ctx.isDemo) throw new WorkflowAutomationError('UNAUTHORIZED', 401);
+      if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new WorkflowAutomationError('FORBIDDEN', 403);
+      if (!this.deadLetters) throw new WorkflowAutomationError('DURABLE_STORAGE_REQUIRED', 503);
+      // P2-2: Verify target dead-letter exists in workspace BEFORE executing evaluate(), and record replay failures
+      const existing = (await this.deadLetters.list(ctx.workspaceId, undefined, 100)).find((r) => r.id === id);
+      if (!existing) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404);
+      try {
+        await this.service.evaluate(ctx, { dryRun: false });
+      } catch (err) {
+        await this.deadLetters
+          .recordReplayFailure(ctx.workspaceId, id, err instanceof Error ? err.message : String(err))
+          .catch(() => undefined);
+        throw err;
+      }
+      const updated = await this.deadLetters.markReplayed(ctx.workspaceId, id);
+      if (!updated) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404);
+      return { deadLetter: updated };
+    });
+  }
+
+  @Post('dead-letters/:id/dismiss')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  dismissDeadLetter(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx || ctx.isDemo) throw new WorkflowAutomationError('UNAUTHORIZED', 401);
+      if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new WorkflowAutomationError('FORBIDDEN', 403);
+      if (!this.deadLetters) throw new WorkflowAutomationError('DURABLE_STORAGE_REQUIRED', 503);
+      const updated = await this.deadLetters.dismiss(ctx.workspaceId, id);
+      if (!updated) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404);
+      return { deadLetter: updated };
+    });
   }
 }

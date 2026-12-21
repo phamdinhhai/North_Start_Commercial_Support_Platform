@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { northStart, useSession } from '@/providers/north-start';
+import { AutomationDeadLetterCard } from './AutomationDeadLetterCard';
 import { AutomationFlowStudioCard } from './AutomationFlowStudioCard';
 import { WorkflowGovernedActionsSection } from './WorkflowGovernedActionsSection';
 import { WorkflowTemplatesCard } from './WorkflowTemplatesCard';
@@ -21,9 +22,9 @@ import {
 } from '@/api/w4-types';
 
 const SEVERITY_OPTIONS: ReadonlyArray<{ readonly value: AutomationSeverity; readonly label: string }> = [
-  { value: 'info', label: 'Info' },
-  { value: 'warning', label: 'Warning' },
-  { value: 'critical', label: 'Critical' },
+  { value: 'info', label: 'Thông tin' },
+  { value: 'warning', label: 'Cảnh báo' },
+  { value: 'critical', label: 'Nghiêm trọng' },
 ];
 
 const BOUNDED_RULES_META: ReadonlyArray<{
@@ -202,15 +203,15 @@ export function WorkflowAutomationTab() {
         setLastDryRun(result);
         setStatusMessage(
           result.killSwitchActive
-            ? 'Chạy thử (Dry-run) bị chặn bởi Global Kill-Switch (0 quy tắc được đánh giá).'
-            : `Chạy thử (Dry-run) hoàn tất · Đã kiểm tra ${result.evaluatedRules} quy tắc, phát hiện ${count} mục cần chú ý (không ghi kiểm toán).`,
+            ? 'Chạy thử bị chặn bởi Công tắc dừng khẩn cấp (0 quy tắc được đánh giá).'
+            : `Chạy thử hoàn tất · Đã kiểm tra ${result.evaluatedRules} quy tắc, phát hiện ${count} mục cần chú ý (không ghi nhật ký kiểm toán).`,
         );
       } else {
         setLastDryRun(null);
         setStatusMessage(
           result.killSwitchActive
-            ? 'Đánh giá dừng theo Global Kill-Switch (0 quy tắc, đã ghi kiểm toán append-only).'
-            : `Đánh giá ngay hoàn tất · Đã kiểm tra ${result.evaluatedRules} quy tắc, phát hiện ${count} mục và đã ghi kiểm toán append-only.`,
+            ? 'Đánh giá dừng theo Công tắc dừng khẩn cấp (0 quy tắc, đã lưu nhật ký kiểm toán).'
+            : `Đánh giá ngay hoàn tất · Đã kiểm tra ${result.evaluatedRules} quy tắc, phát hiện ${count} mục và đã lưu nhật ký kiểm toán.`,
         );
         setRevision((v) => v + 1);
       }
@@ -242,7 +243,7 @@ export function WorkflowAutomationTab() {
           void saveRules(
             !killSwitchActive,
             rules,
-            !killSwitchActive ? 'Đã kích hoạt Global Kill-Switch.' : 'Đã tắt Global Kill-Switch.',
+            !killSwitchActive ? 'Đã bật Công tắc dừng khẩn cấp.' : 'Đã tắt Công tắc dừng khẩn cấp.',
           )
         }
       />
@@ -391,7 +392,7 @@ export function WorkflowAutomationTab() {
           </div>
           {!loading && runs.length === 0 && (
             <EmptyState title="Chưa có lượt đánh giá tự động hóa nào">
-              Nhấn “Chạy thử (Dry-run)” để kiểm tra các quy tắc mà không phát hành cảnh báo thực.
+              Nhấn “Chạy thử” để kiểm tra các quy tắc mà không phát hành cảnh báo thực.
             </EmptyState>
           )}
           {!loading && runs.length > 0 && (
@@ -403,7 +404,7 @@ export function WorkflowAutomationTab() {
                     <th scope="col" className="py-2 pr-3 font-medium">Chế độ</th>
                     <th scope="col" className="py-2 pr-3 font-medium">Trạng thái</th>
                     <th scope="col" className="py-2 pr-3 font-medium">Người kích hoạt</th>
-                    <th scope="col" className="py-2 font-medium">Phát hiện (Findings)</th>
+                    <th scope="col" className="py-2 font-medium">Phát hiện</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -417,23 +418,25 @@ export function WorkflowAutomationTab() {
                         </td>
                         <td className="py-2.5 pr-3">
                           <Badge variant={run.dryRun ? 'secondary' : 'outline'}>
-                            {run.dryRun ? 'Dry-run' : 'Thực thi'}
+                            {run.dryRun ? 'Chạy thử' : 'Thực thi'}
                           </Badge>
                         </td>
                         <td className="py-2.5 pr-3">
                           <Badge variant="outline">
-                            {run.killSwitchActive ? 'KILL_SWITCH_ACTIVE' : `${run.evaluatedRules} quy tắc`}
+                            {run.killSwitchActive ? 'Đang bật công tắc dừng' : `${run.evaluatedRules} quy tắc`}
                           </Badge>
                         </td>
-                        <td className="py-2.5 pr-3 text-muted-foreground">{run.triggeredBy || 'system'}</td>
+                        <td className="py-2.5 pr-3 text-muted-foreground">{run.triggeredBy || 'Hệ thống'}</td>
                         <td className="py-2.5">
                           <p className="font-medium">{count} phát hiện</p>
                           {findings.length > 0 && (
                             <ul className="mt-1 space-y-1 text-[11px] text-muted-foreground">
                               {findings.slice(0, 5).map((f) => (
                                 <li key={f.id}>
-                                  <span className="font-mono font-semibold text-foreground">{f.ruleKey}</span>{' '}
-                                  ({f.severity}): {f.summary}
+                                  <span className="font-medium text-foreground">
+                                    {BOUNDED_RULES_META.find((m) => m.ruleKey === f.ruleKey)?.displayName ?? f.ruleKey}
+                                  </span>{' '}
+                                  ({SEVERITY_OPTIONS.find((s) => s.value === f.severity)?.label ?? f.severity}): {f.summary}
                                   {f.recommendedAction ? ` — ${f.recommendedAction}` : ''}
                                 </li>
                               ))}
@@ -449,6 +452,8 @@ export function WorkflowAutomationTab() {
           )}
         </CardContent>
       </Card>
+
+      <AutomationDeadLetterCard revision={revision} />
     </div>
   );
 }

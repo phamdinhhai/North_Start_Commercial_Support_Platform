@@ -15,6 +15,7 @@ import {
 } from '../../domain/automation/workflow-governed-action';
 import {
   WorkflowAutomationError,
+  type AutomationDeadLetterRecorder,
   type WorkflowAutomationStore,
   type WorkflowWorkItemExecutor,
 } from '../../ports/workflow-automation';
@@ -82,6 +83,7 @@ export class WorkflowAutomationService {
     private readonly clock: () => Date = () => new Date(),
     private readonly workItemExecutor?: WorkflowWorkItemExecutor,
     draftStore?: AutomationDraftStoreLike,
+    private readonly deadLetterRecorder?: AutomationDeadLetterRecorder | null,
   ) {
     this.draftStore = draftStore ?? new WorkspaceAutomationDraftStore();
   }
@@ -149,9 +151,12 @@ export class WorkflowAutomationService {
   async updateRules(ctx: AuthContext | null, body: unknown): Promise<WorkflowWorkspaceRulesView> {
     const actor = this.authorize(ctx);
     const parsed = parseUpdateRulesBody(body);
-    // ADR-006: Kill switch mutation is strictly restricted to canonical `admin` role.
+    // ADR-006: Changing automation killSwitchActive state is strictly restricted to canonical `admin` role.
     if (parsed.killSwitchActive !== undefined && actor.role !== 'admin') {
-      throw new WorkflowAutomationError('FORBIDDEN', 403, 'Only workspace admin may modify automation killSwitchActive (ADR-006)');
+      const current = await this.store.getWorkspaceRules(actor.workspaceId);
+      if (parsed.killSwitchActive !== current.killSwitchActive) {
+        throw new WorkflowAutomationError('FORBIDDEN', 403, 'Only workspace admin may modify automation killSwitchActive (ADR-006)');
+      }
     }
     return this.store.saveWorkspaceRules({ workspaceId: actor.workspaceId, actorId: actor.userId, ...parsed, updatedAtIso: this.clock().toISOString() });
   }
@@ -484,6 +489,18 @@ export class WorkflowAutomationService {
       } catch (error) {
         failed += 1;
         const errorCode = error instanceof WorkflowAutomationError ? error.code : 'AUTOMATION_UNAVAILABLE';
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        if (this.deadLetterRecorder) {
+          await this.deadLetterRecorder
+            .recordFailure({
+              workspaceId,
+              ruleKey: 'scheduled_evaluation_tick',
+              payloadJson: { windowBucket, discoveryMode, tickedAt },
+              errorCode,
+              errorMessage,
+            })
+            .catch(() => undefined);
+        }
         results.push(tickOutcome(workspaceId, 'failed', null, 0, 0, 0, 0, errorCode));
       } finally {
         this.inFlightTickWindows.delete(inFlightKey);

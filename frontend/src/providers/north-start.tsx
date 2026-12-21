@@ -4,7 +4,7 @@ import {formatRoleLabel,isRawUuid} from '@/design-system/terminology';
 
 export interface RuntimeIdentity {version:string;deploymentMode:string;authMode:string;providerExecutionMode?:string;dataClassification?:string;buildSource?:string;buildSha?:string;builtAt?:string}
 export type CapabilityProfile = 'commercial_stable' | 'full';
-export interface Session {authenticated:boolean;hasMembership?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;scopedPancakeInbox?:boolean;distributionEnabled?:boolean;capabilityProfile?:CapabilityProfile;capabilities?:Record<string,boolean>;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
+export interface Session {authenticated:boolean;hasMembership?:boolean;canCreateEnterprise?:boolean;pendingInvitationEligible?:boolean;invitationReady?:boolean;preMembershipIdentity?:{issuer:string;subject:string;email?:string;emailVerified?:boolean};csrfToken?:string;loginAvailable?:boolean;syntheticOnly?:boolean;sourceIntegration?:boolean;scopedPancakeInbox?:boolean;distributionEnabled?:boolean;capabilityProfile?:CapabilityProfile;capabilities?:Record<string,boolean>;runtime?:RuntimeIdentity;context?:{workspaceId:string;workspaceName?:string;userId:string;role:string;displayName?:string}}
 export type SessionView = Session;
 export const isCommercialStable=(session?:Session|null):boolean=>session?.capabilityProfile==='commercial_stable'||session?.capabilities?.aiCopilot===false;
 export interface LeadRecord {id:string;leadId:string;displayName:string;status:string;ownerUserId?:string;version:number;isSynthetic?:boolean;currentContext?:string|null;[key:string]:unknown}
@@ -62,13 +62,13 @@ export const isProductionMode = (session: Session): boolean =>
   session.runtime?.deploymentMode === 'production';
 
 export const workspaceClassification = (session: Session): 'synthetic' | 'real' => {
-  if (isProductionMode(session)) return 'real';
+  if (session.runtime?.deploymentMode === 'production') return 'real';
   if (session.syntheticOnly) return 'synthetic';
   if (session.runtime?.dataClassification === 'synthetic') return 'synthetic';
   if (session.runtime?.dataClassification === 'real') return 'real';
   if (session.runtime?.providerExecutionMode === 'synthetic') return 'synthetic';
   if (session.runtime?.providerExecutionMode === 'live') return 'real';
-  return 'real';
+  return session.sourceIntegration ? 'synthetic' : 'real';
 };
 export const roleLabel=(role?:string)=>formatRoleLabel(role);
 export const subjectLabel=(s:Session)=>{

@@ -322,7 +322,7 @@ export function parseAdSpendToMinor(
   if (!metrics || typeof metrics !== 'object') return 0;
   const factor = ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? 1 : 100;
 
-  const rawCostMicros = metrics.costMicros;
+  const rawCostMicros = metrics.costMicros ?? metrics.cost_micros;
   if (typeof rawCostMicros === 'number' || typeof rawCostMicros === 'string') {
     const micros = Number(rawCostMicros);
     if (Number.isFinite(micros) && micros > 0) {

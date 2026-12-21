@@ -37,6 +37,111 @@ export function requireEnterpriseAuth(ctx: AuthContext | null, roles: readonly A
 export class EnterpriseOrgAndOnboardingService {
   constructor(private readonly db: EnterpriseSqlDb) {}
 
+  /**
+   * P02 One-Time Self-Service Enterprise Creation for an authenticated 0-membership OIDC user.
+   * Atomically creates workspace + admin membership + onboarding checklist + Owner employee profile
+   * with zero manual SQL and strict 409 anti-abuse lock if user already has any membership or prior bootstrap.
+   */
+  async bootstrapEnterpriseForIdentity(
+    identity: { readonly issuer: string; readonly subject: string; readonly email?: string; readonly displayName?: string },
+    body: unknown,
+  ) {
+    if (!isPlainObj(body)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
+    const workspaceName = cleanRequiredStr(body.workspaceName ?? body.name, 'workspaceName', 2, 120);
+    const timezone = typeof body.timezone === 'string' && body.timezone.trim() ? cleanRequiredStr(body.timezone, 'timezone', 2, 64) : 'Asia/Ho_Chi_Minh';
+    const defaultCurrency = typeof body.defaultCurrency === 'string' && body.defaultCurrency.trim()
+      ? cleanRequiredStr(body.defaultCurrency, 'defaultCurrency', 3, 8).toUpperCase() : 'VND';
+    const rawSlug = typeof body.workspaceSlug === 'string' && body.workspaceSlug.trim()
+      ? body.workspaceSlug.trim().toLowerCase()
+      : workspaceName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'enterprise';
+    const workspaceId = /^[a-z0-9][a-z0-9-]{2,47}$/.test(rawSlug)
+      ? rawSlug
+      : `ent-${rawSlug.replace(/[^a-z0-9]/g, '').slice(0, 18) || 'org'}-${Date.now().toString(36).slice(-5)}`;
+    if (/^(demo|bootstrap|north_start_op|commercial_stable)/i.test(workspaceId)) {
+      throw new EnterpriseGovernanceError('WORKSPACE_ID_RESERVED', 400, 'Reserved workspace identifier');
+    }
+
+    return this.db.withTransaction(async (tx) => {
+      // P1-2: Serialize concurrent enterprise bootstrap attempts per (issuer, subject) & lock user FOR UPDATE
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`enterprise-bootstrap:${identity.issuer}:${identity.subject}`]);
+      let userId: string;
+      let identityId: string;
+      const existing = await tx.query<{ user_id: string; identity_id: string; status: string }>(
+        `SELECT u.id AS user_id, i.id AS identity_id, u.status
+           FROM external_identity i JOIN platform_user u ON u.id = i.user_id
+          WHERE i.issuer = $1 AND i.subject = $2 FOR UPDATE OF u`,
+        [identity.issuer, identity.subject],
+      );
+      if (existing.rows[0]) {
+        if (existing.rows[0].status !== 'active') throw new EnterpriseGovernanceError('USER_DISABLED', 403);
+        userId = existing.rows[0].user_id;
+        identityId = existing.rows[0].identity_id;
+      } else {
+        const u = await tx.query<{ id: string }>('INSERT INTO platform_user DEFAULT VALUES RETURNING id');
+        const ext = await tx.query<{ id: string }>(
+          'INSERT INTO external_identity (issuer, subject, user_id) VALUES ($1, $2, $3) RETURNING id',
+          [identity.issuer, identity.subject, u.rows[0].id],
+        );
+        userId = u.rows[0].id;
+        identityId = ext.rows[0].id;
+      }
+
+      // Strict one-time 0-membership guard (concurrent-safe via user row lock)
+      const activeMem = await tx.query<{ id: string }>(
+        `SELECT id FROM memberships WHERE user_id = $1 AND status = 'active' LIMIT 1`,
+        [userId],
+      );
+      const priorBootstrap = await tx.query<{ workspace_id: string }>(
+        `SELECT workspace_id FROM workspace_onboarding_checklist WHERE bootstrap_actor_user_id = $1 LIMIT 1`,
+        [userId],
+      );
+      if (activeMem.rows.length > 0 || priorBootstrap.rows.length > 0) {
+        throw new EnterpriseGovernanceError('WORKSPACE_BOOTSTRAP_ALREADY_USED', 409, 'User already belongs to a workspace or completed enterprise bootstrap');
+      }
+
+      const dupWs = await tx.query<{ id: string }>(`SELECT id FROM workspace WHERE id = $1`, [workspaceId]);
+      if (dupWs.rows.length > 0) {
+        throw new EnterpriseGovernanceError('WORKSPACE_EXISTS', 409, 'Workspace identifier already exists');
+      }
+
+      await tx.query("SELECT set_config('north.membership_actor', $1, true)", [userId]);
+      await tx.query(`INSERT INTO workspace (id, name) VALUES ($1, $2)`, [workspaceId, workspaceName]);
+      await tx.query(
+        `INSERT INTO memberships (workspace_id, user_id, identity_id, base_role, status) VALUES ($1, $2, $3, 'admin', 'active')`,
+        [workspaceId, userId, identityId],
+      );
+      await tx.query(
+        `INSERT INTO workspace_onboarding_checklist (
+           workspace_id, registration_policy, timezone, default_currency,
+           profile_completed_at, bootstrap_completed_at, bootstrap_actor_user_id, updated_by
+         ) VALUES ($1, 'invite_only', $2, $3, now(), now(), $4, $4)`,
+        [workspaceId, timezone, defaultCurrency, userId],
+      );
+      const ownerDisplay = (identity.displayName?.trim() || identity.email?.split('@')[0] || 'Quản trị viên').slice(0, 160);
+      await tx.query(
+        `INSERT INTO employee_profile (workspace_id, user_id, display_name, work_email, employment_status, updated_by)
+         VALUES ($1, $2::uuid, $3, $4, 'active', $5) ON CONFLICT DO NOTHING`,
+        [workspaceId, userId, ownerDisplay, identity.email ?? null, userId],
+      );
+      return Object.freeze({ workspaceId, workspaceName, ownerUserId: userId, role: 'admin' as const, timezone, defaultCurrency });
+    });
+  }
+
+  async listActiveWorkspacesForUser(userId: string) {
+    if (!UUID_RE.test(userId)) return Object.freeze({ items: [] });
+    const res = await this.db.query<{ workspace_id: string; workspace_name: string; base_role: AuthRole }>(
+      `SELECT m.workspace_id, w.name AS workspace_name, m.base_role
+         FROM memberships m JOIN workspace w ON w.id = m.workspace_id
+        WHERE m.user_id = $1 AND m.status = 'active'
+        ORDER BY w.name`,
+      [userId],
+    );
+    return Object.freeze({
+      items: res.rows.map((r) => ({ workspaceId: r.workspace_id, workspaceName: r.workspace_name, role: r.base_role })),
+    });
+  }
+
   async getOnboardingChecklist(ctx: AuthContext | null) {
     const actor = requireEnterpriseAuth(ctx, ['admin', 'manager', 'sales', 'viewer']);
     await this.db.query(`INSERT INTO workspace_onboarding_checklist (workspace_id) VALUES ($1) ON CONFLICT (workspace_id) DO NOTHING`, [actor.workspaceId]);
@@ -174,6 +279,8 @@ export class EnterpriseOrgAndOnboardingService {
       const candidateParent = body.parentUnitId.trim();
       if (!UUID_RE.test(candidateParent)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'parentUnitId');
       if (candidateParent === unitId) throw new EnterpriseGovernanceError('ORG_CYCLE_FORBIDDEN', 409, 'Self parent forbidden');
+      const parentOwned = await this.db.query<{ id: string }>(`SELECT id FROM org_unit WHERE id = $1 AND workspace_id = $2`, [candidateParent, actor.workspaceId]);
+      if (parentOwned.rows.length === 0) throw new EnterpriseGovernanceError('PARENT_UNIT_NOT_FOUND', 404);
       const cycle = await this.db.query<{ hit: number }>(
         `WITH RECURSIVE ancestors AS (
            SELECT id, parent_unit_id FROM org_unit WHERE id = $1 AND workspace_id = $2
@@ -189,7 +296,12 @@ export class EnterpriseOrgAndOnboardingService {
     const params: unknown[] = [unitId, actor.workspaceId];
     if (typeof body.name === 'string' && body.name.trim()) { params.push(cleanRequiredStr(body.name, 'name', 1, 160)); updates.push(`name = $${params.length}`); }
     if (body.parentUnitId !== undefined) { params.push(body.parentUnitId ? String(body.parentUnitId).trim() : null); updates.push(`parent_unit_id = $${params.length}`); }
-    if (body.managerUserId !== undefined) { params.push(body.managerUserId ? String(body.managerUserId).trim() : null); updates.push(`manager_user_id = $${params.length}`); }
+    if (body.managerUserId !== undefined) {
+      const mgr = body.managerUserId ? String(body.managerUserId).trim() : null;
+      if (mgr && !UUID_RE.test(mgr)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'managerUserId');
+      params.push(mgr);
+      updates.push(`manager_user_id = $${params.length}`);
+    }
     if (body.status === 'active' || body.status === 'archived') { params.push(body.status); updates.push(`status = $${params.length}`); }
     const res = await this.db.query<Record<string, unknown>>(
       `UPDATE org_unit SET ${updates.join(', ')} WHERE id = $1 AND workspace_id = $2 RETURNING *`, params,
@@ -201,7 +313,10 @@ export class EnterpriseOrgAndOnboardingService {
     const actor = requireEnterpriseAuth(ctx, ['admin', 'manager', 'sales', 'viewer']);
     const res = await this.db.query<Record<string, unknown>>(
       `SELECT m.user_id, m.base_role, m.status AS membership_status,
-              ep.employee_code, ep.display_name, ep.work_email, ep.primary_unit_id,
+              ep.employee_code,
+              COALESCE(ep.display_name, inv.display_name, inv.invitee_email, 'Thành viên') AS display_name,
+              COALESCE(ep.work_email, inv.invitee_email) AS work_email,
+              ep.primary_unit_id,
               ep.position_id, ep.reports_to_user_id,
               COALESCE(ep.employment_status, CASE WHEN m.status = 'active' THEN 'active' ELSE 'offboarded' END) AS employment_status,
               ou.name AS primary_unit_name, ou.unit_kind AS primary_unit_kind, jp.name AS position_name,
@@ -209,10 +324,16 @@ export class EnterpriseOrgAndOnboardingService {
                 WHERE upb.workspace_id = m.workspace_id AND upb.user_id = m.user_id AND upb.status = 'active'), '[]'::jsonb) AS active_bundles
          FROM memberships m
          LEFT JOIN employee_profile ep ON ep.workspace_id = m.workspace_id AND ep.user_id = m.user_id
+         LEFT JOIN LATERAL (
+           SELECT wi.display_name, wi.invitee_email
+             FROM workspace_invitation wi
+            WHERE wi.workspace_id = m.workspace_id AND wi.accepted_user_id = m.user_id AND wi.status = 'accepted'
+            ORDER BY wi.accepted_at DESC NULLS LAST LIMIT 1
+         ) inv ON TRUE
          LEFT JOIN org_unit ou ON ou.id = ep.primary_unit_id
          LEFT JOIN job_position jp ON jp.id = ep.position_id
         WHERE m.workspace_id = $1 AND m.status = 'active'
-        ORDER BY COALESCE(ep.display_name, m.user_id::text)`, [actor.workspaceId],
+        ORDER BY COALESCE(ep.display_name, inv.display_name, inv.invitee_email, m.user_id::text)`, [actor.workspaceId],
     );
     return Object.freeze({ items: res.rows });
   }

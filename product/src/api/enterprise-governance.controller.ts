@@ -10,7 +10,7 @@ import {
 @Controller()
 export class EnterpriseGovernanceController {
   constructor(
-    @Optional() private readonly svc: EnterpriseGovernanceService | null,
+    @Optional() @Inject(EnterpriseGovernanceService) private readonly svc: EnterpriseGovernanceService | null,
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
   ) {}
 

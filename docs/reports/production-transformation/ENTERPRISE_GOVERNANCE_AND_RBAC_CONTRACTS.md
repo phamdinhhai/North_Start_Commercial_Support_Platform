@@ -47,3 +47,21 @@ Formula: `EffectiveCapabilities = (Union(bundle.allowed) ∩ BaseRoleCeiling(ADR
 - `POST /v1/enterprise/offboarding/execute` — Transactional offboarding handover (`admin` only).
 - `GET /v1/enterprise/permissions/effective`, `POST /v1/enterprise/permissions/bundles`, `POST /v1/enterprise/delegations`, `GET/PUT /v1/enterprise/approval-policies` — Effective permissions & approval thresholds.
 - `GET /v1/command-center/work-hub`, `GET /v1/command-center/workload`, `GET/PUT /v1/command-center/raci`, `GET /v1/enterprise/audit` — Unified human + AI obligations, unit/staff workload with unavailability flags, RACI templates & workspace governance audit.
+
+---
+
+## 4. Wave H Enforcement & Self-Service Onboarding Closure
+
+1. **Global Server-Side Effective Permission Enforcement (`EffectivePermissionGuard` + `route-capability-policy.ts`):**
+   - Registered once as a global NestJS `APP_GUARD` in `AppModule`, backed by `EFFECTIVE_PERMISSION_EVALUATOR` (`product/src/ports/effective-permissions.ts`), request-memoized via `WeakMap`.
+   - Enforces declarative `METHOD /path -> EnterpriseCapability` mapping across all protected controllers (IAM, Org, Offboarding, Approval Policies, Kill-Switch, Exports, AI Model Admin, Workforce Admin, CRM, Revenue, Payments, Service Cases, Ads).
+   - `PgPricingApprovalGuard` enforces `sales:discount_approve` via `EffectivePermissionEvaluator` so `finance_reviewer` (under `admin` ceiling), `marketing_manager`, and `ops_manager` cannot bypass sales discount caps.
+   - **12-Vector Adversarial PG16 Verification (`product/src/infra/auth/effective-permission-enforcement.integration.spec.ts`):** 4/4 tests PASS proving `finance_reviewer` is blocked (`403 CAPABILITY_DENIED`) on IAM, offboarding, kill-switch, exports, AI model admin, CRM/Order/Outcome writes; `marketing_manager`, `cskh_agent`, `sales_rep`, `viewer`, legacy no-bundle users, and expired delegations are strictly enforced.
+2. **Durable Pre-Membership Sessions & Self-Service Enterprise Bootstrap (`P02`):**
+   - `PgBrowserSessionStore` persists AES-256-GCM encrypted pre-membership sessions in `browser_pre_membership_session` (surviving process restart).
+   - `GET/POST /v1/auth/workspaces` enables 0-membership authenticated OIDC users to bootstrap their first enterprise (`workspace` + `admin` membership + `workspace_onboarding_checklist` + owner `employee_profile`) directly through the Product UI (`InviteAcceptPage.tsx`), with atomic single-owner bootstrap and session upgrade (`Set-Cookie`).
+   - `POST /v1/auth/switch-workspace` + `Layout.tsx` Account Menu enables one-click multi-workspace switching with fresh server-verified session rotation.
+3. **AI Workforce Runtime Policy Enforcement & Automation Dead-Letter Queue (`P09`):**
+   - `PgWorkforceGovernanceStore.enforceAgentExecutionPolicy` enforces persistent `ai_workspace_runtime_policy` + `agent_schedule_state` (`owner_user_id`, `allowed_tool_ids`, `max_runs_per_day`, pause/revoke) across BOTH `DurableAgentRuntimeService` and `MarketingIntelligenceAgentService`.
+   - `PgAutomationDeadLetterStore` (`AUTOMATION_DEAD_LETTER_STORE`) persists failed scheduled automation runs into `automation_dead_letter`, escalates to `dead_letter` after `max_retries`, and exposes `GET /v1/automation/dead-letters`, `POST .../replay`, `POST .../dismiss` + `AutomationDeadLetterCard.tsx`.
+   - **PG16 Verification (`product/src/infra/assist/p09-workforce-and-dlq.integration.spec.ts`):** 3/3 tests PASS.

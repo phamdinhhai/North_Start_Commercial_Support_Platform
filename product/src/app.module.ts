@@ -9,7 +9,11 @@ import { IntegrationIntake } from './application/integration/intake';
 import { PgIntegrationStore } from './infra/integration/pg-integration.store';
 import { PostgresService } from './infra/postgres/postgres.service';
 import { Inject, Module, type NestModule } from '@nestjs/common';
-import { APP_INTERCEPTOR, HttpAdapterHost } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, HttpAdapterHost } from '@nestjs/core';
+import { EFFECTIVE_PERMISSION_EVALUATOR, type EffectivePermissionEvaluator } from './ports/effective-permissions';
+import { EffectivePermissionGuard } from './infra/auth/effective-permission.guard';
+import { EnterpriseGovernanceService } from './application/governance/enterprise-governance.service';
+import { resolveEffectivePermissions } from './domain/governance/enterprise-permission-bundles';
 import type { FastifyAdapter } from '@nestjs/platform-fastify';
 import { Controller, Get, Header } from '@nestjs/common';
 import { OPERATOR_CLIENT_HTML } from './api/operator-client';
@@ -246,6 +250,16 @@ const includeAi = !commercialStableEnabled(process.env);
     { provide: HTTP_METRICS_READER, useExisting: HttpMetrics },
     { provide: MetricsReporter, inject: [JsonLogger, HttpMetrics], useFactory: (logger: JsonLogger, metrics: HttpMetrics) => new MetricsReporter(logger, metrics) },
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
+    {
+      provide: EFFECTIVE_PERMISSION_EVALUATOR,
+      inject: [EnterpriseGovernanceService],
+      useFactory: (enterprise: EnterpriseGovernanceService | null): EffectivePermissionEvaluator => ({
+        evaluate: (ctx) => enterprise
+          ? enterprise.getEffectivePermissionsForUser(ctx.workspaceId, ctx.userId, ctx.role)
+          : Promise.resolve(resolveEffectivePermissions({ baseRole: ctx.role, activeBundles: [] })),
+      }),
+    },
+    { provide: APP_GUARD, useClass: EffectivePermissionGuard },
     { provide: REQUEST_ANNOTATOR, useClass: AlsRequestAnnotator },
     { provide: CONNECTOR_HEALTH_READER, inject: [PostgresService], useFactory: (db: PostgresService) => new PgConnectorHealthReader(db) },
     { provide: ConnectorHealthQuery, inject: [CONNECTOR_HEALTH_READER], useFactory: (reader: ConnectorHealthReader) => new ConnectorHealthQuery(reader) },

@@ -21,6 +21,11 @@ export class EnterpriseGovernanceService {
     this.perms = new EnterprisePermissionsAndWorkhubService(db);
   }
 
+  bootstrapEnterpriseForIdentity(
+    identity: { readonly issuer: string; readonly subject: string; readonly email?: string; readonly displayName?: string },
+    body: unknown,
+  ) { return this.org.bootstrapEnterpriseForIdentity(identity, body); }
+  listActiveWorkspacesForUser(userId: string) { return this.org.listActiveWorkspacesForUser(userId); }
   getOnboardingChecklist(ctx: AuthContext | null) { return this.org.getOnboardingChecklist(ctx); }
   updateOnboardingChecklist(ctx: AuthContext | null, body: unknown) { return this.org.updateOnboardingChecklist(ctx, body); }
   listOrgUnits(ctx: AuthContext | null) { return this.org.listOrgUnits(ctx); }

@@ -84,7 +84,11 @@ export class WorkspaceInvitationController {
         verifiedIdentity = await this.sessions.resolvePreMembershipIdentity(headers);
         fromPreMembershipSession = verifiedIdentity !== null;
       }
-      const pendingHash = fromPreMembershipSession ? this.sessions?.resolvePendingInvitationHash?.(headers) : undefined;
+      const pendingHash = fromPreMembershipSession
+        ? (this.sessions?.resolvePendingInvitationHashAsync
+          ? await this.sessions.resolvePendingInvitationHashAsync(headers)
+          : this.sessions?.resolvePendingInvitationHash?.(headers))
+        : undefined;
       const result = await this.service.acceptInvitation(verifiedIdentity, body, pendingHash);
       if (fromPreMembershipSession && this.sessions?.upgradePreMembershipSession) {
         const upgraded = await this.sessions.upgradePreMembershipSession(headers, result.membership.workspaceId);

@@ -19,6 +19,10 @@ import { distributionEnabledForWorkspace, type DistributionFeatureConfig } from 
 import { BUILD_IDENTITY, type BuildIdentity } from '../ports/runtime-policy';
 import { liveSourceMode, resolveRuntimeClassification, RuntimePolicyError } from '../application/runtime/runtime-policy';
 import { SourceIntegrationService } from '../application/source-integration/source-integration.service';
+import {
+  EnterpriseGovernanceError,
+  EnterpriseGovernanceService,
+} from '../application/governance/enterprise-governance.service';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 
@@ -75,7 +79,8 @@ export class BrowserSessionController {
     @Optional() @Inject(BUILD_IDENTITY) private readonly buildIdentity?: BuildIdentity,
     @Optional() @Inject(SOURCE_OPERATIONAL_MODE) private readonly sourceOperational?: boolean,
     @Optional() @Inject(BROWSER_SESSION_IDENTITY_RESOLVER) private readonly identityResolver?: BrowserSessionIdentityResolver | null,
-    @Optional() @Inject(SourceIntegrationService) private readonly source?: Partial<Pick<SourceIntegrationService, 'hasScopedPancakeInbox' | 'hasRetainedPancakeInbox'>>) { }
+    @Optional() @Inject(SourceIntegrationService) private readonly source?: Partial<Pick<SourceIntegrationService, 'hasScopedPancakeInbox' | 'hasRetainedPancakeInbox'>>,
+    @Optional() @Inject(EnterpriseGovernanceService) private readonly enterprise?: EnterpriseGovernanceService | null) { }
 
   @Get('login')
   async login(
@@ -209,6 +214,100 @@ export class BrowserSessionController {
         });
     } catch (error) {
       throw this.failure(error, 'Session logout could not be completed.');
+    }
+  }
+
+  @Get('workspaces')
+  async listWorkspaces(@Headers() headers: Record<string, string | undefined>, @Res() reply: SessionReply) {
+    const context = this.auth.resolve({ headers });
+    if (context && !context.isDemo && this.enterprise) {
+      const res = await this.enterprise.listActiveWorkspacesForUser(context.userId);
+      return reply.header('Cache-Control', 'no-store').code(200).send({
+        currentWorkspaceId: context.workspaceId,
+        workspaces: res.items,
+        canCreateEnterprise: false,
+      });
+    }
+    const pre = this.sessions.resolvePreMembershipIdentity
+      ? await this.sessions.resolvePreMembershipIdentity(headers)
+      : null;
+    if (!pre) throw new HttpException({ code: 'UNAUTHENTICATED', message: 'Authentication required.' }, 401);
+    return reply.header('Cache-Control', 'no-store').code(200).send({
+      currentWorkspaceId: null,
+      workspaces: [],
+      canCreateEnterprise: true,
+    });
+  }
+
+  @RouteConfig({ bodyLimit: 4096 })
+  @Post('workspaces')
+  async createFirstEnterprise(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+    @Res() reply: SessionReply,
+  ) {
+    if (!this.enterprise) {
+      throw new HttpException({ code: 'STORAGE_UNAVAILABLE', message: 'Enterprise creation requires PostgreSQL.' }, 503);
+    }
+    const pre = this.sessions.resolvePreMembershipIdentity
+      ? await this.sessions.resolvePreMembershipIdentity(headers)
+      : null;
+    if (!pre) {
+      throw new HttpException({ code: 'PRE_MEMBERSHIP_REQUIRED', message: 'Pre-membership authenticated session required.' }, 401);
+    }
+    try {
+      const created = await this.enterprise.bootstrapEnterpriseForIdentity(
+        {
+          issuer: pre.issuer,
+          subject: pre.subject,
+          ...(pre.email ? { email: pre.email } : {}),
+        },
+        body,
+      );
+      const upgraded = this.sessions.upgradePreMembershipSession
+        ? await this.sessions.upgradePreMembershipSession(headers, created.workspaceId)
+        : null;
+      reply.header('Cache-Control', 'no-store');
+      if (upgraded) reply.header('Set-Cookie', upgraded.cookies);
+      return reply.code(201).send(created);
+    } catch (error) {
+      if (error instanceof EnterpriseGovernanceError) {
+        throw new HttpException({ code: error.code, message: error.message }, error.statusCode);
+      }
+      throw this.failure(error, 'Enterprise creation could not be completed.');
+    }
+  }
+
+  @RouteConfig({ bodyLimit: 1024 })
+  @Post('switch-workspace')
+  async switchWorkspace(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+    @Res() reply: SessionReply,
+  ) {
+    const workspaceId = body && typeof body === 'object' && !Array.isArray(body) && typeof (body as Record<string, unknown>).workspaceId === 'string'
+      ? String((body as Record<string, unknown>).workspaceId).trim()
+      : '';
+    if (!workspaceId) throw new HttpException({ code: 'INPUT_INVALID', message: 'workspaceId is required.' }, 400);
+    if (!this.sessions.switchWorkspaceSession) {
+      throw new HttpException({ code: 'LOGIN_NOT_CONFIGURED', message: 'Workspace switching unavailable.' }, 503);
+    }
+    try {
+      const switched = await this.sessions.switchWorkspaceSession(headers, workspaceId);
+      if (!switched) throw new HttpException({ code: 'SESSION_EXPIRED', message: 'Active session required.' }, 401);
+      return reply
+        .header('Cache-Control', 'no-store')
+        .header('Set-Cookie', switched.cookies)
+        .code(200)
+        .send({
+          workspaceId: switched.workspaceId,
+          role: switched.role,
+          csrfToken: switched.csrfToken,
+          expiresAt: switched.expiresAt,
+        });
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw this.failure(error, 'Workspace switch could not be completed.');
     }
   }
   private async sanitizeAndEnrichSessionView(view: Awaited<ReturnType<BrowserSessionPort['view']>>) {

@@ -234,8 +234,8 @@ test('Inbox native mode loads protected conversation context read-only and handl
       await new Promise((r) => setTimeout(r, 150));
     }
     assert.match(contextText, /Hỏi lớp tiếng Anh buổi tối/);
-    assert.match(contextText, /verification UNVERIFIED · completeness UNKNOWN/);
-    assert.match(contextText, /UNKNOWN \(không suy diễn danh tính từ receipt\)/);
+    assert.match(contextText, /Xác minh: Chưa xác minh · Độ đầy đủ: Chưa xác nhận toàn bộ/);
+    assert.match(contextText, /Danh tính chưa xác nhận sẽ không tự suy diễn từ bản ghi nguồn/);
     assert.match(contextText, /Chỉ đọc · Gửi tin bị khóa/);
 
     // Trigger denied context and confirm stale conv-1 content is cleared inline without redirecting to /access-denied.

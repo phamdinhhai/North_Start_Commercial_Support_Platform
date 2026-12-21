@@ -7,6 +7,29 @@ export interface AgentScheduleStateView {
   readonly agentId: string;
   readonly paused: boolean;
   readonly scheduleCron: string | null;
+  readonly ownerUserId?: string | null;
+  readonly allowedToolIds?: readonly string[];
+  readonly scopeFilterJson?: Readonly<Record<string, unknown>>;
+  readonly dailyBudgetMicroUsd?: number;
+  readonly maxRunsPerDay?: number;
+  readonly updatedBy: string;
+  readonly updatedAt: string;
+}
+
+export interface AgentGovernancePolicyEnforcementResult {
+  readonly allowed: boolean;
+  readonly refusalCode?: 'AGENT_PAUSED' | 'AGENT_DAILY_RUN_LIMIT_EXCEEDED' | 'AGENT_TOOL_NOT_ALLOWED' | 'AGENT_DAILY_BUDGET_EXCEEDED';
+  readonly message?: string;
+  readonly runsToday: number;
+  readonly maxRunsPerDay: number;
+  readonly ownerUserId: string | null;
+}
+
+export interface AiWorkspaceRuntimePolicyRecord {
+  readonly workspaceId: string;
+  readonly emergencyDisabled: boolean;
+  readonly emergencyReason: string | null;
+  readonly customRoutesJson: Readonly<Record<string, unknown>>;
   readonly updatedBy: string;
   readonly updatedAt: string;
 }
@@ -34,9 +57,29 @@ export interface WorkforceGovernanceStorePort {
   upsertAgentSchedule(
     actor: AuthContext,
     agentId: string,
-    input: { readonly paused: boolean; readonly scheduleCron?: string | null },
+    input: {
+      readonly paused: boolean;
+      readonly scheduleCron?: string | null;
+      readonly ownerUserId?: string | null;
+      readonly allowedToolIds?: readonly string[];
+      readonly scopeFilterJson?: Readonly<Record<string, unknown>>;
+      readonly dailyBudgetMicroUsd?: number;
+      readonly maxRunsPerDay?: number;
+    },
   ): Promise<AgentScheduleStateView>;
   isAgentPaused(workspaceId: string, agentId: string): Promise<boolean>;
+  enforceAgentExecutionPolicy?(
+    workspaceId: string,
+    agentId: string,
+    plannedTools?: readonly string[],
+  ): Promise<AgentGovernancePolicyEnforcementResult>;
+  transferAgentOwner?(actor: AuthContext, agentId: string, ownerUserId: string): Promise<AgentScheduleStateView>;
+  revokeAgentPolicy?(actor: AuthContext, agentId: string): Promise<AgentScheduleStateView>;
+  getAiWorkspaceRuntimePolicy?(workspaceId: string): Promise<AiWorkspaceRuntimePolicyRecord | null>;
+  upsertAiWorkspaceRuntimePolicy?(
+    actor: AuthContext,
+    input: { readonly emergencyDisabled: boolean; readonly emergencyReason?: string | null; readonly customRoutesJson?: Readonly<Record<string, unknown>> },
+  ): Promise<AiWorkspaceRuntimePolicyRecord>;
   editProposalAndInvalidateApproval(
     actor: AuthContext,
     proposalId: string,

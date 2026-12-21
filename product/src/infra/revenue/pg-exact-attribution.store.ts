@@ -85,22 +85,24 @@ interface DbAttrRow {
   readonly computed_at: Date | string;
 }
 
-const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW']);
+const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW', 'IDR', 'CLP', 'PYG', 'UGX']);
 
 function minorScaleForCurrency(currency: string): bigint {
-  return ZERO_DECIMAL_CURRENCIES.has(currency) ? 1n : 100n;
+  return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase()) ? 1n : 100n;
 }
 
 function minorToDecimalString(minor: bigint, currency: string): string {
   const scale = minorScaleForCurrency(currency);
   if (scale === 1n) return minor.toString();
-  const whole = minor / scale;
-  const frac = (minor % scale).toString().padStart(2, '0');
-  return `${whole.toString()}.${frac}`;
+  const sign = minor < 0n ? '-' : '';
+  const abs = minor < 0n ? -minor : minor;
+  const whole = abs / scale;
+  const frac = (abs % scale).toString().padStart(2, '0');
+  return `${sign}${whole.toString()}.${frac}`;
 }
 
 function microsToMinorExact(micros: bigint, currency: string): bigint {
-  const divisor = ZERO_DECIMAL_CURRENCIES.has(currency) ? 1_000_000n : 10_000n;
+  const divisor = ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase()) ? 1_000_000n : 10_000n;
   return micros / divisor;
 }
 

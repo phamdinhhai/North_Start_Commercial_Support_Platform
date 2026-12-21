@@ -3,6 +3,8 @@ import { Building2, CheckCircle2, Compass, LogIn, LogOut, ShieldCheck } from 'lu
 import { HttpError } from 'ra-core';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { ErrorNotice } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { formatRoleLabel } from '@/design-system/terminology';
@@ -46,6 +48,9 @@ export function InviteAcceptPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [enterpriseName, setEnterpriseName] = useState('');
+  const [timezone, setTimezone] = useState('Asia/Ho_Chi_Minh');
+  const [defaultCurrency, setDefaultCurrency] = useState('VND');
 
   useEffect(() => {
     const syncAndScrub = () => {
@@ -64,6 +69,38 @@ export function InviteAcceptPage() {
   const emailVerified = Boolean(session.preMembershipIdentity?.emailVerified);
   const workspaceName = workspaceDisplayLabel(session);
   const readyToConfirm = Boolean(session.invitationReady && !inviteToken);
+  const canBootstrapEnterprise = Boolean(
+    session.authenticated && session.hasMembership === false && !readyToConfirm && !inviteToken,
+  );
+
+  async function handleCreateEnterprise(event: React.FormEvent) {
+    event.preventDefault();
+    if (!enterpriseName.trim() || pending) return;
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      const created = await northStart.request<{ workspaceId: string; workspaceName: string }>(
+        '/v1/auth/workspaces',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            workspaceName: enterpriseName.trim(),
+            timezone,
+            defaultCurrency,
+          }),
+          redirectOnForbidden: false,
+        },
+      );
+      setNotice(`Đã khởi tạo doanh nghiệp "${created.workspaceName}". Đang mở không gian làm việc…`);
+      await refresh();
+      window.location.hash = '#/';
+    } catch (cause) {
+      setError(mapInvitationError(cause));
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function startLogin(switchAccount = false) {
     setPending(true);
@@ -146,20 +183,82 @@ export function InviteAcceptPage() {
           </div>
 
           {!readyToConfirm ? (
-            <div className="space-y-4 rounded-lg border bg-background p-4" data-testid="invite-signin-step">
-              {inviteToken && session.loginAvailable ? (
-                <Button type="button" onClick={() => void startLogin()} disabled={pending} className="w-full" data-testid="invite-idp-login-btn">
-                  <LogIn className="mr-1.5 size-4" aria-hidden="true" />
-                  {pending ? 'Đang chuyển đến trang đăng nhập…' : 'Đăng nhập bằng tài khoản công việc'}
-                </Button>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {inviteToken
-                    ? 'Chưa thể kết nối trang đăng nhập lúc này. Hãy thử lại hoặc liên hệ quản trị viên không gian làm việc.'
-                    : 'Liên kết lời mời chưa đầy đủ hoặc đã được xử lý. Hãy mở lại liên kết lời mời từ quản trị viên để tiếp tục.'}
-                </p>
-              )}
-            </div>
+            canBootstrapEnterprise ? (
+              <form onSubmit={(e) => void handleCreateEnterprise(e)} className="space-y-4 rounded-lg border bg-background p-4" data-testid="create-enterprise-form">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-foreground">Khởi tạo không gian doanh nghiệp mới</p>
+                  <p className="text-xs text-muted-foreground">
+                    Tài khoản {identitySummary || 'của bạn'} chưa thuộc không gian nào. Bạn có thể tạo doanh nghiệp đầu tiên và trở thành Quản trị viên.
+                  </p>
+                </div>
+                <div className="grid gap-3">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="enterprise-name-input">Tên doanh nghiệp *</Label>
+                    <Input
+                      id="enterprise-name-input"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      placeholder="VD: Công ty TNHH Thương mại Minh Phát"
+                      value={enterpriseName}
+                      onChange={(e) => setEnterpriseName(e.target.value)}
+                      data-testid="enterprise-name-input"
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="enterprise-tz-select">Múi giờ</Label>
+                      <select
+                        id="enterprise-tz-select"
+                        value={timezone}
+                        onChange={(e) => setTimezone(e.target.value)}
+                        className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                      >
+                        <option value="Asia/Ho_Chi_Minh">Việt Nam (UTC+7)</option>
+                        <option value="Asia/Bangkok">Bangkok (UTC+7)</option>
+                        <option value="Asia/Singapore">Singapore (UTC+8)</option>
+                        <option value="UTC">UTC</option>
+                      </select>
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="enterprise-currency-select">Tiền tệ mặc định</Label>
+                      <select
+                        id="enterprise-currency-select"
+                        value={defaultCurrency}
+                        onChange={(e) => setDefaultCurrency(e.target.value)}
+                        className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                      >
+                        <option value="VND">VND (₫)</option>
+                        <option value="USD">USD ($)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Button type="submit" disabled={pending || enterpriseName.trim().length < 2} data-testid="create-enterprise-submit-btn">
+                    {pending ? 'Đang khởi tạo doanh nghiệp…' : 'Tạo doanh nghiệp & Bắt đầu'}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void startLogin(true)}>
+                    <LogOut className="mr-1 size-3.5" aria-hidden="true" /> Đổi tài khoản
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4 rounded-lg border bg-background p-4" data-testid="invite-signin-step">
+                {inviteToken && session.loginAvailable ? (
+                  <Button type="button" onClick={() => void startLogin()} disabled={pending} className="w-full" data-testid="invite-idp-login-btn">
+                    <LogIn className="mr-1.5 size-4" aria-hidden="true" />
+                    {pending ? 'Đang chuyển đến trang đăng nhập…' : 'Đăng nhập bằng tài khoản công việc'}
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {inviteToken
+                      ? 'Chưa thể kết nối trang đăng nhập lúc này. Hãy thử lại hoặc liên hệ quản trị viên không gian làm việc.'
+                      : 'Liên kết lời mời chưa đầy đủ hoặc đã được xử lý. Hãy mở lại liên kết lời mời từ quản trị viên để tiếp tục.'}
+                  </p>
+                )}
+              </div>
+            )
           ) : (
             <form onSubmit={event => void handleAccept(event)} className="space-y-4" data-testid="invite-confirm-form">
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-950">

@@ -26,7 +26,7 @@ RUN npm ci
 COPY product/nest-cli.json product/tsconfig.json ./
 COPY product/src ./src
 COPY product/migrations ./migrations
-COPY product/scripts/write-build-identity.mjs ./scripts/write-build-identity.mjs
+COPY product/scripts ./scripts
 ARG APP_BUILD_SHA=""
 ENV APP_BUILD_SHA=${APP_BUILD_SHA}
 RUN npm run build
@@ -40,14 +40,14 @@ FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /workspace/product
 
-COPY --from=prod-deps /deps/product/node_modules ./node_modules
-COPY --from=backend-builder /build/product/package.json ./package.json
-COPY --from=backend-builder /build/product/dist ./dist
-COPY product/migrations ./migrations
-COPY --from=frontend-builder /build/frontend/dist /workspace/frontend/dist
+COPY --chown=1000:1000 --from=prod-deps /deps/product/node_modules ./node_modules
+COPY --chown=1000:1000 --from=backend-builder /build/product/package.json ./package.json
+COPY --chown=1000:1000 --from=backend-builder /build/product/dist ./dist
+COPY --chown=1000:1000 product/migrations ./migrations
+COPY --chown=1000:1000 --from=frontend-builder /build/frontend/dist /workspace/frontend/dist
 
 RUN mkdir -p /workspace/product/.runtime-local /var/run/north-start \
-  && chown -R 1000:1000 /workspace /var/run/north-start
+  && chown 1000:1000 /workspace /workspace/product /workspace/product/.runtime-local /var/run/north-start
 
 USER 1000:1000
 EXPOSE 3000

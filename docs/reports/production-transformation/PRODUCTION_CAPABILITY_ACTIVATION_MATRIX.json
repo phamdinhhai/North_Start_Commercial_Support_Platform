@@ -1,7 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "program": "NORTH_START_PRODUCTION_TRANSFORMATION_MASTER_EXECUTION_ORDER",
-  "baselineExecutableSha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "wave": "Wave H — Production Runtime Activation, Enterprise Enforcement & Commercial Intelligence Closure",
+  "baselineQualifiedExecutableSha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "waveGSha": "196a4b66f3d106a7a0b2e5657745ca9f70dbcdea",
   "targetSchemaHead": "103_wave_g_enterprise_governance_identity_ai_ops",
   "migrationPairsCount": 85,
   "productionReleaseVerdict": "NO-GO",
@@ -10,69 +12,139 @@
     {
       "id": "CAP-P01-BOOT",
       "workstream": "P01/P11",
-      "purpose": "Production fail-fast boot guardrails (refuses legacy auth, fixture IdP, synthetic/demo flags, *_FIXTURE_ENABLED, test_double model, SSRF loopback bypass, default HMAC/PG/AI secrets)",
-      "serviceOrEndpoint": "product/src/application/runtime/production-boot-guardrails.ts -> main.ts & scripts/sync-worker.ts",
-      "classification": "IMPLEMENTED_OPERATIONAL",
+      "module": "Runtime Boot & Production Guardrails",
+      "routes": ["main.ts", "scripts/sync-worker.ts", "/health/readiness"],
+      "authorization": "Process startup fail-fast; public readiness probe (no PII)",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
       "humanAcceptance": "PENDING",
-      "productionActivation": "READY_FOR_DEPLOY_TEST"
+      "productionActivation": "READY_FOR_DEPLOY_PROMOTION_GATE"
     },
     {
       "id": "CAP-P02-IDENTITY",
       "workstream": "P02",
-      "purpose": "OIDC PKCE S256 login/callback/logout/SSO, single-use invitation acceptance, last-admin guard, workspace onboarding checklist & one-time Owner bootstrap",
-      "serviceOrEndpoint": "/v1/auth/*, /v1/workspace/invitations/*, /v1/workspace/memberships/*, /v1/enterprise/onboarding",
+      "module": "Real OIDC Identity, Durable Pre-Membership & Self-Service Enterprise Onboarding",
+      "routes": [
+        "GET /v1/auth/login",
+        "GET /v1/auth/callback",
+        "GET /v1/auth/session",
+        "GET /v1/auth/workspaces",
+        "POST /v1/auth/workspaces",
+        "POST /v1/auth/switch-workspace",
+        "POST /v1/auth/logout",
+        "POST /v1/workspace/invitations/*",
+        "GET/PATCH /v1/enterprise/onboarding"
+      ],
       "schema": "001, 010, 039, 053, 103 (browser_pre_membership_session, workspace_onboarding_checklist)",
-      "classification": "PARTIAL",
-      "missingWork": "Wire PgBrowserPreMembershipSessionStore into BrowserSessionService and complete staging Keycloak HTTPS realm validation under O-PROMOTE",
-      "externalGrant": "O-PROMOTE",
-      "liveQualification": "PENDING",
+      "authorization": "Keycloak OIDC PKCE S256 + AES-256-GCM durable PG sessions + CSRF + single-use invite token",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
+      "externalGrant": "O-PROMOTE (for public HTTPS staging/production cutover)",
+      "liveQualification": "PENDING_PUBLIC_HTTPS_STAGING",
       "humanAcceptance": "PENDING",
-      "productionActivation": "HOLD"
+      "productionActivation": "HOLD_UNTIL_O_PROMOTE"
     },
     {
       "id": "CAP-P03-ORG",
       "workstream": "P03",
-      "purpose": "Internal Enterprise Org Tree (Branch -> Department -> Team) with cycle detection, Employee Profiles, Leave/OOO Availability, and Transactional Offboarding Handover preserving historic Won leads & audit",
-      "serviceOrEndpoint": "/v1/enterprise/org-units, /v1/enterprise/employees, /v1/enterprise/availability, /v1/enterprise/offboarding/execute",
+      "module": "Enterprise Organization Tree, Employees, Availability & Transactional Offboarding",
+      "routes": [
+        "GET/POST/PATCH /v1/enterprise/org-units",
+        "GET/POST /v1/enterprise/employees",
+        "POST /v1/enterprise/availability",
+        "POST /v1/enterprise/offboarding/execute"
+      ],
       "schema": "103 (org_unit, job_position, employee_profile, employee_availability_window, workspace_resource_assignment_audit)",
-      "classification": "IMPLEMENTED_OPERATIONAL",
+      "authorization": "EffectivePermissionGuard: org:read / org:manage / iam:offboard",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
       "humanAcceptance": "PENDING",
-      "productionActivation": "READY_FOR_UAT"
+      "productionActivation": "READY_FOR_HUMAN_UAT"
     },
     {
       "id": "CAP-P04-RBAC",
       "workstream": "P04",
-      "purpose": "ADR-006 4 canonical base roles + Functional Permission Bundles (narrowing Marketing/CSKH/Sales/Finance strictly within base role ceilings), time-bounded Delegation, Approval Policies, Admin-only automation kill-switch, and server-authoritative target digests",
-      "serviceOrEndpoint": "/v1/enterprise/permissions/effective, /v1/enterprise/permissions/bundles, /v1/enterprise/delegations, /v1/enterprise/approval-policies",
+      "module": "Unified Server-Side Enterprise Permission Enforcement (ADR-006 Ceilings + Functional Bundles + Delegations)",
+      "routes": [
+        "Global APP_GUARD EffectivePermissionGuard across all protected controllers",
+        "PgPricingApprovalGuard (sales:discount_approve)",
+        "GET /v1/enterprise/permissions/effective",
+        "POST /v1/enterprise/permissions/bundles",
+        "POST /v1/enterprise/delegations",
+        "GET/PUT /v1/enterprise/approval-policies"
+      ],
       "schema": "010, 099, 101, 103 (user_permission_bundle, authority_delegation, approval_policy_rule)",
-      "classification": "IMPLEMENTED_OPERATIONAL",
-      "missingWork": "Extend runtime controller guards to check assigned functional bundle denies across all secondary CRM/Revenue endpoints",
+      "authorization": "ADR-006 4 base role ceilings strictly narrowed by active bundles (marketing_manager, cskh_agent, finance_reviewer, sales_manager, ops_manager, sales_rep, executive_viewer) + explicit denials; 12-vector adversarial PG16 suite verified",
+      "classification": "ENGINEERING_AND_ADVERSARIAL_VERIFIED",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
       "humanAcceptance": "PENDING",
-      "productionActivation": "READY_FOR_UAT"
+      "productionActivation": "READY_FOR_HUMAN_UAT"
     },
     {
       "id": "CAP-P05-COMMAND-CENTER",
       "workstream": "P05",
-      "purpose": "Unified My Work & Workspace Work Hub (Human obligations + AI draft proposals), Unit & Staff Workload Command Center, RACI Templates, Workspace Governance Audit, and fixed Distribution Proposal accept/decline DB guard",
-      "serviceOrEndpoint": "/v1/command-center/work-hub, /v1/command-center/workload, /v1/command-center/raci, /v1/enterprise/audit",
+      "module": "Unified Work Hub, Unit/Staff Workload Command Center, RACI & Governance Audit",
+      "routes": [
+        "GET /v1/command-center/work-hub",
+        "GET /v1/command-center/workload",
+        "GET/PUT /v1/command-center/raci",
+        "GET /v1/enterprise/audit"
+      ],
       "schema": "027, 101, 102, 103 (responsibility_raci_template, sla_escalation_event)",
-      "classification": "IMPLEMENTED_OPERATIONAL",
+      "authorization": "EffectivePermissionGuard: command_center:read / ops:manage / audit:read",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
       "humanAcceptance": "PENDING",
-      "productionActivation": "READY_FOR_UAT"
+      "productionActivation": "READY_FOR_HUMAN_UAT"
+    },
+    {
+      "id": "CAP-P06-CRM-LEADS-PIPELINE",
+      "workstream": "P06",
+      "module": "Business Module Activation — Native CRM, Customer 360, Lead Lifecycle, Pipeline, Product Catalog, Quotes, Orders & Revenue Reconciliation",
+      "routes": [
+        "/v1/pilot/leads/*",
+        "/v1/crm/customers/*",
+        "/v1/crm/deals/*",
+        "/v1/crm/products/*",
+        "/v1/revenue/quotes/*",
+        "/v1/revenue/orders/*",
+        "/v1/revenue/intelligence"
+      ],
+      "schema": "001..102",
+      "authorization": "I-01/I-02/I-07/I-09 lead-scoped access + EffectivePermissionGuard + PgPricingApprovalGuard discount cap enforcement",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
+      "externalGrant": null,
+      "liveQualification": "NOT_APPLICABLE",
+      "humanAcceptance": "PENDING",
+      "productionActivation": "READY_FOR_HUMAN_UAT"
+    },
+    {
+      "id": "CAP-P06-OPERATIONS-SLA",
+      "workstream": "P06",
+      "module": "Business Module Activation — Operations Center, Lead Distribution, Attention SLA, Service Cases, Approvals & Exceptions",
+      "routes": [
+        "/v1/distribution/*",
+        "/v1/attention/*",
+        "/v1/governance/approvals/*",
+        "/v1/commercial/service-cases/*"
+      ],
+      "schema": "027, 099, 101, 102",
+      "authorization": "EffectivePermissionGuard: ops:read / ops:manage + server-authoritative approval target digest",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
+      "externalGrant": "ATTENTION_ALLOWED_WORKSPACES opt-in required for production SLA workers",
+      "liveQualification": "NOT_APPLICABLE",
+      "humanAcceptance": "PENDING",
+      "productionActivation": "READY_FOR_HUMAN_UAT"
     },
     {
       "id": "CAP-P07-CONNECTED-DATA",
       "workstream": "P07",
-      "purpose": "Pancake, Meta Ads, TikTok Ads (Direct & MCP) and Media bounded acquisition, parity verification, and recurring sync",
-      "serviceOrEndpoint": "/v1/integrations/*, /v1/ads/reporting/*, /v1/media/*, product/scripts/qualification/*",
+      "module": "Connected Data Integration — Pancake Chat, Meta Ads, TikTok Ads (Direct & MCP) & Media",
+      "routes": ["/v1/integrations/*", "/v1/source-integrations/*", "/v1/ads/reporting/*", "/v1/media/*"],
+      "authorization": "EffectivePermissionGuard: integrations:read / integrations:manage + live provider gate enforcement",
       "classification": "IMPLEMENTED_DISABLED",
       "externalGrant": "O-CRED, O-PAN, O-META, O-TIK, O-MEDIA, O-SYNC",
       "liveQualification": "HOLD",
@@ -82,10 +154,11 @@
     {
       "id": "CAP-P08-AI-INTELLIGENCE",
       "workstream": "P08",
-      "purpose": "Multi-domain Universal Copilot commercial resolver (NL customer/lead lookup, multi-turn restart anaphora with I-09 re-auth, Revenue corroborated vs claimed reconciliation, Service/Consent precedence, conflict-aware KB grounding, Vietnamese operator automation preview)",
-      "serviceOrEndpoint": "/v1/ai-center/copilot/ask, /v1/ai-center/models, /v1/automation/draft-from-prompt",
-      "classification": "IMPLEMENTED_OPERATIONAL",
-      "missingWork": "Independent human SME grading of refreshed EVAL-09 Track A packet; Track B hosted model evaluation awaits explicit O-AI grant",
+      "module": "AI Commercial Intelligence — Multi-Domain Universal Copilot, Governed RAG (E5 Write-Through + Lexical Fallback) & EVAL-09 Qualification",
+      "routes": ["/v1/ai-center/copilot/ask", "/v1/ai-center/models", "/v1/knowledge/*", "/v1/automation/draft-from-prompt"],
+      "authorization": "EffectivePermissionGuard: ai:copilot / ai:models_admin + I-03 draft-only + I-09 per-turn re-authorization",
+      "classification": "PENDING_BLINDED_HUMAN_SME_EVALUATION",
+      "evidenceSummary": "Wave H refreshed 30-case EVAL-09 Track A packet drops unnecessary fallback rate from 66.7% (20/30) to 0.0% (0/30); 5/5 holdout tests PASS (disambiguation, mid-turn revocation, multi-currency, RAG write-through). Commercial quality NOT claimed until blinded human SME grading + O-AI Track B.",
       "externalGrant": "O-AI (for hosted LLM Track B & production model egress)",
       "liveQualification": "HOLD",
       "humanAcceptance": "PENDING",
@@ -94,11 +167,19 @@
     {
       "id": "CAP-P09-WORKFORCE-AUTOMATION",
       "workstream": "P09",
-      "purpose": "Governed AI Workforce (AG-03..AG-09 incl. AG-05 pause enforcement, owner/budget/scope columns) & durable internal Automation with kill-switch & dead-letter schema",
-      "serviceOrEndpoint": "/v1/ai-center/runs/*, /v1/automation/*",
+      "module": "AI Workforce Runtime Policy Enforcement & Durable Automation Dead-Letter Queue",
+      "routes": [
+        "/v1/ai-center/runs/*",
+        "/v1/workforce/agents/:agentId/owner",
+        "/v1/workforce/agents/:agentId/revoke",
+        "/v1/workforce/runtime-policy",
+        "/v1/automation/rules",
+        "/v1/automation/dead-letters/*"
+      ],
       "schema": "048, 067, 068, 093, 094, 095, 103 (ai_workspace_runtime_policy, automation_dead_letter)",
+      "authorization": "EffectivePermissionGuard: ai:workforce_run / ai:workforce_admin / automation:manage / automation:kill_switch (admin-only); persistent owner/tool/daily-run enforcement across DurableAgentRuntimeService & MarketingIntelligenceAgentService",
       "classification": "IMPLEMENTED_DISABLED",
-      "externalGrant": "O-ACTIONS (for any external send/write); internal automation worker gated by WORKFLOW_AUTOMATION_WORKER_ENABLED",
+      "externalGrant": "O-ACTIONS (external dispatch forbidden); WORKFLOW_AUTOMATION_WORKER_ENABLED opt-in",
       "liveQualification": "HOLD",
       "humanAcceptance": "PENDING",
       "productionActivation": "HOLD"
@@ -106,18 +187,33 @@
     {
       "id": "CAP-P10-PRODUCTION-UI",
       "workstream": "P10",
-      "purpose": "Impeccable v4.13.16 Operate-mode UI, production sandbox/synthetic banner & panel elimination, Enterprise Governance UI in Settings, plain-Vietnamese AI & Daily Brief UX",
-      "serviceOrEndpoint": "frontend/src/** (SettingsPage -> EnterpriseGovernancePanel, IntegrationsPage, ModelManagementCenterPanel, SalesDailyIntelligenceCard, Layout)",
-      "classification": "IMPLEMENTED_OPERATIONAL",
+      "module": "Impeccable v4.13.16 Enterprise UI, Sandbox Removal, Self-Service Enterprise Onboarding, Workspace Switcher & Governance Surfaces",
+      "routes": ["frontend/src/** (InviteAcceptPage Enterprise Bootstrap, Layout Workspace Switcher, EnterpriseGovernancePanel, AutomationDeadLetterCard, AdsReportingControlBar production mode)"],
+      "authorization": "Role-aware navigation + zero background 403s + server-enforced command boundaries",
+      "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
       "humanAcceptance": "PENDING",
-      "productionActivation": "READY_FOR_UAT"
+      "productionActivation": "READY_FOR_HUMAN_UAT"
+    },
+    {
+      "id": "CAP-P12-ACCEPTANCE-RELEASE",
+      "workstream": "P12",
+      "module": "Production Acceptance — 6-Persona Human UAT, Live Provider Pilot, Blinded AI SME Grading & Production Promotion",
+      "routes": ["docs/reports/production-transformation/*", "docs/reports/pilot-qualification/*"],
+      "authorization": "Owner explicit sign-off across applicable Owner Gates",
+      "classification": "PENDING_OWNER_AND_HUMAN_UAT",
+      "externalGrant": "O-PILOT, O-PROMOTE, O-AI, O-CRED, O-PAN, O-META, O-TIK, O-MEDIA",
+      "liveQualification": "HOLD",
+      "humanAcceptance": "PENDING",
+      "productionActivation": "NO-GO"
     },
     {
       "id": "CAP-EXT-FIN-FUL-CLEANUP",
       "workstream": "P01/P12",
-      "purpose": "Finance W2 (W09-02), Fulfillment W3 (W09-03), and residual worktree cleanup (W00-04)",
+      "module": "Finance W2 (W09-02), Fulfillment W3 (W09-03), and Residual Worktree Cleanup (W00-04)",
+      "routes": [],
+      "authorization": "Owner scope decision required",
       "classification": "EXTERNAL_BLOCKED",
       "externalGrant": "O-FIN, O-FUL, O-CLEANUP",
       "liveQualification": "HOLD",
@@ -141,6 +237,7 @@
     { "flag": "KNOWLEDGE_SYNTHETIC_ONLY", "disposition": "KEEP_ENV_ISOLATION", "prodDefault": "false required when KNOWLEDGE_ENABLED=true" },
     { "flag": "ATTENTION_ENABLED", "disposition": "ENABLE_AFTER_PREREQUISITES", "prodDefault": "false (production allowed only with explicit ATTENTION_ALLOWED_WORKSPACES)" },
     { "flag": "NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH", "disposition": "ENABLE_AFTER_PREREQUISITES", "prodDefault": "false (O-MEDIA HOLD)" },
-    { "flag": "WORKFLOW_AUTOMATION_WORKER_ENABLED", "disposition": "ENABLE_AFTER_PREREQUISITES", "prodDefault": "false (opt-in per workspace)" }
+    { "flag": "WORKFLOW_AUTOMATION_WORKER_ENABLED", "disposition": "ENABLE_AFTER_PREREQUISITES", "prodDefault": "false (opt-in per workspace)" },
+    { "flag": "NORTH_START_SEMANTIC_LOCAL_ENABLED", "disposition": "KEEP_ENV_ISOLATION", "prodDefault": "false in Alpine image (lexical BM25 + persisted PG embedding cache; optional sidecar via local semantic inference)" }
   ]
 }

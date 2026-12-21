@@ -214,5 +214,41 @@ export interface WorkflowAutomationStore {
   cancelGovernedAction(input: CancelGovernedActionInput): Promise<WorkflowGovernedActionRecord>;
 }
 
+export interface AutomationDeadLetterRecord {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly ruleKey: string;
+  readonly runId: string | null;
+  readonly payloadJson: Readonly<Record<string, unknown>>;
+  readonly errorCode: string;
+  readonly errorMessage: string;
+  readonly retryCount: number;
+  readonly maxRetries: number;
+  readonly nextRetryAt: string | null;
+  readonly status: 'pending_retry' | 'dead_letter' | 'replayed' | 'dismissed';
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface AutomationDeadLetterRecorder {
+  recordFailure(input: {
+    readonly workspaceId: string;
+    readonly ruleKey: string;
+    readonly runId?: string | null;
+    readonly payloadJson?: Readonly<Record<string, unknown>>;
+    readonly errorCode: string;
+    readonly errorMessage: string;
+    readonly maxRetries?: number;
+  }): Promise<AutomationDeadLetterRecord>;
+}
+
+export interface AutomationDeadLetterStore extends AutomationDeadLetterRecorder {
+  list(workspaceId: string, status?: string, limit?: number): Promise<readonly AutomationDeadLetterRecord[]>;
+  markReplayed(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null>;
+  recordReplayFailure(workspaceId: string, id: string, errorMessage: string): Promise<AutomationDeadLetterRecord | null>;
+  dismiss(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null>;
+}
+
+export const AUTOMATION_DEAD_LETTER_STORE = Symbol('AUTOMATION_DEAD_LETTER_STORE');
 export const WORKFLOW_AUTOMATION_STORE = Symbol('WORKFLOW_AUTOMATION_STORE');
 export const WORKFLOW_WORK_ITEM_EXECUTOR = Symbol('WORKFLOW_WORK_ITEM_EXECUTOR');

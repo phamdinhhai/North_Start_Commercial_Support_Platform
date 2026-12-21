@@ -16,6 +16,7 @@ export interface BrowserSessionContext extends AuthContext {
 export interface BrowserSessionView {
   readonly authenticated: boolean;
   readonly hasMembership?: boolean;
+  readonly canCreateEnterprise?: boolean;
   readonly pendingInvitationEligible?: boolean;
   readonly invitationReady?: boolean;
   readonly preMembershipIdentity?: VerifiedInvitationIdentity;
@@ -60,12 +61,27 @@ export interface BrowserLoginTransactionRecord {
   readonly inviteTokenHash?: string;
 }
 
+export interface BrowserPreMembershipSessionRecord {
+  readonly idDigest: string;
+  readonly issuer: string;
+  readonly subject: string;
+  readonly email?: string;
+  readonly emailVerified?: boolean;
+  readonly accessToken: string;
+  readonly csrfToken: string;
+  readonly inviteTokenHash?: string;
+  readonly expiresAt: number;
+}
+
 export interface BrowserSessionStore {
   saveTransaction(tx: BrowserLoginTransactionRecord, nowMs: number, maxPending: number): Promise<void>;
   consumeTransaction(stateDigest: string, nowMs: number): Promise<BrowserLoginTransactionRecord | undefined>;
   saveSession(session: BrowserSessionRecord, nowMs: number, maxActive: number): Promise<void>;
   getSession(idDigest: string, nowMs: number): Promise<BrowserSessionRecord | undefined>;
   revokeSession(idDigest: string, nowMs: number): Promise<void>;
+  savePreMembershipSession?(session: BrowserPreMembershipSessionRecord, nowMs: number, maxActive: number): Promise<void>;
+  getPreMembershipSession?(idDigest: string, nowMs: number): Promise<BrowserPreMembershipSessionRecord | undefined>;
+  revokePreMembershipSession?(idDigest: string, nowMs: number): Promise<void>;
 }
 
 export interface BrowserSessionPort {
@@ -84,10 +100,15 @@ export interface BrowserSessionPort {
   logoutSso?(headers: BrowserHeaders): Promise<BrowserRedirectResult>;
   resolvePreMembershipIdentity?(headers: BrowserHeaders): Promise<VerifiedInvitationIdentity | null>;
   resolvePendingInvitationHash?(headers: BrowserHeaders): string | undefined;
+  resolvePendingInvitationHashAsync?(headers: BrowserHeaders): Promise<string | undefined>;
   upgradePreMembershipSession?(
     headers: BrowserHeaders,
     workspaceId: string,
   ): Promise<{ readonly cookies: readonly string[] } | null>;
+  switchWorkspaceSession?(
+    headers: BrowserHeaders,
+    workspaceId: string,
+  ): Promise<{ readonly cookies: readonly string[]; readonly workspaceId: string; readonly role: string; readonly csrfToken: string; readonly expiresAt: string } | null>;
 }
 export const BROWSER_SESSION = Symbol('BROWSER_SESSION');
 export const BROWSER_SESSION_IDENTITY_RESOLVER = Symbol('BROWSER_SESSION_IDENTITY_RESOLVER');

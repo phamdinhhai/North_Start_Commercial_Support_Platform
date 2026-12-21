@@ -50,7 +50,77 @@ export class WorkforceGovernanceController {
       const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
       if (typeof obj.paused !== 'boolean') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'paused boolean required');
       const scheduleCron = typeof obj.scheduleCron === 'string' && obj.scheduleCron.trim() ? obj.scheduleCron.trim().slice(0, 64) : null;
-      return this.gov!.upsertAgentSchedule(ctx, agentId.trim(), { paused: obj.paused, scheduleCron });
+      return this.gov!.upsertAgentSchedule(ctx, agentId.trim(), {
+        paused: obj.paused,
+        scheduleCron,
+        ...(typeof obj.ownerUserId === 'string' && obj.ownerUserId.trim() ? { ownerUserId: obj.ownerUserId.trim() } : {}),
+        ...(Array.isArray(obj.allowedToolIds) ? { allowedToolIds: obj.allowedToolIds.map(String) } : {}),
+        ...(obj.scopeFilterJson && typeof obj.scopeFilterJson === 'object' && !Array.isArray(obj.scopeFilterJson) ? { scopeFilterJson: obj.scopeFilterJson as Record<string, unknown> } : {}),
+        ...(typeof obj.dailyBudgetMicroUsd === 'number' ? { dailyBudgetMicroUsd: obj.dailyBudgetMicroUsd } : {}),
+        ...(typeof obj.maxRunsPerDay === 'number' ? { maxRunsPerDay: obj.maxRunsPerDay } : {}),
+      });
+    });
+  }
+
+  @Post('workforce/agents/:agentId/owner')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 2048 })
+  transferOwner(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('agentId') agentId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, ['admin', 'manager'], async (ctx) => {
+      const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+      const ownerUserId = typeof obj.ownerUserId === 'string' ? obj.ownerUserId.trim() : '';
+      if (!ownerUserId || !this.gov?.transferAgentOwner) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'ownerUserId required');
+      return this.gov.transferAgentOwner(ctx, agentId.trim(), ownerUserId);
+    });
+  }
+
+  @Post('workforce/agents/:agentId/revoke')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  revokeAgent(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('agentId') agentId: string,
+  ) {
+    return this.run(headers, ['admin'], async (ctx) => {
+      if (!this.gov?.revokeAgentPolicy) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Revoke unsupported');
+      return this.gov.revokeAgentPolicy(ctx, agentId.trim());
+    });
+  }
+
+  @Get('workforce/runtime-policy')
+  @Header('Cache-Control', 'no-store')
+  getRuntimePolicy(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, ['admin', 'manager'], async (ctx) => ({
+      policy: (await this.gov?.getAiWorkspaceRuntimePolicy?.(ctx.workspaceId)) ?? {
+        workspaceId: ctx.workspaceId, emergencyDisabled: false, emergencyReason: null, customRoutesJson: {},
+      },
+    }));
+  }
+
+  @Post('workforce/runtime-policy')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
+  upsertRuntimePolicy(
+    @Headers() headers: Record<string, string | undefined>,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, ['admin'], async (ctx) => {
+      const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+      if (typeof obj.emergencyDisabled !== 'boolean' || !this.gov?.upsertAiWorkspaceRuntimePolicy) {
+        throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'emergencyDisabled boolean required');
+      }
+      return this.gov.upsertAiWorkspaceRuntimePolicy(ctx, {
+        emergencyDisabled: obj.emergencyDisabled,
+        emergencyReason: typeof obj.emergencyReason === 'string' ? obj.emergencyReason.trim().slice(0, 300) : null,
+        ...(obj.customRoutesJson && typeof obj.customRoutesJson === 'object' && !Array.isArray(obj.customRoutesJson)
+          ? { customRoutesJson: obj.customRoutesJson as Record<string, unknown> } : {}),
+      });
     });
   }
 

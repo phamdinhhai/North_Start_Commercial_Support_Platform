@@ -44,6 +44,7 @@ import { PostgresModule } from '../infra/postgres/postgres.module';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import type { ModelManagementStore } from '../ports/model-management-store';
 import { PgAdsReportingStore } from '../infra/postgres/pg-ads-reporting.store';
+import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
 import { createPgMarketingAdsReader } from '../infra/assist/pg-marketing-ads-reader';
 import { CommercialDepthService } from '../application/revenue/commercial-depth.service';
 import { CustomerConsentAndScopeService } from '../application/governance/customer-consent-and-scope.service';
@@ -323,8 +324,11 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           automation,
           isAgentPaused: async (ws, agentId) => {
             if (resolvePilotStoreMode() !== 'postgres') return false;
-            const r = await db.query<{ paused: boolean }>('SELECT paused FROM agent_schedule_state WHERE workspace_id=$1 AND agent_id=$2 LIMIT 1', [ws, agentId]).catch(() => ({ rows: [] as { paused: boolean }[] }));
-            return Boolean(r.rows[0]?.paused);
+            // P1-3: Fail CLOSED on DB/policy error so emergency pause or daily caps can never be bypassed
+            const res = await new PgWorkforceGovernanceStore(db)
+              .enforceAgentExecutionPolicy(ws, agentId)
+              .catch(() => ({ allowed: false }));
+            return !res.allowed;
           },
           knowledge,
           modelProvider,
@@ -464,6 +468,14 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           store,
           gateway,
           automation: { isKillSwitchActive: (wsId) => automation.isKillSwitchActive(wsId) },
+          pauseCheck: async (wsId, agentId) => {
+            if (resolvePilotStoreMode() !== 'postgres') return false;
+            // P1-3: Fail CLOSED on DB/policy error
+            const res = await new PgWorkforceGovernanceStore(db)
+              .enforceAgentExecutionPolicy(wsId, agentId, ['ads.read_campaign_summary'])
+              .catch(() => ({ allowed: false }));
+            return !res.allowed;
+          },
           adsReader: createPgMarketingAdsReader(db),
         }),
     },

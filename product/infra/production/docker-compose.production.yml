@@ -124,7 +124,7 @@ services:
       OBS_METRICS_LOG_INTERVAL_MS: ${OBS_METRICS_LOG_INTERVAL_MS:-60000}
     tmpfs:
       - /tmp:noexec,nosuid,size=128m
-      - /workspace/product/.runtime-local:noexec,nosuid,size=32m
+      - /workspace/product/.runtime-local:noexec,nosuid,size=32m,uid=1000,gid=1000,mode=0750
     depends_on:
       postgres:
         condition: service_healthy
@@ -188,7 +188,7 @@ services:
       OBS_METRICS_LOG_INTERVAL_MS: ${OBS_METRICS_LOG_INTERVAL_MS:-60000}
     tmpfs:
       - /tmp:noexec,nosuid,size=64m
-      - /var/run/north-start:noexec,nosuid,size=16m
+      - /var/run/north-start:noexec,nosuid,size=16m,uid=1000,gid=1000,mode=0750
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,4 +1,5 @@
 import { AlertTriangle, Filter, X } from 'lucide-react';
+import { isProductionMode, useSession } from '@/providers/north-start';
 import {
   formatEntityLevelLabel,
   reportingProviders,
@@ -32,6 +33,9 @@ export function AdsReportingControlBar({
   readonly onChangeOrigin: (next: AdsDataOriginFilter) => void;
   readonly onChangeLevel: (next: AdsEntityLevel) => void;
 }) {
+  const { session } = useSession();
+  const prodMode = isProductionMode(session);
+  const originOptions = prodMode ? DATA_ORIGIN_OPTIONS.filter((o) => o.value === 'live') : DATA_ORIGIN_OPTIONS;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-card px-3 py-1.5 text-xs shadow-2xs" data-testid="ads-origin-level-bar">
@@ -57,7 +61,7 @@ export function AdsReportingControlBar({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-muted-foreground">Nguồn:</span>
           <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Chọn nguồn dữ liệu quảng cáo" data-testid="ads-data-origin-toggle">
-            {DATA_ORIGIN_OPTIONS.map((opt) => (
+            {originOptions.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
@@ -75,11 +79,11 @@ export function AdsReportingControlBar({
         </div>
       </div>
 
-      {syntheticOnlyNotice && effectiveOrigin === 'synthetic' && (
+      {!prodMode && syntheticOnlyNotice && effectiveOrigin === 'synthetic' && (
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-950" data-testid="ads-synthetic-only-banner">
           <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
           <span>
-            Không gian hiện chỉ có <strong>Dữ liệu mẫu (Synthetic)</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật.
+            Không gian hiện chỉ có <strong>Dữ liệu mẫu thử nghiệm</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật.
           </span>
         </div>
       )}
@@ -104,6 +108,9 @@ export function AdsScopeSelectorStrip({
 }) {
   if (buckets.length <= 1 && !matchKpiScope) return null;
   const current = buckets[safeBucketIndex];
+  const { session } = useSession();
+  const prodMode = isProductionMode(session);
+  const originOptions = prodMode ? DATA_ORIGIN_OPTIONS.filter((o) => o.value === 'live') : DATA_ORIGIN_OPTIONS;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-1 text-xs">
       <div className="inline-flex min-w-0 items-center gap-2 text-slate-700">

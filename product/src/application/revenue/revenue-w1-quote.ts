@@ -150,13 +150,18 @@ export async function issueQuoteFlow(
 ): Promise<{ readonly quote: CrmQuote }> {
   const authed = deps.requireRoles(ctx, ['admin', 'manager', 'sales']);
   const quote = await requireAccessibleQuote(deps, authed, quoteId);
-  const effectiveDiscountMinor = Math.max(quote.discountMinor, quote.subtotalMinor - quote.totalMinor);
+  // Dimensional fix (P0): include line-level discounts & pre-discount gross subtotal
+  // so line discounts are never dropped on issueQuote/convertQuoteToOrder.
+  const lineGrossMinor = (quote.lineItems ?? []).reduce((acc, l) => acc + l.quantity * l.unitPriceMinor, 0);
+  const lineDiscountMinor = (quote.lineItems ?? []).reduce((acc, l) => acc + Math.max(0, l.discountMinor ?? 0), 0);
+  const preDiscountSubtotalMinor = lineGrossMinor > 0 ? lineGrossMinor : quote.subtotalMinor + lineDiscountMinor;
+  const totalDiscountMinor = Math.max(lineDiscountMinor + quote.discountMinor, preDiscountSubtotalMinor - quote.totalMinor);
   await deps.pricingGuard?.enforceSalesDiscountCap(authed, {
     leadId: quote.leadId,
     dealId: quote.dealId,
     quoteId: quote.id,
-    subtotalOverrideMinor: quote.subtotalMinor,
-    discountMinor: effectiveDiscountMinor,
+    subtotalOverrideMinor: preDiscountSubtotalMinor,
+    discountMinor: totalDiscountMinor,
   });
   const updated = await deps.store.issueQuote({
     workspaceId: authed.workspaceId,
@@ -188,13 +193,16 @@ export async function convertQuoteToOrderFlow(
 ): Promise<ConvertQuoteResult> {
   const authed = deps.requireRoles(ctx, ['admin', 'manager', 'sales']);
   const quote = await requireAccessibleQuote(deps, authed, quoteId);
-  const effectiveDiscountMinor = Math.max(quote.discountMinor, quote.subtotalMinor - quote.totalMinor);
+  const lineGrossMinor = (quote.lineItems ?? []).reduce((acc, l) => acc + l.quantity * l.unitPriceMinor, 0);
+  const lineDiscountMinor = (quote.lineItems ?? []).reduce((acc, l) => acc + Math.max(0, l.discountMinor ?? 0), 0);
+  const preDiscountSubtotalMinor = lineGrossMinor > 0 ? lineGrossMinor : quote.subtotalMinor + lineDiscountMinor;
+  const totalDiscountMinor = Math.max(lineDiscountMinor + quote.discountMinor, preDiscountSubtotalMinor - quote.totalMinor);
   await deps.pricingGuard?.enforceSalesDiscountCap(authed, {
     leadId: quote.leadId,
     dealId: quote.dealId,
     quoteId: quote.id,
-    subtotalOverrideMinor: quote.subtotalMinor,
-    discountMinor: effectiveDiscountMinor,
+    subtotalOverrideMinor: preDiscountSubtotalMinor,
+    discountMinor: totalDiscountMinor,
   });
   return deps.store.convertQuoteToOrder({
     workspaceId: authed.workspaceId,

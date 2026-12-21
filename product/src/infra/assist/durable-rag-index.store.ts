@@ -15,6 +15,7 @@ import {
   type RagCrossEncoderReranker,
   type RagDocumentAuthorizationState,
   type RagEmbeddingProvider,
+  type RagEmbeddingWriteEntry,
   type RagRerankCandidate,
 } from '../../ports/governed-rag';
 import type { PostgresService } from '../postgres/postgres.service';
@@ -198,6 +199,24 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
       effectiveFrom: isoOrNull(row.effective_from),
       effectiveUntil: isoOrNull(row.effective_until),
     });
+  }
+
+  /**
+   * Write-through embedding persistence into `knowledge_chunk_index` (Wave H / P08).
+   * Allows subsequent queries to reuse persisted E5 vectors directly from PostgreSQL.
+   */
+  async upsertChunkEmbeddings(workspaceId: string, entries: readonly RagEmbeddingWriteEntry[]): Promise<void> {
+    for (const entry of entries) {
+      if (!UUID_RE.test(entry.chunkId) || !Array.isArray(entry.embedding) || entry.embedding.length === 0) continue;
+      await this.db.query(
+        `UPDATE knowledge_chunk_index
+            SET model_id = $3,
+                embedding = $4::double precision[],
+                updated_at = now()
+          WHERE workspace_id = $1 AND chunk_id = $2::uuid`,
+        [workspaceId, entry.chunkId, entry.modelId.slice(0, 128), entry.embedding],
+      );
+    }
   }
 }
 

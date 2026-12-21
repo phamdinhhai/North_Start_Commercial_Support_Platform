@@ -182,10 +182,13 @@ export class OidcAuthModule implements NestModule {
         ['/v1/auth/logout', '/auth/logout', '/v1/auth/logout-sso', '/auth/logout-sso'].includes(pathOnly);
       const inviteAcceptRoute = request.method === 'POST' &&
         ['/v1/workspace/invitations/accept', '/workspace/invitations/accept'].includes(pathOnly);
-      // Pre-membership browser sessions may ONLY inspect /auth/session, log out, or accept an invitation.
+      const enterpriseBootstrapRoute = (request.method === 'POST' || request.method === 'GET') &&
+        ['/v1/auth/workspaces', '/auth/workspaces'].includes(pathOnly);
+      // Pre-membership browser sessions may ONLY inspect /auth/session, /auth/workspaces, log out,
+      // accept an invitation, or create their one-time first enterprise.
       // Every workspace/business route MUST fail closed with 403 WORKSPACE_MEMBERSHIP_REQUIRED.
       if (prepared.kind === 'pre_membership') {
-        if (sessionRead || logoutRoute || inviteAcceptRoute) return;
+        if (sessionRead || logoutRoute || inviteAcceptRoute || enterpriseBootstrapRoute) return;
         return reply.code(403).send({
           statusCode: 403,
           code: 'WORKSPACE_MEMBERSHIP_REQUIRED',

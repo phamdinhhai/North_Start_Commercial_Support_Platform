@@ -329,6 +329,19 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
     expect(blindedPacket.items.length).toBe(30);
     expect(Object.keys(sealedUnblindingKey.slotMapping).length).toBe(30);
 
+    if (process.env.EVAL09_BLINDED_PACKET_OUT) {
+      fs.mkdirSync(path.dirname(process.env.EVAL09_BLINDED_PACKET_OUT), { recursive: true });
+      fs.writeFileSync(process.env.EVAL09_BLINDED_PACKET_OUT, JSON.stringify(blindedPacket, null, 2) + '\n', 'utf8');
+    }
+    if (process.env.EVAL09_SEALED_KEY_OUT) {
+      fs.mkdirSync(path.dirname(process.env.EVAL09_SEALED_KEY_OUT), { recursive: true });
+      fs.writeFileSync(process.env.EVAL09_SEALED_KEY_OUT, JSON.stringify(sealedUnblindingKey, null, 2) + '\n', 'utf8');
+    }
+    if (process.env.EVAL09_RAW_OUTPUTS_OUT) {
+      fs.mkdirSync(path.dirname(process.env.EVAL09_RAW_OUTPUTS_OUT), { recursive: true });
+      fs.writeFileSync(process.env.EVAL09_RAW_OUTPUTS_OUT, JSON.stringify({ corpusId: corpus.corpusId, corpusSha256: sha256, outputs: trackAOutputs }, null, 2) + '\n', 'utf8');
+    }
+
     if (process.env.EVAL09_REPORT_PATH) {
       fs.mkdirSync(path.dirname(process.env.EVAL09_REPORT_PATH), { recursive: true });
       fs.writeFileSync(

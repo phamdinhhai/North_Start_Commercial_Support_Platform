@@ -83,8 +83,8 @@ test('Operations Center routes, sidebar RBAC, and Distribution/Attention/Automat
   assert.match(autoTab, /\/v1\/automation\/rules/);
   assert.match(autoTab, /\/v1\/automation\/runs/);
   assert.match(autoTab, /\/v1\/automation\/evaluate/);
-  assert.match(autoTab, /Kill-Switch/);
-  assert.match(autoTab, /Chạy thử \(Dry-run\)/);
+  assert.match(autoTab, /Công tắc dừng khẩn cấp|Kill-Switch/);
+  assert.match(autoTab, /Chạy thử/);
   assert.match(autoTab, /Đánh giá ngay/);
   for (const ruleCode of [
     'UNASSIGNED_LEAD_ALERT',

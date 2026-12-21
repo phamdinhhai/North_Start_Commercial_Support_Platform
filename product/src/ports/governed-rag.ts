@@ -52,9 +52,17 @@ export interface RagCandidateQueryOptions {
   readonly limit?: number;
 }
 
+export interface RagEmbeddingWriteEntry {
+  readonly chunkId: string;
+  readonly documentId: string;
+  readonly modelId: string;
+  readonly embedding: readonly number[];
+}
+
 export interface GovernedRagSource {
   listCandidateChunks(workspaceId: string, options?: RagCandidateQueryOptions): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
+  upsertChunkEmbeddings?(workspaceId: string, entries: readonly RagEmbeddingWriteEntry[]): Promise<void>;
 }
 
 export interface RagEmbeddingProvider {

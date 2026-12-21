@@ -122,7 +122,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     }
     if (keys[0] !== 'switchAccount' || input.switchAccount !== true) throw new BrowserSessionError('INPUT_INVALID');
     const id = cookieValue(headers, this.sessionCookieName);
-    const pending = id ? this.preMembership.lookup(id, this.now()) : undefined;
+    const pending = id ? await this.getPreMembershipRecord(id, this.now()) : undefined;
     if (!pending?.inviteTokenHash) throw new BrowserSessionError('INVITATION_LOGIN_EXPIRED', 409);
     if (!checkBrowserMutationCsrf(headers, 'POST', config.origin, pending.csrf)) {
       throw new BrowserSessionError('CSRF_REQUIRED', 403);
@@ -191,10 +191,11 @@ export class BrowserSessionService implements BrowserSessionPort {
       this.prune();
       if (this.preMembership.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
       await this.retirePrevious(previousId, afterNow);
-      this.preMembership.set(id, {
-        token: tokens.accessToken, csrf, expires, identity: mergeVerifiedIdentity(verified, tokens),
+      const mergedIdentity = mergeVerifiedIdentity(verified, tokens);
+      await this.savePreMembershipRecord(id, {
+        token: tokens.accessToken, csrf, expires, identity: mergedIdentity,
         ...(transaction.inviteTokenHash ? { inviteTokenHash: transaction.inviteTokenHash } : {}),
-      });
+      }, afterNow);
       return this.redirectWithSession(config, transaction.inviteTokenHash ? INVITATION_RETURN_TO : transaction.returnTo ?? INVITATION_RETURN_TO, id, expires, afterNow);
     }
 
@@ -233,7 +234,7 @@ export class BrowserSessionService implements BrowserSessionPort {
     if (!id) return { kind: 'none' };
     const record = await this.store.getSession(digestOpaque(id), this.now());
     if (record) return this.applyPreparedSession(headers, method, { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId });
-    const pre = this.preMembership.lookup(id, this.now());
+    const pre = await this.getPreMembershipRecord(id, this.now());
     return pre ? this.applyPreparedPreMembership(headers, method, pre) : { kind: 'rejected', status: 401, code: 'SESSION_EXPIRED' };
   }
 
@@ -258,7 +259,7 @@ export class BrowserSessionService implements BrowserSessionPort {
         const session = record
           ? { token: record.accessToken, csrf: record.csrfToken, expires: record.expiresAt, workspace: record.workspaceId }
           : undefined;
-        const pre = !session ? this.preMembership.lookup(id, this.now()) : undefined;
+        const pre = !session ? await this.getPreMembershipRecord(id, this.now()) : undefined;
         base = this.buildView(session, pre, context);
       }
     }
@@ -282,11 +283,11 @@ export class BrowserSessionService implements BrowserSessionPort {
     if (!this.enabled || !this.authenticator) return null;
     const id = cookieValue(headers, this.sessionCookieName);
     if (!id) return null;
-    const pre = this.preMembership.lookup(id, this.now());
+    const pre = await this.getPreMembershipRecord(id, this.now());
     if (!pre) return null;
     const verified = await this.authenticator.resolveVerifiedIdentity({ authorization: `Bearer ${pre.token}` });
     if (!verified || verified.issuer !== pre.identity.issuer || verified.subject !== pre.identity.subject) {
-      this.preMembership.deleteByDigest(digestOpaque(id));
+      await this.revokePreMembershipRecord(digestOpaque(id), this.now());
       return null;
     }
     return mergeVerifiedIdentity(verified, pre.identity);
@@ -297,17 +298,23 @@ export class BrowserSessionService implements BrowserSessionPort {
     return id ? this.preMembership.lookup(id, this.now())?.inviteTokenHash : undefined;
   }
 
+  async resolvePendingInvitationHashAsync(headers: BrowserHeaders): Promise<string | undefined> {
+    const id = cookieValue(headers, this.sessionCookieName);
+    if (!id) return undefined;
+    return (await this.getPreMembershipRecord(id, this.now()))?.inviteTokenHash;
+  }
+
   async upgradePreMembershipSession(headers: BrowserHeaders, workspaceId: string): Promise<{ readonly cookies: readonly string[] } | null> {
     if (!this.enabled || !this.authenticator) return null;
     const id = cookieValue(headers, this.sessionCookieName);
     if (!id) return null;
     const preKey = digestOpaque(id);
-    const pre = this.preMembership.lookup(id, this.now());
+    const pre = await this.getPreMembershipRecord(id, this.now());
     if (!pre) return null;
     const decision = await this.authenticator.authenticate({ authorization: `Bearer ${pre.token}`, 'x-workspace-id': workspaceId });
     if (decision.kind !== 'authenticated' || decision.context.workspaceId !== workspaceId) return null;
     const afterNow = this.now();
-    if (pre.expires <= afterNow) { this.preMembership.deleteByDigest(preKey); return null; }
+    if (pre.expires <= afterNow) { await this.revokePreMembershipRecord(preKey, afterNow); return null; }
 
     const newId = opaque(), newCsrf = opaque();
     if (this.store) {
@@ -316,8 +323,79 @@ export class BrowserSessionService implements BrowserSessionPort {
       if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
       this.sessions.set(digestOpaque(newId), { token: pre.token, csrf: newCsrf, expires: pre.expires, workspace: workspaceId });
     }
-    this.preMembership.deleteByDigest(preKey);
+    await this.revokePreMembershipRecord(preKey, afterNow);
     return { cookies: [this.cookie(this.sessionCookieName, newId, Math.max(1, Math.floor((pre.expires - afterNow) / 1000)))] };
+  }
+
+  async switchWorkspaceSession(
+    headers: BrowserHeaders,
+    workspaceId: string,
+  ): Promise<{ readonly cookies: readonly string[]; readonly workspaceId: string; readonly role: string; readonly csrfToken: string; readonly expiresAt: string } | null> {
+    if (!this.enabled || !this.authenticator) return null;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(workspaceId)) throw new BrowserSessionError('WORKSPACE_INVALID', 400);
+    const id = cookieValue(headers, this.sessionCookieName);
+    if (!id) return null;
+    const oldDigest = digestOpaque(id);
+    const nowMs = this.now();
+    const existing = this.store ? await this.store.getSession(oldDigest, nowMs) : undefined;
+    const memExisting = !this.store ? this.lookup(id) : undefined;
+    const token = existing?.accessToken ?? memExisting?.token;
+    const expires = existing?.expiresAt ?? memExisting?.expires ?? 0;
+    if (!token || expires <= nowMs) return null;
+
+    const decision = await this.authenticator.authenticate({ authorization: `Bearer ${token}`, 'x-workspace-id': workspaceId });
+    if (decision.kind !== 'authenticated' || decision.context.workspaceId !== workspaceId) {
+      throw new BrowserSessionError('WORKSPACE_MEMBERSHIP_REQUIRED', 403);
+    }
+    const newId = opaque(), newCsrf = opaque();
+    if (this.store) {
+      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: token, csrfToken: newCsrf, expiresAt: expires }, nowMs, MAX_ACTIVE_SESSIONS);
+      await this.store.revokeSession(oldDigest, nowMs);
+    } else {
+      this.sessions.set(digestOpaque(newId), { token, csrf: newCsrf, expires, workspace: workspaceId });
+      this.sessions.delete(oldDigest);
+    }
+    return {
+      cookies: [this.cookie(this.sessionCookieName, newId, Math.max(1, Math.floor((expires - nowMs) / 1000)))],
+      workspaceId,
+      role: decision.context.role,
+      csrfToken: newCsrf,
+      expiresAt: new Date(expires).toISOString(),
+    };
+  }
+
+  private async savePreMembershipRecord(id: string, pre: PreMembershipSession, nowMs: number): Promise<void> {
+    if (this.store?.savePreMembershipSession) {
+      await this.store.savePreMembershipSession({
+        idDigest: digestOpaque(id), issuer: pre.identity.issuer, subject: pre.identity.subject,
+        ...(pre.identity.email ? { email: pre.identity.email } : {}),
+        emailVerified: Boolean(pre.identity.emailVerified), accessToken: pre.token, csrfToken: pre.csrf,
+        ...(pre.inviteTokenHash ? { inviteTokenHash: pre.inviteTokenHash } : {}),
+        expiresAt: pre.expires,
+      }, nowMs, MAX_ACTIVE_SESSIONS);
+    } else {
+      this.preMembership.set(id, pre);
+    }
+  }
+
+  private async getPreMembershipRecord(id: string, nowMs: number): Promise<PreMembershipSession | undefined> {
+    if (this.store?.getPreMembershipSession) {
+      const rec = await this.store.getPreMembershipSession(digestOpaque(id), nowMs);
+      if (!rec) return undefined;
+      return {
+        token: rec.accessToken, csrf: rec.csrfToken, expires: rec.expiresAt,
+        identity: { issuer: rec.issuer, subject: rec.subject, ...(rec.email ? { email: rec.email } : {}), ...(rec.emailVerified !== undefined ? { emailVerified: rec.emailVerified } : {}) },
+        ...(rec.inviteTokenHash ? { inviteTokenHash: rec.inviteTokenHash } : {}),
+      };
+    }
+    return this.preMembership.lookup(id, nowMs);
+  }
+
+  private async revokePreMembershipRecord(idDigest: string, nowMs: number): Promise<void> {
+    this.preMembership.deleteByDigest(idDigest);
+    if (this.store?.revokePreMembershipSession) {
+      await this.store.revokePreMembershipSession(idDigest, nowMs);
+    }
   }
 
   logout(headers: BrowserHeaders): string {
@@ -330,7 +408,7 @@ export class BrowserSessionService implements BrowserSessionPort {
   async logoutAsync(headers: BrowserHeaders): Promise<string> {
     if (!this.store) return this.logout(headers);
     const id = cookieValue(headers, this.sessionCookieName);
-    if (id) { const d = digestOpaque(id); await this.store.revokeSession(d, this.now()); this.preMembership.deleteByDigest(d); }
+    if (id) { const d = digestOpaque(id); await this.store.revokeSession(d, this.now()); await this.revokePreMembershipRecord(d, this.now()); }
     return this.cookie(this.sessionCookieName, '', 0);
   }
 
@@ -341,7 +419,7 @@ export class BrowserSessionService implements BrowserSessionPort {
       if (headers.origin !== this.config.origin) throw new BrowserSessionError('CSRF_REQUIRED', 403);
       if (id) {
         const csrf = this.store
-          ? (await this.store.getSession(digestOpaque(id), this.now()))?.csrfToken ?? this.preMembership.lookup(id, this.now())?.csrf
+          ? (await this.store.getSession(digestOpaque(id), this.now()))?.csrfToken ?? (await this.getPreMembershipRecord(id, this.now()))?.csrf
           : this.lookup(id)?.csrf ?? this.preMembership.lookup(id, this.now())?.csrf;
         if (csrf && (typeof headers['x-csrf-token'] !== 'string' || !equalOpaque(csrf, headers['x-csrf-token']))) {
           throw new BrowserSessionError('CSRF_REQUIRED', 403);
@@ -383,7 +461,7 @@ export class BrowserSessionService implements BrowserSessionPort {
   private async retirePrevious(previousId: string | undefined, nowMs: number): Promise<void> {
     if (!previousId) return;
     const digest = digestOpaque(previousId);
-    this.preMembership.deleteByDigest(digest);
+    await this.revokePreMembershipRecord(digest, nowMs);
     if (this.store) await this.store.revokeSession(digest, nowMs);
     else this.sessions.delete(digest);
   }
@@ -423,7 +501,7 @@ export class BrowserSessionService implements BrowserSessionPort {
       return { authenticated: true, hasMembership: true, pendingInvitationEligible: false, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, context: { ...context }, csrfToken: session.csrf, expiresAt: new Date(session.expires).toISOString() };
     }
     if (pre && !context) {
-      return { authenticated: true, hasMembership: false, pendingInvitationEligible: true, invitationReady: Boolean(pre.inviteTokenHash), preMembershipIdentity: { ...pre.identity }, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, csrfToken: pre.csrf, expiresAt: new Date(pre.expires).toISOString() };
+      return { authenticated: true, hasMembership: false, canCreateEnterprise: true, pendingInvitationEligible: true, invitationReady: Boolean(pre.inviteTokenHash), preMembershipIdentity: { ...pre.identity }, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, csrfToken: pre.csrf, expiresAt: new Date(pre.expires).toISOString() };
     }
     return { authenticated: false, hasMembership: false, pendingInvitationEligible: false, loginAvailable: this.enabled, ssoLogoutAvailable: this.ssoLogoutAvailable, devTokensAllowed: developmentTokensAllowed() };
   }

@@ -56,8 +56,8 @@ describe('W5-3 production-infra validation baseline', () => {
     assert.match(dockerfile, /AS backend-builder/);
     assert.match(dockerfile, /AS prod-deps/);
     assert.match(dockerfile, /AS runtime/);
-    assert.match(dockerfile, /COPY product\/migrations \.\/migrations/);
-    assert.match(dockerfile, /COPY --from=frontend-builder \/build\/frontend\/dist \/workspace\/frontend\/dist/);
+    assert.match(dockerfile, /COPY (?:--chown=1000:1000 )?product\/migrations \.\/migrations/);
+    assert.match(dockerfile, /COPY (?:--chown=1000:1000 )?--from=frontend-builder \/build\/frontend\/dist \/workspace\/frontend\/dist/);
     assert.match(dockerfile, /USER 1000:1000/);
     assert.match(dockerfile, /WORKDIR \/workspace\/product/);
   });

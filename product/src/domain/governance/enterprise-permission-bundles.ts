@@ -59,17 +59,17 @@ export const BASE_ROLE_CEILINGS: Readonly<Record<CanonicalBaseRole, readonly Ent
     'ai:copilot_use', 'ai:proposal_review', 'ai:model_admin', 'automation:author_draft', 'automation:activate',
   ]),
   manager: Object.freeze<readonly EnterpriseCapability[]>([
-    'org:manage',
+    'org:manage', 'membership:manage',
     'crm:lead_read_workspace', 'crm:lead_read_assigned', 'crm:lead_write', 'crm:lead_claim', 'crm:lead_reclaim',
     'crm:outcome_mutate', 'crm:identity_merge_approve', 'pricing:policy_write', 'sales:quote_order_write',
-    'sales:discount_approve', 'revenue:payment_record', 'revenue:read',
+    'sales:discount_approve', 'revenue:payment_record', 'revenue:payment_corroborate', 'revenue:read',
     'ads:read', 'ads:optimization_manage', 'inbox:read_assigned', 'inbox:manage_sla',
     'service:case_write', 'service:onboarding_retention_write', 'service:consent_manage',
-    'ai:copilot_use', 'ai:proposal_review', 'automation:author_draft', 'automation:activate',
+    'ai:copilot_use', 'ai:proposal_review', 'ai:model_admin', 'automation:author_draft', 'automation:activate',
   ]),
   sales: Object.freeze<readonly EnterpriseCapability[]>([
     'crm:lead_read_assigned', 'crm:lead_write', 'crm:lead_claim', 'crm:outcome_mutate',
-    'sales:quote_order_write', 'revenue:payment_record', 'revenue:read',
+    'sales:quote_order_write', 'revenue:payment_record', 'revenue:read', 'ads:read',
     'inbox:read_assigned', 'service:case_write', 'service:onboarding_retention_write', 'service:consent_manage',
     'ai:copilot_use',
   ]),
@@ -194,6 +194,7 @@ export function resolveEffectivePermissions(input: {
   readonly baseRole: CanonicalBaseRole;
   readonly activeBundles: readonly string[];
   readonly delegatedBundles?: readonly string[];
+  readonly hadHistoricalBundle?: boolean;
 }): EffectivePermissionEvaluation {
   const ceiling = new Set<EnterpriseCapability>(BASE_ROLE_CEILINGS[input.baseRole]);
   const direct = [...new Set(input.activeBundles.filter((k) => BUNDLE_MAP.has(k)))];
@@ -201,6 +202,18 @@ export function resolveEffectivePermissions(input: {
   const allBundleKeys = [...new Set([...direct, ...delegated])];
 
   if (allBundleKeys.length === 0) {
+    // P1-1: Never escalate a user back to unrestricted baseRole ceiling after revoking their last bundle
+    if (input.hadHistoricalBundle) {
+      return Object.freeze({
+        baseRole: input.baseRole,
+        activeBundles: Object.freeze([]),
+        delegatedBundles: Object.freeze([]),
+        effectiveCapabilities: Object.freeze([]),
+        deniedCapabilities: Object.freeze([...ceiling]),
+        ceilingRestricted: true,
+        explanationVi: `Tất cả gói quyền chức năng đã bị thu hồi; quyền hiệu lực bị khóa về rỗng để ngăn tự động nâng quyền về trần vai trò (${input.baseRole}).`,
+      });
+    }
     return Object.freeze({
       baseRole: input.baseRole,
       activeBundles: Object.freeze([]),

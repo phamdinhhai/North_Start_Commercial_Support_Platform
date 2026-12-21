@@ -1,0 +1,45 @@
+rules:
+  - id: north-start-nestjs-optional-union-without-inject
+    languages: [typescript]
+    severity: ERROR
+    message: >
+      @Optional() parameter typed as a union (`T | null`) without explicit @Inject(...)
+      causes TypeScript emitDecoratorMetadata to emit `Object`, making NestJS silently
+      inject `undefined` at runtime. Add explicit `@Inject(Token)` next to `@Optional()`.
+    pattern-either:
+      - pattern: |
+          @Optional() $PARAM: $T | null
+      - pattern: |
+          @Optional() $PARAM?: $T | null
+    pattern-not-inside: |
+      @Optional() @Inject($TOK) $PARAM
+
+  - id: north-start-guard-raw-url-matching
+    languages: [typescript]
+    severity: ERROR
+    message: >
+      Authorization guards must match Fastify's resolved route template (`req.routeOptions?.url`)
+      and percent-decode paths fail-closed; raw `req.raw.url`/`req.url` matching can be bypassed
+      via percent-encoded static segments (e.g. `/v1/workspace/%6demberships`).
+    pattern-either:
+      - pattern: resolveRequiredRouteCapability($M, $REQ.raw?.url)
+      - pattern: resolveRequiredRouteCapability($M, $REQ.url)
+
+  - id: north-start-security-policy-fail-open-catch
+    languages: [typescript]
+    severity: ERROR
+    message: >
+      Security/kill-switch/workforce-pause enforcement checks must NEVER fail open on DB errors.
+      Default to `{ allowed: false }` or `true` (paused/killed) on error.
+    pattern-either:
+      - pattern: $STORE.enforceAgentExecutionPolicy(...).catch(() => ({ allowed: true }))
+      - pattern: $SVC.isKillSwitchActive(...).catch(() => false)
+
+  - id: north-start-pg-for-share-before-insert
+    languages: [typescript]
+    severity: WARNING
+    message: >
+      Avoid `FOR SHARE` row locks before transactional uniqueness checks + INSERT (concurrent
+      `FOR SHARE` locks do not block each other in PostgreSQL). Use `FOR UPDATE` and/or
+      `pg_advisory_xact_lock`.
+    pattern-regex: "FOR\\s+SHARE\\s+OF\\s+u"

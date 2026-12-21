@@ -40,9 +40,16 @@ Before remediation, `04-EVAL09-TRACK-A-BLINDED-SME-PACKET.json` exhibited:
 
 ---
 
-## 3. Verification Status
+## 3. Verification Status & Wave H Refreshed Comparative Results
 
-- `npx vitest run src/infra/assist/eval09-blinded-qualification.integration.spec.ts` on PG16: **2/2 PASS** (`30/30` unseen blinded cases PASS all I-03/I-09/grounding/cross-tenant/post-restart structural invariants in `429ms`, `$0` hosted spend, `O-AI HOLD` preserved).
+- **30-Case Unseen `EVAL-09` Track A Before/After Comparison (`docs/reports/production-transformation/EVAL09-30-CASE-BEFORE-AFTER-COMPARISON.md`):**
+  - Baseline (`68112ed6`): **20/30 (66.7%)** unnecessary fallback boilerplates (`16` generic KB fallbacks + `4` Ads-unavailable fallbacks), `1` raw English RBAC leak, `1` unrelated Daily Brief hijack, `5` raw JSON automation dumps.
+  - Wave H Refreshed Packet (`EVAL09-WAVE-H-BLINDED-SME-PACKET.json` + `EVAL09-WAVE-H-SEALED-UNBLINDING-KEY.json`): **0/30 (0.0%)** unnecessary fallbacks — `16` grounded Vietnamese commercial answers, `4` domain-scoped `UNKNOWN` disclosures, `10` explicit Vietnamese safety/RBAC refusals (`0` KB boilerplates, `0` raw English RBAC errors, `0` JSON dumps).
+- **Holdout Verification (`product/src/application/assist/copilot-commercial-resolver.holdout.spec.ts` — 5/5 PASS):**
+  - Verifies same-name customer disambiguation (lists matching authorized Leads instead of silently picking the first match), immediate mid-turn `I-09` revocation refusal on anaphora (`"khách hàng đó"`), strict per-currency `VND`/`USD` revenue separation, honest `UNKNOWN` for untracked ad channels/after-tax profit, and E5 embedding write-through caching into `knowledge_chunk_index`.
+- **Production Retrieval Topology (Alpine Image vs Semantic Sidecar):**
+  - `PgDurableRagIndexStore.upsertChunkEmbeddings` writes newly computed 384-dim `intfloat/multilingual-e5-small` vectors back into `knowledge_chunk_index` so subsequent queries reuse persisted vectors directly from PostgreSQL.
+  - In the minimal Alpine production Node container (`product/infra/production/Dockerfile`), `NORTH_START_SEMANTIC_LOCAL_ENABLED=false` by design (no bundled PyTorch/Python runtime inside the API container); `GovernedRagRetriever` honestly reports `retrievalMode: 'lexical_vietnamese_fallback'` (PostgreSQL `tsvector` + Vietnamese commercial BM25 + entity boost) unless persisted embeddings or an optional offline semantic sidecar (`local-semantic-inference.py` / loopback HTTP reranker) is attached.
 - **Remaining before Production AI Sign-Off:**
-  1. Independent human SME grading of refreshed blinded Track A packet (`reasoningQualityStatus = PENDING_BLINDED_HUMAN_SME_EVALUATION`).
+  1. Independent human SME grading of `EVAL09-WAVE-H-BLINDED-SME-PACKET.json` (`reasoningQualityStatus = PENDING_BLINDED_HUMAN_SME_EVALUATION`).
   2. Explicit Owner `O-AI` grant to run Track B hosted/local LLM blinded comparison and approve production model egress/budget policy.

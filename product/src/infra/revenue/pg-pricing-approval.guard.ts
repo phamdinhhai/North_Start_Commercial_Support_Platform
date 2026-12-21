@@ -3,6 +3,8 @@ import {
   RevenueContinuityError,
   type PricingApprovalGuardPort,
 } from '../../ports/revenue-continuity';
+import type { EffectivePermissionEvaluator } from '../../ports/effective-permissions';
+import { hasEffectiveCapability } from '../../domain/governance/enterprise-permission-bundles';
 import { PgBusinessTargetResolver } from '../governance/pg-business-governance.store';
 import type { PostgresService } from '../postgres/postgres.service';
 
@@ -17,7 +19,10 @@ import type { PostgresService } from '../postgres/postgres.service';
 export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
   private readonly resolver: PgBusinessTargetResolver;
 
-  constructor(private readonly db: PostgresService) {
+  constructor(
+    private readonly db: PostgresService,
+    private readonly permissionEvaluator?: EffectivePermissionEvaluator,
+  ) {
     this.resolver = new PgBusinessTargetResolver(db);
   }
 
@@ -33,7 +38,18 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
       readonly subtotalOverrideMinor?: number | null;
     },
   ): Promise<void> {
-    if (ctx.role === 'admin' || ctx.role === 'manager') return;
+    if (ctx.role === 'admin' || ctx.role === 'manager') {
+      if (!this.permissionEvaluator) return;
+      const evalRes = await this.permissionEvaluator.evaluate({
+        workspaceId: ctx.workspaceId,
+        userId: ctx.userId,
+        role: ctx.role as 'admin' | 'manager',
+        isDemo: false,
+      });
+      // P04: Only actors whose effective bundle includes sales:discount_approve bypass sales discount cap
+      // (blocks marketing_manager, ops_manager, and finance_reviewer from bypassing cap!).
+      if (hasEffectiveCapability(evalRes, 'sales:discount_approve')) return;
+    }
 
     const capRes = await this.db.query<{ cap: string | null }>(
       `SELECT min(max_sales_discount_pct)::text AS cap
@@ -56,12 +72,20 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
 
     if (input.lines && input.lines.length > 0 && subtotalMinor <= 0) {
       const productIds = [...new Set(input.lines.map((l) => l.productId))];
-      const priceRes = await this.db.query<{ id: string; price_minor: string }>(
-        `SELECT id::text AS id, price_minor::text AS price_minor
+      const priceRes = await this.db.query<{ id: string; price_minor: string; currency: string }>(
+        `SELECT id::text AS id, price_minor::text AS price_minor, currency
            FROM crm_product_catalog
           WHERE workspace_id=$1 AND id = ANY($2::uuid[])`,
         [ctx.workspaceId, productIds],
       );
+      const currencies = new Set(priceRes.rows.map((r) => String(r.currency ?? '').toUpperCase()).filter(Boolean));
+      if (currencies.size > 1) {
+        throw new RevenueContinuityError(
+          'CURRENCY_MISMATCH',
+          400,
+          'Cannot evaluate sales discount cap across mixed product currencies.',
+        );
+      }
       const priceById = new Map(priceRes.rows.map((r) => [r.id, Number(r.price_minor)]));
       for (const line of input.lines) {
         const unit = priceById.get(line.productId);
@@ -114,11 +138,16 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
         ) {
           const impact = row.impact_preview_json && typeof row.impact_preview_json === 'object' ? row.impact_preview_json : null;
           const capRaw = impact?.approvedMaxDiscountPct ?? impact?.requestedDiscountPct ?? impact?.maxDiscountPct;
-          const approvedCapPct = typeof capRaw === 'number' && Number.isFinite(capRaw) ? capRaw : null;
-          if (approvedCapPct === null || effectiveDiscountPct <= approvedCapPct + 1e-6) {
+          const approvedCapPct =
+            typeof capRaw === 'number' && Number.isFinite(capRaw) && capRaw >= 0 && capRaw <= 100
+              ? capRaw
+              : null;
+          if (approvedCapPct !== null && effectiveDiscountPct <= approvedCapPct + 1e-6) {
             return;
           }
-          highestApprovedCapPct = highestApprovedCapPct === null ? approvedCapPct : Math.max(highestApprovedCapPct, approvedCapPct);
+          if (approvedCapPct !== null) {
+            highestApprovedCapPct = highestApprovedCapPct === null ? approvedCapPct : Math.max(highestApprovedCapPct, approvedCapPct);
+          }
           continue;
         }
         foundStale = true;

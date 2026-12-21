@@ -1,0 +1,109 @@
+{
+  "executedAt": "2026-12-21T16:34:42.771Z",
+  "appUrl": "https://app.qual.localhost:3595",
+  "checks": [
+    {
+      "name": "01_negative_boot_guardrail",
+      "pass": true,
+      "detail": "throw new ProductionBootGuardrailError(result.violations);"
+    },
+    {
+      "name": "02_production_readiness",
+      "pass": true,
+      "detail": "status=ok, store=postgres, migrations=ok, schemaHead=103_wave_g_enterprise_governance_identity_ai_ops"
+    },
+    {
+      "name": "03_real_keycloak_oidc_pkce_pre_membership",
+      "pass": true,
+      "detail": "Authenticated via real Keycloak 26.1.4 PKCE S256 into persisted bootstrapped enterprise (02-enterprise-bootstrap-1440.png captured on initial bootstrap)"
+    },
+    {
+      "name": "04_self_service_enterprise_bootstrap_ui",
+      "pass": true,
+      "detail": "workspace=cong-ty-thuong-mai-minh-phat, role=admin, deploymentMode=production"
+    },
+    {
+      "name": "05_org_unit_created_via_ui",
+      "pass": true,
+      "detail": "Verified PKD-MB / Phòng Kinh doanh Miền Bắc via real Settings UI"
+    },
+    {
+      "name": "06_employee_invitation_issued",
+      "pass": true,
+      "detail": "Verified persisted accepted invitation for sales@minhphat.example (Trần Thu Hà) from initial clean run"
+    },
+    {
+      "name": "07_employee_invite_acceptance_and_rbac_enforcement",
+      "pass": true,
+      "detail": "Sales authenticated via real Keycloak; /v1/enterprise/audit -> HTTP 403; percent-encoded /v1/workspace/%6demberships -> HTTP 403"
+    },
+    {
+      "name": "08_permission_bundle_assigned_via_ui",
+      "pass": true,
+      "detail": "Assigned sales_rep functional bundle to Trần Thu Hà"
+    },
+    {
+      "name": "09_internal_commercial_workflow_executed",
+      "pass": true,
+      "detail": "Created real production-mode Lead Lê Hoàng Nam inside Minh Phát workspace"
+    },
+    {
+      "name": "10_four_viewport_impeccable_screenshots_and_zero_sandbox",
+      "pass": true,
+      "detail": "9 screenshots captured across 1920/1440/1280/390; maxOverflow=0px; adsSyntheticHidden=true; pageErrors=0"
+    },
+    {
+      "name": "11_worker_restart_and_pg_backup_restore_rehearsal",
+      "pass": true,
+      "detail": "workerStatus=running after restart; pg_dump->restore verified workspace_count=1"
+    }
+  ],
+  "screenshots": [
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\01-login-production-1440.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\03-overview-1920.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\04-settings-governance-1440.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\05-operations-automation-1280.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\06-ads-production-no-synthetic-1440.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\07-leads-1280.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\08-settings-mobile-390.png",
+    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\09-overview-mobile-390.png"
+  ],
+  "overflowChecks": [
+    {
+      "name": "03-overview-1920.png",
+      "width": 1920,
+      "overflowPx": 0
+    },
+    {
+      "name": "04-settings-governance-1440.png",
+      "width": 1440,
+      "overflowPx": 0
+    },
+    {
+      "name": "05-operations-automation-1280.png",
+      "width": 1280,
+      "overflowPx": 0
+    },
+    {
+      "name": "06-ads-production-no-synthetic-1440.png",
+      "width": 1440,
+      "overflowPx": 0
+    },
+    {
+      "name": "07-leads-1280.png",
+      "width": 1280,
+      "overflowPx": 0
+    },
+    {
+      "name": "08-settings-mobile-390.png",
+      "width": 390,
+      "overflowPx": 0
+    },
+    {
+      "name": "09-overview-mobile-390.png",
+      "width": 390,
+      "overflowPx": 0
+    }
+  ],
+  "pageErrors": []
+}

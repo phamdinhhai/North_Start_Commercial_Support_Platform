@@ -51,6 +51,10 @@ export interface RagDocumentAuthorizationState {
 export interface GovernedRagSource {
   listCandidateChunks(workspaceId: string, options?: { readonly query?: string; readonly actorRole?: AuthRole; readonly limit?: number }): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
+  upsertChunkEmbeddings?(
+    workspaceId: string,
+    entries: readonly { readonly chunkId: string; readonly documentId: string; readonly modelId: string; readonly embedding: readonly number[] }[],
+  ): Promise<void>;
 }
 export interface RagEmbeddingProvider {
   readonly modelId: string;
@@ -279,7 +283,21 @@ export class GovernedRagRetriever {
         try {
           const embedded = await this.deps.embeddingProvider.embedPassages(missing.map((c) => `passage: ${c.title}. ${c.content}`));
           if (embedded.length === missing.length) {
-            missing.forEach((c, idx) => { if (isValidEmbeddingVector(embedded[idx], queryEmbedding!.length)) chunkVectors.set(c.chunkId, embedded[idx]); });
+            const toPersist: Array<{ readonly chunkId: string; readonly documentId: string; readonly modelId: string; readonly embedding: readonly number[] }> = [];
+            missing.forEach((c, idx) => {
+              if (isValidEmbeddingVector(embedded[idx], queryEmbedding!.length)) {
+                chunkVectors.set(c.chunkId, embedded[idx]);
+                toPersist.push({
+                  chunkId: c.chunkId,
+                  documentId: c.documentId,
+                  modelId: this.deps.embeddingProvider!.modelId,
+                  embedding: embedded[idx],
+                });
+              }
+            });
+            if (toPersist.length > 0 && this.deps.source.upsertChunkEmbeddings) {
+              await this.deps.source.upsertChunkEmbeddings(auth.workspaceId, toPersist).catch(() => undefined);
+            }
           }
         } catch { /* fallback to lexical */ }
       }

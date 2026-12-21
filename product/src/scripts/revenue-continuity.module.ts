@@ -26,6 +26,9 @@ import {
 } from '../ports/revenue-continuity';
 import { PilotLoopModule } from './pilot-loop.module';
 import { NativeCrmModule } from './native-crm.module';
+import { BusinessGovernanceModule } from './business-governance.module';
+import { EnterpriseGovernanceService } from '../application/governance/enterprise-governance.service';
+import { resolveEffectivePermissions } from '../domain/governance/enterprise-permission-bundles';
 
 /**
  * Self-contained NestJS module for Closed-Loop Revenue Continuity,
@@ -39,7 +42,7 @@ import { NativeCrmModule } from './native-crm.module';
  *   only for local/test/sandbox runs.
  */
 @Module({
-  imports: [PostgresModule, PilotLoopModule, NativeCrmModule],
+  imports: [PostgresModule, PilotLoopModule, NativeCrmModule, BusinessGovernanceModule],
   controllers: [RevenueContinuityController],
   providers: [
     RbacService,
@@ -74,22 +77,32 @@ import { NativeCrmModule } from './native-crm.module';
     },
     {
       provide: RevenueContinuityService,
-      inject: [REVENUE_CONTINUITY_STORE, PilotLoopService, LEAD_ACCESS_POLICY, EXACT_ATTRIBUTION_STORE, PostgresService],
+      inject: [REVENUE_CONTINUITY_STORE, PilotLoopService, LEAD_ACCESS_POLICY, EXACT_ATTRIBUTION_STORE, PostgresService, EnterpriseGovernanceService],
       useFactory: (
         store: RevenueContinuityStore,
         pilotLoop: PilotLoopService,
         rbac: LeadAccessPolicy,
         exactAttribution: ExactAttributionStorePort | null,
         db: PostgresService,
+        enterprise: EnterpriseGovernanceService | null,
       ) => {
         const usePg = resolvePilotStoreMode() === 'postgres';
+        const permEvaluator = enterprise
+          ? {
+              evaluate: (ctx: { workspaceId: string; userId: string; role: 'admin' | 'manager' | 'sales' | 'viewer' }) =>
+                enterprise.getEffectivePermissionsForUser(ctx.workspaceId, ctx.userId, ctx.role),
+            }
+          : {
+              evaluate: (ctx: { role: 'admin' | 'manager' | 'sales' | 'viewer' }) =>
+                Promise.resolve(resolveEffectivePermissions({ baseRole: ctx.role, activeBundles: [] })),
+            };
         return new RevenueContinuityService(
           store,
           pilotLoop,
           rbac,
           () => new Date(),
           exactAttribution,
-          usePg ? new PgPricingApprovalGuard(db) : null,
+          usePg ? new PgPricingApprovalGuard(db, permEvaluator) : null,
           usePg ? new PgLifecycleSuppressionHook(db) : null,
         );
       },

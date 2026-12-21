@@ -493,6 +493,28 @@ export class UniversalCopilotService {
     }
 
     // 5. Knowledge-grounded Q&A via Executable Skill Runner + Evidence Gate + Output Validator.
+    if (auth.role === 'viewer') {
+      const kbHits = await this.deps.knowledge.search(auth, { query: question, limit: 3, isSynthetic: this.syntheticWorkspace }).catch(() => ({ hits: [] }));
+      const hasHits = kbHits.hits.length > 0;
+      return this.recordTurn(auth, grantId, thread, question, {
+        status: responseStatus,
+        answer: hasHits
+          ? `Thông tin tra cứu chỉ-đọc từ Kho tri thức đã phê duyệt (${kbHits.hits[0].title}): ${kbHits.hits[0].snippet}`
+          : 'Không tìm thấy tài liệu đã phê duyệt phù hợp trong phạm vi chỉ-đọc của bạn (chưa đủ dữ liệu — UNKNOWN).',
+        intent: hasHits ? 'knowledge_policy' : 'abstained_insufficient_evidence',
+        sufficiencyStatus: hasHits ? 'SUFFICIENT_APPROVED' : 'INSUFFICIENT_EVIDENCE',
+        skillsUsed: Object.freeze([]),
+        citations: Object.freeze(kbHits.hits.slice(0, 2).map((h) => ({
+          sourceId: h.documentId, title: h.title, excerpt: h.snippet.slice(0, 220), href: '/knowledge',
+        }))),
+        suggestedActions: Object.freeze([{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' as const }]),
+        routeProvider: 'deterministic_local',
+        blockedByEmergencyStop: false,
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        autoSendForbidden: true as const,
+        commercialStateMutated: false as const,
+      });
+    }
     const kbSkill = await this.skillRunner.executeSkill(auth, 'knowledge_draft_reply', { query: question });
     const outputValidation = kbSkill.artifact.outputValidation as OutputValidationResult | undefined;
     const kbIntent: UniversalCopilotIntent = kbSkill.status === 'executed'

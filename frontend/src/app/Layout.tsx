@@ -16,7 +16,7 @@ import {
   getVisibleNavGroups, matchesNavPath, resolveNavCapabilities, resolveNavPageTitle, type NavIconKey,
 } from '@/design-system/navigation';
 import { formatRoleLabel, type SemanticTone } from '@/design-system/terminology';
-import { buildLoginHref, isCommercialStable, subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
+import { buildLoginHref, isCommercialStable, northStart, subjectLabel, useSession, workspaceDisplayLabel } from '@/providers/north-start';
 import { UniversalCopilotTrigger } from '@/modules/assist/UniversalCopilotDrawer';
 import { QuickCommandPalette } from './QuickCommandPalette';
 import { useSessionActions } from './useSessionActions';
@@ -154,8 +154,10 @@ function AccountIdentityMenu({
   readonly pending: boolean;
   readonly onAction: (action: 'refresh' | 'logout') => void;
 }) {
-  const { session } = useSession();
+  const { session, refresh } = useSession();
   const [open, setOpen] = useState(false);
+  const [workspaces, setWorkspaces] = useState<readonly { workspaceId: string; workspaceName: string; role: string }[]>([]);
+  const [switchingWs, setSwitchingWs] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const displayName = subjectLabel(session);
@@ -164,6 +166,15 @@ function AccountIdentityMenu({
 
   useEffect(() => {
     if (!open) return;
+    let active = true;
+    void northStart
+      .request<{ items: readonly { workspaceId: string; workspaceName: string; role: string }[] }>('/v1/auth/workspaces', {
+        redirectOnForbidden: false,
+      })
+      .then((res) => {
+        if (active) setWorkspaces(res.items ?? []);
+      })
+      .catch(() => undefined);
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -175,10 +186,27 @@ function AccountIdentityMenu({
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      active = false;
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  async function handleSwitchWorkspace(workspaceId: string) {
+    if (switchingWs || workspaceId === session.context?.workspaceId) return;
+    setSwitchingWs(workspaceId);
+    try {
+      await northStart.request('/v1/auth/switch-workspace', {
+        method: 'POST',
+        body: JSON.stringify({ workspaceId }),
+        redirectOnForbidden: false,
+      });
+      await refresh();
+      setOpen(false);
+    } finally {
+      setSwitchingWs(null);
+    }
+  }
 
   return (
     <div ref={containerRef} className="relative shrink-0">
@@ -235,6 +263,29 @@ function AccountIdentityMenu({
           </div>
 
           <div className="mt-2 flex flex-col gap-1">
+            {workspaces.length > 1 && (
+              <div className="mb-1 space-y-1 border-b border-border/70 pb-2" data-testid="workspace-switcher-list">
+                <p className="px-2.5 text-[11px] font-medium text-muted-foreground">Chuyển nhanh không gian</p>
+                {workspaces.map((ws) => {
+                  const isCurrent = ws.workspaceId === session.context?.workspaceId;
+                  return (
+                    <button
+                      key={ws.workspaceId}
+                      type="button"
+                      role="menuitem"
+                      disabled={isCurrent || switchingWs !== null}
+                      onClick={() => void handleSwitchWorkspace(ws.workspaceId)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                        isCurrent ? 'bg-[#EEF4FF] font-semibold text-[#2457D6]' : 'text-foreground hover:bg-muted/60'
+                      }`}
+                    >
+                      <span className="truncate">{ws.workspaceName}</span>
+                      <span className="shrink-0 text-[10px] text-muted-foreground">{formatRoleLabel(ws.role)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {session.loginAvailable && (
               <a
                 href={buildLoginHref('')}
