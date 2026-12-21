@@ -203,6 +203,12 @@ export class CustomerConsentAndScopeService {
       [actor.workspaceId, input.userId, input.resourceKind, input.resourceId, input.scopeRole ?? 'operator', actor.userId],
     );
     const r = res.rows[0];
+    // I-05 / P03: record append-only audit entry for resource assignment grant
+    await this.db.query(
+      `INSERT INTO workspace_resource_assignment_audit (workspace_id, user_id, resource_kind, resource_id, scope_role, action, actor_user_id, reason)
+       VALUES ($1,$2,$3,$4,$5,'grant',$6,'assign_workspace_resource')`,
+      [actor.workspaceId, input.userId, input.resourceKind, input.resourceId, input.scopeRole ?? 'operator', actor.userId],
+    ).catch(() => undefined);
     return Object.freeze({
       id: r.id, workspaceId: r.workspace_id, userId: r.user_id,
       resourceKind: r.resource_kind, resourceId: r.resource_id, scopeRole: r.scope_role,
@@ -217,14 +223,22 @@ export class CustomerConsentAndScopeService {
     userId: string,
     resourceKind: ResourceScopeKind,
     resourceId: string,
+    actorUserId = 'system:revoke',
   ): Promise<boolean> {
-    const res = await this.db.query<{ id: string }>(
+    const res = await this.db.query<{ id: string; scope_role: string }>(
       `UPDATE workspace_resource_assignment
           SET active = FALSE, revoked_at = now()
         WHERE workspace_id = $1 AND user_id = $2 AND resource_kind = $3 AND resource_id = $4 AND active = TRUE
-       RETURNING id`,
+       RETURNING id, scope_role`,
       [workspaceId, userId, resourceKind, resourceId],
     );
+    if (res.rows.length > 0) {
+      await this.db.query(
+        `INSERT INTO workspace_resource_assignment_audit (workspace_id, user_id, resource_kind, resource_id, scope_role, action, actor_user_id, reason)
+         VALUES ($1,$2,$3,$4,$5,'revoke',$6,'revoke_workspace_resource')`,
+        [workspaceId, userId, resourceKind, resourceId, res.rows[0].scope_role, actorUserId],
+      ).catch(() => undefined);
+    }
     return res.rows.length > 0;
   }
 

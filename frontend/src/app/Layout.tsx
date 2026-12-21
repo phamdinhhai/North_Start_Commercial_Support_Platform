@@ -317,7 +317,7 @@ export function Layout({ children }: { children?: ReactNode }) {
             <span className="font-semibold text-[#18273A]">{title}</span>
           </p>
           <QuickCommandPalette />
-          {(session.syntheticOnly || session.runtime?.dataClassification === 'synthetic') && (
+          {session.runtime?.deploymentMode !== 'production' && (session.syntheticOnly || session.runtime?.dataClassification === 'synthetic') && (
             <Badge variant="outline" className="hidden shrink-0 border-amber-200 bg-[#FFF2CD] text-[11px] font-semibold text-[#805000] sm:inline-flex">
               Không gian minh họa
             </Badge>

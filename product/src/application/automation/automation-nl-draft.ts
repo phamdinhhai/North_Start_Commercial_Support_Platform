@@ -20,6 +20,40 @@ import {
 
 export { validateAutomationDraft, type AutomationDraftStoreLike, type SavedAutomationDraftRecord };
 
+/**
+ * Formats an operator-facing Vietnamese preview of an NL automation draft & dry-run (P08/P09),
+ * eliminating raw JSON payloads and spurious UNKNOWN_RULE_KEY schema noise for business users.
+ */
+export function formatAutomationDraftPreviewVi(
+  draft: AutomationNlDraftResult,
+  dryRun: AutomationDraftDryRunResult,
+): string {
+  const lines: string[] = [];
+  if (dryRun.permissionErrors.length > 0) {
+    lines.push('Từ chối theo phân quyền (RBAC): tài khoản hiện tại không có quyền tạo hoặc kích hoạt quy tắc tự động hóa.');
+    lines.push('Trạng thái: Chưa kích hoạt (chỉ nháp, không tạo tác động ngoài hệ thống).');
+    return lines.join('\n');
+  }
+  if (draft.resolutionStatus === 'UNSUPPORTED') {
+    lines.push(`Không thể kích hoạt quy tắc tự động: ${draft.displayName}.`);
+    lines.push(`Lý do: ${draft.triggerSummary}`);
+    if (draft.clarificationQuestions.length > 0) {
+      lines.push(`Gợi ý an toàn: ${draft.clarificationQuestions[0]}`);
+    }
+    return lines.join('\n');
+  }
+  if (draft.resolutionStatus === 'NEEDS_CLARIFICATION') {
+    lines.push(`Cần làm rõ thêm trước khi lưu bản nháp: ${draft.displayName}.`);
+    lines.push(...draft.clarificationQuestions.map((q) => `- ${q}`));
+    return lines.join('\n');
+  }
+  lines.push(`Bản nháp quy tắc tự động (chưa kích hoạt — cần phê duyệt): ${draft.displayName}`);
+  lines.push(`Điều kiện kích hoạt: ${draft.triggerSummary}`);
+  lines.push(`Tác động dự kiến (Xem trước): ${draft.impactPreview} (ước tính ảnh hưởng: ${dryRun.estimatedAffectedEntities} bản ghi; chặn hoàn toàn tác động ngoài).`);
+  lines.push('Bước tiếp theo: Quản trị viên hoặc Quản lý rà soát, lưu bản nháp và bấm kích hoạt tường minh.');
+  return lines.join('\n');
+}
+
 export interface AutomationNlDraftResult {
   readonly draftOnly: true;
   readonly activated: false;

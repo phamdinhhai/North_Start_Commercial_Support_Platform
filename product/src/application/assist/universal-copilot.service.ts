@@ -10,6 +10,10 @@ import type { LeadAccessPolicy } from '../../ports/rbac';
 import type { WorkflowAutomationService } from '../automation/workflow-automation.service';
 import type { KnowledgeService } from '../knowledge/knowledge.service';
 import type { NativeCrmService } from '../crm/native-crm.service';
+import type { RevenueContinuityService } from '../revenue/revenue-continuity.service';
+import type { CommercialDepthService } from '../revenue/commercial-depth.service';
+import type { CustomerConsentAndScopeService } from '../governance/customer-consent-and-scope.service';
+import { resolveCommercialCopilotQuestion } from './copilot-commercial-resolver';
 import { canViewPilotLead } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import type { AiModelGatewayService } from './ai-model-gateway.service';
@@ -51,7 +55,10 @@ function protectHistoricalTurn(turn: CopilotThreadTurn): CopilotThreadTurn {
 export interface UniversalCopilotDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load'>;
   readonly pilotLoop?: Pick<PilotLoopService, 'get'>;
-  readonly nativeCrm?: Pick<NativeCrmService, 'getCustomer'>;
+  readonly nativeCrm?: Pick<NativeCrmService, 'getCustomer' | 'listCustomers'>;
+  readonly revenue?: Pick<RevenueContinuityService, 'listOrders' | 'getRevenueIntelligence'>;
+  readonly commercialDepth?: Pick<CommercialDepthService, 'listServiceCases'>;
+  readonly consentService?: CustomerConsentAndScopeService;
   readonly leadAccessPolicy: LeadAccessPolicy;
   readonly knowledge: Pick<KnowledgeService, 'search'>;
   readonly agents: CommercialIntelligenceAgentsService;
@@ -172,8 +179,10 @@ export class UniversalCopilotService {
     const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
       response.intent === 'abstained_policy_violation';
     const range = response.intent === 'ads_marketing_summary' ? response.artifact?.dateRange as { from?: string; to?: string } | undefined : undefined;
+    const entityRef = response.artifact?.resolvedEntityRef as { entityType: 'customer' | 'lead'; entityId: string } | undefined;
     const turn: CopilotThreadTurn = {
       ...(range?.from && range?.to ? { adsDateRange: { from: range.from, to: range.to } } : {}),
+      ...(entityRef?.entityType && entityRef?.entityId ? { resolvedEntityRef: entityRef } : {}),
       turnId: randomUUID(), turnNumber, question: !this.threads.durable ? question : 'Câu hỏi được bảo vệ',
       answer: replayable ? response.answer : 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
       intent: response.intent, sufficiencyStatus: response.sufficiencyStatus,
@@ -377,6 +386,43 @@ export class UniversalCopilotService {
       });
     }
 
+    // 1b. Multi-domain Authoritative Commercial Resolver (NL entity lookup, multi-turn anaphora, Revenue/Payment, Service/Consent, I-09)
+    const priorEntity = [...thread.turns].reverse().find((t) => t.resolvedEntityRef)?.resolvedEntityRef ?? null;
+    const commercialResolved = await resolveCommercialCopilotQuestion(
+      {
+        pilotStore: this.deps.pilotStore,
+        leadAccessPolicy: this.deps.leadAccessPolicy,
+        nativeCrm: this.deps.nativeCrm,
+        revenue: this.deps.revenue,
+        commercialDepth: this.deps.commercialDepth,
+        consentService: this.deps.consentService,
+        knowledge: this.deps.knowledge,
+        syntheticWorkspace: this.syntheticWorkspace,
+      },
+      auth,
+      question,
+      priorEntity,
+    );
+    if (commercialResolved.handled && commercialResolved.answer) {
+      return this.recordTurn(auth, grantId, thread, question, {
+        status: responseStatus,
+        answer: commercialResolved.answer,
+        intent: commercialResolved.intent ?? 'knowledge_policy',
+        sufficiencyStatus: commercialResolved.sufficiencyStatus ?? 'SUFFICIENT_APPROVED',
+        skillsUsed: Object.freeze(['knowledge_draft_reply']),
+        ...(commercialResolved.resolvedEntity
+          ? { artifact: Object.freeze({ resolvedEntityRef: { entityType: commercialResolved.resolvedEntity.entityType, entityId: commercialResolved.resolvedEntity.entityId } }) }
+          : {}),
+        citations: Object.freeze([...(commercialResolved.citations ?? [])]),
+        suggestedActions: Object.freeze([...(commercialResolved.suggestedActions ?? [])]),
+        routeProvider: 'deterministic_local',
+        blockedByEmergencyStop: false,
+        blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        autoSendForbidden: true as const,
+        commercialStateMutated: false as const,
+      });
+    }
+
     const adsContext = routePath === '/ads' || thread.turns.at(-1)?.intent === 'ads_marketing_summary';
     const adsFollowup = /\b(chi\s+phi|luot\s+nhap|clicks?|ctr|impressions?|hien\s+thi|meta|tiktok|google|chien\s+dich|so\s+sanh)\b/.test(folded)
       && !/\b(khoa|hoc|jlpt|kaiwa|san pham)\b/.test(folded);
@@ -423,8 +469,9 @@ export class UniversalCopilotService {
       });
     }
 
-    // 3. Daily priorities / Lead follow-up.
-    if (/(hom\s+nay|nen\s+lam\s+gi|uu\s+tien|lead\s+nao|can\s+theo\s+doi|cong\s+viec\s+qua\s+han|daily|my\s+work)/i.test(folded) || route.startsWith('/tasks')) {
+    // 3. Daily priorities / Lead follow-up (avoid hijacking policy-precedence questions containing "ưu tiên quy tắc").
+    const isPolicyPrecedenceQuestion = /uu\s+tien\s+(quy\s+tac|chinh\s+sach|nguyen\s+tac)/i.test(folded);
+    if ((!isPolicyPrecedenceQuestion && /(hom\s+nay|nen\s+lam\s+gi|uu\s+tien|lead\s+nao|can\s+theo\s+doi|cong\s+viec\s+qua\s+han|daily|my\s+work)/i.test(folded)) || route.startsWith('/tasks')) {
       if (auth.role === 'viewer') {
         const pipeRes = await this.skillRunner.executeSkill(auth, 'report_explain', { topic: 'pipeline' });
         return this.fromSkill(auth, grantId, thread, question, pipeRes, {

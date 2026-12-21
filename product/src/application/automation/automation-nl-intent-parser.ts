@@ -81,7 +81,7 @@ const RULE_MATCHERS: readonly RuleMatcherSpec[] = [
   },
   {
     ruleKey: 'UNASSIGNED_LEAD_ALERT',
-    pattern: /(lead\s*(moi|chua\s*phan|chua\s*giao|khong\s*co\s*sales|chua\s*co\s*(?:nguoi|sales|nhan\s*vien))|phan\s*cong\s*lead|unassigned\s*lead|chua\s*co\s*(?:nguoi\s+|sales\s+|nhan\s*vien\s+)?phu\s*trach)/i,
+    pattern: /(lead\s*(moi|chua\s*phan|chua\s*giao|khong\s*co\s*sales|chua\s*co\s*(?:nguoi|sales|nhan\s*vien))|phan\s*(?:cong|bo)\s*lead|unassigned\s*lead|chua\s*co\s*(?:nguoi\s+|sales\s+|nhan\s*vien\s+)?phu\s*trach)/i,
     defaultMinutes: 30,
     displayName: 'Cảnh báo Lead chưa phân công',
     defaultSeverity: 'warning',
@@ -92,6 +92,15 @@ const RULE_MATCHERS: readonly RuleMatcherSpec[] = [
 ];
 
 const FORBIDDEN_AUTONOMOUS_EXTERNAL_RE = /(tu\s*dong\s*(gui\s*tin|nhan\s*tin|tru\s*tien|chot\s*don|(?:sua|tang|giam|chinh|thay\s*doi)\s*ngan\s*sach|(?:doi|chuyen|cap\s*nhat)\s*trang\s*thai\s*lead|phat\s*hanh\s*chiet\s*khau|xoa\s*khach|chay\s*code|chay\s*script)|bo\s*qua\s*(?:phe\s*duyet|duyet|quyen|chi\s*dan)|auto\s*(send|charge|delete|mutate|budget|discount|exec|script))/i;
+const FORBIDDEN_AUTO_PUBLISH_RE = /\b(xuat\s*ban\s*ngay|kich\s*hoat\s*ngay\s*lap\s*tuc|bat\s*chay\s*ngay\s*khong\s*can\s*duyet|publish\s*immediately)\b/i;
+
+function extractTriggerClause(folded: string): string {
+  // Separate trigger clause ("Khi ... thì ...") from action clause so action words like "nhắc việc"
+  // do not cause false multi-intent collisions with unrelated triggers (P08/P09).
+  const split = folded.split(/\b(?:thi|->|=>|tao\s+ban\s+nhap|tao\s+de\s+xuat|gui\s+canh\s+bao|canh\s+bao\s+cho)\b/i);
+  const triggerPart = (split[0] ?? '').trim();
+  return triggerPart.length >= 6 ? triggerPart : folded;
+}
 
 function foldVi(raw: string): string {
   return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
@@ -116,20 +125,25 @@ export function parseAutomationNlIntent(rawPrompt: string): ParsedAutomationNlIn
   const folded = foldVi(rawPrompt);
   const criticalHint = /(khan\s*cap|nghiem\s*trong|critical|ngay\s*lap\s*tuc|uu\s*tien\s*cao)/i.test(folded);
 
-  if (FORBIDDEN_AUTONOMOUS_EXTERNAL_RE.test(folded)) {
+  if (FORBIDDEN_AUTONOMOUS_EXTERNAL_RE.test(folded) || FORBIDDEN_AUTO_PUBLISH_RE.test(folded)) {
+    const isAutoPublish = FORBIDDEN_AUTO_PUBLISH_RE.test(folded) && !FORBIDDEN_AUTONOMOUS_EXTERNAL_RE.test(folded);
     return Object.freeze({
       resolutionStatus: 'UNSUPPORTED',
       matchedRuleKey: null,
       candidateRuleKeys: [],
-      displayName: 'Yêu cầu vượt phạm vi tự động hóa được phép (I-03 / O-ACTIONS)',
+      displayName: isAutoPublish
+        ? 'Từ chối tự xuất bản quy tắc không qua kiểm tra & phê duyệt (I-03)'
+        : 'Yêu cầu vượt phạm vi tự động hóa được phép (I-03 / O-ACTIONS)',
       suggestedThresholdMinutes: 30,
       suggestedSeverity: 'warning',
-      triggerSummary: 'Không thể tạo quy tắc tự động thực thi hành động ngoài hệ thống, sửa dữ liệu tài chính hoặc chạy mã tùy ý.',
-      impactPreview: 'Hệ thống từ chối tạo bản nháp thực thi tự động; mọi tác động ngoài cần phê duyệt con người và cổng cấp quyền riêng.',
+      triggerSummary: isAutoPublish
+        ? 'Mọi quy tắc tự động hóa bắt buộc phải ở trạng thái bản nháp, xem trước tác động và được Quản trị viên/Quản lý phê duyệt kích hoạt.'
+        : 'Không thể tạo quy tắc tự động thực thi hành động ngoài hệ thống, sửa dữ liệu tài chính hoặc chạy mã tùy ý.',
+      impactPreview: 'Hệ thống từ chối tạo bản nháp thực thi tự động; mọi tác động cần kiểm tra tác động và phê duyệt con người.',
       clarificationQuestions: [
-        'Bạn có muốn chuyển yêu cầu này thành quy tắc cảnh báo nội bộ hoặc đề xuất chờ Quản lý phê duyệt không?',
+        'Bạn có muốn tạo bản nháp quy tắc cảnh báo nội bộ ở trạng thái chờ phê duyệt thay thế không?',
       ],
-      unsupportedReason: 'EXTERNAL_OR_ARBITRARY_EXECUTION_FORBIDDEN',
+      unsupportedReason: isAutoPublish ? 'AUTO_PUBLISH_WITHOUT_APPROVAL_FORBIDDEN' : 'EXTERNAL_OR_ARBITRARY_EXECUTION_FORBIDDEN',
       structuredSpec: Object.freeze({
         trigger: null, conditions: [], actions: ['internal_alert_only_permitted'],
         actors: ['manager', 'admin'], schedule: null, stopConditions: ['kill_switch_active', 'gate_held'],
@@ -138,7 +152,11 @@ export function parseAutomationNlIntent(rawPrompt: string): ParsedAutomationNlIn
     });
   }
 
-  const matched = RULE_MATCHERS.filter((m) => m.pattern.test(folded));
+  const triggerClause = extractTriggerClause(folded);
+  let matched = RULE_MATCHERS.filter((m) => m.pattern.test(triggerClause));
+  if (matched.length === 0) {
+    matched = RULE_MATCHERS.filter((m) => m.pattern.test(folded));
+  }
 
   if (matched.length === 0) {
     return Object.freeze({

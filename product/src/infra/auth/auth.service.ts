@@ -55,8 +55,9 @@ export class AuthService implements AuthContextResolver {
   resolve(req: AuthRequestLike): AuthContext | null {
     const demoWs = req.headers['x-demo-workspace'] ?? req.query?.['demoWorkspace'];
     if (demoWs !== undefined && demoWs !== '') {
-      if (process.env.DEMO_WORKSPACES !== 'true') {
-        this.logger.warn('demo header presented while DEMO_WORKSPACES is not enabled — treated as unauthenticated');
+      const deploymentMode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+      if (process.env.DEMO_WORKSPACES !== 'true' || deploymentMode === 'production' || deploymentMode === 'prod' || process.env.NODE_ENV === 'production') {
+        this.logger.warn('demo header presented while DEMO_WORKSPACES is not enabled or in production — treated as unauthenticated');
         return null;
       }
       const sandbox = `${DEMO_PREFIX}${sanitizeDemoName(demoWs) || 'anon'}`;

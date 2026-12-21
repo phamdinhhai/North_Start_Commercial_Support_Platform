@@ -49,7 +49,11 @@ export function resolvePoolConfig(env: NodeJS.ProcessEnv = process.env): PoolCon
   if (url) return { connectionString: url, ...poolTuning(env) };
   if (!hasPostgresConfiguration(env)) return undefined;
   const user = encodeURIComponent(env.POSTGRES_USER?.trim() || 'north_star');
-  const password = encodeURIComponent(env.POSTGRES_PASSWORD ?? 'north_star');
+  const rawPassword = env.POSTGRES_PASSWORD;
+  if (resolveDeploymentMode(env) === 'production' && (!rawPassword || rawPassword === 'north_star')) {
+    throw new Error('POSTGRES_PASSWORD_REQUIRED_IN_PRODUCTION');
+  }
+  const password = encodeURIComponent(rawPassword ?? 'north_star');
   const host = env.POSTGRES_HOST?.trim() || 'localhost';
   const port = env.POSTGRES_PORT?.trim() || '5432';
   const database = encodeURIComponent(env.POSTGRES_DB?.trim() || 'north_star');

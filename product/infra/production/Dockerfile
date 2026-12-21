@@ -25,6 +25,7 @@ COPY product/package.json product/package-lock.json ./
 RUN npm ci
 COPY product/nest-cli.json product/tsconfig.json ./
 COPY product/src ./src
+COPY product/migrations ./migrations
 COPY product/scripts/write-build-identity.mjs ./scripts/write-build-identity.mjs
 ARG APP_BUILD_SHA=""
 ENV APP_BUILD_SHA=${APP_BUILD_SHA}

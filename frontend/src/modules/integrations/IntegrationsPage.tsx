@@ -389,8 +389,8 @@ export function IntegrationsPage() {
               </Card>
             )}
           </div>
-          {sourceEnabled && manage && <MetaPreLeadReview receiptRevision={revision} />}
-          {sourceEnabled && manage && (
+          {session.runtime?.deploymentMode !== 'production' && sourceEnabled && manage && <MetaPreLeadReview receiptRevision={revision} />}
+          {session.runtime?.deploymentMode !== 'production' && sourceEnabled && manage && (
             <details className="rounded-xl border bg-card p-4" onToggle={event => setShowDiagnostics(event.currentTarget.open)}>
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                 <Wrench className="size-4 text-muted-foreground" aria-hidden="true" />Chẩn đoán &amp; Công cụ môi trường cách ly (Quản trị viên)

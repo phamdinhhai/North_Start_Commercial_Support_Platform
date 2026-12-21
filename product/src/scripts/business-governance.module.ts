@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { BusinessGovernanceController } from '../api/business-governance.controller';
+import { EnterpriseGovernanceController } from '../api/enterprise-governance.controller';
 import { GovernanceConsentController } from '../api/governance-consent.controller';
 import { BusinessGovernanceService } from '../application/governance/business-governance.service';
 import { CustomerConsentAndScopeService } from '../application/governance/customer-consent-and-scope.service';
+import { EnterpriseGovernanceService } from '../application/governance/enterprise-governance.service';
 import { requirePilotLeadAccess } from '../application/pilot/lead-access';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import {
@@ -29,10 +31,16 @@ import { PilotLoopModule } from './pilot-loop.module';
  */
 @Module({
   imports: [PostgresModule, PilotLoopModule],
-  controllers: [BusinessGovernanceController, GovernanceConsentController],
+  controllers: [BusinessGovernanceController, GovernanceConsentController, EnterpriseGovernanceController],
   providers: [
     RbacService,
     { provide: LEAD_ACCESS_POLICY, useExisting: RbacService },
+    {
+      provide: EnterpriseGovernanceService,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService): EnterpriseGovernanceService | null =>
+        resolvePilotStoreMode() === 'postgres' ? new EnterpriseGovernanceService(db) : null,
+    },
     {
       provide: CustomerConsentAndScopeService,
       inject: [PostgresService],
@@ -72,6 +80,6 @@ import { PilotLoopModule } from './pilot-loop.module';
         }),
     },
   ],
-  exports: [BusinessGovernanceService, BUSINESS_GOVERNANCE_STORE, CustomerConsentAndScopeService],
+  exports: [BusinessGovernanceService, BUSINESS_GOVERNANCE_STORE, CustomerConsentAndScopeService, EnterpriseGovernanceService],
 })
 export class BusinessGovernanceModule {}

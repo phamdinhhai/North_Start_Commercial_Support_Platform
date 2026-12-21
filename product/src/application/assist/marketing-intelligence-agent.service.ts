@@ -39,6 +39,7 @@ export interface MarketingIntelligenceAgentDeps {
   readonly adsReader: MarketingAdsReaderPort;
   readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
   readonly automation?: { readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean> };
+  readonly pauseCheck?: (workspaceId: string, agentId: DurableAgentId) => Promise<boolean>;
   readonly clock?: () => Date;
 }
 
@@ -113,6 +114,9 @@ export class MarketingIntelligenceAgentService {
     }
     if (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(workspaceId))) {
       throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active');
+    }
+    if (this.deps.pauseCheck && (await this.deps.pauseCheck(workspaceId, 'AG-05_MARKETING_INTELLIGENCE'))) {
+      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'AG-05 Marketing Intelligence agent is currently paused');
     }
   }
 

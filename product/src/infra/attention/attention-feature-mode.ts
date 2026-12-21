@@ -8,14 +8,14 @@ export function attentionFeatureMode(env: NodeJS.ProcessEnv = process.env): bool
   const deployment = resolveDeploymentMode(env);
   if (
     value !== 'true'
-    || env.NODE_ENV === 'production'
-    || !['local', 'test', 'pilot'].includes(deployment)
+    || !['local', 'test', 'pilot', 'production'].includes(deployment)
     || env.AUTH_MODE !== 'oidc'
     || resolvePilotStoreMode(env) !== 'postgres'
   ) {
     throw new Error('ATTENTION_CONFIGURATION_INVALID');
   }
-  if (deployment === 'pilot' && parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES).length === 0) {
+  const requiresWorkspaceAllowlist = deployment === 'pilot' || deployment === 'production' || env.NODE_ENV === 'production';
+  if (requiresWorkspaceAllowlist && parseWorkspaceAllowlist(env.ATTENTION_ALLOWED_WORKSPACES).length === 0) {
     throw new Error('ATTENTION_CONFIGURATION_INVALID');
   }
   return true;

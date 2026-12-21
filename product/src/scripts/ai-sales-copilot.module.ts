@@ -408,6 +408,9 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         SYNTHETIC_PILOT_MODE,
         PostgresService,
         CoreBrainService,
+        RevenueContinuityService,
+        CommercialDepthService,
+        CustomerConsentAndScopeService,
       ],
       useFactory: (
         pilotStore: PilotLoopStore,
@@ -423,11 +426,17 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         syntheticWorkspace: boolean,
         db: PostgresService,
         coreBrain: CoreBrainService,
+        revenue: RevenueContinuityService,
+        commercialDepth: CommercialDepthService,
+        consentService: CustomerConsentAndScopeService | null,
       ) =>
         new UniversalCopilotService({
           pilotStore,
           pilotLoop,
           nativeCrm,
+          revenue,
+          commercialDepth,
+          ...(consentService ? { consentService } : {}),
           leadAccessPolicy,
           knowledge,
           agents,

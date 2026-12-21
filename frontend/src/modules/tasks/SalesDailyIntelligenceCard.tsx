@@ -10,9 +10,9 @@ import type { CopilotGenerationMode } from '@/api/w4-types';
 import type { SalesDailyBriefResponse } from '@/api/ai-center-types';
 
 const MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
-  DETERMINISTIC_RULES: 'DETERMINISTIC_RULES · Quy tắc xác định (Model tắt)',
-  MODEL_ASSISTED_TEST_DOUBLE: 'MODEL_ASSISTED_TEST_DOUBLE · Mô hình kiểm thử cục bộ',
-  MODEL_ASSISTED: 'MODEL_ASSISTED · Mô hình AI hỗ trợ (I-03)',
+  DETERMINISTIC_RULES: 'Chế độ quy tắc an toàn (Chưa bật mô hình AI)',
+  MODEL_ASSISTED_TEST_DOUBLE: 'Mô hình kiểm định cục bộ',
+  MODEL_ASSISTED: 'Trợ lý AI tạo đề xuất',
 };
 
 /**
@@ -66,13 +66,13 @@ export function SalesDailyIntelligenceCard() {
         <div>
           <CardTitle className="flex items-center gap-2 text-sm">
             <Sparkles className="size-4 text-teal-700" aria-hidden="true" />
-            Tóm tắt chăm sóc hằng ngày · Sales/CSKH Daily Brief (AG-06 / AIX-05)
+            Tóm tắt chăm sóc khách hàng hằng ngày
           </CardTitle>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
-              <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 · Chỉ đề xuất, không tự gửi
+              <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ tạo đề xuất — không tự gửi
             </Badge>
-            <Badge variant="outline" className="font-mono text-[10px]" data-testid="sales-daily-brief-mode">
+            <Badge variant="outline" className="text-[10px]" data-testid="sales-daily-brief-mode">
               {MODE_LABELS[mode]}
             </Badge>
           </div>
@@ -85,7 +85,7 @@ export function SalesDailyIntelligenceCard() {
           data-testid="sales-daily-brief-run-btn"
         >
           <Sparkles className="mr-1.5 size-3.5" aria-hidden="true" />
-          {loading ? 'Đang tổng hợp…' : 'Tổng hợp chăm sóc hằng ngày (AG-06)'}
+          {loading ? 'Đang tổng hợp…' : 'Tổng hợp chăm sóc hằng ngày'}
         </Button>
       </CardHeader>
 
@@ -109,7 +109,7 @@ export function SalesDailyIntelligenceCard() {
                 className="ml-auto inline-flex items-center gap-1 font-medium text-primary hover:underline"
                 data-testid="sales-daily-brief-ai-center-link"
               >
-                Mở hộp thư duyệt (#/ai-center) <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                Mở hộp thư phê duyệt đề xuất <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
             </div>
 
@@ -137,7 +137,7 @@ export function SalesDailyIntelligenceCard() {
             )}
 
             <p className="text-[11px] text-muted-foreground">
-              Công cụ AIP-04 đã gọi: <span className="font-mono">{toolsInvoked.join(', ') || 'không có'}</span> · I-03 Không tự đổi trạng thái thương mại
+              Mọi đề xuất công việc đều ở trạng thái chờ phê duyệt, không tự động thay đổi trạng thái khách hàng hay gửi tin nhắn.
             </p>
           </div>
         )}

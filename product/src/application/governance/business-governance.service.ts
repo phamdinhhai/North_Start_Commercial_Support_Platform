@@ -93,11 +93,13 @@ export class BusinessGovernanceService {
     const targetEntityId = str(body.targetEntityId, 'targetEntityId', 1, 128);
     let version = Number(body.targetEntityVersion ?? 1);
     let digest: string;
-    if (body.targetEntityDigest === undefined || body.targetEntityDigest === null || body.targetEntityDigest === '') {
-      const resolved = await this.deps.resolver.resolve(a.workspaceId, targetEntityType, targetEntityId);
-      if (!resolved) throw new BusinessGovernanceError('TARGET_NOT_RESOLVABLE', 404, 'Approval target not found in workspace');
+    const resolved = await this.deps.resolver.resolve(a.workspaceId, targetEntityType, targetEntityId);
+    if (resolved) {
+      // P04: Always prefer server-authoritative target version & SHA-256 digest when resolvable
       version = resolved.version;
       digest = resolved.digest;
+    } else if (body.targetEntityDigest === undefined || body.targetEntityDigest === null || body.targetEntityDigest === '') {
+      throw new BusinessGovernanceError('TARGET_NOT_RESOLVABLE', 404, 'Approval target not found in workspace');
     } else {
       digest = str(body.targetEntityDigest, 'targetEntityDigest', 64, 64).toLowerCase();
       if (!DIGEST_RE.test(digest)) return bad('INPUT_INVALID', 'targetEntityDigest must be sha256 hex');

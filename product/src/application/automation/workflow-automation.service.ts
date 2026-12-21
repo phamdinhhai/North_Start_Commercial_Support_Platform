@@ -149,6 +149,10 @@ export class WorkflowAutomationService {
   async updateRules(ctx: AuthContext | null, body: unknown): Promise<WorkflowWorkspaceRulesView> {
     const actor = this.authorize(ctx);
     const parsed = parseUpdateRulesBody(body);
+    // ADR-006: Kill switch mutation is strictly restricted to canonical `admin` role.
+    if (parsed.killSwitchActive !== undefined && actor.role !== 'admin') {
+      throw new WorkflowAutomationError('FORBIDDEN', 403, 'Only workspace admin may modify automation killSwitchActive (ADR-006)');
+    }
     return this.store.saveWorkspaceRules({ workspaceId: actor.workspaceId, actorId: actor.userId, ...parsed, updatedAtIso: this.clock().toISOString() });
   }
 

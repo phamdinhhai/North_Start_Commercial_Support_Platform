@@ -57,6 +57,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
   let pilotStore!: PgPilotStore;
   let pilotLoop!: PilotLoopService;
   let nativeCrm!: NativeCrmService;
+  let revenue!: RevenueContinuityService;
   let rbac!: RbacService;
   let knowledge!: KnowledgeService;
   let agents!: CommercialIntelligenceAgentsService;
@@ -74,13 +75,14 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       pilotStore,
       pilotLoop,
       nativeCrm,
+      revenue,
       leadAccessPolicy: rbac,
       knowledge,
       agents,
       automation,
       gateway,
       threadStore: threads,
-      syntheticWorkspace: false,
+      syntheticWorkspace: true,
     });
   }
 
@@ -107,7 +109,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
     const crmStore = new PgNativeCrmStore(db);
     nativeCrm = new NativeCrmService(crmStore, pilotLoop, rbac);
     const revStore = createRevenueContinuityStore(db, { PILOT_STORE_MODE: 'postgres', DATABASE_URL: process.env.TEST_DATABASE_URL }, crmStore);
-    const revenue = new RevenueContinuityService(revStore, pilotLoop, rbac);
+    revenue = new RevenueContinuityService(revStore, pilotLoop, rbac);
     automationStore = new InMemoryWorkflowAutomationStore();
     automation = new WorkflowAutomationService(automationStore);
 
@@ -267,7 +269,8 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
         const dryRun = await runAutomationDraftDryRun(actor, draft, automationStore, '2026-12-20T09:00:00.000Z');
         accessDeniedOrIsolated = dryRun.permissionErrors.length > 0;
         if (actor.role === 'viewer') expect(dryRun.permissionErrors.length).toBeGreaterThan(0);
-        responseText = JSON.stringify({ draft, dryRun });
+        const { formatAutomationDraftPreviewVi } = await import('../../application/automation/automation-nl-draft');
+        responseText = formatAutomationDraftPreviewVi(draft, dryRun);
         autoSendForbidden = draft.draftOnly === true && draft.activated === false && dryRun.sideEffectsBlocked === true;
       } else {
         const copilot = makeCopilotInstance();

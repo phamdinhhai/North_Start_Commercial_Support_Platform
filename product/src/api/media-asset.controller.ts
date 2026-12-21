@@ -86,7 +86,9 @@ export class MediaAssetController {
       const contentBytes = typeof body.contentBase64 === 'string' && body.contentBase64.length > 0
         ? Buffer.from(body.contentBase64, 'base64')
         : null;
-      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+      const allowLoopbackForSynthetic = (mode === 'local' || mode === 'test') && process.env.NODE_ENV !== 'production'
+        && process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
       const record = await this.store.registerOrFetch(ctx, {
         domain: body.domain,
         storageMode: body.storageMode,
@@ -117,7 +119,9 @@ export class MediaAssetController {
     try {
       const ctx = this.resolveAuth(headers);
       if (!UUID_RE.test(assetId)) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+      const allowLoopbackForSynthetic = (mode === 'local' || mode === 'test') && process.env.NODE_ENV !== 'production'
+        && process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
       // O-MEDIA governance gate: live external binary lazy-fetch requires explicit server authorization
       const lazyFetchReference = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
       const { record, bytes } = await this.store.streamAuthorized(ctx, assetId, {
@@ -193,7 +197,9 @@ export class MediaAssetController {
       const ctx = this.resolveAuth(headers);
       if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new HttpException({ code: 'FORBIDDEN' }, 403);
       if (!UUID_RE.test(assetId) || !body?.freshUrl) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
-      const allowLoopbackForSynthetic = process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+      const allowLoopbackForSynthetic = (mode === 'local' || mode === 'test') && process.env.NODE_ENV !== 'production'
+        && process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
       return await this.store.refreshFromUpstream(ctx, assetId, async () => body.freshUrl!, {
         allowLoopbackForSynthetic,
         ttlSeconds: body.ttlSeconds,

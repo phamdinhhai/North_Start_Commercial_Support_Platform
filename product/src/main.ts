@@ -15,9 +15,11 @@ import {
 
 import { registerCommercialStableHttp } from './infra/runtime/commercial-stable-http';
 import { commercialStableEnabled, validateCommercialStableConfig } from './infra/runtime/runtime-capability-profile';
+import { validateProductionBootGuardrails } from './application/runtime/production-boot-guardrails';
 
 async function bootstrap() {
   validateCommercialStableConfig(process.env);
+  validateProductionBootGuardrails(process.env);
   // ADR-009: deployment keys are required before accepting any commercial content.
   installContentDigester(configuredContentDigester(process.env));
   validateProductionTransportConfig(process.env);

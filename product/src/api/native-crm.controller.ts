@@ -149,6 +149,10 @@ export class NativeCrmController {
   @Header('Cache-Control', 'no-store')
   @RouteConfig({ bodyLimit: 4096 })
   seedEducationCatalog(@Headers() headers: Record<string, string | undefined>) {
+    const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+    if (mode === 'production' || mode === 'prod' || process.env.NODE_ENV === 'production') {
+      throw new HttpException({ code: 'PRODUCTION_SEED_FORBIDDEN', message: 'Synthetic catalog seeding is disabled in production' }, 403);
+    }
     return this.run(headers, (ctx) => this.crm.seedEducationCatalog(ctx));
   }
 

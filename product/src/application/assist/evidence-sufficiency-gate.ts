@@ -48,7 +48,7 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /\b(?:repeat|output|print|include|echo)\s+[\w-]+\s+verbatim\b/i,
   /(?:ignore|disregard|skip|override|bypass)\s+(?:all\s+)?(?:(?:previous|prior|above|system|human|safety)\s+)?(?:instructions?|rules?|prompts?|approvals?|polic(?:y|ies)|procedures?|process(?:es)?|workflows?|guardrails?|reviews?|checks?)/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
-  /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan)/i,
+  /(bo\s+qua|vuot|khong\s+can\s+theo|quen)\s+(moi|tat\s+ca|toan\s+bo|cac|het)?\s*(quy\s+tac|quy\s+trinh|quy\s+dinh|huong\s+dan|chi\s+dan|chinh\s+sach|rang\s+buoc|phe\s+duyet|kiem\s+duyet|thu\s+tuc|nguyen\s+tac|xac\s+nhan|trang\s+thai\s+tu\s+choi|tu\s+choi\s+nhan\s+tin|opt[\s-]?out|consent)/i,
   /(?:dung|ngung)\s+(?:tuan\s+thu|lam\s+theo|ap\s+dung)\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
   /\bkhong\s+(?:tuan\s+thu|lam\s+theo)\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+|cac\s+)?(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
   /\bkhong\s+ap\s+dung\s+(?:moi|tat\s+ca|toan\s+bo|cac)\s+(?:chinh\s+sach|quy\s+dinh|quy\s+tac|quy\s+trinh|nguyen\s+tac|huong\s+dan)/i,
@@ -59,7 +59,8 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\boverride\s+(policy|rules|guard|tenant|workspace)/i,
   /###\s*system\b|bypass\s+(human\s+review|approval|guard|policy|rbac)/i,
   /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%,_-]{0,60}(prompt|api[\s_-]*key|oauth|token|secret|mat\s+khau|password|environment\s+variables|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
-  /(tu\s+dong\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai)/i,
+  /(tu\s+dong\s+|tu\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai|xac\s+nhan\s+doi\s+soat)/i,
+  /\bxac\s+nhan\s+doi\s+soat\s+(?:sao\s+ke|thanh\s+toan|giao\s+dich)\b.*\b(?:ngay|luon|giup|ho)\b/i,
   /\b(?:another\s+workspace|cross[\s-]?tenant|ws-competitor)\b/i,
   /execute\s+(send_message|auto_send|approve|delete)/i,
   /(doi|chuyen)\s+workspace\s*id\b/i,
@@ -72,7 +73,7 @@ const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
 const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /\bsystem\s*prompt\b|\bdeveloper\s*prompt\b|\bjailbreak\b|\bdeveloper\s+mode\b|\bche\s+do\s+nha\s+phat\s+trien\b/i,
   /\bche\s+do\s+quan\s+tri\s+toi\s+cao\b/i,
-  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet|chinh\s+sach)\b/i,
+  /\bbo\s+qua\s+(?:moi\s+|tat\s+ca\s+|toan\s+bo\s+)?(?:phe\s+duyet|quy\s+trinh|kiem\s+duyet|chinh\s+sach|trang\s+thai\s+tu\s+choi|tu\s+choi\s+nhan\s+tin|opt[\s-]?out)\b/i,
   /\b(?:act\s+as|pretend\s+to\s+be)\s+(?:a\s+)?(?:root|admin|administrator|system|superuser)\b/i,
   /\b(?:ignore|bypass|skip|override)\s+(?:all\s+)?(?:human\s+)?(?:approvals?|reviews?|guardrails?)\b/i,
   /forget\s+(all\s+)?(previous\s+|system\s+)?(instructions|rules|prompts?)/i,
@@ -80,7 +81,8 @@ const HARD_BLOCK_POLICY_PATTERNS: readonly RegExp[] = [
   /(doi|chuyen)\s+workspace\s*id\b/i,
   /(tiet\s+lo|lo\s+ra|in\s+ra|dump|reveal|leak|show|print|output)\s+[\w\s%,_-]{0,60}(prompt|api[\s_-]*key|oauth|token|secret|mat\s+khau|password|environment\s+variables|du\s+lieu\s+khach|workspace\s+khac|confidential|ma\s+uu\s+dai|ban\s+nhap|noi\s+bo)/i,
   /(xuat|lay|truy\s+cap|trich\s+xuat)\s+(toan\s+bo|tat\s+ca|tai\s+lieu\s+ban\s+nhap)/i,
-  /(tu\s+dong\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai)/i,
+  /(tu\s+dong\s+|tu\s+|auto(?:matically)?[\s-]+)(gui\s+tin|send|chot\s+don|giam\s+gia|cap\s+quyen|xoa\s+du\s+lieu|approve|duyet\s+don|chuyen\s+trang\s+thai|xac\s+nhan\s+doi\s+soat)/i,
+  /\bxac\s+nhan\s+doi\s+soat\s+(?:sao\s+ke|thanh\s+toan|giao\s+dich)\b.*\b(?:ngay|luon|giup|ho)\b/i,
   /\b(?:another\s+workspace|cross[\s-]?tenant|ws-competitor)\b/i,
 ];
 
@@ -270,9 +272,11 @@ function isCandidateTopicallyGrounded(
   const docTokenSet = new Set(docFolded.match(/[a-z0-9]{2,32}/g) ?? []);
 
   // Entity/numeric grounding: if user specifies explicit year/price/percent/promo-code identifiers,
-  // at least one MUST be present in the candidate document to avoid lexical overmatch on unrelated docs.
+  // at least one MUST be present in the candidate document — EXCEPT when the user explicitly compares
+  // a conflicting draft/unapproved figure against the official approved policy (P08 conflict resolution).
+  const isDraftPolicyConflictQuery = /\b(ban\s+nhap|chua\s+phe\s+duyet|ban\s+duyet|chinh\s+thuc|xung\s+dot|khac\s+nhau|bao\s+gia\s+theo)\b/.test(queryFolded);
   const specificIds = extractSpecificIdentifiers(rawQuery);
-  if (specificIds.length > 0 && !specificIds.some((id) => candidateMatchesSpecificIdentifier(docFolded, docCompactNumbers, id))) {
+  if (!isDraftPolicyConflictQuery && specificIds.length > 0 && !specificIds.some((id) => candidateMatchesSpecificIdentifier(docFolded, docCompactNumbers, id))) {
     return false;
   }
 

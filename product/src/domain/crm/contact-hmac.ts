@@ -28,7 +28,16 @@ const ORDER_CODE_PATTERNS: readonly RegExp[] = [
 ];
 
 function resolveWorkspaceHmacPepper(): string {
-  return process.env.NORTH_START_CONTACT_HMAC_KEY?.trim() || 'north-start-local-contact-hmac-v1';
+  const configured = process.env.NORTH_START_CONTACT_HMAC_KEY?.trim();
+  const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
+  const isProd = mode === 'production' || mode === 'prod' || (process.env.NODE_ENV ?? '').trim().toLowerCase() === 'production';
+  if (isProd) {
+    if (!configured || configured.length < 16 || configured === 'north-start-local-contact-hmac-v1') {
+      throw new Error('NORTH_START_CONTACT_HMAC_KEY_REQUIRED_IN_PRODUCTION');
+    }
+    return configured;
+  }
+  return configured || 'north-start-local-contact-hmac-v1';
 }
 
 /**

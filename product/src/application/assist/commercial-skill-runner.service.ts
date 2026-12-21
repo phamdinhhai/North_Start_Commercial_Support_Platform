@@ -57,7 +57,12 @@ const SKILL_MAP = new Map<string, CommercialSkillDefinition>(
 );
 
 export function isAdsReportTopic(topic: string): boolean {
-  return /\b(chien\s+dich|quang\s+cao|meta|tiktok|google\s+ads|roas|cpl|ads)\b/.test(foldVietnameseText(topic));
+  const folded = foldVietnameseText(topic);
+  // Do not hijack revenue-reconciliation / verified-cash definition questions into Ads reporting (P08).
+  if (/\b(doanh\s+thu\s+(?:da\s+)?xac\s+minh|doi\s+soat\s+(?:sao\s+ke|thanh\s+toan|chung\s+tu)|tien\s+thuc\s+thu|loi\s+nhuan\s+rong)\b/.test(folded)) {
+    return false;
+  }
+  return /\b(chien\s+dich|quang\s+cao|meta|tiktok|google\s+ads|roas|cpl|ads)\b/.test(folded);
 }
 
 function parseObjectInput(raw: unknown): Record<string, unknown> {

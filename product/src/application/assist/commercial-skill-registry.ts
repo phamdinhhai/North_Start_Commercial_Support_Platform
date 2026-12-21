@@ -120,7 +120,7 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
     effectClass: 'R1_PROPOSAL',
     executionStatus: 'executable',
     reusableAcross: ['copilot', 'agents'],
-    allowedRoles: ['admin', 'manager', 'sales'],
+    allowedRoles: ['admin', 'manager', 'sales', 'viewer'],
     requiredTools: ['kb.search_approved'],
     requiresEvidenceGate: true,
   },

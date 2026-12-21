@@ -2,6 +2,7 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { assertSyncWorkerAllowed } from '../infra/runtime/runtime-capability-profile';
+import { validateProductionBootGuardrails } from '../application/runtime/production-boot-guardrails';
 import { AppModule } from '../app.module';
 import { installContentDigester } from '../ports/content-digester-runtime';
 import { configuredContentDigester } from '../infra/crypto/configured-content-digester';
@@ -65,6 +66,7 @@ function writeHeartbeat(filePath: string, state: WorkerHeartbeatState): void {
  */
 async function main(): Promise<void> {
   assertSyncWorkerAllowed(process.env);
+  validateProductionBootGuardrails(process.env);
   const once = process.argv.includes('--once');
   const pollMs = parsePollMs(process.env.SYNC_WORKER_POLL_MS);
   const workerId = (process.env.SYNC_WORKER_ID?.trim() || `sync-worker-${process.pid}`).slice(0, 96);

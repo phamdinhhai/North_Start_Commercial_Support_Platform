@@ -14,6 +14,7 @@ import {
 import { CrmWorkspaceConfigPanel } from './CrmWorkspaceConfigPanel';
 import { WorkspaceMembersPanel } from './WorkspaceMembersPanel';
 import { ResourceScopeAndOffboardingPanel } from './ResourceScopeAndOffboardingPanel';
+import { EnterpriseGovernancePanel } from './EnterpriseGovernancePanel';
 import { WorkspaceOnboardingCard } from './WorkspaceOnboardingCard';
 
 interface SsoLogoutResponse {
@@ -204,6 +205,7 @@ export function SettingsPage() {
           <h2 id="settings-members-heading" className="sr-only">
             Nhân sự &amp; Phân quyền
           </h2>
+          <EnterpriseGovernancePanel />
           <WorkspaceMembersPanel />
           <ResourceScopeAndOffboardingPanel />
         </section>

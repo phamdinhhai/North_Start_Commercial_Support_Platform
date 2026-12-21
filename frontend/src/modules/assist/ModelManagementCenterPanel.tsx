@@ -44,10 +44,10 @@ interface CoreBrainPlaygroundResult {
 }
 
 const COMMERCIAL_TASKS = [
-  { key: 'copilot_drafting', label: 'Copilot soạn thảo & hỗ trợ Sales' },
-  { key: 'complex_reasoning', label: 'Core Brain suy luận & truy vấn công cụ' },
-  { key: 'marketing_intelligence', label: 'Marketing Intelligence (AG-05)' },
-  { key: 'knowledge_synthesis', label: 'Tổng hợp Kho tri thức (RAG)' },
+  { key: 'copilot_drafting', label: 'Trợ lý soạn thảo & hỗ trợ kinh doanh' },
+  { key: 'complex_reasoning', label: 'Suy luận đa phân hệ & truy vấn dữ liệu' },
+  { key: 'marketing_intelligence', label: 'Phân tích hiệu suất Marketing & Quảng cáo' },
+  { key: 'knowledge_synthesis', label: 'Tra cứu & tổng hợp Kho tri thức' },
 ] as const;
 
 export function ModelManagementCenterPanel({
@@ -66,13 +66,13 @@ export function ModelManagementCenterPanel({
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [provider, setProvider] = useState('openai_compatible');
   const [displayName, setDisplayName] = useState('');
-  const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:41999');
+  const [baseUrl, setBaseUrl] = useState('');
   const [credInputs, setCredInputs] = useState<Record<string, string>>({});
   const [modelForms, setModelForms] = useState<Record<string, { modelId: string; displayName: string }>>({});
   const [capSelection, setCapSelection] = useState<Record<string, ModelQualificationCapability>>({});
   const [assignTask, setAssignTask] = useState<string>(COMMERCIAL_TASKS[0].key);
   const [assignTarget, setAssignTarget] = useState('');
-  const [playgroundPrompt, setPlaygroundPrompt] = useState('Tóm tắt quy trình chăm sóc học viên mới theo chuẩn I-03');
+  const [playgroundPrompt, setPlaygroundPrompt] = useState('Tóm tắt quy trình chăm sóc học viên mới theo chính sách đã phê duyệt');
   const [playgroundResult, setPlaygroundResult] = useState<CoreBrainPlaygroundResult | null>(null);
   const [playgroundBusy, setPlaygroundBusy] = useState(false);
 

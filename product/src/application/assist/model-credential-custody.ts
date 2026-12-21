@@ -131,8 +131,10 @@ export class AesGcmModelCredentialCustody implements ModelCredentialCustody {
     }
 
     if (keys.size === 0) {
-      const allowEphemeral = config?.allowEphemeralForNonProd ?? (env.NODE_ENV !== 'production');
-      if (!allowEphemeral || env.NODE_ENV === 'production') {
+      const deployMode = (env.DEPLOYMENT_MODE ?? env.APP_MODE ?? env.NODE_ENV ?? 'local').trim().toLowerCase();
+      const isProd = env.NODE_ENV === 'production' || deployMode === 'production' || deployMode === 'prod';
+      const allowEphemeral = config?.allowEphemeralForNonProd ?? !isProd;
+      if (!allowEphemeral || isProd) {
         throw new ModelProviderError('MODEL_CREDENTIAL_MISSING', 503, 'Model credential encryption key is not configured');
       }
       // Non-production process-local ephemeral key (never hardcoded; lost on restart unless env key configured).
