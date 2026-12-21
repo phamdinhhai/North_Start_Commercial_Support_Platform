@@ -196,6 +196,13 @@ describePg('Wave H / P04 Server-Side Effective Permission Enforcement (12 Advers
     await expectDenied('finance_reviewer', 'PUT', '/v1/ai-center/models/connections/c1/credential', 'ai:model_admin');
     await expectDenied('finance_reviewer', 'POST', '/v1/governance/approvals/a1/decision', 'sales:discount_approve');
     await expectDenied('finance_reviewer', 'PUT', '/v1/integrations/app-configs/pancake', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'POST', '/v1/source-integrations/connections', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'POST', '/v1/integrations/mcp/discover', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'POST', '/v1/integrations/pancake-mcp/sync', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'PUT', '/v1/integrations/connections/c1/schedule', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'POST', '/v1/integration/enrollments', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'POST', '/v1/ads/mcp/c1/invoke', 'workspace:admin');
+    await expectDenied('finance_reviewer', 'GET', '/v1/enterprise/audit', 'org:manage');
 
     // P0-3: Manager cannot escalate privilege by delegating workspace_admin to finance_reviewer
     const mktCtx = contexts.get('marketing_manager')!;

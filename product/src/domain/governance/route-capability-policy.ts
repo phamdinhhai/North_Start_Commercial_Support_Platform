@@ -44,6 +44,7 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/enterprise\/permissions\/bundles(?:\/[^/]+\/revoke)?$/, capability: 'membership:manage', domain: 'enterprise' },
   { method: 'POST', pattern: /^\/enterprise\/delegations$/, capability: 'org:manage', domain: 'enterprise' },
   { method: 'PUT', pattern: /^\/enterprise\/approval-policies$/, capability: 'workspace:admin', domain: 'enterprise' },
+  { method: 'GET', pattern: /^\/enterprise\/audit$/, capability: 'org:manage', domain: 'enterprise' },
   { method: 'PUT', pattern: /^\/command-center\/raci$/, capability: 'org:manage', domain: 'enterprise' },
 
   // --- Data Export, Lifecycle, Media/Knowledge Admin & Kill Switches ---
@@ -56,12 +57,15 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/media\/(?:[^/]+\/revoke|purge-expired)$/, capability: 'data:export_delete', domain: 'media' },
   { method: 'POST', pattern: /^\/internal\/assertion-delivery\/[^/]+\/(?:replay|stop)$/, capability: 'workspace:admin', domain: 'internal' },
 
-  // --- Integrations, Credentials, Webhooks & OAuth Admin Mutations ---
+  // --- Integrations, Credentials, Webhooks, MCP & OAuth Admin Mutations ---
   { method: 'PUT', pattern: /^\/integrations\/app-configs\/[^/]+$/, capability: 'workspace:admin', domain: 'integrations' },
   { method: 'DELETE', pattern: /^\/integrations\/app-configs\/[^/]+$/, capability: 'workspace:admin', domain: 'integrations' },
-  { method: 'POST', pattern: /^\/integrations\/(?:connectors|accounts|adaptive|pancake\/webhooks|oauth)\//, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'PUT', pattern: /^\/integrations\/connections\/[^/]+\/schedule$/, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/integrations\/(?:connectors|accounts|adaptive|pancake\/webhooks|oauth|mcp|pancake-mcp|connections)\//, capability: 'workspace:admin', domain: 'integrations' },
   { method: 'DELETE', pattern: /^\/integrations\/oauth\/grants\/[^/]+$/, capability: 'workspace:admin', domain: 'integrations' },
-  { method: 'POST', pattern: /^\/source-integrations\/connections\//, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/source-integrations\/connections(?:\/|$)/, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/integration\//, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/ads\/mcp\//, capability: 'workspace:admin', domain: 'integrations' },
 
   // --- Revenue, Orders, Quotes & Payment Corroboration ---
   { method: 'GET', pattern: /^\/revenue\/(?:orders|quotes|intelligence|attribution)/, capability: 'revenue:read', domain: 'revenue' },

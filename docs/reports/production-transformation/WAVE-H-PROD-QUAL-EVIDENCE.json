@@ -59,14 +59,15 @@
     }
   ],
   "screenshots": [
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\01-login-production-1440.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\03-overview-1920.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\04-settings-governance-1440.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\05-operations-automation-1280.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\06-ads-production-no-synthetic-1440.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\07-leads-1280.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\08-settings-mobile-390.png",
-    "C:\\Users\\admin\\.gemini\\antigravity\\brain\\2ae464a0-766e-4e41-a2b6-0aab928a22ee\\wave-h-prod-qual-screenshots\\09-overview-mobile-390.png"
+    "01-login-production-1440.png",
+    "02-enterprise-bootstrap-1440.png",
+    "03-overview-1920.png",
+    "04-settings-governance-1440.png",
+    "05-operations-automation-1280.png",
+    "06-ads-production-no-synthetic-1440.png",
+    "07-leads-1280.png",
+    "08-settings-mobile-390.png",
+    "09-overview-mobile-390.png"
   ],
   "overflowChecks": [
     {

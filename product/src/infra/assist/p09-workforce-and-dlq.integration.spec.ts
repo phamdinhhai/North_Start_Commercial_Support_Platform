@@ -111,6 +111,20 @@ describePg('Wave H (P02 Durable Pre-Membership & Bootstrap + P09 Workforce/DLQ E
     expect(blockedByEmergency.refusalCode).toBe('AGENT_PAUSED');
 
     await gov1.upsertAiWorkspaceRuntimePolicy(admin, { emergencyDisabled: false, emergencyReason: null });
+
+    // P1-1: Daily micro-USD budget enforcement against ai_model_budget_reservation (observed_micro_usd)
+    await db.query(
+      `INSERT INTO ai_model_budget_reservation (
+         workspace_id, actor_user_id, correlation_id, purpose, provider_id, model_id,
+         status, reserved_micro_usd, observed_micro_usd, usage_date, lease_expires_at, settled_at
+       ) VALUES ($1, $2, $3, 'copilot_analysis', 'test-provider', 'test-model',
+         'settled', 600000, 600000, (now() AT TIME ZONE 'UTC')::date, now() + interval '5 minutes', now())`,
+      [ws, adminUid, `corr-budget-${randomUUID().slice(0, 8)}`],
+    );
+    const blockedByBudget = await gov2.enforceAgentExecutionPolicy(ws, 'AG-05_MARKETING_INTELLIGENCE', ['ads.read_campaign_summary']);
+    expect(blockedByBudget.allowed).toBe(false);
+    expect(blockedByBudget.refusalCode).toBe('AGENT_DAILY_BUDGET_EXCEEDED');
+
     const revoked = await gov2.revokeAgentPolicy(admin, 'AG-05_MARKETING_INTELLIGENCE');
     expect(revoked.paused).toBe(true);
     expect(revoked.ownerUserId).toBeNull();

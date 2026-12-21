@@ -55,7 +55,7 @@
         "POST /v1/enterprise/offboarding/execute"
       ],
       "schema": "103 (org_unit, job_position, employee_profile, employee_availability_window, workspace_resource_assignment_audit)",
-      "authorization": "EffectivePermissionGuard: org:read / org:manage / iam:offboard",
+      "authorization": "EffectivePermissionGuard: org:manage / membership:manage (offboarding)",
       "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
@@ -93,7 +93,7 @@
         "GET /v1/enterprise/audit"
       ],
       "schema": "027, 101, 102, 103 (responsibility_raci_template, sla_escalation_event)",
-      "authorization": "EffectivePermissionGuard: command_center:read / ops:manage / audit:read",
+      "authorization": "EffectivePermissionGuard: org:manage (RACI & workspace audit) + scoped My Work / Workspace Work Hub",
       "classification": "QUALIFIED_LOCAL_PROD_MODE",
       "externalGrant": null,
       "liveQualification": "NOT_APPLICABLE",
@@ -170,14 +170,14 @@
       "module": "AI Workforce Runtime Policy Enforcement & Durable Automation Dead-Letter Queue",
       "routes": [
         "/v1/ai-center/runs/*",
-        "/v1/workforce/agents/:agentId/owner",
-        "/v1/workforce/agents/:agentId/revoke",
-        "/v1/workforce/runtime-policy",
+        "/v1/ai-center/workforce/agents/:agentId/owner",
+        "/v1/ai-center/workforce/agents/:agentId/revoke",
+        "/v1/ai-center/workforce/runtime-policy",
         "/v1/automation/rules",
         "/v1/automation/dead-letters/*"
       ],
       "schema": "048, 067, 068, 093, 094, 095, 103 (ai_workspace_runtime_policy, automation_dead_letter)",
-      "authorization": "EffectivePermissionGuard: ai:workforce_run / ai:workforce_admin / automation:manage / automation:kill_switch (admin-only); persistent owner/tool/daily-run enforcement across DurableAgentRuntimeService & MarketingIntelligenceAgentService",
+      "authorization": "EffectivePermissionGuard: ai:copilot_use / ai:model_admin / kill_switch:manage / automation:activate; persistent owner/tool/daily-run/daily-budget enforcement across DurableAgentRuntimeService & MarketingIntelligenceAgentService",
       "classification": "IMPLEMENTED_DISABLED",
       "externalGrant": "O-ACTIONS (external dispatch forbidden); WORKFLOW_AUTOMATION_WORKER_ENABLED opt-in",
       "liveQualification": "HOLD",

@@ -132,12 +132,12 @@ export class PgWorkforceGovernanceStore implements WorkforceGovernanceStorePort 
         [workspaceId, agentId],
       ),
       this.db.query<{ spent_micro_usd: string }>(
-        `SELECT COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(settled_micro_usd, reserved_micro_usd)
+        `SELECT COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(observed_micro_usd, reserved_micro_usd)
                                   WHEN status = 'reserved' THEN reserved_micro_usd ELSE 0 END), 0)::text AS spent_micro_usd
            FROM ai_model_budget_reservation
           WHERE workspace_id = $1 AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC')`,
         [workspaceId],
-      ).catch(() => ({ rows: [{ spent_micro_usd: '0' }] })),
+      ),
     ]);
     const runsToday = Number(runsRes.rows[0]?.c ?? 0);
     const spentMicroUsdToday = Number(spendRes.rows[0]?.spent_micro_usd ?? 0);

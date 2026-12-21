@@ -106,7 +106,8 @@ export class EnterprisePermissionsAndWorkhubService {
       this.db.query<{ base_role: AuthRole }>(`SELECT base_role FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [actor.workspaceId, delegatorUserId]),
     ]);
     if (delegateMem.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404, 'Delegate must be an active member of this workspace');
-    const delegatorRole: AuthRole = delegatorMem.rows[0]?.base_role ?? actor.role;
+    if (delegatorMem.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404, 'Delegator must be an active member of this workspace');
+    const delegatorRole: AuthRole = delegatorMem.rows[0]!.base_role;
     const delegatorEval = await this.getEffectivePermissionsForUser(actor.workspaceId, delegatorUserId, delegatorRole);
     const delegatorCaps = new Set(delegatorEval.effectiveCapabilities);
     for (const key of bundleKeys) {
