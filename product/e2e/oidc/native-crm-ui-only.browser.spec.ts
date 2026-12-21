@@ -222,7 +222,7 @@ test("Mandatory UI-only Native CRM business lifecycle across Manager, Sales, and
     const qualifiedStageCol = salesOwner.page.getByTestId("pipeline-stage-qualified");
     await expect(newStageCol).toContainText("Le Hoang Nam");
 
-    await newStageCol.locator('[title="Chuyển tầng / Delay / Cancel"]').first().click();
+    await newStageCol.locator('[title="Đổi giai đoạn / Tạm hoãn / Hủy"]').first().click();
     await expect(salesOwner.page.getByTestId("stage-transition-dialog")).toBeVisible();
     await salesOwner.page.locator("#stage-transition-target").selectOption("qualified");
     await salesOwner.page

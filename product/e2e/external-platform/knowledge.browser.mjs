@@ -12,10 +12,11 @@ export async function verifyKnowledgeBrowser(admin, foreign, viewer) {
   await admin.getByRole('link', { name: 'Kho tri thức' }).click();
   await expect(admin.getByRole('heading', { name: 'Kho tri thức' })).toBeVisible();
   await admin.getByRole('button', { name: /Tạo tài liệu mới|Thêm tài liệu đầu tiên/i }).first().click();
-  await admin.getByLabel('Mã tài liệu').fill(key);
   await admin.getByLabel('Tiêu đề').fill(title);
-  await admin.getByLabel('Tham chiếu nguồn').fill('browser-fixture/playbook');
   await admin.getByLabel('Nội dung mới').fill('Synthetic reference: ' + initialTerm);
+  await admin.getByText('Tùy chọn hiệu lực & mã tham chiếu').click();
+  await admin.getByLabel('Mã tài liệu').fill(key);
+  await admin.getByLabel('Tham chiếu nguồn').fill('browser-fixture/playbook');
   const save = async (expectedRevision) => {
     const [response] = await Promise.all([
       admin.waitForResponse((item) => new URL(item.url()).pathname === documentsPath && item.request().method() === 'POST'),
