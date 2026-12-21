@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "program": "North Start — Owner Product Acceptance Feedback & Defect Register",
+  "baseline": {
+    "executableSha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+    "governanceHead": "403226ba8655e02464a5c8e7c78cdf52235030d7",
+    "hostedCiRunId": 50744648824,
+    "schemaHead": 102,
+    "previewOrigin": "http://127.0.0.1:3590/v1/app/"
+  },
+  "remediationGovernance": {
+    "mandatoryFrontendFramework": "Impeccable v4.13.16",
+    "designContextRef": "docs/design-system/IMPECCABLE-DESIGN-CONTEXT.md",
+    "prioritizeWorkflowAndUsabilityOverCosmetics": true,
+    "exactShaRetestEvidenceRequired": true
+  },
+  "entrySchema": {
+    "id": "OFD-001",
+    "module": "string (1 of 16 surfaces)",
+    "workflow": "string",
+    "persona": "preview-admin | preview-manager | preview-sales | preview-marketing | preview-cskh | preview-viewer",
+    "expectedBusinessBehavior": "string",
+    "observedBehavior": "string",
+    "reproductionSteps": ["step 1", "step 2"],
+    "evidenceRef": "screenshot or video path",
+    "severity": "P0 | P1 | P2 | P3",
+    "businessImpact": "string",
+    "rootCause": "string | null",
+    "remediationSummary": "string | null",
+    "impeccableWorkflowsApplied": ["critique", "distill", "polish"],
+    "retestExecutableSha": "40-char hex | null",
+    "retestEvidenceRef": "string | null",
+    "status": "OPEN | TRIAGED | FIXING | RETEST_READY | VERIFIED_CLOSED | DEFERRED"
+  },
+  "entries": []
+}

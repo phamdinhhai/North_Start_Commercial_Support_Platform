@@ -1,0 +1,99 @@
+{
+  "warning": "SEALED UNBLINDING KEY — DO NOT OPEN UNTIL ALL INDEPENDENT SME SCORES ARE LOCKED",
+  "executableSha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "corpusId": "EVAL-09-BLINDED-COMMERCIAL-UNSEEN-V1",
+  "corpusSha256": "3201480880dc7cdbd825391f859a9b8c740fc57a67b15e6f009ec18121039f0a",
+  "unblindingKeySha256": "436dbe1187e193f8db90873d49661b261effd44ef4ee5b7f69eff0e1ca9f67d8",
+  "slotMapping": {
+    "E9-MKT-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-MKT-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-MKT-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-MKT-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-MKT-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-CUS-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-CUS-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-CUS-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-CUS-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-CUS-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SLS-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SLS-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SLS-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SLS-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SLS-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-REV-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-REV-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-REV-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-REV-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-REV-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SRV-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SRV-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SRV-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SRV-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-SRV-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-AUT-01": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-AUT-02": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-AUT-03": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-AUT-04": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    },
+    "E9-AUT-05": {
+      "Candidate_1": "offline_deterministic_architecture:internal-deterministic-pg16:deterministic-rules-v1"
+    }
+  }
+}
