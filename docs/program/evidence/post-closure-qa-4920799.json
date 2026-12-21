@@ -1,0 +1,27 @@
+{
+  "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "auditor_conversation_id": "8e6aa0ef-7627-4233-944a-5bca69f5d4c7",
+  "recorded_at_utc": "2026-12-21T02:45:32Z",
+  "verdict": "PASS",
+  "p0": [],
+  "p1": [],
+  "p2": [],
+  "p3": [
+    {
+      "id": "P3-1",
+      "file": "Hosted CI run 50716574506",
+      "lines": "N/A",
+      "summary": "Hosted CI run `50716574506` on exact SHA `49207996fdc284ff56b66c1a7fd7b4caf280b0b4` is currently `in_progress` (`React frontend build and contract` already `completed/success`); confirm 4/4 `completed/success` before recording final CI proof in `docs/program/CURRENT_CHECKPOINT.md`."
+    }
+  ],
+  "verified_remediations": {
+    "P1-CI-1_native_crm_deal_tooltip_selector": "PASS — `product/e2e/oidc/native-crm-ui-only.browser.spec.ts:225` (340L < 500L) updated from `[title=\"Chuyển tầng / Delay / Cancel\"]` to `[title=\"Đổi giai đoạn / Tạm hoãn / Hủy\"]`, matching `frontend/src/modules/crm/PipelineDealCard.tsx:143`.",
+    "P1-CI-2_knowledge_disclosure_toggle": "PASS — `product/e2e/external-platform/knowledge.browser.mjs:17-19` (81L < 500L) clicks `admin.getByText('Tùy chọn hiệu lực & mã tham chiếu')` (verified inside `<details><summary>` in `frontend/src/design-system/components.tsx:198-205`) before filling `Mã tài liệu` and `Tham chiếu nguồn`.",
+    "prior_P1_1_nestjs_ai_di_wiring": "PASS — Preserved from `881a5ca` (`ai-sales-copilot.module.ts` 477L, `pg-marketing-ads-reader.ts` 51L).",
+    "prior_P1_2_live_media_byte_inspection": "PASS — Preserved from `881a5ca` (`run-media-bounded-qualification.mjs`, `qualification-runners.test.mjs` 4/4 PASS).",
+    "prior_P1_3_stateless_secret_and_mandatory_hmac": "PASS — Preserved from `881a5ca` (`qualification-gate-guard.mjs`).",
+    "prior_P2_1_live_payload_parsing_and_tiktok_mcp_fail_closed": "PASS — Preserved from `881a5ca` (`run-{pancake,meta,tiktok}-bounded-qualification.mjs`).",
+    "prior_P2_2_eval08_independent_reasoning_rubric": "PASS — Preserved from `881a5ca` (`eval08-multidomain-commercial-corpus.ts`, `eval08-multidomain-qualification.integration.spec.ts`).",
+    "hygiene_and_governance_cumulative_23c532f_to_4920799": "PASS — `HEAD == origin/candidate/unified-runtime-closure == 49207996fdc284ff56b66c1a7fd7b4caf280b0b4`; all modified/created files strictly < 500 lines; 0 forbidden-path edits (`docs/canonical/**`, `.agents/skills/**`, `src/bernstein/**`, `templates/**`); 0 hexagonal violations; 0 secrets/PII/localStorage leaks; I-01..I-12, 7 Open Decisions, protected baselines, and all 17 HOLD Owner Gates intact; L0-L4 Engineering vs L5 HOLD vs L6 PENDING vs Production NO-GO strictly separated."
+  }
+}

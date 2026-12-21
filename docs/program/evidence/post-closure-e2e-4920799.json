@@ -1,0 +1,196 @@
+{
+  "executableSha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "verifiedAt": "2026-12-21T02:44:37.334Z",
+  "environment": {
+    "appOrigin": "http://127.0.0.1:3598",
+    "oidcIssuer": "http://127.0.0.1:3597",
+    "database": "ns_post_closure_e2e_4920799",
+    "liveMediaLazyFetch": false,
+    "hostedAiEnabled": false,
+    "externalSendLiveEnabled": false
+  },
+  "scenarios": [
+    {
+      "id": "SCENARIO_1_IDENTITY_IMPORT_CONTINUITY",
+      "pass": true,
+      "customerId": "e32244a0-683f-4995-9b2f-0a4589a8aa08"
+    },
+    {
+      "id": "SCENARIO_2_INTAKE_QUALIFICATION_POOL_EXECUTION",
+      "pass": true,
+      "promotedLeadId": "9eb54575-719d-466e-aa1b-d610c44a21f6"
+    },
+    {
+      "id": "SCENARIO_3_DEAL_PRICING_APPROVAL_QUOTE_ORDER_REVENUE",
+      "pass": true,
+      "dealId": "2b2cf2f7-2842-4c33-b2a3-c4638a357233",
+      "quoteId": "556bc5cd-9a31-4200-b7b1-8ee0fd2cdb30",
+      "orderId": "73673ea9-59b8-420f-864c-1b0af1edf2bf"
+    },
+    {
+      "id": "SCENARIO_4_ONBOARDING_SERVICE_CASE_RETENTION_CONSENT",
+      "pass": true
+    },
+    {
+      "id": "SCENARIO_5_MARKETING_INITIATIVES_EXPERIMENTS_ATTRIBUTION",
+      "pass": true
+    },
+    {
+      "id": "SCENARIO_6_GOVERNED_OPS_WORKFLOW_SCOPE_VIEWPORTS_RESTART",
+      "pass": true
+    }
+  ],
+  "commercialIntegrityChecks": [
+    {
+      "check": "SEAM1_CONNECTED_PROVENANCE_AND_CUSTOMER_LINK",
+      "pass": true
+    },
+    {
+      "check": "SEAM5_COMMAND_BOUNDARY_DISCOUNT_BYPASS_BLOCKED",
+      "status": 403,
+      "code": "DISCOUNT_APPROVAL_REQUIRED",
+      "pass": true
+    }
+  ],
+  "viewportChecks": [
+    {
+      "route": "/operations",
+      "label": "operations",
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "operations-1920x1080.png",
+      "pass": true
+    },
+    {
+      "route": "/customers?customerId=e32244a0-683f-4995-9b2f-0a4589a8aa08",
+      "label": "customer360",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "customer360-1440x900.png",
+      "pass": true
+    },
+    {
+      "route": "/pipeline",
+      "label": "pipeline",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "pipeline-1440x900.png",
+      "pass": true
+    },
+    {
+      "route": "/intelligence",
+      "label": "revenue",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "revenue-1280x800.png",
+      "pass": true
+    },
+    {
+      "route": "/ads",
+      "label": "ads",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "ads-1280x800.png",
+      "pass": true
+    },
+    {
+      "route": "/settings",
+      "label": "settings",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "settings-1280x800.png",
+      "pass": true
+    },
+    {
+      "route": "/leads/9eb54575-719d-466e-aa1b-d610c44a21f6/show",
+      "label": "lead-detail",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "lead-detail-1440x900.png",
+      "pass": true
+    },
+    {
+      "route": "/inbox",
+      "label": "inbox",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "inbox-390x844.png",
+      "pass": true
+    },
+    {
+      "route": "/operations",
+      "label": "operations-mobile",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "leakedBg": false,
+      "leakedHold": false,
+      "leakedAppend": false,
+      "leakedTech": false,
+      "screenshotFile": "operations-mobile-390x844.png",
+      "pass": true
+    }
+  ],
+  "negativeSecurityChecks": [
+    {
+      "check": "VIEWER_AND_SALES_UI_ZERO_403",
+      "viewer403": 0,
+      "sales403": 0,
+      "pass": true
+    },
+    {
+      "check": "VIEWER_AND_FOREIGN_TENANT_ISOLATION",
+      "pass": true
+    }
+  ],
+  "restartRecovery": {
+    "pass": true,
+    "candidates": 1,
+    "onboardingPlans": 1,
+    "initiatives": 1,
+    "workflowCompleted": true
+  },
+  "pageErrors": [],
+  "http5xx": [],
+  "verdict": "PASS"
+}

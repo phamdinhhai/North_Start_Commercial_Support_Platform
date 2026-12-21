@@ -5303,6 +5303,384 @@
       },
       "reviewer": "independent-readonly-qa-8e6aa0ef",
       "result": "PASS"
+    },
+    {
+      "id": "EV-POSTCL-CI-4920799",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+      "artifact_ref": "docs/program/evidence/post-closure-hosted-ci-4920799.json",
+      "sha256": "bc93e416268e6916e40b83a0d34be9f0f14c46ad8d3b32fa7cbb561a77712f51",
+      "scope": "Hosted CI Run 50716574506 on 49207996fdc284ff56b66c1a7fd7b4caf280b0b4: 4/4 SUCCESS (product 13m14s 116/116 PG16 suites incl. EVAL-08 24/24 & commercial-integrity-seams + >=80% coverage + restore 001..102 + strict arch 0 findings; Browser operator workflow 9m0s; React frontend 36s 153/153; Focused J02 & Ads PG16 1m15s)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-hosted-ci",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POSTCL-E2E-4920799",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-05",
+        "W10-01"
+      ],
+      "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+      "artifact_ref": "docs/program/evidence/post-closure-e2e-4920799.json",
+      "sha256": "4862595ff12b61841cebb485d9e6c4a2d16c3392ef01d749ddabb52ae66bca9b",
+      "scope": "Populated-data E2E & Impeccable v4.13.16 verification on 4920799: 6/6 scenarios PASS, deal leadDisplayName projection, plain Vietnamese Operator UI across Customer 360/Operations/Pipeline/Revenue/Marketing/Knowledge/Settings, Seam 1 & Seam 5 live HTTP 403->approve->201, 9/9 viewports (1920/1440/1280/390) 0px overflow & 0 leaked tech tags, 0 Viewer/Sales 403s, real NestJS restart recovery PASS",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POSTCL-EVAL08-4920799",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W08-01",
+        "W08-02",
+        "W08-03",
+        "W08-04",
+        "W08-05",
+        "W09-04"
+      ],
+      "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+      "artifact_ref": "docs/program/evidence/post-closure-eval08-4920799.json",
+      "sha256": "5263ad730fe6a65ec0c0fa3ea9f032571e43705083e17571f1c432280ae979d8",
+      "scope": "EVAL-08 Multi-Domain Commercial Intelligence & Usefulness Qualification on 4920799: 24/24 frozen PG16 cases across 6 commercial domains scored on 4 genuinely independent dimensions (toolCorrectness, evidenceGrounding, reasoningQuality, businessUsefulness = 1.0), real NestJS DI-wired services, 0 mocked tool outputs, 0 critical safety violations, $0 hosted spend under O-AI HOLD",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "criteria_by_task": {
+        "W08-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POSTCL-QUAL-4920799",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W03-01",
+        "W03-04",
+        "W04-01",
+        "W05-01",
+        "W10-05",
+        "W10-06"
+      ],
+      "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+      "artifact_ref": "docs/program/evidence/post-closure-qualification-dryrun-4920799.json",
+      "sha256": "85595270d324b94e3f73e12a85e3815aff16be55deb746959ad826589248e761",
+      "scope": "Executable fail-closed bounded live qualification runners (Pancake O-PAN, Media O-MEDIA, Meta O-META, TikTok O-TIK) on 4920799: 4/4 dry-run PASS (exitCode 0), 4/4 live fail-closed PASS (exitCode 10, externalRequestsIssued 0), unit suite 4/4 PASS, real live media byte inspection & BigInt 1e-9 CSV reconciler wired",
+      "layers": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "criteria_by_task": {
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-POSTCL-QA-4920799",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+      "artifact_ref": "docs/program/evidence/post-closure-qa-4920799.json",
+      "sha256": "b149ceaca0a1bad5f03f28c67dd027bf146ce901965aaaa3f4923059e04adc5a",
+      "scope": "Independent Read-Only QA Audit (8e6aa0ef) on 4920799: PASS (0 P0, 0 P1, 0 P2; P3-1 Hosted CI 50716574506 subsequently verified 4/4 SUCCESS; all remediations, NestJS AI DI wiring, fail-closed runners, EVAL-08 4-dim rubric, Impeccable v4.13.16 UI, Playwright alignment & governance hygiene verified)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
     }
   ]
 }

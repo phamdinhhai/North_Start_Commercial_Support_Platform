@@ -1,35 +1,42 @@
 # North Start — Authoritative Program Checkpoint (`2026-12-21 ICT`)
 
-> **Verdict:** **FINAL COMMERCIAL INTEGRITY, QUALIFICATION & PILOT READINESS CLOSURE COMPLETE & INDEPENDENTLY SIGNED OFF AT L0–L4 (`PASS`, 0 P0 / 0 P1 / 0 P2 / 0 P3) ON EXECUTABLE SHA `23c532f99c7375963de90d848a56491495d2f1f2` · HOSTED CI `50700098646` 4/4 `SUCCESS` · COMMERCIAL INTEGRITY SEAMS 1–7 CLOSED ON REAL PG16 · `EVAL-07` 18/18 COMPOSED REAL-TOOL PG16 QUALIFICATION `PASS` (`$0` HOSTED SPEND) · IMPECCABLE v4.13.16 PERMANENTLY ADOPTED & VERIFIED AT `1920/1440/1280/390` · ALL 17 OWNER GATES STRICTLY `HOLD`**
+> **Verdict:** **POST-CLOSURE EXECUTION DIRECTIVE COMPLETE AT ENGINEERING L0–L4 (`PASS`, 0 P0 / 0 P1 / 0 P2) ON EXECUTABLE SHA `49207996fdc284ff56b66c1a7fd7b4caf280b0b4` · HOSTED CI `50716574506` 4/4 `SUCCESS` · POPULATED-DATA IMPECCABLE v4.13.16 UX VERIFIED (`1920/1440/1280/390`) · `EVAL-08` 24/24 MULTI-DOMAIN 4-DIMENSION OFFLINE QUALIFICATION `PASS` (`$0` HOSTED SPEND) · 4 FAIL-CLOSED LIVE QUALIFICATION RUNNERS READY · 5-ROLE HUMAN UAT RUBRIC READY · ALL 17 OWNER GATES STRICTLY `HOLD` · PRODUCTION `NO-GO`**
 
 ---
 
-## 1. Exact Verified Identities (Single Authoritative Checkpoint — Never Substitute Branch HEAD for Executable SHA)
+## 1. Separated Readiness Status Matrix (Never Conflated)
+
+| Readiness Dimension | Status | Exact Basis & Boundary |
+|---|---|---|
+| **1. Engineering (`L0–L4`)** | **`PASS`** | Executable SHA **`49207996fdc284ff56b66c1a7fd7b4caf280b0b4`** · Hosted CI [`50716574506`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50716574506) **4/4 `SUCCESS`** (**116/116** PG16 suites, `>=80%` coverage, restore `001..102`, strict arch 0 findings, Browser Playwright, Frontend **153/153**, Focused J02 & Ads) · Independent QA **`8e6aa0ef` `PASS`** (**0 P0 / 0 P1 / 0 P2**) |
+| **2. Live Provider Qualification (`L5`)** | **`HOLD`** | 4 executable fail-closed runners built & verified (`4/4` dry-run `exitCode 0`, `4/4` live fail-closed `exitCode 10` with `0` external requests) for Pancake (`O-PAN`), Media (`O-MEDIA`), Meta (`O-META`), TikTok (`O-TIK`); blocked pending `O-CRED` closure + explicit per-packet Owner grant |
+| **3. AI Quality (`Offline` vs `Hosted L5`)** | **Offline `PASS` · Hosted `HOLD`** | Offline real-tool PG16 qualification: **`EVAL-07` 18/18 `PASS`** + **`EVAL-08` 24/24 `PASS`** (6 commercial domains × 4 genuinely independent dimensions: `toolCorrectness`, `evidenceGrounding`, `reasoningQuality`, `businessUsefulness` = `1.0`, `0` mocked tool outputs, `0` critical safety violations, **`$0` hosted spend**). Hosted LLM qualification strictly **`O-AI HOLD`** |
+| **4. Human Usability (`L6` — 5-Role UAT)** | **`PENDING`** | Isolated candidate manifest, 5-role × 3-task UAT script & machine-readable scoring rubric (`TCR`, `TTC`, navigation friction, business correctness, SUS/SEQ) prepared in `03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md` + `05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json`; awaiting human execution under `O-PILOT` |
+| **5. Operational & Production Readiness** | **`NO-GO`** | All **17** Owner Gates strictly `HOLD` (`decision_ref: null`). Protected baselines — Commercial Stable (`:3000`, `b426fba4e8f5989462d49d9f51e4985c0748d284`, schema `070`), `north_start_op` (`:55460`), AI Lab (`:3100`), protected `main`, and Owner UAT (`:3500`, `north_start_owner_uat`) — **100% UNTOUCHED** |
+
+---
+
+## 2. Exact Verified Identities (Single Authoritative Checkpoint)
 
 | Field | Exact Verified Value |
 |---|---|
 | **Active Workspace & Branch** | `D:/AI-for-Enterprise/ns-unified-runtime-closure` · `candidate/unified-runtime-closure` |
-| **Pinned Executable Candidate SHA** | **`23c532f99c7375963de90d848a56491495d2f1f2`** (`23c532f`) |
-| **Preserved Historical Evidence Anchors** | `9b85ddedc39de84448856bbc822d4b80b0f0937a` (CI `50641202776`, Governance `c6b8b796943478cd3e8f400c71dfb77e778bea90`) · `ddea4e50dd473d7f4110085cf44b5ebaef50da23` (CI `50626889444`, Governance `99a2a8b`) · `576f946` (CI `50652950197` 4/4 `SUCCESS`) → **`23c532f`** (QA P2/P3 remediation + final hardened candidate) |
-| **Hosted CI Run (on `23c532f`)** | [`50700098646`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50700098646) — **4/4 `SUCCESS`** (`product` 10m47s **115/115** PG16 suites incl. `commercial-integrity-seams` & `EVAL-07` + `>=80%` coverage + restore rehearsal `001..102` + strict arch 0 findings; `Browser operator workflow` 12m01s; `React frontend build and contract` 40s / **153/153** tests; `Focused J02 and typed Ads PostgreSQL acceptance` 1m29s) |
+| **Pinned Executable Candidate SHA** | **`49207996fdc284ff56b66c1a7fd7b4caf280b0b4`** (`4920799`) |
+| **Preserved Historical Evidence Anchors** | `23c532f99c7375963de90d848a56491495d2f1f2` (CI `50700098646`, Governance `b01f801`) · `9b85dded` (CI `50641202776`, Governance `c6b8b79`) · `ddea4e50` (CI `50626889444`, Governance `99a2a8b`) · `docs/reports/unified-runtime-closure/00-authoritative-checkpoint.md` (explicitly marked `HISTORICAL EVIDENCE ANCHOR — SUPERSEDED`) |
+| **Hosted CI Run (on `4920799`)** | [`50716574506`](https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50716574506) — **4/4 `SUCCESS`** (`product` 13m14s **116/116** PG16 suites; `Browser operator workflow` 9m0s; `React frontend build and contract` 36s / **153/153** tests; `Focused J02 and typed Ads PostgreSQL acceptance` 1m15s) |
 | **Schema & Migrations** | **84** migration pairs · Head **`102_wave_de_commerce_service_initiatives_forecast`** · Full restore rehearsal `001..102` `PASS` |
-| **Commercial Integrity Seams 1–7** | `product/src/infra/postgres/commercial-integrity-seams.integration.spec.ts` (**4/4 PG16 fault-injection, negative-bypass & event-suppression tests `PASS`**) + `LeadHandoffLifecyclePanel.tsx` latest-event fix |
-| **Reproducible In-Repo E2E & Impeccable Multi-Viewport** | `product/scripts/qa/verify-final-pilot-readiness-e2e.mjs` → `docs/program/evidence/pilot-readiness-e2e-23c532f.json` (**6/6 scenarios `PASS`**, Seam 1 & Seam 5 live HTTP `403 -> approve -> 201`, **9/9 Impeccable viewports `1920/1440/1280/390`** 0 overflow & 0 leaked technical tags, **0 Viewer/Sales background `403`s**, real NestJS restart recovery `PASS`) |
-| **AI Qualification (`EVAL-05`, `EVAL-06`, `EVAL-07`)** | `EVAL-05` (scripted app-path regression) · `EVAL-06` (48/48 unseen PG16 offline regression) · **`EVAL-07`** (`docs/program/evidence/pilot-readiness-eval07-23c532f.json`, corpus SHA-256 `5293d9af...`): **18/18 frozen composed cases via REAL commercial tools + PG16 retrieval (`PASS`, 6/6 categories 100%, 0 mocked tool outputs, 0 critical safety violations, `$0` hosted spend under `O-AI HOLD`)** |
-| **Permanent Frontend Design Framework** | **Impeccable v4.13.16** installed at `.agent/skills/impeccable/`, mandated permanently in `AGENTS.md` and `docs/design-system/IMPECCABLE-DESIGN-CONTEXT.md`, applied across all 12 operator panels with centralized plain Vietnamese labels (`business-labels.ts`) |
-| **Independent QA Reviewer** | **`8e6aa0ef`** (`docs/program/evidence/pilot-readiness-qa-23c532f.json`) — Final Verdict **`PASS`** (**0 P0, 0 P1, 0 P2, 0 P3**) |
-| **17-Gate Live Qualification Packets & 5-User UAT Script** | `docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md` (reconciled 1:1 with all 17 gates; 1 Pancake Page, separate `O-MEDIA` binary packet, 1 Meta Ad Account, 1 TikTok Advertiser, mandatory `O-CRED` review) · `docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md` |
+| **Populated-Data E2E & Impeccable v4.13.16** | `product/scripts/qa/verify-final-pilot-readiness-e2e.mjs` → `docs/program/evidence/post-closure-e2e-4920799.json` (**6/6 scenarios `PASS`**, `leadDisplayName` Kanban projection, plain Vietnamese Operator UX across Customer 360 / Operations / Pipeline / Revenue / Marketing / Knowledge / Settings, **9/9 viewports `1920/1440/1280/390`** 0px overflow & 0 leaked technical tags, 0 Viewer/Sales `403`s, real NestJS restart recovery `PASS`) |
+| **Multi-Domain AI Qualification (`EVAL-08`)** | `product/src/infra/assist/eval08-multidomain-commercial-corpus.ts` + `eval08-multidomain-qualification.integration.spec.ts` → `docs/program/evidence/post-closure-eval08-4920799.json` (**24/24 `PASS`**, 6 domains × 4 independent dimensions `1.0`, NestJS DI-wired services, `$0` hosted spend) |
+| **Executable Fail-Closed Qualification Runners** | `product/scripts/qualification/{qualification-gate-guard,run-pancake-bounded-qualification,run-media-bounded-qualification,run-meta-bounded-qualification,run-tiktok-bounded-qualification}.mjs` + `qualification-runners.test.mjs` (**4/4 unit `PASS`**) → `docs/program/evidence/post-closure-qualification-dryrun-4920799.json` (**4/4 dry-run `PASS`**, **4/4 live fail-closed `exitCode 10` / `0` external requests**) |
+| **Independent QA Reviewer** | **`8e6aa0ef`** (`docs/program/evidence/post-closure-qa-4920799.json`) — Final Verdict **`PASS`** (**0 P0, 0 P1, 0 P2**; P3-1 Hosted CI `50716574506` verified 4/4 `SUCCESS`) |
 | **Owner UAT Acceptance Environment** | **`http://127.0.0.1:3500/v1/app/`** (isolated DB `north_start_owner_uat` `:55501`, `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`, `36,982` live Pancake receipts preserved, 3 Pancake 15m schedules safely paused under `O-SYNC HOLD`) |
-| **Protected Operational Baseline** | Commercial Stable `b426fba4e8f5989462d49d9f51e4985c0748d284` (`:3000`, schema `070`), `north_start_op` (`:55460`), AI Lab (`:3100`), protected `main` — **100% UNTOUCHED** |
-| **Live Providers / Hosted AI / Human UAT / Production** | All **17** Owner Gates strictly `HOLD` (`decision_ref: null`) · Hosted AI disabled (`$0` spend) · zero unsolicited external writes · L5 live provider/AI qualification & L6 5-user human UAT strictly separated · Production **NO-GO** |
 
 ---
 
-## 2. Authoritative Final Pilot-Readiness Handover Artifacts
+## 3. Authoritative Post-Closure Handover Artifacts
 
-- **Final Commercial Integrity & Pilot Readiness Handover:** `docs/reports/pilot-readiness/04-FINAL-COMMERCIAL-INTEGRITY-AND-PILOT-READINESS-HANDOVER.md`
-- **Candidate UAT Manifest & 5-User Role-Based Script:** `docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md`
+- **Post-Closure Executive Handover:** `docs/reports/pilot-readiness/06-POST-CLOSURE-EXECUTION-HANDOVER.md`
+- **5-Role Human UAT Script & Quantitative Rubric:** `docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md` · `docs/reports/pilot-readiness/05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json`
 - **Reconciled 17-Gate Bounded Live Qualification Packets:** `docs/reports/business-depth-transformation/05-BOUNDED-LIVE-QUALIFICATION-PACKETS.md`
-- **Permanent Impeccable Design Context:** `docs/design-system/IMPECCABLE-DESIGN-CONTEXT.md`
-- **Reproducible In-Repo Verification Script:** `product/scripts/qa/verify-final-pilot-readiness-e2e.mjs`
+- **Permanent Impeccable v4.13.16 Design Context:** `docs/design-system/IMPECCABLE-DESIGN-CONTEXT.md`
 - **Reconciled Registers:** `docs/program/TASK_REGISTER.json` · `docs/program/EVIDENCE_MANIFEST.json` · `docs/program/OWNER_DECISION_QUEUE.json` · `docs/reports/business-depth-transformation/GOLDEN_JOURNEYS.json` · `docs/reports/business-depth-transformation/BUSINESS_GAP_REGISTER.json`

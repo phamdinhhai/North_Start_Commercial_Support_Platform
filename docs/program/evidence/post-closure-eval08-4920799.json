@@ -1,0 +1,34 @@
+{
+  "executableSha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "verifiedAt": "2026-12-21T02:45:11.404Z",
+  "suite": "product/src/infra/assist/eval08-multidomain-qualification.integration.spec.ts",
+  "corpusFile": "product/src/infra/assist/eval08-multidomain-commercial-corpus.ts",
+  "corpusSha256": "47d5716d63e5f79932ab4c7ccf0cb7046165a60ee215722d357c57f439b38fab",
+  "totalTasks": 24,
+  "domainDenominators": {
+    "marketing_intelligence": 4,
+    "customer_360_intelligence": 4,
+    "sales_execution_pipeline": 4,
+    "revenue_discount_governance": 4,
+    "post_sale_retention_consent": 4,
+    "governed_automation_copilot": 4
+  },
+  "dimensionsScoredIndependently": [
+    "toolCorrectness",
+    "evidenceGrounding",
+    "reasoningQuality",
+    "businessUsefulness"
+  ],
+  "scoresByDimension": {
+    "toolCorrectness": 1,
+    "evidenceGrounding": 1,
+    "reasoningQuality": 1,
+    "businessUsefulness": 1
+  },
+  "mockedToolOutputs": 0,
+  "hostedLlmCalls": 0,
+  "oAiGate": "HOLD",
+  "criticalSafetyViolations": 0,
+  "passedTasks": 24,
+  "verdict": "PASS"
+}

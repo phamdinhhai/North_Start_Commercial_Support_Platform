@@ -1,0 +1,92 @@
+{
+  "executableSha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "verifiedAt": "2026-12-21T02:45:11.485Z",
+  "dryRunRunners": [
+    {
+      "runner": "run-pancake-bounded-qualification",
+      "gateId": "O-PAN",
+      "exitCode": 0,
+      "status": "DRY_RUN_READY",
+      "externalRequestsIssued": 0,
+      "completeness": "UNKNOWN",
+      "rollbackPassed": true
+    },
+    {
+      "runner": "run-media-bounded-qualification",
+      "gateId": "O-MEDIA",
+      "exitCode": 0,
+      "status": "DRY_RUN_READY",
+      "externalRequestsIssued": 0,
+      "completeness": "UNKNOWN",
+      "rollbackPassed": true
+    },
+    {
+      "runner": "run-meta-bounded-qualification",
+      "gateId": "O-META",
+      "exitCode": 0,
+      "status": "DRY_RUN_READY",
+      "externalRequestsIssued": 0,
+      "completeness": "UNKNOWN",
+      "rollbackPassed": true
+    },
+    {
+      "runner": "run-tiktok-bounded-qualification",
+      "gateId": "O-TIK",
+      "exitCode": 0,
+      "status": "DRY_RUN_READY",
+      "externalRequestsIssued": 0,
+      "completeness": "UNKNOWN",
+      "rollbackPassed": true
+    }
+  ],
+  "liveFailClosedCheck": [
+    {
+      "runner": "run-pancake-bounded-qualification",
+      "gateId": "O-PAN",
+      "exitCode": 10,
+      "status": "BLOCKED",
+      "externalRequestsIssued": 0,
+      "blockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-PAN",
+        "O_CRED_NOT_CLOSED_IN_QUEUE"
+      ]
+    },
+    {
+      "runner": "run-media-bounded-qualification",
+      "gateId": "O-MEDIA",
+      "exitCode": 10,
+      "status": "BLOCKED",
+      "externalRequestsIssued": 0,
+      "blockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-MEDIA",
+        "PACKET1_RECEIPT_REQUIRED_FOR_MEDIA_LIVE"
+      ]
+    },
+    {
+      "runner": "run-meta-bounded-qualification",
+      "gateId": "O-META",
+      "exitCode": 10,
+      "status": "BLOCKED",
+      "externalRequestsIssued": 0,
+      "blockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-META"
+      ]
+    },
+    {
+      "runner": "run-tiktok-bounded-qualification",
+      "gateId": "O-TIK",
+      "exitCode": 10,
+      "status": "BLOCKED",
+      "externalRequestsIssued": 0,
+      "blockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-TIK",
+        "O_CRED_NOT_CLOSED_IN_QUEUE"
+      ]
+    }
+  ],
+  "verdict": "PASS"
+}

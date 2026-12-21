@@ -1594,8 +1594,8 @@
       "live_or_owner_gate_gap": "Engineering L0-L4 & operator workflows complete; L5 live provider/AI qualification, L6 human UAT, and production promotion strictly Owner-gated."
     }
   ],
-  "verified_executable_sha": "ddea4e50dd473d7f4110085cf44b5ebaef50da23",
-  "hosted_ci_run_id": "50626889444",
-  "qa_verdict": "PASS",
-  "current_verified_executable": "9b85ddedc39de84448856bbc822d4b80b0f0937a"
+  "verified_executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "hosted_ci_run_id": 50716574506,
+  "qa_verdict": "PASS (0 P0, 0 P1, 0 P2; Hosted CI 50716574506 4/4 SUCCESS)",
+  "current_verified_executable": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4"
 }
