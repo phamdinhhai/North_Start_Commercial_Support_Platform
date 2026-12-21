@@ -99,8 +99,27 @@ export async function runMetaBoundedQualification(argv, options = {}) {
 
   if (opts.mode === 'live') {
     const actId = gate.grant.resource.resourceId;
-    const res = await fetcher.requestGet(`https://graph.facebook.com/v25.0/${encodeURIComponent(actId)}?fields=id,name,currency,timezone_name,account_status`);
-    if (res.status !== 200) throw new Error(`META_HTTP_${res.status}`);
+    const metaRes = await fetcher.requestGet(`https://graph.facebook.com/v25.0/${encodeURIComponent(actId)}?fields=id,name,currency,timezone_name,account_status`);
+    if (metaRes.status !== 200) throw new Error(`META_HTTP_${metaRes.status}`);
+    const accMeta = JSON.parse(metaRes.bodyText || '{}');
+    const currency = String(accMeta.currency || gate.grant?.resource?.currency || 'UNKNOWN').toUpperCase();
+    const w = gate.grant?.dateWindow;
+    const rangeParam = w ? `&time_range=${encodeURIComponent(JSON.stringify({ since: w.start, until: w.end }))}` : '';
+    const insRes = await fetcher.requestGet(`https://graph.facebook.com/v25.0/${encodeURIComponent(actId)}/insights?level=campaign&time_increment=1&fields=campaign_id,spend,impressions,clicks,actions&limit=${gate.effectiveBudgets.maxRecords}${rangeParam}`);
+    if (insRes.status !== 200) throw new Error(`META_INSIGHTS_HTTP_${insRes.status}`);
+    const insBody = JSON.parse(insRes.bodyText || '{}');
+    const dataRows = Array.isArray(insBody.data) ? insBody.data.slice(0, gate.effectiveBudgets.maxRecords) : [];
+    for (const r of dataRows) {
+      observedRows.push({
+        date: String(r.date_start ?? '').slice(0, 10),
+        entityId: String(r.campaign_id ?? ''),
+        currency,
+        spend: r.spend ?? null,
+        impressions: r.impressions ?? null,
+        clicks: r.clicks ?? null,
+        conversions: Array.isArray(r.actions) ? String(r.actions.reduce((acc, a) => acc + Number(a.value ?? 0), 0)) : null,
+      });
+    }
   }
 
   let recon = { comparatorSupplied: false, comparatorSha256: null, status: 'UNKNOWN', summary: {}, discrepancies: [] };

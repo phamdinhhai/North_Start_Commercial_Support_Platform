@@ -11,6 +11,7 @@ import {
   buildAndWriteQualificationReceipt,
   createMeteredQualificationFetcher,
   evaluateQualificationGate,
+  loadDistModule,
   parseQualificationCliArgs,
 } from './qualification-gate-guard.mjs';
 
@@ -109,23 +110,65 @@ export async function runMediaBoundedQualification(argv, options = {}) {
   }
 
   const handoffRefs = (packet1?.observed?.mediaHandoffRefs ?? []).slice(0, gate.effectiveBudgets.maxRecords);
+  let magicByteVerifiedCount = 0;
+  let mimeMismatchCount = 0;
+  let sizeExceededCount = 0;
+  const discrepancies = [];
+
+  if (opts.mode === 'live') {
+    const mediaStoreMod = loadDistModule('infra/media/pg-media-asset.store.js');
+    for (const ref of handoffRefs) {
+      const targetUrl = typeof ref.sourceUrl === 'string' && ref.sourceUrl.trim() ? ref.sourceUrl.trim() : null;
+      if (!targetUrl) {
+        discrepancies.push({ kind: 'MISSING_AUTHORIZED_URL', assetRef: ref.assetRef ?? null });
+        continue;
+      }
+      const res = await fetcher.requestGet(targetUrl);
+      if (res.status !== 200) {
+        discrepancies.push({ kind: 'HTTP_NON_200', assetRef: ref.assetRef ?? null, status: res.status });
+        continue;
+      }
+      if (res.bodyBytes.byteLength > MEDIA_HARD_CEILINGS.maxBytesPerAsset) {
+        sizeExceededCount += 1;
+        discrepancies.push({ kind: 'ASSET_EXCEEDS_5MB', assetRef: ref.assetRef ?? null, bytes: res.bodyBytes.byteLength });
+        continue;
+      }
+      const detectedMime = typeof mediaStoreMod.detectMimeTypeFromBytes === 'function'
+        ? mediaStoreMod.detectMimeTypeFromBytes(res.bodyBytes)
+        : null;
+      if (!detectedMime || (ref.declaredMime && detectedMime !== ref.declaredMime)) {
+        mimeMismatchCount += 1;
+        discrepancies.push({ kind: 'MIME_MISMATCH', assetRef: ref.assetRef ?? null, declaredMime: ref.declaredMime ?? null, detectedMime });
+        continue;
+      }
+      magicByteVerifiedCount += 1;
+    }
+  }
+
+  const liveComplete = opts.mode === 'live' && handoffRefs.length > 0 && magicByteVerifiedCount === handoffRefs.length && discrepancies.length === 0;
+  const status = opts.mode === 'dry-run'
+    ? 'DRY_RUN_READY'
+    : (handoffRefs.length === 0 ? 'PARTIAL' : (liveComplete ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'));
+
   const receipt = buildAndWriteQualificationReceipt({
     ...baseReceipt,
-    status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : 'QUALIFIED_EXACT',
+    status,
     observed: {
       distinctPrimaryIdsCount: handoffRefs.length,
-      distinctSecondaryIdsCount: handoffRefs.length,
-      quarantinedCount: 0,
-      completeness: opts.mode === 'dry-run' ? 'UNKNOWN' : 'COMPLETE',
-      magicByteVerifiedCount: opts.mode === 'dry-run' ? 0 : handoffRefs.length,
+      distinctSecondaryIdsCount: opts.mode === 'live' ? magicByteVerifiedCount : 0,
+      quarantinedCount: mimeMismatchCount + sizeExceededCount,
+      completeness: opts.mode === 'dry-run' || handoffRefs.length === 0 ? 'UNKNOWN' : (liveComplete ? 'COMPLETE' : 'PARTIAL'),
+      magicByteVerifiedCount,
+      mimeMismatchCount,
+      sizeExceededCount,
       ttlEnforcedAllSeconds: MEDIA_HARD_CEILINGS.cacheTtlSeconds,
     },
     reconciliation: {
       comparatorSupplied: Boolean(packet1),
       comparatorSha256: packet1?.security?.receiptSha256 ?? null,
-      status: opts.mode === 'dry-run' ? 'UNKNOWN' : 'EXACT_MATCH',
-      summary: { selectedRefsCount: handoffRefs.length, maxAllowedRefs: gate.effectiveBudgets.maxRecords },
-      discrepancies: [],
+      status: opts.mode === 'dry-run' || handoffRefs.length === 0 ? 'UNKNOWN' : (liveComplete ? 'EXACT_MATCH' : 'DISCREPANCY_FOUND'),
+      summary: { selectedRefsCount: handoffRefs.length, magicByteVerifiedCount, maxAllowedRefs: gate.effectiveBudgets.maxRecords },
+      discrepancies,
     },
     rollbackCheck: {
       requested: opts.rollbackCheck,

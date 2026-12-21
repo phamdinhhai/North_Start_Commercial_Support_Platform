@@ -141,8 +141,22 @@ export async function runPancakeBoundedQualification(argv, options = {}) {
   const observedMessages = opts.mode === 'dry-run' ? dryRunMessages.slice(0, gate.effectiveBudgets.maxRecords) : [];
   if (opts.mode === 'live') {
     const pageId = gate.grant.resource.resourceId;
-    const res = await fetcher.requestGet(`https://pages.fm/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations?limit=25`);
+    const res = await fetcher.requestGet(`https://pages.fm/api/public_api/v1/pages/${encodeURIComponent(pageId)}/conversations?limit=${PANCAKE_HARD_CEILINGS.maxConversations}`);
     if (res.status !== 200) throw new Error(`PANCAKE_HTTP_${res.status}`);
+    const parsed = JSON.parse(res.bodyText || '{}');
+    const convs = Array.isArray(parsed.conversations) ? parsed.conversations.slice(0, PANCAKE_HARD_CEILINGS.maxConversations) : [];
+    for (const conv of convs) {
+      const msgs = Array.isArray(conv.messages) ? conv.messages : [];
+      for (const m of msgs) {
+        if (observedMessages.length >= gate.effectiveBudgets.maxRecords) break;
+        observedMessages.push({
+          conversationId: String(conv.id ?? conv.conversation_id ?? ''),
+          messageId: String(m.id ?? m.message_id ?? ''),
+          occurredAt: m.inserted_at ?? m.created_at ?? null,
+          ...(m.attachment_url ? { mediaRef: { assetRef: String(m.id ?? ''), sourceUrl: String(m.attachment_url), declaredMime: m.mime_type ?? null } } : {}),
+        });
+      }
+    }
   }
 
   const recon = reconcilePancakeExport(observedMessages, comparatorData);

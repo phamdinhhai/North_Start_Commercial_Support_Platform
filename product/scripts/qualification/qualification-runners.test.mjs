@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMeteredQualificationFetcher, PACKET_DOC_REL, REPO_ROOT, sha256Hex } from './qualification-gate-guard.mjs';
+import { createMeteredQualificationFetcher, hasRawSecretsInObject, PACKET_DOC_REL, REPO_ROOT, sha256Hex } from './qualification-gate-guard.mjs';
 import { runPancakeBoundedQualification } from './run-pancake-bounded-qualification.mjs';
 import { runMediaBoundedQualification } from './run-media-bounded-qualification.mjs';
 import { runMetaBoundedQualification } from './run-meta-bounded-qualification.mjs';
@@ -106,6 +106,69 @@ test('all 4 runners succeed in --mode=dry-run with exact reconciliation math, Pa
     // Verify packet SHA matches live doc on disk
     const actualSha = sha256Hex(fs.readFileSync(path.join(REPO_ROOT, PACKET_DOC_REL)));
     assert.equal(r1.receipt.gate.packetSha256Actual, actualSha);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('P1-3 & P1-2 regressions: stateless secret check, mandatory HMAC when verify key set, and real live media byte inspection', async () => {
+  // P1-3a: Sequential calls on identical raw Bearer token must ALWAYS return true (no /g lastIndex drift)
+  const sample = { note: 'Bearer abcdef1234567890_secret_token' };
+  for (let i = 0; i < 6; i += 1) {
+    assert.equal(hasRawSecretsInObject(sample), true);
+  }
+
+  // P1-3b & P1-2: Missing HMAC fails closed; live media runner inspects real bytes and catches MIME spoofing
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-qual-p1-'));
+  try {
+    const packetSha = sha256Hex(fs.readFileSync(path.join(REPO_ROOT, PACKET_DOC_REL)));
+    const openQueue = path.join(tmp, 'queue.json');
+    fs.writeFileSync(openQueue, JSON.stringify({
+      decisions: [
+        { id: 'O-CRED', status: 'APPROVED', decision_ref: 'DEC-CRED' },
+        { id: 'O-MEDIA', status: 'APPROVED', decision_ref: 'DEC-MEDIA' },
+      ],
+    }));
+    const p1Receipt = path.join(tmp, 'p1.json');
+    fs.writeFileSync(p1Receipt, JSON.stringify({
+      gate: { gateId: 'O-PAN' },
+      scope: { resourceId: 'page_123' },
+      observed: { mediaHandoffRefs: [{ assetRef: 'a1', sourceUrl: 'https://content.pancake.vn/img1.jpg', declaredMime: 'image/jpeg' }] },
+      security: { receiptSha256: 'a'.repeat(64) },
+    }));
+    const grantPath = path.join(tmp, 'grant.json');
+    fs.writeFileSync(grantPath, JSON.stringify({
+      gateId: 'O-MEDIA',
+      decisionRef: 'DEC-MEDIA',
+      packetSha256: packetSha,
+      authorizedRoute: 'pancake-media-pinned-ip',
+      resource: { resourceId: 'page_123' },
+      issuedAt: new Date(Date.now() - 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    }));
+
+    // Missing HMAC when NORTH_START_GRANT_VERIFY_KEY is set -> BLOCKED (MISSING_GRANT_HMAC)
+    const missingHmac = await runMediaBoundedQualification(
+      ['--mode=live', `--grant-file=${grantPath}`, `--packet1-receipt=${p1Receipt}`, `--queue-file=${openQueue}`],
+      { env: { NORTH_START_GRANT_VERIFY_KEY: 'test-verify-key' }, fetchImpl: throwingFetch },
+    );
+    assert.equal(missingHmac.exitCode, 10);
+    assert.ok(missingHmac.receipt.gate.blockedReasons.includes('MISSING_GRANT_HMAC'));
+
+    // Spoofed HTML bytes returned for declared image/jpeg -> MUST catch MIME_MISMATCH (never fabricate QUALIFIED_EXACT!)
+    let fetchCalls = 0;
+    const spoofedFetch = async () => {
+      fetchCalls += 1;
+      return { status: 200, headers: new Headers(), arrayBuffer: async () => Buffer.from('<html>not-a-jpeg</html>') };
+    };
+    const spoofRes = await runMediaBoundedQualification(
+      ['--mode=live', `--grant-file=${grantPath}`, `--packet1-receipt=${p1Receipt}`, `--queue-file=${openQueue}`],
+      { env: {}, fetchImpl: spoofedFetch },
+    );
+    assert.equal(fetchCalls, 1);
+    assert.equal(spoofRes.receipt.status, 'QUALIFIED_WITH_DISCREPANCIES');
+    assert.equal(spoofRes.receipt.observed.magicByteVerifiedCount, 0);
+    assert.equal(spoofRes.receipt.observed.mimeMismatchCount, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

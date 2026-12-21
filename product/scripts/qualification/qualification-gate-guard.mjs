@@ -24,7 +24,8 @@ export const QUEUE_DOC_REL = 'docs/program/OWNER_DECISION_QUEUE.json';
 
 const PROTECTED_PATTERNS = [/127\.0\.0\.1:(?:3000|3100|55460)\b/i, /\bnorth_start_owner_uat\b/i, /\bnorth_start_op\b/i, /\bcommercial_stable\b/i];
 const SECRET_KEY_RE = /(access_token|page_access_token|system_user_token|refresh_token|client_secret|api_key|authorization|cookie)/i;
-const SECRET_VAL_RE = /\b(Bearer\s+[A-Za-z0-9._-]{10,}|EA[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,})\b/g;
+const SECRET_VAL_TEST_RE = /\b(Bearer\s+[A-Za-z0-9._-]{10,}|EA[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,})\b/;
+const SECRET_VAL_REPLACE_RE = /\b(Bearer\s+[A-Za-z0-9._-]{10,}|EA[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,})\b/g;
 
 export function loadDistModule(relPath) {
   const full = path.join(PRODUCT_DIR, 'dist', relPath);
@@ -82,7 +83,7 @@ function safeHexEqual(a, b) {
 
 export function hasRawSecretsInObject(val) {
   if (val === null || val === undefined) return false;
-  if (typeof val === 'string') return SECRET_VAL_RE.test(val);
+  if (typeof val === 'string') return SECRET_VAL_TEST_RE.test(val);
   if (Array.isArray(val)) return val.some(hasRawSecretsInObject);
   if (typeof val === 'object') {
     for (const [k, v] of Object.entries(val)) {
@@ -96,7 +97,7 @@ export function hasRawSecretsInObject(val) {
 export function redactReceiptValue(val) {
   if (typeof val === 'string') {
     return val
-      .replace(SECRET_VAL_RE, '[REDACTED_SECRET]')
+      .replace(SECRET_VAL_REPLACE_RE, '[REDACTED_SECRET]')
       .replace(/([?&](?:access_token|token|signature|sig|auth|key)=)[^&\s]+/gi, '$1[REDACTED]');
   }
   if (Array.isArray(val)) return val.map(redactReceiptValue);
@@ -220,10 +221,14 @@ export function evaluateQualificationGate({
     if (PROTECTED_PATTERNS.some((re) => re.test(targetDb)) || Number(grant.environment?.pgPort) === 55460) {
       blockedReasons.push('PROTECTED_ENV_IN_GRANT_FORBIDDEN');
     }
-    if (env.NORTH_START_GRANT_VERIFY_KEY && grant.hmacSignature) {
-      const { hmacSignature: sig, ...unsigned } = grant;
-      const expected = createHmac('sha256', env.NORTH_START_GRANT_VERIFY_KEY).update(JSON.stringify(unsigned)).digest('hex');
-      if (!safeHexEqual(sig, expected)) blockedReasons.push('GRANT_HMAC_INVALID');
+    if (env.NORTH_START_GRANT_VERIFY_KEY) {
+      if (!grant.hmacSignature || typeof grant.hmacSignature !== 'string') {
+        blockedReasons.push('MISSING_GRANT_HMAC');
+      } else {
+        const { hmacSignature: sig, ...unsigned } = grant;
+        const expected = createHmac('sha256', env.NORTH_START_GRANT_VERIFY_KEY).update(JSON.stringify(unsigned)).digest('hex');
+        if (!safeHexEqual(sig, expected)) blockedReasons.push('GRANT_HMAC_INVALID');
+      }
     }
   }
 

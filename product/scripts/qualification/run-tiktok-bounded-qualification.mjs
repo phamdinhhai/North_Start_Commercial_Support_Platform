@@ -107,10 +107,32 @@ export async function runTikTokBoundedQualification(argv, options = {}) {
     ? (options.dryRunRows ?? [{ date: '2026-12-11', entityId: 'tt_cmp_1', currency: 'USD', spend: '85.50', impressions: '18500', clicks: '310', conversions: '9' }]).slice(0, gate.effectiveBudgets.maxRecords)
     : [];
 
-  if (opts.mode === 'live' && selectedRoute === 'direct-oauth') {
+  if (opts.mode === 'live') {
+    if (selectedRoute === 'mcp') {
+      throw Object.assign(new Error('TIKTOK_MCP_LIVE_ADAPTER_REQUIRED'), { exitCode: 10 });
+    }
     const advId = gate.grant.resource.resourceId;
-    const res = await fetcher.requestGet(`https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?advertiser_ids=${encodeURIComponent(JSON.stringify([advId]))}`);
-    if (res.status !== 200) throw new Error(`TIKTOK_HTTP_${res.status}`);
+    const infoRes = await fetcher.requestGet(`https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?advertiser_ids=${encodeURIComponent(JSON.stringify([advId]))}`);
+    if (infoRes.status !== 200) throw new Error(`TIKTOK_HTTP_${infoRes.status}`);
+    const infoBody = JSON.parse(infoRes.bodyText || '{}');
+    const currency = String(infoBody?.data?.list?.[0]?.currency || gate.grant?.resource?.currency || 'UNKNOWN').toUpperCase();
+    const w = gate.grant?.dateWindow;
+    const repUrl = `https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=${encodeURIComponent(advId)}&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=${encodeURIComponent(JSON.stringify(['campaign_id', 'stat_time_day']))}&metrics=${encodeURIComponent(JSON.stringify(['spend', 'impressions', 'clicks', 'conversion']))}&page_size=${gate.effectiveBudgets.maxRecords}${w ? `&start_date=${encodeURIComponent(w.start)}&end_date=${encodeURIComponent(w.end)}` : ''}`;
+    const repRes = await fetcher.requestGet(repUrl);
+    if (repRes.status !== 200) throw new Error(`TIKTOK_REPORT_HTTP_${repRes.status}`);
+    const repBody = JSON.parse(repRes.bodyText || '{}');
+    const list = Array.isArray(repBody?.data?.list) ? repBody.data.list.slice(0, gate.effectiveBudgets.maxRecords) : [];
+    for (const r of list) {
+      observedRows.push({
+        date: String(r?.dimensions?.stat_time_day ?? '').slice(0, 10),
+        entityId: String(r?.dimensions?.campaign_id ?? ''),
+        currency,
+        spend: r?.metrics?.spend ?? null,
+        impressions: r?.metrics?.impressions ?? null,
+        clicks: r?.metrics?.clicks ?? null,
+        conversions: r?.metrics?.conversion ?? null,
+      });
+    }
   }
 
   let recon = { comparatorSupplied: false, comparatorSha256: null, status: 'UNKNOWN', summary: {}, discrepancies: [] };
