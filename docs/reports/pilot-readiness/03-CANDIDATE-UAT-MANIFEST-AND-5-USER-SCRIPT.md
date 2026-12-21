@@ -13,7 +13,7 @@
 | **Application Origin** | Ephemeral isolated loopback `http://127.0.0.1:3598/v1/app/` (never collides with `:3000`, `:3100`, or `:3500`) |
 | **Auth / Identity Provider** | Local OIDC Fixture IdP (`http://127.0.0.1:3597`, `AUTH_MODE=oidc`, `AUTH_DEV_UNSIGNED_TOKENS=false`, `DEMO_WORKSPACES=false`) |
 | **PostgreSQL Database** | Isolated disposable DB `ns_candidate_uat_pilot` on `ns-unified-qa-pg:55501` (full Migrations `001..102`) |
-| **Safety Flags (Fail-Closed)** | `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`, `MODEL_PROVIDER_MODE=deterministic`, hosted LLM disabled (`\$0` spend), external sends & recurring provider sync disabled (`17/17 Owner Gates HOLD`) |
+| **Safety Flags (Fail-Closed)** | `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`, `MODEL_PROVIDER_MODE=deterministic`, hosted LLM disabled (`$0` spend), external sends & recurring provider sync disabled (`17/17 Owner Gates HOLD`) |
 | **Populated Acceptance World** | 2+ imported & connected Customers, duplicate identity candidate, Qualification Candidate promoted with `automatic_observation`/`system` provenance, 2 mutually exclusive Deals (`8M` vs `12M VND`), Pricing Policy (`5%` sales cap), Manager Approval (SoD + live `crm_order` target), Issued/Accepted Quote → Converted Order → Corroborated `9.000.000 VND` Payment, Service Case (replied → resolved → reopened), Onboarding Plan + Auto-Suppressed Retention Schedule, Consent Opt-Out Ledger, Marketing Initiative + Manual Experiment, Operational Exception, Bounded Workflow DAG, Resource Scope + Offboarding Preview |
 | **Viewport Verification Matrix** | Desktop `1920×1080`, `1440×900`, `1280×800`, and Mobile `390×844` — `0px` horizontal overflow, `0` page errors, `0` HTTP 5xx, `0` background `403`s for restricted roles |
 

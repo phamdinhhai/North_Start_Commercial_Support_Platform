@@ -131,6 +131,59 @@ export function isReceiptEligibleForAttentionIntake(
 }
 
 /**
+ * Suppress active nurture enrollments in the same transaction when an inbound
+ * non-historical customer-speaker receipt arrives (Seam 6 / BG-09).
+ */
+export async function suppressNurtureOnCustomerReplyInTx(
+  tx: SqlExecutor,
+  event: SourceReceiptAppendedInTx,
+): Promise<number> {
+  if (typeof tx?.query !== 'function') return 0;
+  if (!isReceiptEligibleForAttentionIntake(event)) return 0;
+  if (resolveEligibilitySpeaker(event.observation) !== 'customer') return 0;
+  const n = event.observation.native;
+  const stopped = await tx.query<{ id: string }>(
+    `UPDATE lead_nurture_enrollment
+        SET disposition = 'stopped_reply',
+            stop_reason = 'CUSTOMER_REPLIED',
+            updated_by = $3,
+            updated_at = now()
+      WHERE workspace_id = $1
+        AND disposition IN ('delayed_demand', 'revisit_scheduled', 'nurture_active')
+        AND (
+          ($2::uuid IS NOT NULL AND lead_id = $2::uuid)
+          OR ($4::text IS NOT NULL AND $5::text IS NOT NULL AND lead_id IN (
+            SELECT DISTINCT sr.lead_id
+              FROM source_receipt sr
+             WHERE sr.workspace_id = $1
+               AND sr.native_system = $4
+               AND sr.conversation_id = $5
+               AND sr.lead_id IS NOT NULL
+          ))
+        )
+      RETURNING id`,
+    [event.ctx.workspaceId, event.receipt.leadId, event.ctx.userId, n.system, n.conversationId],
+  );
+  if (stopped.rows.length > 0) {
+    await tx.query(
+      `INSERT INTO audit_record (entity_type, entity_id, workspace_id, actor, event_type, new_value)
+       VALUES ('lead', $1, $2, $3, 'lifecycle.nurture_stopped_by_reply', $4::jsonb)`,
+      [
+        event.receipt.leadId ?? n.conversationId ?? event.receipt.receiptId,
+        event.ctx.workspaceId,
+        event.ctx.userId,
+        JSON.stringify({
+          receiptId: event.receipt.receiptId,
+          conversationId: n.conversationId,
+          stoppedNurtureCount: stopped.rows.length,
+        }),
+      ],
+    );
+  }
+  return stopped.rows.length;
+}
+
+/**
  * Create an optional same-transaction receipt-intake observer for Attention.
  * Returns `undefined` when `enabled === false`, guaranteeing zero Attention
  * queries or writes on the receipt-intake path when feature flag is OFF.
@@ -143,6 +196,7 @@ export function createAttentionReceiptIntakeObserver(options: {
   if (!options.enabled) return undefined;
   return {
     async onReceiptAppendedInTx(tx: SqlExecutor, event: SourceReceiptAppendedInTx): Promise<void> {
+      await suppressNurtureOnCustomerReplyInTx(tx, event);
       if (typeof options.enabled === 'function' && !options.enabled(event.ctx.workspaceId)) return;
       if (!isReceiptEligibleForAttentionIntake(event)) return;
       const envelopeId = event.receipt.envelopeId!;
@@ -172,6 +226,24 @@ export function createAttentionReceiptIntakeObserver(options: {
           skipWhenNoObligationForNonCustomer: true,
         },
       );
+    },
+  };
+}
+
+/**
+ * Composite receipt observer that ALWAYS suppresses active nurture enrollments on inbound
+ * customer-speaker replies even when Attention is disabled on the workspace.
+ */
+export function createReceiptIntakeObserverWithNurture(options: {
+  readonly enabled: boolean | ((workspaceId: string) => boolean);
+  readonly attentionStore: PgAttentionStore;
+  readonly digester: () => ContentDigester;
+}): SourceReceiptIntakeObserver {
+  const attentionObserver = createAttentionReceiptIntakeObserver(options);
+  if (attentionObserver) return attentionObserver;
+  return {
+    async onReceiptAppendedInTx(tx: SqlExecutor, event: SourceReceiptAppendedInTx): Promise<void> {
+      await suppressNurtureOnCustomerReplyInTx(tx, event);
     },
   };
 }

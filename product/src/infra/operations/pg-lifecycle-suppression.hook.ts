@@ -43,6 +43,11 @@ export class PgLifecycleSuppressionHook implements LifecycleSuppressionPort {
               OR lead_id IN (
                 SELECT cll.lead_id FROM crm_customer_lead_link cll
                  WHERE cll.workspace_id=$1 AND cll.customer_id=$2::uuid AND cll.action='link'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM crm_customer_lead_link u
+                      WHERE u.workspace_id=cll.workspace_id AND u.customer_id=cll.customer_id
+                        AND u.lead_id=cll.lead_id AND u.action='unlink' AND u.recorded_at > cll.recorded_at
+                   )
               )
             )
           RETURNING id`,
@@ -83,6 +88,11 @@ export class PgLifecycleSuppressionHook implements LifecycleSuppressionPort {
               OR lead_id IN (
                 SELECT cll.lead_id FROM crm_customer_lead_link cll
                  WHERE cll.workspace_id=$1 AND cll.customer_id=$2::uuid AND cll.action='link'
+                   AND NOT EXISTS (
+                     SELECT 1 FROM crm_customer_lead_link u
+                      WHERE u.workspace_id=cll.workspace_id AND u.customer_id=cll.customer_id
+                        AND u.lead_id=cll.lead_id AND u.action='unlink' AND u.recorded_at > cll.recorded_at
+                   )
               )
             )
           RETURNING id`,

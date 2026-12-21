@@ -1,7 +1,7 @@
 # NORTH START — BOUNDED LIVE QUALIFICATION PACKETS (RECONCILED WITH 17 OWNER GATES)
 
 > **Status:** `PREPARED / HOLD` — Reconciled 1:1 against all **17 authoritative Owner Gates** in `docs/program/OWNER_DECISION_QUEUE.json`.
-> **Hard Safety Posture:** Zero live recurring schedules activated (`O-SYNC HOLD`), zero binary media acquisition (`O-MEDIA HOLD`, `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`), zero hosted LLM spend (`O-AI HOLD`, `\$0`), zero external writes (`O-ACTIONS HOLD`), zero protected baseline mutation (`:3000`, `:55460`, `:3100`, `main` untouched).
+> **Hard Safety Posture:** Zero live recurring schedules activated (`O-SYNC HOLD`), zero binary media acquisition (`O-MEDIA HOLD`, `NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH=false`), zero hosted LLM spend (`O-AI HOLD`, `$0`), zero external writes (`O-ACTIONS HOLD`), zero protected baseline mutation (`:3000`, `:55460`, `:3100`, `main` untouched).
 > **Security:** Zero plaintext tokens, API keys, cookies, or customer PII. Every credential is referenced solely by encrypted custody / environment reference IDs.
 
 ---
@@ -87,7 +87,7 @@
 | `O-EXTRA` | Additional narrowly scoped streams (POS/forms/notes/calls) | `HOLD` | Must be split into individual stream packets before approval |
 | `O-SYNC` | Recurring operational schedules & webhook activation | `HOLD` | 3 Pancake 15m schedules remain paused |
 | `O-REPAIR` | OD-03 historical data repair | `HOLD` | Requires post-qualification discrepancy dossier |
-| `O-AI` | OD-06 hosted LLM qualification (`EVAL-07` hosted run) | `HOLD` | Offline `EVAL-05`/`EVAL-06`/`EVAL-07` complete (`\$0` spend) |
+| `O-AI` | OD-06 hosted LLM qualification (`EVAL-07` hosted run) | `HOLD` | Offline `EVAL-05`/`EVAL-06`/`EVAL-07` complete (`$0` spend) |
 | `O-ACTIONS` | Outbound sends & external platform writes | `HOLD` | Hard-disabled in runtime (`canExecuteExternalAction: false`) |
 | `O-FIN` / `O-FUL` | OD-07-W2 Finance & OD-08 Fulfillment scope | `HOLD` | Future phased waves |
 | `O-CLEANUP` | Sensitive/local archival housekeeping | `HOLD` | Non-blocking; preserves sensitive holds |

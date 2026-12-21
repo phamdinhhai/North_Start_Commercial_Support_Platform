@@ -13,6 +13,7 @@ import { CommercialExecutionService } from '../../application/operations/commerc
 import { PgCommercialExecutionStore } from '../operations/pg-commercial-execution.store';
 import { attachPromotedCandidateLineage, queryAuthoritativeLeadReclaimContext } from '../operations/pg-lead-reclaim-context';
 import { PgLifecycleSuppressionHook } from '../operations/pg-lifecycle-suppression.hook';
+import { suppressNurtureOnCustomerReplyInTx } from '../attention/attention-receipt-intake-observer';
 import { BusinessGovernanceService } from '../../application/governance/business-governance.service';
 import { PgBusinessGovernanceStore, PgBusinessTargetResolver } from '../governance/pg-business-governance.store';
 import { CustomerConsentAndScopeService } from '../../application/governance/customer-consent-and-scope.service';
@@ -302,6 +303,13 @@ suite('Commercial Integrity Seams 1-6 (PG16 fault injection, bypass tests & even
       discountMinor: 1_500_000,
     });
     expect(quote.totalMinor).toBe(8_500_000);
+
+    // Negative bypass #3 (P2-2): Approved 15% exception MUST NOT allow a 25% discount on the unchanged deal -> 403!
+    await expect(revSvc.createQuote(sales1, {
+      customerId: custId, leadId, dealId, currency: 'VND',
+      lines: [{ productId: prodId, quantity: 1, discountMinor: 0 }],
+      discountMinor: 2_500_000,
+    })).rejects.toMatchObject({ code: 'DISCOUNT_APPROVAL_REQUIRED', status: 403 });
     await revSvc.issueQuote(sales1, quote.id);
     await revSvc.acceptQuote(sales1, quote.id);
     const conv = await revSvc.convertQuoteToOrder(sales1, quote.id);
@@ -378,9 +386,26 @@ suite('Commercial Integrity Seams 1-6 (PG16 fault injection, bypass tests & even
     const n3 = await db.query<{ disposition: string }>(`SELECT disposition FROM lead_nurture_enrollment WHERE id=$1::uuid`, [p3.enrollmentId]);
     expect(n3.rows[0]?.disposition).toBe('stopped_won');
 
-    // 4. Customer reply hook automatically stops active nurture as stopped_reply!
+    // 4. Live inbound customer-speaker receipt observer automatically stops active nurture as stopped_reply!
     const p4 = await makePair('Cust Reply Trigger');
-    await suppression.onCustomerReplied(sales1, { leadId: p4.leadId, customerId: p4.custId, sourceRef: 'msg:reply-1' });
+    const stoppedByObserver = await db.withTransaction((tx) => suppressNurtureOnCustomerReplyInTx(tx, {
+      ctx: sales1,
+      connectionId: randomUUID(),
+      sameEventRedelivery: false,
+      observation: {
+        schemaVersion: 1, provider: 'pancake', route: 'pancake-synthetic', accountId: 'page-1',
+        synthetic: true, sourceAuthority: 'synthetic_fixture', completeness: 'UNKNOWN', verification: 'UNVERIFIED',
+        receiptId: `rcpt-reply-${randomUUID()}`,
+        native: { system: 'pancake', pageId: 'page-1', conversationId: `conv-${p4.leadId}`, messageId: `msg-${randomUUID()}`, eventId: null, revision: null },
+        observedAt: '2026-12-20T09:10:00.000Z', occurredAt: '2026-12-20T09:10:00.000Z', lifecycle: 'upsert-observed',
+        displayName: 'Cust Reply Trigger', rawPayload: { utterance: 'Tôi muốn đăng ký ngay', speaker: 'customer', original: {} },
+      },
+      receipt: {
+        receiptId: 'rcpt-reply-1', connectionId: randomUUID(), leadId: p4.leadId, envelopeId: randomUUID(),
+        disposition: 'stored', quarantineReason: null, verification: 'UNVERIFIED', completeness: 'UNKNOWN',
+      },
+    }));
+    expect(stoppedByObserver).toBe(1);
     const n4 = await db.query<{ disposition: string }>(`SELECT disposition FROM lead_nurture_enrollment WHERE id=$1::uuid`, [p4.enrollmentId]);
     expect(n4.rows[0]?.disposition).toBe('stopped_reply');
   });

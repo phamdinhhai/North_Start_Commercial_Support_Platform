@@ -84,13 +84,15 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
     if (input.leadId) targets.push({ entityType: 'lead', entityId: input.leadId });
 
     let foundStale = false;
+    let highestApprovedCapPct: number | null = null;
     for (const target of targets) {
       const approvals = await this.db.query<{
         id: string;
         target_entity_version: number;
         target_entity_digest: string;
+        impact_preview_json: Record<string, unknown> | null;
       }>(
-        `SELECT id, target_entity_version, target_entity_digest
+        `SELECT id, target_entity_version, target_entity_digest, impact_preview_json
            FROM business_approval_request
           WHERE workspace_id=$1
             AND approval_kind='discount_exception'
@@ -110,7 +112,14 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
           live.version === Number(row.target_entity_version) &&
           live.digest === String(row.target_entity_digest)
         ) {
-          return;
+          const impact = row.impact_preview_json && typeof row.impact_preview_json === 'object' ? row.impact_preview_json : null;
+          const capRaw = impact?.approvedMaxDiscountPct ?? impact?.requestedDiscountPct ?? impact?.maxDiscountPct;
+          const approvedCapPct = typeof capRaw === 'number' && Number.isFinite(capRaw) ? capRaw : null;
+          if (approvedCapPct === null || effectiveDiscountPct <= approvedCapPct + 1e-6) {
+            return;
+          }
+          highestApprovedCapPct = highestApprovedCapPct === null ? approvedCapPct : Math.max(highestApprovedCapPct, approvedCapPct);
+          continue;
         }
         foundStale = true;
         await this.db.query(
@@ -118,6 +127,15 @@ export class PgPricingApprovalGuard implements PricingApprovalGuardPort {
           [ctx.workspaceId, row.id],
         );
       }
+    }
+
+    if (highestApprovedCapPct !== null) {
+      throw new RevenueContinuityError(
+        'DISCOUNT_APPROVAL_REQUIRED',
+        403,
+        `Discount ${effectiveDiscountPct.toFixed(1)}% exceeds approved exception limit (${highestApprovedCapPct}%). New manager approval required.`,
+        { effectiveDiscountPct: Number(effectiveDiscountPct.toFixed(2)), approvedMaxDiscountPct: highestApprovedCapPct, maxSalesDiscountPct },
+      );
     }
 
     if (foundStale) {

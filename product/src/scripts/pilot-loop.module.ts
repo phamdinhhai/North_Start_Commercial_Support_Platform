@@ -69,7 +69,7 @@ import { PgAttentionStore } from '../infra/attention/pg-attention.store';
 import { PgTimezoneValidator } from '../infra/attention/pg-timezone-validator';
 import { ATTENTION_STORE, CONVERSATION_ATTENTION_SERVICE, TIMEZONE_CATALOG_PROBE } from '../ports/conversation-attention';
 import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
-import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
+import { createReceiptIntakeObserverWithNurture } from '../infra/attention/attention-receipt-intake-observer';
 import { createAttentionSourceLinkReconciler } from '../infra/attention/attention-source-link-reconciler';
 import { DistributionReadController } from '../api/distribution-read.controller';
 import { DistributionProposalController } from '../api/distribution-proposal.controller';
@@ -140,7 +140,7 @@ import {
         const liveEnabled = liveSourceMode(process.env);
         const unavailable = async (): Promise<never> => { throw new SourceIntegrationError('DURABLE_STORAGE_REQUIRED', 503); };
         const receiptObserver = resolvePilotStoreMode() === 'postgres'
-          ? createAttentionReceiptIntakeObserver({
+          ? createReceiptIntakeObserverWithNurture({
               enabled: resolveAttentionWorkspaceGate(),
               attentionStore,
               digester: () => contentDigester(),

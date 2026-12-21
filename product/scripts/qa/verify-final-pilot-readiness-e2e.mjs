@@ -129,25 +129,28 @@ async function main() {
       AUTH_MODE: 'oidc', AUTH_DEV_UNSIGNED_TOKENS: 'false', DEMO_WORKSPACES: 'false',
       OIDC_BROWSER_ENABLED: 'true', OIDC_BROWSER_ORIGIN: ORIGIN,
       OIDC_AUTHORIZATION_ENDPOINT: `${ISSUER}/authorize`, OIDC_TOKEN_ENDPOINT: `${ISSUER}/token`,
-      OIDC_CLIENT_ID: 'qa-browser', OIDC_ISSUER: ISSUER, OIDC_JWKS_URI: `${ISSUER}/jwks`,
+      OIDC_CLIENT_ID: 'qa-browser', OIDC_AUDIENCE: 'qa-api', OIDC_ISSUER: ISSUER, OIDC_JWKS_URI: `${ISSUER}/jwks`,
       OIDC_SESSION_SECRET: b64Key(), CONTENT_DIGEST_MASTER_KEY: b64Key(), CONNECTOR_CREDENTIAL_KEY: b64Key(),
       NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH: 'false', NORTH_START_FRONTEND_DIST: path.join(PRODUCT_DIR, '..', 'frontend', 'dist'),
     });
 
     const { PostgresService } = require(path.join(PRODUCT_DIR, 'dist/infra/postgres/postgres.service'));
     const { Migrator, loadMigrations } = require(path.join(PRODUCT_DIR, 'dist/infra/postgres/migrator'));
+    const { installContentDigester } = require(path.join(PRODUCT_DIR, 'dist/ports/content-digester-runtime'));
+    const { configuredContentDigester } = require(path.join(PRODUCT_DIR, 'dist/infra/crypto/configured-content-digester'));
     const { AppModule } = require(path.join(PRODUCT_DIR, 'dist/app.module'));
+    installContentDigester(configuredContentDigester(process.env));
     const migDb = new PostgresService({ connectionString: DB_URL, max: 4 });
     await new Migrator(migDb, loadMigrations()).up();
     await migDb.onModuleDestroy();
 
-    idp = await startIdp(IDP_PORT);
+    idp = await startIdp(IDP_PORT, ORIGIN);
     await execPg(DB_URL, `INSERT INTO workspace(id, name) VALUES('qa-pilot-a', 'North Start Pilot A'),('qa-pilot-b', 'Foreign Tenant B') ON CONFLICT DO NOTHING`);
     const roles = [
-      { key: 'admin', sub: 'admin-a', ws: 'qa-pilot-a', role: 'admin' },
-      { key: 'owner', sub: 'owner-a', ws: 'qa-pilot-a', role: 'sales' },
-      { key: 'viewer', sub: 'viewer-a', ws: 'qa-pilot-a', role: 'viewer' },
-      { key: 'foreign', sub: 'foreign-b', ws: 'qa-pilot-b', role: 'admin' },
+      { key: 'admin', sub: 'admin', ws: 'qa-pilot-a', role: 'admin' },
+      { key: 'owner', sub: 'owner', ws: 'qa-pilot-a', role: 'sales' },
+      { key: 'viewer', sub: 'viewer', ws: 'qa-pilot-a', role: 'viewer' },
+      { key: 'foreign', sub: 'foreign', ws: 'qa-pilot-b', role: 'admin' },
     ];
     const memberships = {};
     for (const r of roles) {

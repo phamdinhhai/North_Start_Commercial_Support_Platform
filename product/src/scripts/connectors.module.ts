@@ -15,7 +15,7 @@ import { SourceIntegrationError } from '../ports/source-observation';
 import { ATTENTION_STORE } from '../ports/conversation-attention';
 import { PgAttentionStore } from '../infra/attention/pg-attention.store';
 import { resolveAttentionWorkspaceGate } from '../infra/attention/attention-feature-mode';
-import { createAttentionReceiptIntakeObserver } from '../infra/attention/attention-receipt-intake-observer';
+import { createReceiptIntakeObserverWithNurture } from '../infra/attention/attention-receipt-intake-observer';
 import { contentDigester } from '../ports/content-digester-runtime';
 import { IntegrationCatalogController } from '../api/integration-catalog.controller';
 import { IntegrationCatalogService } from '../application/integration/integration-catalog.service';
@@ -244,7 +244,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     },
     { provide: OperatorSyncHealthQuery, inject: [PostgresService, SOURCE_OPERATIONAL_MODE, ATTENTION_STORE],
       useFactory: (db: PostgresService, enabled: boolean, attentionStore: PgAttentionStore) => {
-        const receiptObserver = createAttentionReceiptIntakeObserver({ enabled: resolveAttentionWorkspaceGate(), attentionStore, digester: () => contentDigester() });
+        const receiptObserver = createReceiptIntakeObserverWithNurture({ enabled: resolveAttentionWorkspaceGate(), attentionStore, digester: () => contentDigester() });
         return new OperatorSyncHealthQuery(new PgOperatorSyncHealthReader(db), new PgSyncCheckpointStore(db, admitSyncObservation, async () => { throw new SourceIntegrationError('WORKER_NOT_CONFIGURED', 403); }, receiptObserver), enabled);
       } },
     {
