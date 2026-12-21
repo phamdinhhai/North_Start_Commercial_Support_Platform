@@ -38,7 +38,7 @@ function classifyEntity(item: AdsReportingEntityItem): ClassifiedEntity {
       bucket: 'insufficient_data',
       reason: item.metadataStatus === 'unresolved'
         ? 'Thiếu tên thực thể từ nền tảng · Cần đồng bộ lại metadata'
-        : 'Thiếu dữ liệu chi tiêu hoặc lượt hiển thị (UNKNOWN)',
+        : 'Thiếu dữ liệu chi tiêu hoặc lượt hiển thị từ nền tảng',
       suggestedHypothesis: `Đồng bộ và đối soát lại dữ liệu gốc cho ${name} trước khi ra quyết định ngân sách.`,
     };
   }
@@ -99,6 +99,8 @@ export function AdsOptimizationQueuePanel({
   const { generation } = useSession();
   const [entityLevel, setEntityLevel] = useState<AdsEntityLevel>('campaign');
   const [triage, setTriage] = useState<TriageBucket>('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<readonly AdsReportingEntityItem[]>([]);
 
@@ -134,6 +136,10 @@ export function AdsOptimizationQueuePanel({
     });
     return () => controller.abort();
   }, [generation, filters.provider, filters.periodStart, filters.periodEnd, accountFilter, entityLevel]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [triage, entityLevel, filters.provider, accountFilter]);
 
   const classified = useMemo(() => items.map(classifyEntity), [items]);
   const counts = useMemo(() => ({
@@ -229,7 +235,7 @@ export function AdsOptimizationQueuePanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
-              {visible.slice(0, 20).map(({ item, bucket, reason, suggestedHypothesis }) => {
+              {visible.slice((page - 1) * pageSize, page * pageSize).map(({ item, bucket, reason, suggestedHypothesis }) => {
                 const badgeClass = bucket === 'action_needed'
                   ? 'border-rose-200 bg-rose-50 text-rose-800'
                   : bucket === 'scale_opportunity'
@@ -250,12 +256,12 @@ export function AdsOptimizationQueuePanel({
                     <td className="max-w-[260px] px-2.5 py-2">
                       <div className="flex items-center gap-1.5">
                         <PlatformLogo platform={item.provider} size="sm" />
-                        <span className="truncate font-medium text-slate-900" title={item.displayName ?? item.entityId}>
+                        <span className="truncate font-medium text-slate-900" title={`${item.displayName ?? item.entityId} (${item.entityId})`}>
                           {item.displayName?.trim() || 'Chưa có tên từ nền tảng'}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                        {reportingProviders[item.provider] ?? item.provider} · {item.entityId}
+                        {reportingProviders[item.provider] ?? item.provider} · {item.currency}
                       </p>
                     </td>
                     <td className="px-2 py-2">
@@ -290,6 +296,18 @@ export function AdsOptimizationQueuePanel({
               })}
             </tbody>
           </table>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600">
+            <span className="tabular-nums">
+              Hiển thị {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, visible.length)} / {visible.length} thực thể
+            </span>
+            {visible.length > pageSize && (
+              <div className="flex items-center gap-1.5">
+                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Trước</Button>
+                <span className="tabular-nums">Trang {page}/{Math.ceil(visible.length / pageSize)}</span>
+                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={page * pageSize >= visible.length} onClick={() => setPage((p) => p + 1)}>Sau</Button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </section>

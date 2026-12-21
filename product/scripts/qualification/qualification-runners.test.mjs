@@ -87,7 +87,7 @@ test('all 4 runners succeed in --mode=dry-run with exact reconciliation math, Pa
     const r2 = await runMediaBoundedQualification([`--mode=dry-run`, `--packet1-receipt=${p1Out}`, '--rollback-check']);
     assert.equal(r2.exitCode, 0);
     assert.equal(r2.receipt.observed.distinctPrimaryIdsCount, 1);
-    assert.equal(r2.receipt.rollbackCheck.mediaCachePurged, true);
+    assert.equal(r2.receipt.rollbackCheck.mediaCachePurged, 'NOT_APPLICABLE_DRY_RUN');
 
     // Meta CSV exact match + TikTok omitted comparator -> UNKNOWN
     const metaCsv = path.join(tmp, 'meta.csv');
@@ -169,6 +169,64 @@ test('P1-3 & P1-2 regressions: stateless secret check, mandatory HMAC when verif
     assert.equal(spoofRes.receipt.status, 'QUALIFIED_WITH_DISCREPANCIES');
     assert.equal(spoofRes.receipt.observed.magicByteVerifiedCount, 0);
     assert.equal(spoofRes.receipt.observed.mimeMismatchCount, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Workstream B hardening: rate throttle, 429 stop-condition, grant templates, mutable-context & 4-tier status', async () => {
+  // 1. Grant template emission across all 4 runners (incl. TikTok MCP tool allowlist)
+  const [tPan, tMed, tMeta, tTikDirect, tTikMcp] = await Promise.all([
+    runPancakeBoundedQualification(['--emit-grant-template']),
+    runMediaBoundedQualification(['--emit-grant-template']),
+    runMetaBoundedQualification(['--emit-grant-template']),
+    runTikTokBoundedQualification(['--emit-grant-template', '--route=direct-oauth']),
+    runTikTokBoundedQualification(['--emit-grant-template', '--route=mcp']),
+  ]);
+  assert.equal(tPan.receipt.template.gateId, 'O-PAN');
+  assert.equal(tMed.receipt.template.gateId, 'O-MEDIA');
+  assert.equal(tMeta.receipt.template.gateId, 'O-META');
+  assert.equal(tTikDirect.receipt.template.authorizedRoute, 'tiktok-direct-oauth-v1.3');
+  assert.equal(tTikMcp.receipt.template.authorizedRoute, 'tiktok-mcp');
+  assert.deepEqual(tTikMcp.receipt.template.mcpAllowedTools, ['advertiser_info_get', 'campaign_get', 'report_integrated_get']);
+
+  // 2. Pancake dry-run preserves redacted-safe mediaHandoffRefs.sourceUrl + mutable context + FIXTURE_VERIFIED tier
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ns-wb-'));
+  try {
+    const compPath = path.join(tmp, 'pancake-comp.json');
+    fs.writeFileSync(compPath, JSON.stringify({
+      conversationIds: ['conv-dry-01'],
+      messageIds: ['msg-dry-01', 'msg-dry-02'],
+      customerIds: ['cust-dry-01'],
+      tags: ['quan-tam-ielts'],
+    }));
+    const panDry = await runPancakeBoundedQualification(['--mode=dry-run', `--comparator=${compPath}`]);
+    assert.equal(panDry.exitCode, 0);
+    assert.equal(panDry.receipt.qualificationTier, 'FIXTURE_VERIFIED');
+    assert.equal(panDry.receipt.observed.mediaHandoffRefs[0].sourceUrl, 'https://content.pancake.vn/dry/avatar-1.jpg');
+
+    // 3. Rate throttle & HTTP 429 hard stop condition in metered fetcher
+    let fakeNow = 1000;
+    const sleeps = [];
+    const fetcher = createMeteredQualificationFetcher({
+      mode: 'live',
+      allowedOrigins: ['https://graph.facebook.com'],
+      budgets: { maxGets: 5, maxBytes: 1024 * 1024, maxConcurrency: 1, maxCallsPerSec: 2 },
+      nowFn: () => fakeNow,
+      sleepFn: async (ms) => { sleeps.push(ms); fakeNow += ms; },
+      fetchImpl: async (url) => {
+        if (url.includes('trigger429')) return { status: 429, headers: new Headers(), arrayBuffer: async () => Buffer.from('{}') };
+        return { status: 200, headers: new Headers(), arrayBuffer: async () => Buffer.from('{"ok":true}') };
+      },
+    });
+    await fetcher.requestGet('https://graph.facebook.com/v25.0/act_1');
+    fakeNow += 100; // < 500ms interval for 2 req/s -> must sleep 400ms
+    await fetcher.requestGet('https://graph.facebook.com/v25.0/act_1');
+    assert.deepEqual(sleeps, [400]);
+    assert.equal(fetcher.usage.throttleWaitMs, 400);
+    await assert.rejects(() => fetcher.requestGet('https://graph.facebook.com/v25.0/trigger429'), /STOP_CONDITION_HTTP_429/);
+    assert.equal(fetcher.usage.stopConditionTriggered, true);
+    assert.equal(fetcher.usage.stopReason, 'STOP_CONDITION_HTTP_429');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -270,27 +270,13 @@ export function InboxConversationQueue({
                                 className="size-2 shrink-0 rounded-full bg-[#2457D6]"
                               />
                             )}
-                            {resolved ? (
-                              <h3 className={`truncate text-[13px] ${isUnread ? 'font-bold' : 'font-semibold'} text-[#17233B]`}>
-                                {displayTitle}
-                              </h3>
-                            ) : (
-                              <p className="truncate text-[13px] font-semibold text-[#17233B]">
-                                Khách hàng chưa rõ tên
-                              </p>
-                            )}
+                            <h3 className={`truncate text-[13px] ${isUnread || !resolved ? 'font-bold' : 'font-semibold'} text-[#17233B]`}>
+                              {resolved ? displayTitle : 'Khách hàng chưa rõ tên'}
+                            </h3>
                             {item.hasPhone && (
                               <Phone className="size-3 shrink-0 text-emerald-600" aria-label="Có số điện thoại" />
                             )}
                           </div>
-                          {!resolved && (
-                            <h3
-                              className="truncate font-mono text-[10px] text-muted-foreground"
-                              title={item.conversationId}
-                            >
-                              {item.conversationId}
-                            </h3>
-                          )}
                         </div>
                         <span
                           className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
@@ -315,7 +301,7 @@ export function InboxConversationQueue({
                               className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
                               data-testid={`same-name-disambiguation-${item.conversationId}`}
                             >
-                              {item.pageName?.trim() || `Trang ${item.pageId ? item.pageId.slice(-6) : 'UNKNOWN'}`}
+                              {item.pageName?.trim() || (item.pageId ? `Trang ${item.pageId.slice(-6)}` : 'Chưa rõ trang')}
                             </span>
                           )}
                           {tags.slice(0, 2).map((tag, idx) => {

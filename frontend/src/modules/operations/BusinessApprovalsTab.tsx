@@ -250,7 +250,7 @@ export function BusinessApprovalsTab() {
 
                   {item.decisionReason && item.status !== 'pending' && (
                     <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
-                      Kết quả bởi <strong>{formatShortCode(item.reviewerUserId ?? 'system')}</strong>: {item.decisionReason}
+                      Kết quả bởi <strong>{item.reviewerUserId ? resolveAssigneeDisplayName(item.reviewerUserId, assigneeDirectory) : 'Hệ thống'}</strong>: {item.decisionReason}
                     </p>
                   )}
                 </CardContent>

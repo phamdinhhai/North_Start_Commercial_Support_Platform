@@ -243,8 +243,7 @@ export function CreativeIntelligenceTab({
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                         <PlatformLogo platform={item.provider} size="sm" />
                         <span>{provLabel}</span>
-                        <span>·</span>
-                        <span className="truncate font-mono text-[10px]">{item.accountOrResource}</span>
+                        {item.currency && <><span>·</span><span className="tabular-nums">{item.currency}</span></>}
                       </div>
                     </div>
                     <Badge

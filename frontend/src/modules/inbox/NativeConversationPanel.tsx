@@ -413,21 +413,21 @@ export function NativeConversationPanel({
                     <div>
                       <dt className="text-[#52657A]">Xác minh nguồn</dt>
                       <dd className="font-medium text-[#18273A]">
-                        {activeVerification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký nguồn'} <span className="font-mono text-[10px] text-[#6B7280]">({activeVerification})</span>
+                        {activeVerification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký nguồn'}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[#52657A]">Độ đầy đủ lịch sử</dt>
                       <dd className="font-medium text-[#18273A]">
-                        {activeCompleteness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'} <span className="font-mono text-[10px] text-[#6B7280]">({activeCompleteness})</span>
+                        {activeCompleteness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'}
                       </dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-[#52657A]">Page ID</dt>
-                      <dd className="break-all font-mono text-[10px] text-[#18273A]">{activeConv?.pageId ?? 'UNKNOWN'}</dd>
+                      <dt className="text-[#52657A]">Mã Trang nguồn</dt>
+                      <dd className="break-all font-mono text-[10px] text-[#18273A]">{activeConv?.pageId ?? 'Chưa xác định'}</dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-[#52657A]">Conversation ID</dt>
+                      <dt className="text-[#52657A]">Mã hội thoại</dt>
                       <dd className="break-all font-mono text-[10px] text-[#18273A]">{activeConv?.conversationId}</dd>
                     </div>
                   </dl>
@@ -471,8 +471,8 @@ export function NativeConversationPanel({
                     <summary className="cursor-pointer select-none font-medium hover:text-[#18273A]">
                       Ghi chú độ tin cậy &amp; ranh giới danh tính
                     </summary>
-                    <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 font-mono text-[10px]">
-                      verification {activeVerification} · completeness {activeCompleteness} · Customer / Sender identity: UNKNOWN (không suy diễn danh tính từ receipt)
+                    <p className="mt-1 rounded bg-[#F4F7FB] px-2 py-1 text-[11px] text-[#52657A]">
+                      Xác minh: {activeVerification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh'} · Độ đầy đủ: {activeCompleteness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'} · Danh tính chưa xác nhận sẽ không tự suy diễn từ bản ghi nguồn.
                     </p>
                   </details>
                 </div>

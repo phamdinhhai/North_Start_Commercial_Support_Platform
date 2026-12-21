@@ -65,7 +65,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bot className="size-4 text-[#0D9488]" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-[#17233B]">AI Marketing Intelligence (AG-05)</h2>
+          <h2 className="text-sm font-semibold text-[#17233B]">Trợ lý Phân tích Quảng cáo</h2>
           <Badge variant="outline" className="text-[11px]">Chỉ đề xuất · Tách tiền tệ gốc</Badge>
         </div>
         <Button
@@ -76,7 +76,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
           data-testid="run-ag05-marketing-btn"
           className="h-8 gap-1.5 text-xs"
         >
-          <Play className="size-3.5" /> {busy ? 'Đang phân tích…' : 'Chạy phân tích AG-05'}
+          <Play className="size-3.5" /> {busy ? 'Đang phân tích…' : 'Chạy phân tích quảng cáo'}
         </Button>
       </div>
 
@@ -88,7 +88,7 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
 
       {!result ? (
         <p className="text-xs text-muted-foreground">
-          Nhấn <strong>Chạy phân tích AG-05</strong> để rà soát hiệu suất quảng cáo bền vững theo từng đơn vị tiền tệ gốc, giữ nguyên trạng thái dữ liệu chưa đối soát và sinh đề xuất hành động chờ duyệt.
+          Nhấn <strong>Chạy phân tích quảng cáo</strong> để rà soát hiệu suất theo từng đơn vị tiền tệ gốc, giữ nguyên trạng thái dữ liệu chưa đối soát và sinh đề xuất hành động chờ duyệt.
         </p>
       ) : (
         <div className="space-y-2.5 text-xs" data-testid="ag05-run-result">
@@ -101,7 +101,6 @@ export function MarketingIntelligenceAgentCard({ provider }: { readonly provider
                 ? 'Quy tắc tất định (Không phải LLM)'
                 : (result.generationMode || 'Quy tắc tất định')}
             </Badge>
-            {result.run?.id && <span className="font-mono text-[10px] text-muted-foreground">Phiên {result.run.id.slice(0, 8)}</span>}
           </div>
           {result.summary && <p className="rounded-lg border border-border bg-card p-2.5 text-foreground">{result.summary}</p>}
           {Array.isArray(result.bucketsByProviderCurrency) && result.bucketsByProviderCurrency.length > 0 && (() => {

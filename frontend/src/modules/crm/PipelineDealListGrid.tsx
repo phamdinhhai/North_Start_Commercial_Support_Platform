@@ -49,7 +49,7 @@ export function PipelineDealListGrid({
         <div className="min-w-0">
           <p className="font-semibold text-[#17233B]">{d.title}</p>
           <p className="text-[11px] text-muted-foreground">
-            {d.leadDisplayName?.trim() || (isRawUuid(d.leadId) ? formatShortCode(d.leadId) : d.leadId)}
+            {d.leadDisplayName?.trim() || (isRawUuid(d.leadId) ? 'Khách hàng chưa đặt tên' : d.leadId)}
           </p>
         </div>
       ),

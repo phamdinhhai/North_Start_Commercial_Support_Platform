@@ -30,6 +30,7 @@ const { chromium } = require('@playwright/test');
 
 const { startIdp } = await import(pathToFileURL(path.join(PRODUCT_DIR, 'e2e/oidc/fixture-idp.mjs')).href);
 const { registerFrontend } = await import(pathToFileURL(path.join(PRODUCT_DIR, 'scripts/pilot/frontend.mjs')).href);
+const { seedRealisticAcceptanceWorld } = await import(pathToFileURL(path.join(__dirname, 'seed-realistic-acceptance-world.mjs')).href);
 
 const DB_NAME = process.env.E2E_DB_NAME || 'ns_pilot_readiness_e2e';
 const ADMIN_URL = process.env.PG_ADMIN_URL;
@@ -89,7 +90,7 @@ async function checkViewportAndCapture(page, route, label, width, height, report
     const leakedBg = /\(BG-\d+/i.test(bodyText);
     const leakedHold = /O-ACTIONS HOLD/.test(bodyText);
     const leakedAppend = /\(append-only\)/i.test(bodyText);
-    const leakedTech = /\(W1\)|W2 \/ Kho W3|\bOD-05\b|\/v1\/distribution\/proposals|\(ADR-008 \/ I-08\)|\bzalo_personal\b/.test(bodyText);
+    const leakedTech = /\(W1\)|W2 \/ Kho W3|\bOD-05\b|\/v1\/distribution\/proposals|\(ADR-008 \/ I-08\)|\bzalo_personal\b|\bMODEL_PROVIDER_MODE\b|Khách pancake:/.test(bodyText);
     return { overflowPx, leakedBg, leakedHold, leakedAppend, leakedTech };
   });
   let screenshotFile = null;
@@ -132,6 +133,7 @@ async function main() {
       OIDC_AUTHORIZATION_ENDPOINT: `${ISSUER}/authorize`, OIDC_TOKEN_ENDPOINT: `${ISSUER}/token`,
       OIDC_CLIENT_ID: 'qa-browser', OIDC_AUDIENCE: 'qa-api', OIDC_ISSUER: ISSUER, OIDC_JWKS_URI: `${ISSUER}/jwks`,
       OIDC_SESSION_SECRET: b64Key(), CONTENT_DIGEST_MASTER_KEY: b64Key(), CONNECTOR_CREDENTIAL_KEY: b64Key(),
+      SOURCE_INTEGRATION_SYNTHETIC_ENABLED: 'true', KNOWLEDGE_ENABLED: 'true',
       NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH: 'false', NORTH_START_FRONTEND_DIST: path.join(PRODUCT_DIR, '..', 'frontend', 'dist'),
     });
 
@@ -165,6 +167,7 @@ async function main() {
     const prodId = randomUUID();
     await execPg(DB_URL, `INSERT INTO crm_product_catalog (id, workspace_id, code, name, category, price_minor, currency, active, created_by) VALUES ($1::uuid, 'qa-pilot-a', 'IELTS-800', 'Khóa IELTS 8.0 Chuyên Sâu', 'course', 10000000, 'VND', TRUE, $2)`, [prodId, memberships.admin.userId]);
     await execPg(DB_URL, `INSERT INTO crm_pricing_policy (workspace_id, policy_code, display_name, policy_kind, eligible_segment, discount_pct, max_sales_discount_pct, allow_stacking, effective_from, active, created_by) VALUES ('qa-pilot-a', 'SALES-CAP-5', 'Giới hạn chiết khấu Sales 5%', 'sales_discount_cap', 'all', 0, 5, FALSE, '2026-01-01T00:00:00Z', TRUE, $1), ('qa-pilot-a', 'VIP-10', 'Ưu đãi VIP 10%', 'promotion', 'vip', 10, NULL, FALSE, '2026-01-01T00:00:00Z', TRUE, $1)`, [memberships.admin.userId]);
+    await seedRealisticAcceptanceWorld(execPg, DB_URL, 'qa-pilot-a', memberships.admin.userId);
 
     app = await bootApp(AppModule);
     browser = await chromium.launch({ headless: true });
@@ -358,15 +361,19 @@ async function main() {
     await adminPage.locator('[data-testid="offboard-preview-submit"]').click();
     await adminPage.locator('[data-testid="offboard-preview-result"]').waitFor({ state: 'visible', timeout: 10000 });
 
-    // Multi-viewport Impeccable visual & copy-hygiene checks across 1920, 1440, 1280, and 390 mobile!
+    // Multi-viewport Impeccable visual & copy-hygiene checks across 1920, 1440, 1280, and 390 mobile (populated data!)
     const matrix = [
       ['/operations', 'operations', 1920, 1080],
+      ['/inbox', 'inbox-desktop', 1440, 900],
       [`/customers?customerId=${customerId}`, 'customer360', 1440, 900],
       ['/pipeline', 'pipeline', 1440, 900],
-      ['/intelligence', 'revenue', 1280, 800],
-      ['/ads', 'ads', 1280, 800],
-      ['/settings', 'settings', 1280, 800],
       [`/leads/${promotedLeadId}/show`, 'lead-detail', 1440, 900],
+      ['/ads', 'ads-performance', 1440, 900],
+      ['/ads?tab=creatives', 'ads-creatives', 1280, 800],
+      ['/ads?tab=optimization', 'ads-optimization', 1280, 800],
+      ['/intelligence', 'revenue', 1280, 800],
+      ['/ai-center', 'ai-center', 1280, 800],
+      ['/settings', 'settings', 1280, 800],
       ['/inbox', 'inbox', 390, 844],
       ['/operations', 'operations-mobile', 390, 844],
     ];

@@ -176,7 +176,7 @@ export function CommercialExecutionTab() {
                           onClick={() => void runAction(c.id, async () => {
                             await northStart.request(`/v1/execution/candidates/${encodeURIComponent(c.id)}/decision`, {
                               method: 'POST', redirectOnForbidden: false,
-                              body: JSON.stringify({ status: 'confirmed_new_lead', dispositionReason: 'Đủ điều kiện tư vấn thương mại', displayName: `Khách ${c.sourceRef}` }),
+                              body: JSON.stringify({ status: 'confirmed_new_lead', dispositionReason: 'Đủ điều kiện tư vấn thương mại', displayName: c.productCode ? `Khách quan tâm ${c.productCode}` : 'Khách tiềm năng từ hội thoại' }),
                             });
                           }, 'Đã nâng hạng ứng viên thành Lead chuẩn.')}
                         >
@@ -224,7 +224,7 @@ export function CommercialExecutionTab() {
                 <Card key={p.leadId} data-testid={`pool-row-${p.leadId}`}>
                   <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-4 text-xs">
                     <div className="space-y-0.5">
-                      <p className="font-semibold text-[#17233B]">Lead {formatShortCode(p.leadId)}</p>
+                      <p className="font-semibold text-[#17233B]" title={p.leadId}>Khách tiềm năng trong kho chung <span className="font-normal text-muted-foreground">({formatShortCode(p.leadId)})</span></p>
                       <p className="text-muted-foreground">{p.protectionReason || 'Sẵn sàng nhận từ Kho chung'}</p>
                     </div>
                     <div className="flex items-center gap-2">

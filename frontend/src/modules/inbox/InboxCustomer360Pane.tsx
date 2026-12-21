@@ -315,7 +315,7 @@ export function InboxCustomer360Pane({
                     data-testid={`conversation-lead-${lead.leadId}`}
                     className="flex items-center justify-between rounded-lg border border-border px-2.5 py-2 font-medium text-[#17233B] hover:border-[#2457D6]/40 hover:bg-[#EEF4FF]/50"
                   >
-                    <span className="truncate">{lead.displayName ?? lead.leadId}</span>
+                    <span className="truncate">{lead.displayName?.trim() || 'Hồ sơ Lead chưa đặt tên'}</span>
                     <ExternalLink className="size-3.5 shrink-0 text-[#2457D6]" />
                   </Link>
                 ))}
@@ -342,18 +342,18 @@ export function InboxCustomer360Pane({
               <div className="flex justify-between gap-2 py-1.5">
                 <dt className="text-muted-foreground">Xác minh nguồn</dt>
                 <dd className="text-right font-medium text-foreground">
-                  {verification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký'} ({verification})
+                  {verification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký'}
                 </dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
                 <dt className="text-muted-foreground">Độ đầy đủ lịch sử</dt>
                 <dd className="text-right font-medium text-foreground">
-                  {completeness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'} ({completeness})
+                  {completeness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'}
                 </dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Page ID</dt>
-                <dd className="truncate font-mono text-foreground">{item.pageId ?? 'UNKNOWN'}</dd>
+                <dt className="text-muted-foreground">Mã Trang nguồn</dt>
+                <dd className="truncate font-mono text-foreground">{item.pageId ?? 'Chưa xác định'}</dd>
               </div>
               <div className="flex justify-between gap-2 py-1.5">
                 <dt className="text-muted-foreground">Conversation ID</dt>

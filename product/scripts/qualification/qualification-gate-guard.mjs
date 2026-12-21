@@ -45,6 +45,7 @@ export function parseQualificationCliArgs(argv) {
     comparator: null,
     output: null,
     rollbackCheck: false,
+    emitGrantTemplate: false,
     packet1Receipt: null,
     route: null,
     queueFile: path.join(REPO_ROOT, QUEUE_DOC_REL),
@@ -52,6 +53,7 @@ export function parseQualificationCliArgs(argv) {
   };
   for (const arg of argv) {
     if (arg === '--rollback-check') { opts.rollbackCheck = true; continue; }
+    if (arg === '--emit-grant-template') { opts.emitGrantTemplate = true; continue; }
     const m = arg.match(/^--([a-z0-9-]+)=(.*)$/);
     if (!m) continue;
     const [, k, v] = m;
@@ -109,6 +111,66 @@ export function redactReceiptValue(val) {
     return out;
   }
   return val;
+}
+
+export const QUALIFICATION_TIERS = Object.freeze([
+  'DRY_RUN_READY',
+  'FIXTURE_VERIFIED',
+  'BOUNDED_SUBSET_QUALIFIED',
+  'FULL_SOURCE_COVERAGE',
+]);
+
+export function resolveQualificationTier({ mode, comparatorSupplied, exactMatch }) {
+  if (mode === 'dry-run') return comparatorSupplied && exactMatch ? 'FIXTURE_VERIFIED' : 'DRY_RUN_READY';
+  return exactMatch ? 'BOUNDED_SUBSET_QUALIFIED' : 'FIXTURE_VERIFIED';
+}
+
+export function buildGrantTemplate({
+  gateId,
+  authorizedRoute,
+  oCredRequired,
+  resourcePlaceholder,
+  credentialBindingRef,
+  hardCeilings,
+  maxWindowDays,
+  extraFields = {},
+  packetFile = path.join(REPO_ROOT, PACKET_DOC_REL),
+}) {
+  const packetSha256 = fs.existsSync(packetFile) ? sha256Hex(fs.readFileSync(packetFile)) : '<SHA256_OF_05_BOUNDED_LIVE_QUALIFICATION_PACKETS_MD>';
+  return {
+    grantId: `GRANT-${gateId}-<YYYYMMDD>-01`,
+    gateId,
+    decisionRef: `<OWNER_DECISION_REF_${gateId}>`,
+    oCredClosed: oCredRequired ? false : true,
+    oCredDecisionRef: oCredRequired ? '<OWNER_DECISION_REF_O_CRED>' : null,
+    packetSha256,
+    candidateSha: '<40_HEX_VERIFIED_CANDIDATE_SHA>',
+    authorizedRoute,
+    resource: resourcePlaceholder,
+    dateWindow: maxWindowDays ? { start: '2026-12-11', end: '2026-12-17', maxDays: maxWindowDays } : null,
+    credentialBindingRef,
+    environment: { dbName: 'ns_bounded_qual_staging', pgPort: 55514 },
+    budgets: {
+      maxGets: hardCeilings.maxGets,
+      maxBytes: hardCeilings.maxBytes,
+      maxConcurrency: 1,
+      maxCallsPerSec: hardCeilings.maxCallsPerSec ?? 3,
+      maxRecords: hardCeilings.maxRecords,
+    },
+    stopConditions: [
+      'HTTP_401_UNAUTHORIZED',
+      'HTTP_403_FORBIDDEN',
+      'HTTP_429_RATE_LIMITED',
+      'PROVIDER_API_ERROR_CODE',
+      'SECRET_LEAK_DETECTED',
+      'BUDGET_CEILING_HIT',
+    ],
+    rollbackPlan: 'Disable qualification connection, verify 0 recurring schedules active, preserve immutable audit rows, restore pre-run staging snapshot.',
+    issuedAt: '<ISO_UTC_ISSUED_AT>',
+    expiresAt: '<ISO_UTC_EXPIRES_AT_MAX_72H>',
+    hmacSignature: '<HMAC_SHA256_OVER_UNSIGNED_GRANT_JSON>',
+    ...extraFields,
+  };
 }
 
 export function computeDaysInclusive(start, end) {
@@ -190,6 +252,7 @@ export function evaluateQualificationGate({
     if (hasRawSecretsInObject(grant)) blockedReasons.push('RAW_SECRET_IN_GRANT_FORBIDDEN');
     if (grant.gateId !== gateId) blockedReasons.push(`GATE_ID_MISMATCH:${grant.gateId}`);
     if (!grant.decisionRef || typeof grant.decisionRef !== 'string') blockedReasons.push('MISSING_DECISION_REF');
+    if (grant.candidateSha && !/^[0-9a-f]{40}$/.test(String(grant.candidateSha))) blockedReasons.push('INVALID_CANDIDATE_SHA');
     if (requiresOCredClosed && (grant.oCredClosed !== true || !grant.oCredDecisionRef)) {
       blockedReasons.push('O_CRED_PREREQUISITE_NOT_MET');
     }
@@ -257,9 +320,27 @@ export function evaluateQualificationGate({
  * Metered GET-only HTTP wrapper enforcing concurrency=1, host allowlist, maxGets, and maxBytes.
  * Refuses ANY call in dry-run mode or with method !== 'GET'.
  */
-export function createMeteredQualificationFetcher({ mode, allowedOrigins, budgets, fetchImpl = globalThis.fetch }) {
-  const usage = { externalRequestsIssued: 0, bytesReceived: 0, peakConcurrency: 0, recordsProcessed: 0, writeAttempted: false, ceilingHit: false };
+export function createMeteredQualificationFetcher({
+  mode,
+  allowedOrigins,
+  budgets,
+  fetchImpl = globalThis.fetch,
+  nowFn = () => Date.now(),
+  sleepFn = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
+  const usage = {
+    externalRequestsIssued: 0,
+    bytesReceived: 0,
+    peakConcurrency: 0,
+    recordsProcessed: 0,
+    throttleWaitMs: 0,
+    writeAttempted: false,
+    ceilingHit: false,
+    stopConditionTriggered: false,
+    stopReason: null,
+  };
   let active = 0;
+  let lastRequestAtMs = 0;
 
   async function requestGet(url, init = {}) {
     const method = String(init.method ?? 'GET').toUpperCase();
@@ -276,19 +357,38 @@ export function createMeteredQualificationFetcher({ mode, allowedOrigins, budget
     }
     if (usage.externalRequestsIssued >= budgets.maxGets) {
       usage.ceilingHit = true;
+      usage.stopConditionTriggered = true;
+      usage.stopReason = 'GET_BUDGET_EXHAUSTED';
       throw Object.assign(new Error('GET_BUDGET_EXHAUSTED'), { code: 'GET_BUDGET_EXHAUSTED' });
     }
     if (active >= budgets.maxConcurrency) {
       throw Object.assign(new Error('CONCURRENCY_LIMIT_EXCEEDED'), { code: 'CONCURRENCY_LIMIT_EXCEEDED' });
     }
+    const minIntervalMs = budgets.maxCallsPerSec > 0 ? Math.ceil(1000 / budgets.maxCallsPerSec) : 0;
+    if (minIntervalMs > 0 && lastRequestAtMs > 0) {
+      const elapsed = nowFn() - lastRequestAtMs;
+      if (elapsed < minIntervalMs) {
+        const waitMs = minIntervalMs - elapsed;
+        usage.throttleWaitMs += waitMs;
+        await sleepFn(waitMs);
+      }
+    }
+    lastRequestAtMs = nowFn();
     active += 1;
     usage.peakConcurrency = Math.max(usage.peakConcurrency, active);
     usage.externalRequestsIssued += 1;
     try {
       const res = await fetchImpl(url, { ...init, method: 'GET', redirect: 'error' });
+      if (res.status === 401 || res.status === 403 || res.status === 429) {
+        usage.stopConditionTriggered = true;
+        usage.stopReason = `STOP_CONDITION_HTTP_${res.status}`;
+        throw Object.assign(new Error(usage.stopReason), { code: usage.stopReason, status: res.status });
+      }
       const buf = Buffer.from(await res.arrayBuffer());
       if (usage.bytesReceived + buf.byteLength > budgets.maxBytes) {
         usage.ceilingHit = true;
+        usage.stopConditionTriggered = true;
+        usage.stopReason = 'BYTE_BUDGET_EXHAUSTED';
         throw Object.assign(new Error('BYTE_BUDGET_EXHAUSTED'), { code: 'BYTE_BUDGET_EXHAUSTED' });
       }
       usage.bytesReceived += buf.byteLength;

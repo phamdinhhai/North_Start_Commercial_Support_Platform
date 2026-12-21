@@ -347,8 +347,8 @@ test('native conversation panel exposes read-only protected conversation context
   assert.match(panel, /data-testid="protected-conversation-context"/);
   assert.match(panel, /redirectOnForbidden:\s*false/);
   assert.match(panel, /Chỉ đọc · Gửi tin bị khóa/);
-  assert.match(panel, /Customer \/ Sender identity/);
-  assert.match(panel, /UNKNOWN \(không suy diễn danh tính từ receipt\)/);
+  assert.match(panel, /Danh tính chưa xác nhận sẽ không tự suy diễn từ bản ghi nguồn/);
+  assert.match(panel, /Chưa xác nhận toàn bộ/);
   assert.doesNotMatch(panel, /method:\s*['"]POST['"]|\/send\b|\/messages\b/i);
 });
 

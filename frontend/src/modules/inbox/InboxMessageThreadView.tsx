@@ -49,7 +49,7 @@ export function InboxMessageThreadView({
 
       {(conversation?.messageHistoryTruncated || hasMoreOlder) && (
         <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-[11px] text-amber-900">
-          Lịch sử đang hiển thị bị giới hạn ({conversation?.messageHistoryLimit ?? messages.length} tin gần nhất) · completeness vẫn UNKNOWN · Nhấn &ldquo;Tải tin nhắn cũ hơn&rdquo; để xem thêm.
+          Đang hiển thị {conversation?.messageHistoryLimit ?? messages.length} tin gần nhất — nhấn &ldquo;Tải tin nhắn cũ hơn&rdquo; để xem thêm lịch sử.
         </div>
       )}
 

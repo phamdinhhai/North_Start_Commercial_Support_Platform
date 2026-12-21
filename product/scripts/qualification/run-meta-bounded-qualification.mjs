@@ -10,10 +10,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildAndWriteQualificationReceipt,
+  buildGrantTemplate,
   createMeteredQualificationFetcher,
   evaluateQualificationGate,
   loadDistModule,
   parseQualificationCliArgs,
+  resolveQualificationTier,
   sha256Hex,
 } from './qualification-gate-guard.mjs';
 
@@ -30,6 +32,20 @@ export const META_HARD_CEILINGS = Object.freeze({
 export async function runMetaBoundedQualification(argv, options = {}) {
   const startedAt = new Date().toISOString();
   const opts = parseQualificationCliArgs(argv);
+  if (opts.emitGrantTemplate) {
+    const template = buildGrantTemplate({
+      gateId: 'O-META',
+      authorizedRoute: 'meta-direct-graph',
+      oCredRequired: false,
+      resourcePlaceholder: { resourceId: 'act_<EXACT_META_ACCOUNT_DIGITS>', currency: 'VND', timezone: 'Asia/Ho_Chi_Minh' },
+      credentialBindingRef: 'custody:meta:system-user-ads-read:act_<EXACT_META_ACCOUNT_DIGITS>',
+      hardCeilings: META_HARD_CEILINGS,
+      maxWindowDays: META_HARD_CEILINGS.maxWindowDays,
+      extraFields: { hierarchyLevels: ['campaign', 'ad_set', 'ad'], creativeMetadataOnly: true },
+      packetFile: opts.packetFile,
+    });
+    return { exitCode: 0, receipt: { status: 'GRANT_TEMPLATE_EMITTED', template } };
+  }
   const gate = evaluateQualificationGate({
     mode: opts.mode,
     gateId: 'O-META',
@@ -102,14 +118,23 @@ export async function runMetaBoundedQualification(argv, options = {}) {
     const metaRes = await fetcher.requestGet(`https://graph.facebook.com/v25.0/${encodeURIComponent(actId)}?fields=id,name,currency,timezone_name,account_status`);
     if (metaRes.status !== 200) throw new Error(`META_HTTP_${metaRes.status}`);
     const accMeta = JSON.parse(metaRes.bodyText || '{}');
+    if (accMeta.error) throw Object.assign(new Error(`META_API_ERROR:${accMeta.error.code ?? 'UNKNOWN'}`), { code: 'PROVIDER_API_ERROR_CODE' });
     const currency = String(accMeta.currency || gate.grant?.resource?.currency || 'UNKNOWN').toUpperCase();
     const w = gate.grant?.dateWindow;
     const rangeParam = w ? `&time_range=${encodeURIComponent(JSON.stringify({ since: w.start, until: w.end }))}` : '';
     const insRes = await fetcher.requestGet(`https://graph.facebook.com/v25.0/${encodeURIComponent(actId)}/insights?level=campaign&time_increment=1&fields=campaign_id,spend,impressions,clicks,actions&limit=${gate.effectiveBudgets.maxRecords}${rangeParam}`);
     if (insRes.status !== 200) throw new Error(`META_INSIGHTS_HTTP_${insRes.status}`);
     const insBody = JSON.parse(insRes.bodyText || '{}');
+    if (insBody.error) throw Object.assign(new Error(`META_API_ERROR:${insBody.error.code ?? 'UNKNOWN'}`), { code: 'PROVIDER_API_ERROR_CODE' });
     const dataRows = Array.isArray(insBody.data) ? insBody.data.slice(0, gate.effectiveBudgets.maxRecords) : [];
     for (const r of dataRows) {
+      const actionsByType = {};
+      if (Array.isArray(r.actions)) {
+        for (const a of r.actions) {
+          if (a?.action_type) actionsByType[String(a.action_type)] = String(a.value ?? '0');
+        }
+      }
+      const primaryActionType = gate.grant?.resource?.primaryActionType || 'lead';
       observedRows.push({
         date: String(r.date_start ?? '').slice(0, 10),
         entityId: String(r.campaign_id ?? ''),
@@ -117,7 +142,8 @@ export async function runMetaBoundedQualification(argv, options = {}) {
         spend: r.spend ?? null,
         impressions: r.impressions ?? null,
         clicks: r.clicks ?? null,
-        conversions: Array.isArray(r.actions) ? String(r.actions.reduce((acc, a) => acc + Number(a.value ?? 0), 0)) : null,
+        conversions: Object.prototype.hasOwnProperty.call(actionsByType, primaryActionType) ? actionsByType[primaryActionType] : null,
+        actionsByType,
       });
     }
   }
@@ -148,11 +174,14 @@ export async function runMetaBoundedQualification(argv, options = {}) {
   const receipt = buildAndWriteQualificationReceipt({
     ...baseReceipt,
     status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : (recon.status === 'EXACT_MATCH' ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'),
+    qualificationTier: resolveQualificationTier({ mode: opts.mode, comparatorSupplied: recon.comparatorSupplied, exactMatch: recon.status === 'EXACT_MATCH' }),
     observed: {
       distinctPrimaryIdsCount: new Set(observedRows.map((r) => r.entityId)).size,
       distinctSecondaryIdsCount: observedRows.length,
       quarantinedCount: 0,
       completeness,
+      distinctActionsPreserved: true,
+      hierarchyParityTarget: ['campaign', 'ad_set', 'ad', 'creative_metadata'],
       nativeMetricsSeparateFromCrmLead: true,
     },
     reconciliation: recon,

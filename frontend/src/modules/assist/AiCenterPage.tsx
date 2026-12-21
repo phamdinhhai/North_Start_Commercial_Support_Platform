@@ -453,21 +453,21 @@ export function AiCenterPage() {
             <AiGatewayAndOpsPanel revision={refreshSignal} />
             <div className="grid gap-3 md:grid-cols-2" data-testid="ai-center-governance-panel">
               <Card>
-                <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck className="size-4 text-teal-700" aria-hidden="true" /> Tư thế thực thi Model & Bảo mật (MODEL_PROVIDER_MODE)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><ShieldCheck className="size-4 text-teal-700" aria-hidden="true" /> Tư thế thực thi Model &amp; Bảo mật</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  <p>Chế độ: <Badge variant="outline" className="font-mono text-[10px]">{generationMode}</Badge> · Runtime: <span className="font-mono text-foreground">{session.runtime?.providerExecutionMode ?? generationMode}</span></p>
-                  <p>Phân loại dữ liệu: <span className="font-mono text-foreground">{session.runtime?.dataClassification ?? 'UNKNOWN'}</span></p>
-                  <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">Nguyên tắc I-03: Agent chỉ sinh đề xuất/bản nháp; khóa API nhà cung cấp model không bao giờ lưu trên trình duyệt.</p>
+                  <p>Chế độ vận hành: <Badge variant="outline" className="text-[10px]">{generationMode === 'MODEL_ASSISTED' ? 'Trợ lý mô hình đã phê duyệt' : 'Quy tắc tất định an toàn'}</Badge></p>
+                  <p>Phân loại dữ liệu: <span className="font-medium text-foreground">{session.runtime?.dataClassification ?? 'Chưa xác định'}</span></p>
+                  <p className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-amber-950">Trợ lý AI chỉ tạo bản nháp và đề xuất chờ duyệt; khóa kết nối mô hình không bao giờ lưu trên trình duyệt.</p>
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader><CardTitle className="text-sm">Đánh giá chất lượng & Nguồn tri thức (EVAL-01 · EVAL-02)</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-sm">Đánh giá chất lượng &amp; Nguồn tri thức</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-xs text-muted-foreground">
-                  <p><span className="font-semibold text-foreground">EVAL-01 (140 cases) &amp; EVAL-02 (Locked QA Corpus):</span> Kiểm thử trích xuất nhu cầu, an toàn I-03 và dẫn nguồn Kho tri thức.</p>
+                  <p><span className="font-semibold text-foreground">Kiểm định chất lượng &amp; An toàn:</span> Kiểm thử trích xuất nhu cầu, không tự gửi tin và dẫn nguồn từ Kho tri thức đã duyệt.</p>
                   <div className="flex flex-wrap items-center gap-1.5" data-testid="ai-center-eval-status-badges">
-                    <Badge variant="secondary" className="text-[10px]">Kiểm định offline: EVAL-01 / EVAL-02</Badge>
+                    <Badge variant="secondary" className="text-[10px]">Kiểm định nội bộ đã đạt</Badge>
                     <Badge variant="outline" className="text-[10px]">
-                      {generationMode === 'MODEL_ASSISTED' ? 'Live Model đang chạy' : 'Chế độ an toàn · Chờ phê duyệt O-AI'}
+                      {generationMode === 'MODEL_ASSISTED' ? 'Mô hình trực tuyến đang hoạt động' : 'Chế độ an toàn · Chờ phê duyệt mô hình trực tuyến'}
                     </Badge>
                   </div>
                   <div className="flex flex-wrap gap-3 pt-1">

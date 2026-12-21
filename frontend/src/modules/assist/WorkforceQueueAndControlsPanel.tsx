@@ -22,11 +22,11 @@ interface AgentScheduleDto {
 }
 
 const MANAGED_AGENTS: ReadonlyArray<readonly [DurableAgentId, string]> = [
-  ['AG-03_MANAGER_OPS_COPILOT', 'AG-03 Manager Ops Copilot'],
-  ['AG-04_CUSTOMER_INTELLIGENCE', 'AG-04 Customer Intelligence'],
-  ['AG-05_MARKETING_INTELLIGENCE', 'AG-05 Marketing Intelligence'],
-  ['AG-06_SALES_FOLLOWUP_AGENT', 'AG-06 Sales Follow-up'],
-  ['AG-09_KNOWLEDGE_STEWARD', 'AG-09 Knowledge Steward'],
+  ['AG-03_MANAGER_OPS_COPILOT', 'Trợ lý Điều hành & SLA'],
+  ['AG-04_CUSTOMER_INTELLIGENCE', 'Trợ lý Khách hàng 360'],
+  ['AG-05_MARKETING_INTELLIGENCE', 'Trợ lý Phân tích Quảng cáo'],
+  ['AG-06_SALES_FOLLOWUP_AGENT', 'Trợ lý Chăm sóc & Theo dõi Kinh doanh'],
+  ['AG-09_KNOWLEDGE_STEWARD', 'Trợ lý Quản trị Tri thức'],
 ];
 
 /**
@@ -149,10 +149,10 @@ export function WorkforceQueueAndControlsPanel({
         body: JSON.stringify({ customerId: customerIdInput.trim() }),
         redirectOnForbidden: false,
       });
-      setNotice(`Đã hoàn tất phân tích Khách hàng 360 (AG-04) cho ${customerIdInput.trim().slice(0, 8)}.`);
+      setNotice('Đã hoàn tất phân tích Khách hàng 360 theo hồ sơ đã chọn.');
       onChanged();
     } catch {
-      setError('Không thể chạy AG-04 cho mã khách hàng đã nhập (cần UUID hợp lệ trong phạm vi).');
+      setError('Không thể chạy phân tích Khách hàng 360 cho hồ sơ đã chọn (cần hồ sơ hợp lệ trong phạm vi).');
     } finally {
       setBusy(false);
     }
@@ -169,10 +169,10 @@ export function WorkforceQueueAndControlsPanel({
         body: JSON.stringify({}),
         redirectOnForbidden: false,
       });
-      setNotice('Đã hoàn tất chạy AG-05 Marketing Intelligence.');
+      setNotice('Đã hoàn tất chạy Trợ lý Phân tích Quảng cáo.');
       onChanged();
     } catch {
-      setError('Không thể chạy AG-05 Marketing Intelligence.');
+      setError('Không thể chạy Trợ lý Phân tích Quảng cáo.');
     } finally {
       setBusy(false);
     }

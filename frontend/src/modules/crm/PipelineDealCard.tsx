@@ -42,7 +42,7 @@ export function PipelineDealCard({
 }) {
   const leadLabel =
     deal.leadDisplayName?.trim() ||
-    (isRawUuid(deal.leadId) ? formatShortCode(deal.leadId) : deal.leadId);
+    (isRawUuid(deal.leadId) ? 'Khách hàng chưa đặt tên' : deal.leadId);
   const leadStatus = deal.canonicalLeadStatus ? formatLeadStatus(deal.canonicalLeadStatus) : null;
   const nextStageKey = nextStage ? (nextStage.stageKey ?? nextStage.key) : '';
 

@@ -166,7 +166,7 @@ export function DistributionCenterTab() {
           <div>
             <CardTitle className="text-base">Danh sách đề xuất phân bổ Lead</CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">
-              {data?.asOf ? `Cập nhật lúc ${formatDateTimeVi(data.asOf)} · Phạm vi: ${data.scope}` : 'Danh sách chỉ đọc, chờ tải dữ liệu đề xuất phân bổ'}
+              {data?.asOf ? `Cập nhật lúc ${formatDateTimeVi(data.asOf)} · Phạm vi: ${data.scope === 'workspace' ? 'Toàn không gian' : 'Trong phạm vi phụ trách'}` : 'Danh sách chỉ đọc, chờ tải dữ liệu đề xuất phân bổ'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -222,12 +222,13 @@ export function DistributionCenterTab() {
                 <tbody className="divide-y">
                   {items.map(item => (
                     <tr key={item.proposalId} className="align-top">
-                      <td className="py-3 pr-3 font-mono text-[11px]">
+                      <td className="py-3 pr-3 text-xs">
                         <Link
                           to={`/leads/${encodeURIComponent(item.leadId)}/show`}
                           className="font-semibold text-primary hover:underline"
+                          title={item.leadId}
                         >
-                          {item.leadId}
+                          Khách tiềm năng ({item.leadId.slice(0, 8)})
                         </Link>
                         {item.staleReasons.length > 0 && (
                           <p className="mt-1 font-sans text-amber-800">Lý do: {item.staleReasons.join(', ')}</p>

@@ -77,10 +77,10 @@ test('H2 AiCenterPage exposes 4 tabs, runnable agents with Fastify JSON body, du
   assert.match(src, /DETERMINISTIC_RULES/);
   assert.match(src, /MODEL_ASSISTED_TEST_DOUBLE/);
   assert.match(src, /MODEL_ASSISTED/);
-  assert.match(src, /MODEL_PROVIDER_MODE/);
-  assert.match(src, /EVAL-01/);
-  assert.match(src, /EVAL-02/);
-  assert.match(src, /I-03/);
+  assert.match(src, /Tư thế thực thi Model/);
+  assert.match(src, /ai-center-eval-status-badges/);
+  assert.match(src, /chỉ tạo bản nháp và đề xuất chờ duyệt/);
+  assert.match(src, /Chờ phê duyệt mô hình trực tuyến/);
 });
 
 test('H2 SalesDailyIntelligenceCard wires POST /v1/ai-center/runs/sales-daily-brief with JSON body, I-03, and AI Center link', () => {

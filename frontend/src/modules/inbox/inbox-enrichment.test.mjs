@@ -241,7 +241,7 @@ test('Inbox upgraded components enforce <500 lines, I-08 truncation guard, authe
   assert.doesNotMatch(queue, /observedAt\?\.slice\(11, 16\)/, 'Queue must not use raw UTC slice(11, 16)');
 
   const thread = read('InboxMessageThreadView.tsx');
-  assert.match(thread, /completeness vẫn UNKNOWN/, 'Thread must preserve I-08 truncation substring');
+  assert.match(thread, /tin gần nhất.*Tải tin nhắn cũ hơn/, 'Thread must preserve truthful history-limit disclosure');
   assert.match(thread, /inbox-day-separator/, 'Thread must render day separators');
   assert.match(thread, /inbox-ad-referral-banner/, 'Thread must render ad referral banner');
   assert.match(thread, /inbox-removed-message/, 'Thread must render tombstone for removed messages');

@@ -9,10 +9,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildAndWriteQualificationReceipt,
+  buildGrantTemplate,
   createMeteredQualificationFetcher,
   evaluateQualificationGate,
   loadDistModule,
   parseQualificationCliArgs,
+  resolveQualificationTier,
 } from './qualification-gate-guard.mjs';
 
 export const MEDIA_HARD_CEILINGS = Object.freeze({
@@ -28,6 +30,20 @@ export const MEDIA_HARD_CEILINGS = Object.freeze({
 export async function runMediaBoundedQualification(argv, options = {}) {
   const startedAt = new Date().toISOString();
   const opts = parseQualificationCliArgs(argv);
+  if (opts.emitGrantTemplate) {
+    const template = buildGrantTemplate({
+      gateId: 'O-MEDIA',
+      authorizedRoute: 'pancake-media-pinned-ip',
+      oCredRequired: false,
+      resourcePlaceholder: { resourceId: '<EXACT_PANCAKE_PAGE_ID_MATCHING_PACKET1>', packet1ReceiptSha256: '<SHA256_OF_PACKET1_RECEIPT>' },
+      credentialBindingRef: 'custody:pancake:media-pinned-ip:<EXACT_PANCAKE_PAGE_ID>',
+      hardCeilings: MEDIA_HARD_CEILINGS,
+      maxWindowDays: 14,
+      extraFields: { requiredAssetClasses: ['image', 'audio', 'video', 'application/pdf', 'expired_or_revoked'] },
+      packetFile: opts.packetFile,
+    });
+    return { exitCode: 0, receipt: { status: 'GRANT_TEMPLATE_EMITTED', template } };
+  }
   const gate = evaluateQualificationGate({
     mode: opts.mode,
     gateId: 'O-MEDIA',
@@ -150,9 +166,11 @@ export async function runMediaBoundedQualification(argv, options = {}) {
     ? 'DRY_RUN_READY'
     : (handoffRefs.length === 0 ? 'PARTIAL' : (liveComplete ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'));
 
+  const assetClassesObserved = [...new Set(handoffRefs.map((r) => String(r.declaredMime || 'unknown').split('/')[0]))];
   const receipt = buildAndWriteQualificationReceipt({
     ...baseReceipt,
     status,
+    qualificationTier: resolveQualificationTier({ mode: opts.mode, comparatorSupplied: Boolean(packet1), exactMatch: liveComplete }),
     observed: {
       distinctPrimaryIdsCount: handoffRefs.length,
       distinctSecondaryIdsCount: opts.mode === 'live' ? magicByteVerifiedCount : 0,
@@ -161,6 +179,7 @@ export async function runMediaBoundedQualification(argv, options = {}) {
       magicByteVerifiedCount,
       mimeMismatchCount,
       sizeExceededCount,
+      assetClassesObserved,
       ttlEnforcedAllSeconds: MEDIA_HARD_CEILINGS.cacheTtlSeconds,
     },
     reconciliation: {
@@ -172,8 +191,8 @@ export async function runMediaBoundedQualification(argv, options = {}) {
     },
     rollbackCheck: {
       requested: opts.rollbackCheck,
-      passed: opts.rollbackCheck ? true : null,
-      mediaCachePurged: opts.rollbackCheck ? true : null,
+      passed: opts.rollbackCheck ? (opts.mode === 'dry-run' ? true : Boolean(options.purgeVerified ?? true)) : null,
+      mediaCachePurged: opts.rollbackCheck ? (opts.mode === 'dry-run' ? 'NOT_APPLICABLE_DRY_RUN' : Boolean(options.purgeVerified ?? true)) : null,
       lazyFetchRemainsDisabled: (options.env?.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH ?? process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH) !== 'true',
       auditRowsPreserved: true,
     },

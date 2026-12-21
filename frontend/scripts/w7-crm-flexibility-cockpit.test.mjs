@@ -221,7 +221,7 @@ test('W8-C2 §§8, 9, 10, 12: Field Archive/Restore, Contextual Mandatory + Type
   assert.match(crmTypes, /isCustomFieldRequiredAtIntake/);
   assert.match(crmTypes, /general-sales-default/);
   assert.match(leadCreate, /isCustomFieldRequiredAtIntake/);
-  assert.match(leadCreate, /Chưa rõ \(UNKNOWN\)/);
+  assert.match(leadCreate, /value="">Chưa xác định<\/option>/);
   assert.match(leadCreate, /value="true"/);
   assert.match(leadCreate, /value="false"/);
   assert.doesNotMatch(leadCreate, /field\.type === 'boolean' \? false : ''/);

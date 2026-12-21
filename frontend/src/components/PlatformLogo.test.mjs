@@ -125,8 +125,9 @@ test('PlatformLogo.tsx is self-contained, accessible, <260 lines, and mounted ac
     'modules/integrations/ConnectWizardSteps.tsx',
     'modules/integrations/IntegrationsPage.tsx',
     'modules/integrations/ConnectionJobsPanel.tsx',
-    'modules/ads/DurableAdsReporting.tsx',
-    'modules/ads/AdsPage.tsx',
+    'modules/ads/AdsEntityReportingTable.tsx',
+    'modules/ads/CreativeIntelligenceTab.tsx',
+    'modules/ads/AdsOptimizationQueuePanel.tsx',
   ];
   for (const relPath of mountedFiles) {
     const content = readFileSync(resolve(srcRoot, relPath), 'utf8');

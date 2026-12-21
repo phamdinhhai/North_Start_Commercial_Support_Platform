@@ -321,9 +321,11 @@ test('W8 §9 PosOrdersContextPanel reads /v1/crm/pos-orders with ADR-008 separat
   assert.match(revenuePage, /import \{ PosOrdersContextPanel \} from '@\/modules\/crm\/PosOrdersContextPanel'/);
   assert.match(revenuePage, /<PosOrdersContextPanel revision=\{revision\} \/>/);
 
-  // Ads Workspace DurableAdsReporting displays latestMetrics (spend/costMicros/cost_micros) and revision
-  assert.match(adsReporting, /row\.latestMetrics\.impressions/);
-  assert.match(adsReporting, /row\.latestMetrics\.clicks/);
-  assert.match(adsReporting, /row\.latestMetrics\.spend \?\? row\.latestMetrics\.costMicros \?\? row\.latestMetrics\.cost_micros/);
-  assert.match(adsReporting, /row\.revision/);
+  // Ads Workspace DurableAdsReporting + extracted AdsDailyObservationsTable displays latestMetrics and revision
+  const adsDaily = readFileSync(resolve(root, 'src/modules/ads/AdsDailyObservationsTable.tsx'), 'utf8');
+  const adsCombined = `${adsReporting}\n${adsDaily}`;
+  assert.match(adsCombined, /row\.latestMetrics\.impressions/);
+  assert.match(adsCombined, /row\.latestMetrics\.clicks/);
+  assert.match(adsCombined, /row\.latestMetrics\.spend \?\? row\.latestMetrics\.costMicros \?\? row\.latestMetrics\.cost_micros/);
+  assert.match(adsCombined, /row\.revision/);
 });

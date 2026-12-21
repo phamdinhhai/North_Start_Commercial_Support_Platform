@@ -124,6 +124,7 @@ const requiredSuites = [
   'src/infra/postgres/commercial-integrity-seams.integration.spec.ts',
   'src/infra/assist/eval07-composed-qualification.integration.spec.ts',
   'src/infra/assist/eval08-multidomain-qualification.integration.spec.ts',
+  'src/infra/assist/eval09-blinded-qualification.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

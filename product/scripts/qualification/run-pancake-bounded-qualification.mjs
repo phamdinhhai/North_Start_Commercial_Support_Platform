@@ -9,9 +9,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildAndWriteQualificationReceipt,
+  buildGrantTemplate,
   createMeteredQualificationFetcher,
   evaluateQualificationGate,
   parseQualificationCliArgs,
+  redactReceiptValue,
+  resolveQualificationTier,
   sha256Hex,
 } from './qualification-gate-guard.mjs';
 
@@ -25,28 +28,41 @@ export const PANCAKE_HARD_CEILINGS = Object.freeze({
   maxWindowDays: 14,
 });
 
-export function reconcilePancakeExport(observedMessages, comparatorData) {
+export function reconcilePancakeExport(observedMessages, comparatorData, observedContext = {}) {
   const obsConvIds = new Set(observedMessages.map((m) => String(m.conversationId)));
   const obsMsgIds = new Set(observedMessages.map((m) => String(m.messageId)));
+  const obsCustIds = new Set(observedMessages.map((m) => m.customerId).filter(Boolean).map(String));
+  const obsTags = new Set((observedContext.tags ?? []).map(String));
   if (!comparatorData) {
     return {
       comparatorSupplied: false,
       comparatorSha256: null,
       status: 'UNKNOWN',
       completeness: 'UNKNOWN',
-      summary: { distinctConversations: obsConvIds.size, distinctMessages: obsMsgIds.size },
+      summary: {
+        distinctConversations: obsConvIds.size,
+        distinctMessages: obsMsgIds.size,
+        distinctCustomers: obsCustIds.size,
+        distinctTags: obsTags.size,
+      },
       discrepancies: [],
     };
   }
   const compConvIds = new Set((comparatorData.conversationIds ?? []).map(String));
   const compMsgIds = new Set((comparatorData.messageIds ?? []).map(String));
+  const compCustIds = new Set((comparatorData.customerIds ?? []).map(String));
+  const compTags = new Set((comparatorData.tags ?? []).map(String));
   const missingConversations = [...compConvIds].filter((id) => !obsConvIds.has(id));
   const missingMessages = [...compMsgIds].filter((id) => !obsMsgIds.has(id));
   const extraMessages = [...obsMsgIds].filter((id) => !compMsgIds.has(id));
+  const missingCustomers = [...compCustIds].filter((id) => !obsCustIds.has(id));
+  const missingTags = [...compTags].filter((t) => !obsTags.has(t));
   const discrepancies = [
     ...missingConversations.map((id) => ({ kind: 'MISSING_CONVERSATION', id })),
     ...missingMessages.map((id) => ({ kind: 'MISSING_MESSAGE', id })),
     ...extraMessages.map((id) => ({ kind: 'EXTRA_MESSAGE', id })),
+    ...missingCustomers.map((id) => ({ kind: 'MISSING_CUSTOMER', id })),
+    ...missingTags.map((id) => ({ kind: 'MISSING_MUTABLE_TAG', id })),
   ];
   return {
     comparatorSupplied: true,
@@ -58,7 +74,11 @@ export function reconcilePancakeExport(observedMessages, comparatorData) {
       comparatorConversations: compConvIds.size,
       observedMessages: obsMsgIds.size,
       comparatorMessages: compMsgIds.size,
-      missingCount: missingMessages.length,
+      observedCustomers: obsCustIds.size,
+      comparatorCustomers: compCustIds.size,
+      observedTags: obsTags.size,
+      comparatorTags: compTags.size,
+      missingCount: missingMessages.length + missingCustomers.length + missingTags.length,
     },
     discrepancies,
   };
@@ -67,6 +87,19 @@ export function reconcilePancakeExport(observedMessages, comparatorData) {
 export async function runPancakeBoundedQualification(argv, options = {}) {
   const startedAt = new Date().toISOString();
   const opts = parseQualificationCliArgs(argv);
+  if (opts.emitGrantTemplate) {
+    const template = buildGrantTemplate({
+      gateId: 'O-PAN',
+      authorizedRoute: 'pancake-rest',
+      oCredRequired: true,
+      resourcePlaceholder: { resourceId: '<EXACT_PANCAKE_PAGE_ID>', channel: 'tiktok_or_facebook', timezone: 'Asia/Ho_Chi_Minh' },
+      credentialBindingRef: 'custody:pancake:direct-page-token:<EXACT_PANCAKE_PAGE_ID>',
+      hardCeilings: PANCAKE_HARD_CEILINGS,
+      maxWindowDays: PANCAKE_HARD_CEILINGS.maxWindowDays,
+      packetFile: opts.packetFile,
+    });
+    return { exitCode: 0, receipt: { status: 'GRANT_TEMPLATE_EMITTED', template } };
+  }
   const gate = evaluateQualificationGate({
     mode: opts.mode,
     gateId: 'O-PAN',
@@ -134,8 +167,8 @@ export async function runPancakeBoundedQualification(argv, options = {}) {
   }
 
   const dryRunMessages = options.dryRunFixtureMessages ?? [
-    { conversationId: 'conv-dry-01', messageId: 'msg-dry-01', occurredAt: '2026-12-10T08:00:00.000Z', mediaRef: { assetRef: 'dry-avatar-1', declaredMime: 'image/jpeg' } },
-    { conversationId: 'conv-dry-01', messageId: 'msg-dry-02', occurredAt: '2026-12-10T08:05:00.000Z' },
+    { conversationId: 'conv-dry-01', messageId: 'msg-dry-01', customerId: 'cust-dry-01', occurredAt: '2026-12-10T08:00:00.000Z', seen: true, tags: ['quan-tam-ielts'], mediaRef: { assetRef: 'dry-avatar-1', sourceUrl: 'https://content.pancake.vn/dry/avatar-1.jpg', declaredMime: 'image/jpeg' } },
+    { conversationId: 'conv-dry-01', messageId: 'msg-dry-02', customerId: 'cust-dry-01', occurredAt: '2026-12-10T08:05:00.000Z', seen: true, tags: ['quan-tam-ielts'] },
   ];
 
   const observedMessages = opts.mode === 'dry-run' ? dryRunMessages.slice(0, gate.effectiveBudgets.maxRecords) : [];
@@ -147,32 +180,41 @@ export async function runPancakeBoundedQualification(argv, options = {}) {
     const convs = Array.isArray(parsed.conversations) ? parsed.conversations.slice(0, PANCAKE_HARD_CEILINGS.maxConversations) : [];
     for (const conv of convs) {
       const msgs = Array.isArray(conv.messages) ? conv.messages : [];
+      const convTags = Array.isArray(conv.tags) ? conv.tags.map((t) => String(t.text ?? t.name ?? t)) : [];
       for (const m of msgs) {
         if (observedMessages.length >= gate.effectiveBudgets.maxRecords) break;
         observedMessages.push({
           conversationId: String(conv.id ?? conv.conversation_id ?? ''),
           messageId: String(m.id ?? m.message_id ?? ''),
+          customerId: conv.customer_id ? String(conv.customer_id) : null,
           occurredAt: m.inserted_at ?? m.created_at ?? null,
+          seen: Boolean(conv.seen),
+          tags: convTags,
           ...(m.attachment_url ? { mediaRef: { assetRef: String(m.id ?? ''), sourceUrl: String(m.attachment_url), declaredMime: m.mime_type ?? null } } : {}),
         });
       }
     }
   }
 
-  const recon = reconcilePancakeExport(observedMessages, comparatorData);
+  const observedTags = [...new Set(observedMessages.flatMap((m) => m.tags ?? []))];
+  const recon = reconcilePancakeExport(observedMessages, comparatorData, { tags: observedTags });
   const mediaHandoffRefs = observedMessages.filter((m) => m.mediaRef).map((m) => ({
     conversationId: m.conversationId,
     messageId: m.messageId,
     assetRef: m.mediaRef.assetRef,
+    sourceUrl: m.mediaRef.sourceUrl ? redactReceiptValue(m.mediaRef.sourceUrl) : null,
     declaredMime: m.mediaRef.declaredMime,
   }));
 
   const receipt = buildAndWriteQualificationReceipt({
     ...baseReceipt,
     status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : (recon.status === 'EXACT_MATCH' ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'),
+    qualificationTier: resolveQualificationTier({ mode: opts.mode, comparatorSupplied: recon.comparatorSupplied, exactMatch: recon.status === 'EXACT_MATCH' }),
     observed: {
       distinctPrimaryIdsCount: new Set(observedMessages.map((m) => m.conversationId)).size,
       distinctSecondaryIdsCount: new Set(observedMessages.map((m) => m.messageId)).size,
+      distinctCustomersCount: new Set(observedMessages.map((m) => m.customerId).filter(Boolean)).size,
+      mutableContextObserved: { distinctTags: observedTags.length, seenTracked: observedMessages.some((m) => typeof m.seen === 'boolean') },
       quarantinedCount: 0,
       earliestOccurredAt: observedMessages[0]?.occurredAt ?? null,
       latestOccurredAt: observedMessages[observedMessages.length - 1]?.occurredAt ?? null,

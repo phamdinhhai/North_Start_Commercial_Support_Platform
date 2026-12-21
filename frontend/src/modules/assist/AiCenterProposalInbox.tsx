@@ -161,7 +161,7 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
         setError('Phiên bản đề xuất đã thay đổi hoặc đã thực thi trước đó (409). Đang tải lại.');
         setLocalRev((v) => v + 1);
       } else {
-        setError(cause?.status === 403 ? 'Không có quyền tạo WorkItem cho Lead này (I-09).' : cause?.message || 'Không thể tạo WorkItem chính thức.');
+        setError(cause?.status === 403 ? 'Bạn không có quyền tạo công việc cho hồ sơ Lead này.' : cause?.message || 'Không thể tạo công việc chính thức.');
       }
     } finally {
       if (ticket === northStart.generation) setBusyId(null);
@@ -208,14 +208,14 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
         <ErrorNotice message={error} />
         {notice && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-2.5 text-emerald-950">{notice}</p>}
         {!canExecute ? (
-          <EmptyState title="Vai trò Viewer không có quyền truy cập hộp thư đề xuất">
-            Hộp thư duyệt đề xuất AI dành cho vai trò Sales, Manager và Admin theo nguyên tắc kiểm soát truy cập I-09.
+          <EmptyState title="Vai trò Xem chỉ đọc không có quyền truy cập hộp thư đề xuất">
+            Hộp thư duyệt đề xuất AI dành cho vai trò Kinh doanh, Quản lý và Quản trị viên trong phạm vi được phân công.
           </EmptyState>
         ) : loading ? (
           <p className="py-3 text-muted-foreground">Đang tải hộp thư đề xuất AI…</p>
         ) : items.length === 0 ? (
           <EmptyState title="Chưa có đề xuất nào trong bộ lọc hiện tại">
-            Hãy chạy AG-06 Sales Daily Brief hoặc tác vụ AUT-T03 để tạo đề xuất chờ nhân sự phê duyệt.
+            Hãy chạy Trợ lý Tổng hợp Kinh doanh hoặc quy trình tự động để sinh đề xuất chờ nhân sự phê duyệt.
           </EmptyState>
         ) : (
           <ul className="space-y-2.5" data-testid="ai-center-proposals-list">
@@ -233,7 +233,7 @@ export function AiCenterProposalInbox({ refreshSignal = 0, onProposalChanged }: 
                           {PROPOSAL_STATUS_LABELS[p.status]}
                         </Badge>
                         <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
-                          <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> I-03 Không tự gửi
+                          <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ đề xuất · Không tự gửi
                         </Badge>
                       </div>
                       <p className="text-muted-foreground">{p.rationale}</p>

@@ -162,6 +162,37 @@ class RegisterTests(unittest.TestCase):
         self.r['current_executable_sha'] = 'b' * 40
         self.assertTrue(any('final-SHA' in e for e in todo.exit_check(self.r, self.e)))
 
+    def test_rejects_stale_manifest_and_queue_executable_sha(self):
+        self.e['executable_sha'] = 'a' * 40
+        self.q['pinned_executable_sha'] = 'c' * 40
+        errs = todo.checks(self.r, self.e, self.q, verify_files=False)
+        self.assertTrue(any('EVIDENCE_MANIFEST.json executable_sha' in e for e in errs))
+        self.assertTrue(any('OWNER_DECISION_QUEUE.json pinned_executable_sha' in e for e in errs))
+
+    def test_rejects_invented_rbac_role_and_inconsistent_uat_thresholds(self):
+        rubric = {
+            'automatedPlaywrightNotSubstitute': True,
+            'passingThresholds': {
+                'unassistedTaskCompletionRateMin': 0.9,
+                'maxUnintendedBacktracksPerTask': 1,
+                'meanSusMin': 75,
+                'meanSeqMin': 5.5,
+            },
+            'personas': [
+                {'personaId': 'admin', 'rbacRole': 'admin'},
+                {'personaId': 'manager', 'rbacRole': 'manager'},
+                {'personaId': 'sales', 'rbacRole': 'sales'},
+                {'personaId': 'marketing', 'rbacRole': 'manager'},
+                {'personaId': 'cskh', 'rbacRole': 'cskh_custom_role'},
+                {'personaId': 'viewer', 'rbacRole': 'viewer'},
+            ],
+        }
+        good_doc = '>= 90%, <= 1 backtrack, SUS >= 75, SEQ >= 5.5'
+        bad_doc = '>= 93%, <= 2 backtracks, SUS >= 75, SEQ >= 5.5'
+        errs = todo.check_uat_consistency(rubric, good_doc, bad_doc)
+        self.assertTrue(any('invalid rbacRole' in e for e in errs))
+        self.assertTrue(any('stale inconsistent UAT threshold' in e for e in errs))
+
 
 if __name__ == '__main__':
     unittest.main()

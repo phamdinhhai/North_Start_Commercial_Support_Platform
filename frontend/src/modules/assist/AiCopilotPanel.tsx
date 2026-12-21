@@ -215,7 +215,6 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
               <ShieldAlert className="mr-1 size-3" aria-hidden="true" />
               Chỉ tạo nháp — cần nhân sự xem xét, không tự gửi
             </Badge>
-            <Badge variant="outline">I-03 · Draft-only</Badge>
             <Badge
               variant="outline"
               className="border-slate-300 bg-slate-50 text-slate-700"
@@ -261,15 +260,15 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
             {/* Tier 1: Summary & Needs/Objections Extraction */}
             <section className="rounded-lg border bg-muted/20 p-3.5" data-testid="copilot-tier-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                  Tầng 1 · Tóm tắt & Trích xuất nhu cầu / Rào cản
+                <h4 className="text-xs font-semibold text-foreground">
+                  Tóm tắt &amp; Trích xuất nhu cầu / Rào cản
                 </h4>
-                <span className="text-[11px] text-muted-foreground">
-                  {analysis.speakerBreakdown.total} bản ghi ({analysis.speakerBreakdown.customer} khách · {analysis.speakerBreakdown.staff} tư vấn) · Độ đầy đủ: {analysis.completeness}
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {analysis.speakerBreakdown.total} bản ghi ({analysis.speakerBreakdown.customer} khách · {analysis.speakerBreakdown.staff} tư vấn) · {String(analysis.completeness) === 'COMPLETE' ? 'Lịch sử đầy đủ' : 'Chưa xác nhận toàn bộ'}
                 </span>
               </div>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6">
-                {analysis.summary || 'UNKNOWN — Chưa đủ ngữ cảnh hội thoại để tóm tắt.'}
+                {analysis.summary || 'Chưa đủ ngữ cảnh hội thoại để tóm tắt.'}
               </p>
 
               {extractedNeeds.length > 0 && (
@@ -277,17 +276,22 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   {extractedNeeds.map((need) => (
                     <li key={need.field} className="rounded-md border bg-background p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">[Nhu cầu] {needFieldLabels[need.field]}</span>
+                        <span className="font-semibold">Nhu cầu · {needFieldLabels[need.field]}</span>
                         <Badge variant="outline" className={epistemicBadgeClass(need.evidenceTier)}>
                           {need.evidenceTier}
                         </Badge>
                       </div>
-                      <p className="mt-1 text-foreground">{need.value ?? 'UNKNOWN — Chưa ghi nhận tín hiệu'}</p>
+                      <p className="mt-1 text-foreground">{need.value ?? 'Chưa ghi nhận tín hiệu rõ ràng'}</p>
                       {(need.excerpt || need.receiptId) && (
-                        <p className="mt-1.5 border-l-2 border-teal-300 pl-2 text-[11px] italic text-muted-foreground">
+                        <div className="mt-1.5 rounded border border-teal-200/70 bg-teal-50/40 px-2.5 py-1.5 text-[11px] italic text-muted-foreground">
                           Trích dẫn: {need.excerpt ? `“${need.excerpt}”` : 'Không có trích đoạn'}
-                          {need.receiptId ? ` · Receipt: ${need.receiptId}` : ''}
-                        </p>
+                          {need.receiptId && (
+                            <details className="mt-1 not-italic text-[10px]">
+                              <summary className="cursor-pointer font-medium hover:text-foreground">Mã đối chiếu bằng chứng</summary>
+                              <span className="font-mono">{need.receiptId}</span>
+                            </details>
+                          )}
+                        </div>
                       )}
                     </li>
                   ))}
@@ -299,14 +303,20 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   {objections.map((obj, idx) => (
                     <li key={`${obj.kind}-${idx}`} className="rounded-md border border-amber-200 bg-background p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">[Rào cản] {objectionLabels[obj.kind]}</span>
+                        <span className="font-semibold">Rào cản · {objectionLabels[obj.kind]}</span>
                         <Badge variant="outline" className={epistemicBadgeClass(obj.evidenceTier)}>
                           {obj.evidenceTier}
                         </Badge>
                       </div>
-                      <p className="mt-1.5 border-l-2 border-amber-300 pl-2 text-[11px] italic text-muted-foreground">
-                        Trích dẫn: “{obj.excerpt}”{obj.receiptId ? ` · Receipt: ${obj.receiptId}` : ''}
-                      </p>
+                      <div className="mt-1.5 rounded border border-amber-200/80 bg-amber-50/40 px-2.5 py-1.5 text-[11px] italic text-muted-foreground">
+                        Trích dẫn: “{obj.excerpt}”
+                        {obj.receiptId && (
+                          <details className="mt-1 not-italic text-[10px]">
+                            <summary className="cursor-pointer font-medium hover:text-foreground">Mã đối chiếu bằng chứng</summary>
+                            <span className="font-mono">{obj.receiptId}</span>
+                          </details>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -318,20 +328,17 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
             {/* Tier 2: Next Best Action & Advisory Qualification */}
             <section className="rounded-lg border border-teal-200 bg-teal-50/40 p-3.5" data-testid="copilot-tier-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-teal-950">
-                  Tầng 2 · Đề xuất Next Best Action & Qualification
+                <h4 className="text-xs font-semibold text-teal-950">
+                  Đề xuất bước tiếp theo &amp; Sơ loại
                 </h4>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline" className="border-teal-300 bg-white font-mono text-[10px] text-teal-900">
-                    {analysis.nextBestAction.actionCode}
-                  </Badge>
                   <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-950">
                     Chỉ gợi ý · Không tự ghi
                   </Badge>
                 </div>
               </div>
               <div className="mt-2 space-y-2 text-xs">
-                <p className="text-sm font-semibold text-teal-950">{analysis.nextBestAction.label}</p>
+                <p className="text-sm font-semibold text-teal-950" title={analysis.nextBestAction.actionCode}>{analysis.nextBestAction.label}</p>
                 <p className="text-muted-foreground">{analysis.nextBestAction.rationale}</p>
 
                 {qualificationFields && (
@@ -339,7 +346,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                     {qualificationFieldLabels.map(([key, label]) => (
                       <div key={key} className="rounded-md border bg-white/80 px-2.5 py-1.5">
                         <dt className="text-[11px] text-muted-foreground">{label}</dt>
-                        <dd className="font-medium text-foreground">{qualificationFields[key] ?? 'UNKNOWN'}</dd>
+                        <dd className="font-medium text-foreground">{qualificationFields[key] ?? 'Chưa xác định'}</dd>
                       </div>
                     ))}
                   </dl>
@@ -360,8 +367,8 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
             <section className="rounded-lg border p-3.5" data-testid="copilot-tier-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                    Tầng 3 · Nháp phản hồi & Bản tóm tắt bàn giao từ Kho tri thức thật
+                  <h4 className="text-xs font-semibold text-foreground">
+                    Nháp phản hồi &amp; Tóm tắt bàn giao từ Kho tri thức
                   </h4>
                   <Badge variant="outline" className="text-[10px]" data-testid="copilot-draft-status">
                     {DRAFT_STATUS_LABELS[analysis.draftStatus]}

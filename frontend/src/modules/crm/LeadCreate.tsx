@@ -63,7 +63,7 @@ function SyntheticLeadCreate() {
           <ul className="mt-4 space-y-3 text-sm leading-6 text-teal-900/80">
             <li>Lead ≠ Customer</li>
             <li>Hội thoại ≠ doanh thu</li>
-            <li>Thời điểm phát sinh chưa biết: UNKNOWN</li>
+            <li>Thời điểm phát sinh chưa biết sẽ ghi nhận là Chưa xác định</li>
             <li>Mọi hành động tiếp theo đều có quyền và kiểm toán.</li>
           </ul>
         </aside>
@@ -102,7 +102,7 @@ function DynamicCustomFieldInput({
           className="h-10 rounded-md border bg-background px-3 text-sm"
           data-testid={`intake-cf-${field.key}`}
         >
-          <option value="">Chưa rõ (UNKNOWN)</option>
+          <option value="">Chưa xác định</option>
           <option value="true">Có</option>
           <option value="false">Không</option>
         </select>

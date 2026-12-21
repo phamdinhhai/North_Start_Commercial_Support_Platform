@@ -24,6 +24,42 @@ LAYERS = {f'L{i}' for i in range(5)}
 ORDER = {'P0': 0, 'P1': 1, 'P2': 2}
 MAX_SCOPED_TASKS = 12
 SELF_REVIEW_FORBIDDEN = ('antigravity', 'self', 'main-agent', 'main agent')
+VALID_RBAC_ROLES = {'admin', 'manager', 'sales', 'viewer'}
+REQUIRED_UAT_PERSONAS = {'admin', 'manager', 'sales', 'marketing', 'cskh', 'viewer'}
+UAT_RUBRIC_REL = 'docs/reports/pilot-readiness/05-FIVE-ROLE-HUMAN-UAT-SCORING-RUBRIC.json'
+UAT_SCRIPT_REL = 'docs/reports/pilot-readiness/03-CANDIDATE-UAT-MANIFEST-AND-5-USER-SCRIPT.md'
+UAT_HANDOVER_REL = 'docs/reports/pilot-readiness/06-POST-CLOSURE-EXECUTION-HANDOVER.md'
+
+
+def check_uat_consistency(rubric: dict, script_text: str, handover_text: str) -> list[str]:
+    errs = []
+    th = rubric.get('passingThresholds') or {}
+    if rubric.get('automatedPlaywrightNotSubstitute') is not True:
+        errs.append('UAT rubric must explicitly set automatedPlaywrightNotSubstitute=true')
+    personas = rubric.get('personas') or []
+    seen = set()
+    for p in personas:
+        pid = p.get('personaId')
+        role = p.get('rbacRole')
+        if pid:
+            seen.add(pid)
+        if role not in VALID_RBAC_ROLES:
+            errs.append(f'UAT persona {pid}: invalid rbacRole {role!r} (must reuse existing RBAC roles {sorted(VALID_RBAC_ROLES)})')
+    missing = REQUIRED_UAT_PERSONAS - seen
+    if missing:
+        errs.append(f'UAT rubric missing required business personas: {sorted(missing)}')
+    tcr_pct = int(round(float(th.get('unassistedTaskCompletionRateMin', 0)) * 100))
+    backtracks = th.get('maxUnintendedBacktracksPerTask')
+    sus_min = th.get('meanSusMin')
+    seq_min = th.get('meanSeqMin')
+    expected_tokens = [f'>= {tcr_pct}%', f'<= {backtracks}', f'SUS >= {sus_min}', f'SEQ >= {seq_min}']
+    for doc_name, txt in (('UAT script', script_text), ('Post-closure handover', handover_text)):
+        for tok in expected_tokens:
+            if tok not in txt:
+                errs.append(f'{doc_name}: missing reconciled UAT threshold token {tok!r}')
+        if '>= 93%' in txt or '<= 2` backtrack' in txt or '<= 2` unintended' in txt:
+            errs.append(f'{doc_name}: contains stale inconsistent UAT threshold (>= 93% or <= 2 backtracks)')
+    return errs
 
 
 def load():
@@ -62,6 +98,26 @@ def checks(reg, manifest, queue, verify_files: bool = True):
         errors.append('Duplicate Owner decision ID')
     if not SHA.fullmatch(current):
         errors.append('Invalid current executable SHA')
+    m_sha = manifest.get('executable_sha')
+    if m_sha is not None and m_sha != current:
+        errors.append(f'EVIDENCE_MANIFEST.json executable_sha ({m_sha}) != TASK_REGISTER current_executable_sha ({current})')
+    q_sha = queue.get('pinned_executable_sha')
+    if q_sha is not None and q_sha != current:
+        errors.append(f'OWNER_DECISION_QUEUE.json pinned_executable_sha ({q_sha}) != TASK_REGISTER current_executable_sha ({current})')
+    reg_ci = reg.get('hosted_ci_run_id')
+    if reg_ci is not None:
+        if manifest.get('hosted_ci_run_id') is not None and str(manifest.get('hosted_ci_run_id')) != str(reg_ci):
+            errors.append(f'EVIDENCE_MANIFEST.json hosted_ci_run_id ({manifest.get("hosted_ci_run_id")}) != TASK_REGISTER ({reg_ci})')
+        if queue.get('hosted_ci_run_id') is not None and str(queue.get('hosted_ci_run_id')) != str(reg_ci):
+            errors.append(f'OWNER_DECISION_QUEUE.json hosted_ci_run_id ({queue.get("hosted_ci_run_id")}) != TASK_REGISTER ({reg_ci})')
+    if verify_files:
+        r_path, s_path, h_path = (_resolve_repo_path(x) for x in (UAT_RUBRIC_REL, UAT_SCRIPT_REL, UAT_HANDOVER_REL))
+        if r_path and s_path and h_path:
+            errors.extend(check_uat_consistency(
+                json.loads(r_path.read_text(encoding='utf-8')),
+                s_path.read_text(encoding='utf-8'),
+                h_path.read_text(encoding='utf-8'),
+            ))
 
     master = ROOT / reg['master_file']
     if not master.is_file() or hashlib.sha256(master.read_bytes()).hexdigest() != reg['master_sha256']:

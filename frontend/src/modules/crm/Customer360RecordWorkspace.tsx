@@ -206,8 +206,7 @@ export function Customer360RecordWorkspace({
             />
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-[#17233B]">{customer.displayName}</h1>
-                <Badge variant="outline" className="font-mono text-[11px]">{formatShortCode(customerId)}</Badge>
+                <h1 className="text-xl font-bold tracking-tight text-[#17233B]" title={`Mã hồ sơ: ${customerId}`}>{customer.displayName}</h1>
                 {customer.levelName && <Badge variant="secondary" className="text-[11px]">{customer.levelName}</Badge>}
                 {primaryDeal && <StatusChip label={formatStageLabel(primaryDeal.stageKey)} tone="info" dot={false} />}
                 {isRepeat && (
@@ -287,6 +286,8 @@ export function Customer360RecordWorkspace({
             </button>
           ))}
         </div>
+
+      {customerDeals.length > 0 && <StageStepper steps={buildStageSteps(primaryDeal?.stageKey)} />}
 
         {tab === 'overview' && (
           <div className="grid gap-5 pt-2 lg:grid-cols-12">
@@ -455,7 +456,6 @@ export function Customer360RecordWorkspace({
         {tab === 'consent' && <CustomerConsentPanel customerId={customerId} canEdit={canUseW1Commerce} />}
         {tab === 'tasks' && <Customer360TasksTab tasks={relatedTasks} leadById={leadById} />}
       </div>
-      {customerDeals.length > 0 && <StageStepper steps={buildStageSteps(primaryDeal?.stageKey)} />}
     </div>
   );
 }

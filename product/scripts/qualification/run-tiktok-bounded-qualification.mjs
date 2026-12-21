@@ -10,12 +10,20 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   buildAndWriteQualificationReceipt,
+  buildGrantTemplate,
   createMeteredQualificationFetcher,
   evaluateQualificationGate,
   loadDistModule,
   parseQualificationCliArgs,
+  resolveQualificationTier,
   sha256Hex,
 } from './qualification-gate-guard.mjs';
+
+export const TIKTOK_MCP_ALLOWED_TOOLS = Object.freeze([
+  'advertiser_info_get',
+  'campaign_get',
+  'report_integrated_get',
+]);
 
 export const TIKTOK_HARD_CEILINGS = Object.freeze({
   maxGets: 25,
@@ -38,6 +46,25 @@ export async function runTikTokBoundedQualification(argv, options = {}) {
   }
 
   const expectedAuthorizedRoute = selectedRoute === 'mcp' ? 'tiktok-mcp' : 'tiktok-direct-oauth-v1.3';
+  if (opts.emitGrantTemplate) {
+    const template = buildGrantTemplate({
+      gateId: 'O-TIK',
+      authorizedRoute: expectedAuthorizedRoute,
+      oCredRequired: selectedRoute === 'mcp',
+      resourcePlaceholder: { resourceId: '<EXACT_TIKTOK_ADVERTISER_DIGITS>', currency: 'USD', timezone: 'Asia/Ho_Chi_Minh' },
+      credentialBindingRef: selectedRoute === 'mcp'
+        ? 'custody:tiktok:mcp-read-only:<EXACT_TIKTOK_ADVERTISER_DIGITS>'
+        : 'custody:tiktok:direct-oauth-read:<EXACT_TIKTOK_ADVERTISER_DIGITS>',
+      hardCeilings: TIKTOK_HARD_CEILINGS,
+      maxWindowDays: TIKTOK_HARD_CEILINGS.maxWindowDays,
+      extraFields: {
+        noAutoRouteFallback: true,
+        ...(selectedRoute === 'mcp' ? { mcpAllowedTools: [...TIKTOK_MCP_ALLOWED_TOOLS] } : { hierarchyLevels: ['campaign', 'ad_group', 'ad'] }),
+      },
+      packetFile: opts.packetFile,
+    });
+    return { exitCode: 0, receipt: { status: 'GRANT_TEMPLATE_EMITTED', template } };
+  }
   const gate = evaluateQualificationGate({
     mode: opts.mode,
     gateId: 'O-TIK',
@@ -115,12 +142,18 @@ export async function runTikTokBoundedQualification(argv, options = {}) {
     const infoRes = await fetcher.requestGet(`https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?advertiser_ids=${encodeURIComponent(JSON.stringify([advId]))}`);
     if (infoRes.status !== 200) throw new Error(`TIKTOK_HTTP_${infoRes.status}`);
     const infoBody = JSON.parse(infoRes.bodyText || '{}');
+    if (typeof infoBody.code === 'number' && infoBody.code !== 0) {
+      throw Object.assign(new Error(`TIKTOK_API_ERROR:${infoBody.code}`), { code: 'PROVIDER_API_ERROR_CODE' });
+    }
     const currency = String(infoBody?.data?.list?.[0]?.currency || gate.grant?.resource?.currency || 'UNKNOWN').toUpperCase();
     const w = gate.grant?.dateWindow;
     const repUrl = `https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=${encodeURIComponent(advId)}&report_type=BASIC&data_level=AUCTION_CAMPAIGN&dimensions=${encodeURIComponent(JSON.stringify(['campaign_id', 'stat_time_day']))}&metrics=${encodeURIComponent(JSON.stringify(['spend', 'impressions', 'clicks', 'conversion']))}&page_size=${gate.effectiveBudgets.maxRecords}${w ? `&start_date=${encodeURIComponent(w.start)}&end_date=${encodeURIComponent(w.end)}` : ''}`;
     const repRes = await fetcher.requestGet(repUrl);
     if (repRes.status !== 200) throw new Error(`TIKTOK_REPORT_HTTP_${repRes.status}`);
     const repBody = JSON.parse(repRes.bodyText || '{}');
+    if (typeof repBody.code === 'number' && repBody.code !== 0) {
+      throw Object.assign(new Error(`TIKTOK_REPORT_API_ERROR:${repBody.code}`), { code: 'PROVIDER_API_ERROR_CODE' });
+    }
     const list = Array.isArray(repBody?.data?.list) ? repBody.data.list.slice(0, gate.effectiveBudgets.maxRecords) : [];
     for (const r of list) {
       observedRows.push({
@@ -161,11 +194,14 @@ export async function runTikTokBoundedQualification(argv, options = {}) {
   const receipt = buildAndWriteQualificationReceipt({
     ...baseReceipt,
     status: opts.mode === 'dry-run' ? 'DRY_RUN_READY' : (recon.status === 'EXACT_MATCH' ? 'QUALIFIED_EXACT' : 'QUALIFIED_WITH_DISCREPANCIES'),
+    qualificationTier: resolveQualificationTier({ mode: opts.mode, comparatorSupplied: recon.comparatorSupplied, exactMatch: recon.status === 'EXACT_MATCH' }),
     observed: {
       distinctPrimaryIdsCount: new Set(observedRows.map((r) => r.entityId)).size,
       distinctSecondaryIdsCount: observedRows.length,
       quarantinedCount: 0,
       completeness,
+      hierarchyParityTarget: ['campaign', 'ad_group', 'ad', 'creative_metadata'],
+      mcpAllowedTools: selectedRoute === 'mcp' ? [...TIKTOK_MCP_ALLOWED_TOOLS] : null,
       nativeMetricsSeparateFromCrmLead: true,
     },
     reconciliation: recon,

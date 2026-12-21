@@ -1,8 +1,20 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "9b85ddedc39de84448856bbc822d4b80b0f0937a",
-  "hosted_ci_run_id": "50641202776",
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50641202776",
+  "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
+  "hosted_ci_run_id": 50716574506,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50716574506",
+  "evidence_scope_note": "Top-level executable_sha/hosted_ci_run_id pin the active verified candidate. Entries matching executable_sha are fresh exact-SHA verification; entries matching historical_evidence_anchors are preserved inherited historical evidence.",
+  "historical_evidence_anchors": [
+    "23c532f99c7375963de90d848a56491495d2f1f2",
+    "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "546d36731782c83a248b3027d2fc0c388f3645c5",
+    "5c425baccc4227972baf4ac608cfc7343fab6ce0",
+    "9b85ddedc39de84448856bbc822d4b80b0f0937a",
+    "a9ed07c6ffd666e1bef16624f74dce54b8d895a0",
+    "b722d43e3a03696fd9800fce983fdb64c4da47d3",
+    "dce7b00028406d0abf1e3e7baf7f853d6471bf91",
+    "ddea4e50dd473d7f4110085cf44b5ebaef50da23"
+  ],
   "evidence": [
     {
       "id": "EV-W00-b722d43e",
