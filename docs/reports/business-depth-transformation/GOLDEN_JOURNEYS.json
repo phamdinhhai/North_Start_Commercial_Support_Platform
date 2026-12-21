@@ -2615,8 +2615,8 @@
       "reconciliation_note": "All 17 Owner Gates strictly HOLD; L5 live qualification, O-AI hosted evaluation, and L6 5-user human UAT cleanly separated for Owner review."
     }
   ],
-  "verified_executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
-  "hosted_ci_run_id": 50716574506,
-  "qa_verdict": "PASS (0 P0, 0 P1, 0 P2; Hosted CI 50716574506 4/4 SUCCESS)",
-  "current_verified_executable": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4"
+  "verified_executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "hosted_ci_run_id": 50744648824,
+  "qa_verdict": "PASS (0 P0, 0 P1, 0 P2; Hosted CI 50744648824 4/4 SUCCESS)",
+  "current_verified_executable": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18"
 }

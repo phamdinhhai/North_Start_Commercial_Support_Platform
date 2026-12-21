@@ -1,0 +1,82 @@
+{
+  "executableSha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "verifiedAt": "2026-12-21T06:38:03.750Z",
+  "unitTestsPassed": "5/5",
+  "totalLiveExternalRequestsIssued": 0,
+  "results": [
+    {
+      "label": "O-PAN",
+      "dryRunExitCode": 0,
+      "dryRunStatus": "DRY_RUN_READY",
+      "dryRunTier": "DRY_RUN_READY",
+      "liveExitCode": 10,
+      "liveStatus": "BLOCKED",
+      "liveExternalRequestsIssued": 0,
+      "liveBlockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-PAN",
+        "O_CRED_NOT_CLOSED_IN_QUEUE"
+      ],
+      "grantTemplateEmitted": true
+    },
+    {
+      "label": "O-MEDIA",
+      "dryRunExitCode": 0,
+      "dryRunStatus": "DRY_RUN_READY",
+      "dryRunTier": "DRY_RUN_READY",
+      "liveExitCode": 10,
+      "liveStatus": "BLOCKED",
+      "liveExternalRequestsIssued": 0,
+      "liveBlockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-MEDIA",
+        "PACKET1_RECEIPT_REQUIRED_FOR_MEDIA_LIVE"
+      ],
+      "grantTemplateEmitted": true
+    },
+    {
+      "label": "O-META",
+      "dryRunExitCode": 0,
+      "dryRunStatus": "DRY_RUN_READY",
+      "dryRunTier": "DRY_RUN_READY",
+      "liveExitCode": 10,
+      "liveStatus": "BLOCKED",
+      "liveExternalRequestsIssued": 0,
+      "liveBlockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-META"
+      ],
+      "grantTemplateEmitted": true
+    },
+    {
+      "label": "O-TIK-DIRECT",
+      "dryRunExitCode": 0,
+      "dryRunStatus": "DRY_RUN_READY",
+      "dryRunTier": "DRY_RUN_READY",
+      "liveExitCode": 10,
+      "liveStatus": "BLOCKED",
+      "liveExternalRequestsIssued": 0,
+      "liveBlockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-TIK"
+      ],
+      "grantTemplateEmitted": true
+    },
+    {
+      "label": "O-TIK-MCP",
+      "dryRunExitCode": 0,
+      "dryRunStatus": "DRY_RUN_READY",
+      "dryRunTier": "DRY_RUN_READY",
+      "liveExitCode": 10,
+      "liveStatus": "BLOCKED",
+      "liveExternalRequestsIssued": 0,
+      "liveBlockedReasons": [
+        "GRANT_FILE_REQUIRED_FOR_LIVE",
+        "GATE_IN_HOLD:O-TIK",
+        "O_CRED_NOT_CLOSED_IN_QUEUE"
+      ],
+      "grantTemplateEmitted": true
+    }
+  ],
+  "verdict": "PASS"
+}

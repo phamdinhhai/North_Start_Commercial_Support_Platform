@@ -2,7 +2,7 @@
 
 **Generated view.** Edit `TASK_REGISTER.json` and `EVIDENCE_MANIFEST.json`, then run `python tools/todo.py render`. Do not maintain a competing status register.
 
-Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `49207996fdc284ff56b66c1a7fd7b4caf280b0b4`. Post-Business-Depth Outcome & Evidence Closure verified on 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Populated Integrated E2E PASS with restart recovery, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2). Preserves historical anchor ddea4e5; all 17 Owner Gates strictly HOLD.
+Read [Master Execution Order](NORTH-START-MASTER-PRODUCT-COMPLETION-AND-AUTONOMOUS-EXECUTION-ORDER.md) and [START HERE](README.md) first. Baseline: `ac6a6c6b9c0be28616cb07898ce4606af671376d`; current tracked executable: `68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18`. Post-Business-Depth Outcome & Evidence Closure verified on 9b85ddedc39de84448856bbc822d4b80b0f0937a (Hosted CI 50641202776 4/4 SUCCESS, 6/6 Populated Integrated E2E PASS with restart recovery, EVAL-06 48/48 PG16 PASS, Independent QA 8e6aa0ef PASS 0 P0/P1/P2). Preserves historical anchor ddea4e5; all 17 Owner Gates strictly HOLD.
 
 ## Program status
 

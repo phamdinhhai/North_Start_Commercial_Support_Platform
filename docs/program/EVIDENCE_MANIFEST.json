@@ -1,12 +1,13 @@
 {
   "schema_version": "2.0",
-  "executable_sha": "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
-  "hosted_ci_run_id": 50716574506,
-  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50716574506",
+  "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+  "hosted_ci_run_id": 50744648824,
+  "hosted_ci_url": "https://github.com/phamdinhhai/North_Start_Commercial_Support_Platform/actions/runs/50744648824",
   "evidence_scope_note": "Top-level executable_sha/hosted_ci_run_id pin the active verified candidate. Entries matching executable_sha are fresh exact-SHA verification; entries matching historical_evidence_anchors are preserved inherited historical evidence.",
   "historical_evidence_anchors": [
     "23c532f99c7375963de90d848a56491495d2f1f2",
     "313062b3c3501e56afdb308f3ffbfbbad3f3d4c4",
+    "49207996fdc284ff56b66c1a7fd7b4caf280b0b4",
     "546d36731782c83a248b3027d2fc0c388f3645c5",
     "5c425baccc4227972baf4ac608cfc7343fab6ce0",
     "9b85ddedc39de84448856bbc822d4b80b0f0937a",
@@ -5622,6 +5623,384 @@
       "artifact_ref": "docs/program/evidence/post-closure-qa-4920799.json",
       "sha256": "b149ceaca0a1bad5f03f28c67dd027bf146ce901965aaaa3f4923059e04adc5a",
       "scope": "Independent Read-Only QA Audit (8e6aa0ef) on 4920799: PASS (0 P0, 0 P1, 0 P2; P3-1 Hosted CI 50716574506 subsequently verified 4/4 SUCCESS; all remediations, NestJS AI DI wiring, fail-closed runners, EVAL-08 4-dim rubric, Impeccable v4.13.16 UI, Playwright alignment & governance hygiene verified)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOTORD-CI-68112ed6",
+      "kind": "aggregate_ci",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+      "artifact_ref": "docs/program/evidence/pilot-order-hosted-ci-68112ed6.json",
+      "sha256": "528c7b9fba2d62e562672fd2c2d80348dc5c366fec0ace9af86d30e92e418841",
+      "scope": "Hosted CI Run 50744648824 on 68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18: 4/4 SUCCESS (product 14m50s 117/117 PG16 suites incl. EVAL-09 30/30 + >=80% coverage + restore 001..102 + strict arch 0 findings; Browser operator workflow 10m2s; React frontend 50s 153/153; Focused J02 & Ads PG16 1m16s)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "github-actions-hosted-ci",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOTORD-E2E-68112ed6",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-05",
+        "W10-01"
+      ],
+      "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+      "artifact_ref": "docs/program/evidence/pilot-order-e2e-68112ed6.json",
+      "sha256": "9d23e3900daea64aacf5d67586083fac867f076fc3e9090876dfd48252b796fb",
+      "scope": "Populated-data commercial E2E & Impeccable v4.13.16 verification on 68112ed6: 6/6 scenarios PASS, populated 4-thread Omnichannel Inbox (26-msg history, same-name disambiguation, friendly unnamed contact), 3-tab Ads SaaS UI (Meta VND + TikTok USD + ad-level Creatives + Optimization Queue pagination), 13/13 viewports (1920/1440/1280/390) 0px overflow & 0 leaked tech jargon, 0 Viewer/Sales 403s, NestJS restart recovery PASS",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "criteria_by_task": {
+        "W06-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-07": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W06-08": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W07-06": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-01": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOTORD-EVAL09-68112ed6",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W08-01",
+        "W08-02",
+        "W08-03",
+        "W08-04",
+        "W08-05",
+        "W09-04"
+      ],
+      "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+      "artifact_ref": "docs/program/evidence/pilot-order-eval09-68112ed6.json",
+      "sha256": "3e15bb146e18441de73bc9d40c9fc7cf33d6d1707af9bee2616ce91f35353adc",
+      "scope": "EVAL-09 Blinded Model Evaluation Harness on 68112ed6: Track A executes 30/30 unseen paraphrased/multi-turn/conflicting/missing/adversarial/cross-domain cases via live UniversalCopilotService & runAutomationDraftDryRun over PG16 (100% hard I-03/I-09/grounding invariants PASS, blinded packet stripped of provider/model/latency; reasoning explicitly PENDING_BLINDED_HUMAN_SME_EVALUATION); Track B fail-closed under O-AI HOLD ($0 spend)",
+      "layers": [
+        "L0",
+        "L1",
+        "L2",
+        "L3"
+      ],
+      "criteria_by_task": {
+        "W08-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-02": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-03": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W08-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W09-04": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOTORD-QUAL-68112ed6",
+      "kind": "workstream_suite",
+      "task_ids": [
+        "W03-01",
+        "W03-04",
+        "W04-01",
+        "W05-01",
+        "W10-05",
+        "W10-06"
+      ],
+      "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+      "artifact_ref": "docs/program/evidence/pilot-order-qualification-68112ed6.json",
+      "sha256": "cb28d4952837963b9418d86ed5480a39dba75fbd47151618c75b425b7ba5cf57",
+      "scope": "Hardened Owner-executable bounded live qualification runners (O-PAN, O-MEDIA, O-META, O-TIK Direct & MCP) on 68112ed6: 5/5 unit tests PASS, rate throttle + HTTP 401/403/429 stop conditions + 5/5 --emit-grant-template + 5/5 live fail-closed exitCode 10 (0 external requests) + distinct LIVE_SUBSET_DISCREPANCY/FIXTURE_VERIFIED/DRY_RUN_READY tiers",
+      "layers": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "criteria_by_task": {
+        "W03-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W03-04": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W04-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W05-01": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-05": [
+          "1",
+          "2",
+          "3"
+        ],
+        "W10-06": [
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "reviewer": "independent-readonly-qa-8e6aa0ef",
+      "result": "PASS"
+    },
+    {
+      "id": "EV-PILOTORD-QA-68112ed6",
+      "kind": "independent_review",
+      "task_ids": [
+        "W06-05",
+        "W06-06",
+        "W06-07",
+        "W06-08",
+        "W07-04",
+        "W07-05",
+        "W07-06",
+        "W08-05",
+        "W09-04",
+        "W09-05",
+        "W09-06",
+        "W10-01"
+      ],
+      "executable_sha": "68112ed6e5eb563dca1c6ad4f85ffbd7c44a4d18",
+      "artifact_ref": "docs/program/evidence/pilot-order-qa-68112ed6.json",
+      "sha256": "f3bbcb754c735c9f836b7838f240b8b9a6c44bea07a0be0cf7d1e130afbc4aa0",
+      "scope": "Independent Read-Only QA Audit (8e6aa0ef) on 68112ed6: PASS (0 P0, 0 P1, 0 P2; P3-1 Hosted CI 50744648824 subsequently verified 4/4 SUCCESS; all Workstreams A-E, commit 82ec41d Ads 3-tab, P2-1..P2-3 remediations & governance guards verified)",
       "layers": [
         "L0",
         "L1",
