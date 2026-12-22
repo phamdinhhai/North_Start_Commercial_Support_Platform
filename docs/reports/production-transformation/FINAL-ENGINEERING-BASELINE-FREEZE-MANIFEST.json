@@ -4,21 +4,35 @@
   "frozenAt": "2026-12-22T16:52:00Z",
   "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
   "branch": "candidate/unified-runtime-closure",
-  "executableSha": "c352b2f4b93b9e0bec457f6720e04343de076f9d",
+  "executableSha": "72a0d2651a7c60260596315cece0930c8a7321e6",
+  "hostedCi": {
+    "runId": 51119343138,
+    "conclusion": "success",
+    "jobsPassed": 4,
+    "jobsTotal": 4
+  },
+  "independentReadOnlyQa": {
+    "verdict": "PASS",
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "p3": 0
+  },
   "lineage": {
     "losa247V3Sha": "08d4e2ded579e3e847ba566d5e523e0e4d879618",
     "baselineFreezeCoreSha": "dc918856",
     "aiGatewayDiFixSha": "21721f5fd60c8a006c9b894a949fe509987e6bc1",
     "uiPolishSha": "d3c088cd7eb4cda67d3f13b3965621a9c5cbd6ae",
     "ultimateAiCoreP1Sha": "51efe1fe5402c5914ede5f74b9ed7e4a762ee465",
-    "qaHardeningFinalSha": "c352b2f4b93b9e0bec457f6720e04343de076f9d"
+    "qaHardeningSha": "c352b2f4b93b9e0bec457f6720e04343de076f9d",
+    "ciVerifiedFinalExecSha": "72a0d2651a7c60260596315cece0930c8a7321e6"
   },
   "image": {
     "tags": [
       "north-start-api:baseline-freeze-v1",
       "north-start-api:losa247-v5"
     ],
-    "digest": "sha256:484434dd5c0f06d99a993b8673eca71cf38c3665fd6d4ff1ed73f78b5dd83ccb"
+    "digest": "sha256:46c95b4d6674a34f5503521efe8b6d318817b94c847fc19383be5606706ba3ca"
   },
   "database": {
     "schemaHead": "105_connected_data_quality_and_qualification_continuity",

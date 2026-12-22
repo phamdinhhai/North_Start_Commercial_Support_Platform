@@ -4,9 +4,11 @@
 - **Repository:** `North_Start_Commercial_Support_Platform`
 - **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
 - **Branch:** `candidate/unified-runtime-closure`
-- **Frozen Executable SHA:** `c352b2f4b93b9e0bec457f6720e04343de076f9d`
+- **Frozen Executable SHA:** `72a0d2651a7c60260596315cece0930c8a7321e6`
+- **Hosted CI Run:** `51119343138` — **4/4 `SUCCESS`** (`product`, `Browser operator workflow`, `React frontend build and contract`, `Focused J02 and typed Ads PostgreSQL acceptance`)
+- **Independent Read-Only QA:** **`PASS` (`0 P0, 0 P1, 0 P2, 0 P3`)**
 - **Image Tags:** `north-start-api:baseline-freeze-v1`, `north-start-api:losa247-v5`
-- **Image Digest:** `sha256:484434dd5c0f06d99a993b8673eca71cf38c3665fd6d4ff1ed73f78b5dd83ccb`
+- **Image Digest:** `sha256:46c95b4d6674a34f5503521efe8b6d318817b94c847fc19383be5606706ba3ca`
 - **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible up/down migration pairs)
 - **Protected Losa247 Workspace:** `cong-ty-co-phan-losa247` (`https://app.qual.localhost:3595/v1/app/`, DB `north_start_qual`) — **UNTOUCHED & HEALTHY** (`4|18|26442|10145|450|441|672|0`)
 - **Owner Gates:** **`17/17 HOLD`** (`\$0.00` hosted LLM spend, zero unauthorized external provider calls, zero live binary media fetches)
@@ -20,7 +22,7 @@
 |---|---|---|
 | Losa247 V3 Accepted Baseline | `08d4e2ded579e3e847ba566d5e523e0e4d879618` | Connected Intelligence closure, Migration 105, EVAL-10 holdout, 4-mode RAG (`Recall@1=96.43%`) |
 | Final Product Integration & 9-Path Security Containment | `dc918856` → `21721f5f` → `d3c088cd` | Governed generative synthesis seam, 9-path KB/RAG/Workforce security containment, Inbox AI Qualification E2E (`Lead + 4h SLA WorkItem`), Marketing-to-Revenue multi-touch deduplication + UI, 7-consumer `ConnectedDataQualityStrip`, pre-105 resume fix, raw internal gate cleanup, `EVAL-11` frozen 21-case corpus |
-| **Ultimate AI Core Priority 1 (Frozen Candidate)** | **`c352b2f4b93b9e0bec457f6720e04343de076f9d`** (`51efe1fe` + QA P1/P2 hardening) | Full LLM-centric `CoreBrainService` cognitive loop, Layer 2 Gateway DB-managed routing deadlock fix, PG16 budget ledger + env caps on managed adapters, fail-closed DB-persisted emergency stop across restarts (`GET/POST /gateway`, `CoreBrain`, `UniversalCopilot`), 9/9 tool parity (`ads.read_campaign_summary` + `inbox.read_conversation_summary` with I-09 scoped totals), strict HTTP body allowlist on `/core-brain/ask`, pre-Brain I-09 entity auth & fenced user memory/priorTurns, AI Command Center 11-pillar Studio alignment |
+| **Ultimate AI Core Priority 1 (Frozen Candidate)** | **`72a0d2651a7c60260596315cece0930c8a7321e6`** (`51efe1fe` → `c352b2f4` → `72a0d265`) | Full LLM-centric `CoreBrainService` cognitive loop, Layer 2 Gateway DB-managed routing deadlock fix, PG16 budget ledger + env caps on managed adapters, fail-closed DB-persisted emergency stop across restarts (`GET/POST /gateway`, `CoreBrain`, `UniversalCopilot`), 9/9 tool parity (`ads.read_campaign_summary` + `inbox.read_conversation_summary` with I-09 scoped totals), strict HTTP body allowlist on `/core-brain/ask`, pre-Brain I-09 entity auth & fenced user memory/priorTurns, multi-version RAG conflict preservation, Ads 720px above-fold layout fix, AI Command Center 11-pillar Studio alignment |
 
 ---
 
