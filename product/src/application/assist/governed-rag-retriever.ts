@@ -49,8 +49,9 @@ export interface RagDocumentAuthorizationState {
 }
 
 export interface GovernedRagSource {
-  listCandidateChunks(workspaceId: string, options?: { readonly query?: string; readonly actorRole?: AuthRole; readonly limit?: number }): Promise<readonly GovernedRagChunkRecord[]>;
+  listCandidateChunks(workspaceId: string, options?: { readonly query?: string; readonly actorRole?: AuthRole; readonly limit?: number; readonly includeEmbeddings?: boolean }): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
+  getDocumentAuthorizationsBatch?(workspaceId: string, documentIds: readonly string[]): Promise<ReadonlyMap<string, RagDocumentAuthorizationState>>;
   upsertChunkEmbeddings?(
     workspaceId: string,
     entries: readonly { readonly chunkId: string; readonly documentId: string; readonly modelId: string; readonly embedding: readonly number[] }[],
@@ -182,6 +183,18 @@ function scoreLexicalBm25(query: string, chunks: readonly GovernedRagChunkRecord
   return scores;
 }
 
+function hasDistinctSubEntity(titleA: string, titleB: string): boolean {
+  const a = foldVietnameseForHybrid(titleA);
+  const b = foldVietnameseForHybrid(titleB);
+  const lvA: readonly string[] = a.match(/\b(?:n[1-5]|ielts|toeic|kaiwa|tokutei)\b/g) ?? [];
+  const lvB: readonly string[] = b.match(/\b(?:n[1-5]|ielts|toeic|kaiwa|tokutei)\b/g) ?? [];
+  if (lvA.length > 0 && lvB.length > 0 && !lvA.some((x) => lvB.includes(x))) return true;
+  const regA: readonly string[] = a.match(/\b(?:ha noi|tp\.?hcm|binh duong|cau giay|quan 3)\b/g) ?? [];
+  const regB: readonly string[] = b.match(/\b(?:ha noi|tp\.?hcm|binh duong|cau giay|quan 3)\b/g) ?? [];
+  if (regA.length > 0 && regB.length > 0 && !regA.some((x) => regB.includes(x))) return true;
+  return false;
+}
+
 function detectUnresolvedConflicts(candidates: readonly GovernedRagChunkRecord[]): GovernedRagConflict[] {
   const conflicts: GovernedRagConflict[] = [];
   const top = candidates.slice(0, 4);
@@ -189,9 +202,13 @@ function detectUnresolvedConflicts(candidates: readonly GovernedRagChunkRecord[]
     for (let j = i + 1; j < top.length; j += 1) {
       const a = top[i], b = top[j];
       const sameDocDiffVer = a.documentId === b.documentId && a.version !== b.version;
-      const sameTopicKey = Boolean(a.topicKey && b.topicKey && a.topicKey === b.topicKey && (a.documentId !== b.documentId || a.version !== b.version));
+      const specificTopicKey = Boolean(
+        a.topicKey && b.topicKey && a.topicKey !== 'general' && a.topicKey === b.topicKey
+          && (a.documentId !== b.documentId || a.version !== b.version),
+      );
       const sharedTopic = CONFLICT_TOPICS.find((kw) => foldVietnameseForHybrid(a.title).includes(kw) && foldVietnameseForHybrid(b.title).includes(kw));
-      if (!sameDocDiffVer && !sameTopicKey && !sharedTopic) continue;
+      if (!sameDocDiffVer && !specificTopicKey && !sharedTopic) continue;
+      if (!sameDocDiffVer && hasDistinctSubEntity(a.title, b.title)) continue;
       const textA = `${a.title} ${a.content}`, textB = `${b.title} ${b.content}`;
       const entA = extractCommercialEntities(textA), entB = extractCommercialEntities(textB);
       const daysA = [...new Set((foldVietnameseForHybrid(textA).match(/\b\d{1,3}\s*ngay\b/g) ?? []).map((m) => m.replace(/\s+/g, '')))];
@@ -252,6 +269,7 @@ export class GovernedRagRetriever {
       query,
       actorRole: auth.role,
       limit: Math.max(250, limit * 40),
+      includeEmbeddings: Boolean(this.deps.embeddingProvider),
     });
     const eligible: GovernedRagChunkRecord[] = [];
     let filteredOutCount = 0;
@@ -307,10 +325,16 @@ export class GovernedRagRetriever {
     let scored = eligible.map((chunk) => {
       const lex = lexicalScores.get(chunk.chunkId) ?? 0;
       const vec = chunkVectors.get(chunk.chunkId);
-      const sem = queryEmbedding && vec ? cosineSimilarityDense(queryEmbedding, vec) : 0;
-      return { chunk, score: retrievalMode === 'hybrid_e5_semantic' && vec ? Number((0.65 * sem + 0.35 * lex).toFixed(6)) : lex };
+      const semRaw = queryEmbedding && vec ? cosineSimilarityDense(queryEmbedding, vec) : 0;
+      // Calibrate multilingual-e5 cosine floor (~0.78 noise baseline -> 0.0, 0.92 strong match -> 1.0)
+      const semCal = queryEmbedding && vec ? Math.max(0, Math.min(1, (semRaw - 0.78) / 0.14)) : 0;
+      return {
+        chunk,
+        score: retrievalMode === 'hybrid_e5_semantic' && vec ? Number((0.60 * semCal + 0.40 * lex).toFixed(6)) : lex,
+        rawSem: semRaw,
+      };
     });
-    scored.sort((a, b) => b.score - a.score || a.chunk.documentId.localeCompare(b.chunk.documentId));
+    scored.sort((a, b) => b.score - a.score || b.rawSem - a.rawSem || a.chunk.documentId.localeCompare(b.chunk.documentId));
 
     let rerankerUsed = false;
     const shortlist = scored.slice(0, Math.max(limit * 3, 12));
@@ -319,16 +343,23 @@ export class GovernedRagRetriever {
         const rerankScores = await this.deps.reranker.score(query, shortlist.map((s) => ({ chunkId: s.chunk.chunkId, documentId: s.chunk.documentId, text: `${s.chunk.title}\n${s.chunk.content}` })));
         if (rerankScores.length === shortlist.length && rerankScores.every((n) => typeof n === 'number' && Number.isFinite(n))) {
           rerankerUsed = true;
-          scored = shortlist.map((item, idx) => ({ chunk: item.chunk, score: Number(Math.max(0, Math.min(1, rerankScores[idx])).toFixed(6)) }));
+          scored = shortlist.map((item, idx) => ({ chunk: item.chunk, score: Number(Math.max(0, Math.min(1, rerankScores[idx])).toFixed(6)), rawSem: item.rawSem }));
           scored.sort((a, b) => b.score - a.score || a.chunk.documentId.localeCompare(b.chunk.documentId));
         }
       } catch { rerankerUsed = false; }
     }
 
+    // Filter threshold & bounded top candidates BEFORE fetch-time auth recheck (eliminates N+1 PG auth loop!)
+    const candidatesToRecheck = scored.filter((i) => i.score >= threshold).slice(0, Math.max(limit * 3, 12));
     const authCache = new Map<string, RagDocumentAuthorizationState | null>();
+    if (candidatesToRecheck.length > 0 && typeof this.deps.source.getDocumentAuthorizationsBatch === 'function') {
+      const uniqueDocIds = [...new Set(candidatesToRecheck.map((i) => i.chunk.documentId))];
+      const batch = await this.deps.source.getDocumentAuthorizationsBatch(auth.workspaceId, uniqueDocIds);
+      for (const id of uniqueDocIds) authCache.set(id, batch.get(id) ?? null);
+    }
     const rechecked: Array<{ readonly chunk: GovernedRagChunkRecord; readonly score: number }> = [];
     let recheckedDroppedCount = 0;
-    for (const item of scored) {
+    for (const item of candidatesToRecheck) {
       if (!authCache.has(item.chunk.documentId)) {
         authCache.set(item.chunk.documentId, await this.deps.source.getDocumentAuthorization(auth.workspaceId, item.chunk.documentId));
       }
@@ -337,7 +368,7 @@ export class GovernedRagRetriever {
       rechecked.push(item);
     }
 
-    const aboveThreshold = rechecked.filter((i) => i.score >= threshold).slice(0, limit);
+    const aboveThreshold = rechecked.slice(0, limit);
     if (aboveThreshold.length === 0) return this.abstain('NO_AUTHORIZED_EVIDENCE_ABOVE_THRESHOLD', retrievalMode, rerankerUsed, filteredOutCount, recheckedDroppedCount);
 
     const conflicts = detectUnresolvedConflicts(aboveThreshold.map((i) => i.chunk));

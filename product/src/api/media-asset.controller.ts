@@ -89,6 +89,11 @@ export class MediaAssetController {
       const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
       const allowLoopbackForSynthetic = (mode === 'local' || mode === 'test') && process.env.NODE_ENV !== 'production'
         && process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      // O-MEDIA governance gate: block unapproved live binary fetch during ingest unless explicitly authorized
+      const liveMediaAuthorized = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
+      if (!contentBytes && body.sourceUrl && body.storageMode !== 'reference_only' && !liveMediaAuthorized && !allowLoopbackForSynthetic) {
+        throw new HttpException({ code: 'MEDIA_LIVE_FETCH_HOLD', message: 'Tải tệp nhị phân trực tiếp đang bị khóa dưới cổng quản trị O-MEDIA HOLD.' }, 403);
+      }
       const record = await this.store.registerOrFetch(ctx, {
         domain: body.domain,
         storageMode: body.storageMode,
@@ -200,6 +205,10 @@ export class MediaAssetController {
       const mode = (process.env.DEPLOYMENT_MODE ?? process.env.APP_MODE ?? process.env.NODE_ENV ?? 'local').trim().toLowerCase();
       const allowLoopbackForSynthetic = (mode === 'local' || mode === 'test') && process.env.NODE_ENV !== 'production'
         && process.env.NORTH_START_ALLOW_SYNTHETIC_MEDIA_LOOPBACK === 'true';
+      const liveMediaAuthorized = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
+      if (!liveMediaAuthorized && !allowLoopbackForSynthetic) {
+        throw new HttpException({ code: 'MEDIA_LIVE_FETCH_HOLD', message: 'Làm mới tệp nhị phân từ nguồn ngoài đang bị khóa dưới cổng O-MEDIA HOLD.' }, 403);
+      }
       return await this.store.refreshFromUpstream(ctx, assetId, async () => body.freshUrl!, {
         allowLoopbackForSynthetic,
         ttlSeconds: body.ttlSeconds,

@@ -1,6 +1,10 @@
 import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { CommercialExecutionService } from '../application/operations/commercial-execution.service';
+import {
+  ConversationQualificationError,
+  ConversationQualificationProposalService,
+} from '../application/assist/conversation-qualification-proposal.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
 import { CommercialExecutionError } from '../ports/commercial-execution';
 import { PilotDomainError } from '../ports/pilot-loop.types';
@@ -17,6 +21,7 @@ export class CommercialExecutionController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(CommercialExecutionService) private readonly service: CommercialExecutionService,
+    @Inject(ConversationQualificationProposalService) private readonly qualificationProposer?: ConversationQualificationProposalService,
   ) {}
 
   private async run<T>(headers: H, action: (ctx: AuthContext | null) => Promise<T>): Promise<T> {
@@ -25,6 +30,7 @@ export class CommercialExecutionController {
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof CommercialExecutionError) throw new HttpException({ code: error.code, message: error.message }, error.status);
+      if (error instanceof ConversationQualificationError) throw new HttpException({ code: error.code, message: error.message }, error.status);
       if (error instanceof PilotDomainError) throw new HttpException({ code: error.code }, error.status);
       throw new HttpException({ code: 'COMMERCIAL_EXECUTION_UNAVAILABLE' }, 503);
     }
@@ -39,6 +45,17 @@ export class CommercialExecutionController {
   @Post('candidates') @HttpCode(201) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 8192 })
   createCandidate(@Headers() h: H, @Body() body: unknown) {
     return this.run(h, (ctx) => this.service.createCandidate(ctx, body));
+  }
+
+  @Post('candidates/propose-from-conversation') @HttpCode(201) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })
+  proposeFromConversation(@Headers() h: H, @Body() body: { readonly conversationId?: string; readonly connectionId?: string | null }) {
+    return this.run(h, (ctx) => {
+      if (!this.qualificationProposer) throw new ConversationQualificationError('QUALIFICATION_PROPOSER_UNAVAILABLE', 503);
+      return this.qualificationProposer.proposeFromConversation(ctx, {
+        conversationId: String(body?.conversationId ?? ''),
+        connectionId: body?.connectionId ?? null,
+      });
+    });
   }
 
   @Get('candidates') @Header('Cache-Control', 'no-store')

@@ -11,6 +11,7 @@
 export interface ComparableAdsMetricRow {
   readonly date: string;
   readonly entityId: string;
+  readonly entityLevel?: string;
   readonly currency: string;
   readonly spend: string | null;
   readonly impressions: string | null;
@@ -108,17 +109,25 @@ export function parseSimpleCsvLines(csvText: string): readonly Readonly<Record<s
 
 export function parseNativeAdsExportCsv(csvText: string): readonly ComparableAdsMetricRow[] {
   const parsed = parseSimpleCsvLines(csvText);
-  return Object.freeze(
-    parsed.map((r) => Object.freeze({
+  const rows = parsed.map((r) => {
+    const level = (r.entity_level ?? r.level ?? '').trim().toLowerCase() || undefined;
+    const entityId = r.campaign_id ?? r.ad_id ?? r.adgroup_id ?? r.adset_id ?? r.ad_set_id ?? r.entity_id ?? r.native_key ?? r['campaign id'] ?? '';
+    return Object.freeze({
       date: (r.date ?? r.date_start ?? r.day ?? r['reporting starts'] ?? '').slice(0, 10),
-      entityId: r.campaign_id ?? r.entity_id ?? r['campaign id'] ?? '',
+      entityId,
+      ...(level ? { entityLevel: level } : {}),
       currency: ((r.currency || r.account_currency || '').trim().toUpperCase() || 'UNKNOWN'),
       spend: r.spend ?? r['amount spent'] ?? null,
       impressions: r.impressions ?? null,
       clicks: r.clicks ?? null,
       conversions: r.conversions ?? r.conversion ?? null,
-    })),
-  );
+    });
+  });
+  const distinctLevels = new Set(rows.map((r) => r.entityLevel).filter(Boolean));
+  if (distinctLevels.size > 1) {
+    throw new Error(`MIXED_ENTITY_LEVELS_IN_CSV: cannot sum spend across multiple reporting grains (${[...distinctLevels].join(', ')})`);
+  }
+  return Object.freeze(rows);
 }
 
 interface AggregatedKeyMetrics {

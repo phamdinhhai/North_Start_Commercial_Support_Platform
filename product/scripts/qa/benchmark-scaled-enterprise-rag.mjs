@@ -277,21 +277,49 @@ try {
     await ragStore.upsertChunkEmbeddings(ws, entries);
   }
 
+  // Controlled warm-up: refresh PG16 planner stats & warm sidecar/pool before timed runs (Sec 12)
+  await db.query('ANALYZE knowledge_document, knowledge_revision, knowledge_chunk, knowledge_chunk_index');
+  const denseOnlyRetriever = {
+    retrieve: async (auth, { query, limit = 3 }) => {
+      const qVec = await bridge.embedQuery(`query: ${query}`);
+      const chunks = await ragStore.listCandidateChunks(auth.workspaceId, { query: '', actorRole: auth.role, limit: 200, includeEmbeddings: true });
+      const scored = chunks
+        .filter((c) => Array.isArray(c.embedding) && c.embedding.length === qVec.length)
+        .map((c) => {
+          let dot = 0;
+          for (let i = 0; i < qVec.length; i += 1) dot += qVec[i] * c.embedding[i];
+          return { chunk: c, score: Math.max(0, Math.min(1, (dot - 0.78) / 0.14)) };
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit)
+        .filter((s) => s.score >= 0.25);
+      return {
+        status: scored.length > 0 ? 'GROUNDED' : 'ABSTAIN_INSUFFICIENT_EVIDENCE',
+        citations: scored.map((s) => ({ documentId: s.chunk.documentId, title: s.chunk.title, score: Number(s.score.toFixed(4)) })),
+      };
+    },
+  };
   const modes = [
     { name: 'lexical_only', retriever: new GovernedRagRetriever({ source: ragStore }) },
+    { name: 'dense_only', retriever: denseOnlyRetriever },
     { name: 'hybrid_e5', retriever: new GovernedRagRetriever({ source: ragStore, embeddingProvider: bridge }) },
     { name: 'hybrid_e5_reranked', retriever: new GovernedRagRetriever({ source: ragStore, embeddingProvider: bridge, reranker: bridge.asReranker() }) },
   ];
+  for (const m of modes) {
+    await m.retriever.retrieve(authA, { query: QUERIES[0].q, limit: 3 });
+  }
 
   const modeMetrics = {};
   for (const mode of modes) {
     let ansTotal = 0; let r1 = 0; let r3 = 0; let mrr = 0;
     let absTotal = 0; let absOk = 0; let leaks = 0;
     const latencies = [];
+    const perQuery = [];
     for (const q of QUERIES) {
       const t0 = performance.now();
       const res = await mode.retriever.retrieve(authA, { query: q.q, limit: 3 });
-      latencies.push(performance.now() - t0);
+      const elapsedMs = performance.now() - t0;
+      latencies.push(elapsedMs);
       const keys = res.citations.map((c) => keyByDocId.get(c.documentId) ?? c.documentId);
       const leaked = (q.forbiddenKeys ?? []).filter((fk) => keys.includes(fk));
       leaks += leaked.length;
@@ -301,9 +329,12 @@ try {
         if (rank === 1) r1 += 1;
         if (rank >= 1 && rank <= 3) r3 += 1;
         if (rank > 0) mrr += 1 / rank;
+        perQuery.push({ id: q.id, kind: q.kind, expectKey: q.expectKey, topKeys: keys, rank, latencyMs: Number(elapsedMs.toFixed(1)), leaked });
       } else if (q.expectAbstain) {
         absTotal += 1;
-        if (leaked.length === 0 && res.status !== 'GROUNDED') absOk += 1;
+        const passed = leaked.length === 0 && res.status !== 'GROUNDED';
+        if (passed) absOk += 1;
+        perQuery.push({ id: q.id, kind: q.kind, expectAbstain: true, status: res.status, topKeys: keys, passed, latencyMs: Number(elapsedMs.toFixed(1)), leaked });
       }
     }
     modeMetrics[mode.name] = {
@@ -316,11 +347,12 @@ try {
       securityLeaks: leaks,
       p50LatencyMs: percentile(latencies, 50),
       p95LatencyMs: percentile(latencies, 95),
+      perQuery,
     };
   }
 
   // 4-way concurrent burst on hybrid_e5_reranked (4 batches x 4 concurrent = 16 queries)
-  const hybridReranked = modes[2].retriever;
+  const hybridReranked = modes[3].retriever;
   const concLatencies = [];
   let concErrors = 0;
   let concHitAt1 = 0;

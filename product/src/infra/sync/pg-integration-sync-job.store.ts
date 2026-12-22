@@ -8,6 +8,7 @@ import {
   type CreateOrReplaySyncJobResult,
   type FailIntegrationSyncJobInput,
   type IntegrationSyncCompleteness,
+  type IntegrationSyncDateCoverage,
   type IntegrationSyncExecutionMode,
   type IntegrationSyncJobListResponse,
   type IntegrationSyncJobRecord,
@@ -55,6 +56,9 @@ interface IntegrationSyncJobRow {
   finished_at: Date | string | null;
   next_retry_at: Date | string | null;
   updated_at: Date | string;
+  continuation_cursor?: string | null;
+  truncation_reason?: string | null;
+  date_coverage_json?: IntegrationSyncDateCoverage | null;
 }
 
 const toIso = (v: Date | string): string => (v instanceof Date ? v.toISOString() : new Date(v).toISOString());
@@ -91,6 +95,9 @@ function rowToRecord(r: IntegrationSyncJobRow): IntegrationSyncJobRecord {
     finishedAt: toNullableIso(r.finished_at),
     nextRetryAt: toNullableIso(r.next_retry_at),
     updatedAt: toIso(r.updated_at),
+    ...(r.continuation_cursor !== undefined ? { continuationCursor: r.continuation_cursor } : {}),
+    ...(r.truncation_reason !== undefined ? { truncationReason: r.truncation_reason } : {}),
+    ...(r.date_coverage_json !== undefined ? { dateCoverage: r.date_coverage_json } : {}),
   });
 }
 
@@ -236,6 +243,7 @@ export class PgIntegrationSyncJobStore implements IntegrationSyncJobStorePort {
                 pages_processed = $7, records_acquired = $8, records_persisted = $9,
                 newly_admitted = $10, duplicates = $11, failed_records = $12,
                 completeness = $13, error_code = $14, next_action = $15,
+                continuation_cursor = $17, truncation_reason = $18, date_coverage_json = $19::jsonb,
                 finished_at = $16::timestamptz, next_retry_at = NULL,
                 lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = $16::timestamptz
           WHERE workspace_id = $1 AND id = $2::uuid AND state = 'RUNNING' AND lease_token = $3::uuid
@@ -247,6 +255,8 @@ export class PgIntegrationSyncJobStore implements IntegrationSyncJobStorePort {
           outcome.counts.newlyAdmitted, outcome.counts.duplicates, outcome.counts.failedRecords,
           outcome.completeness ?? 'UNKNOWN', outcome.errorCode ?? null,
           truncateText(outcome.nextAction, 1024), nowIso,
+          outcome.continuationCursor ?? null, outcome.truncationReason ?? null,
+          outcome.dateCoverage ? JSON.stringify(outcome.dateCoverage) : null,
         ],
       );
       if (!updated.rows[0]) throw new IntegrationSyncError('SYNC_LEASE_CONFLICT', 409, 'Sync job lease is no longer valid');

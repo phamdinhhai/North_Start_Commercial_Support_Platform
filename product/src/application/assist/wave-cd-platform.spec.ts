@@ -160,7 +160,7 @@ describe('Wave C-D Platform Packages 1..4', () => {
     expect(localProv.capabilities).toEqual({ chat: false, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false });
     expect(openaiProv.adapterStatus).toBe('executable');
     expect(openaiProv.capabilities).toEqual({ chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false });
-    expect(anthropicProv.adapterStatus).toBe('registry_only');
+    expect(anthropicProv.adapterStatus).toBe('executable');
 
     // 1b. Inverted data-policy guard FIXED: blocks real data EVEN when modelProvider.isEnabled() === true
     const realRoute = gateway.resolveRouteForTask({ workspaceId: ADMIN.workspaceId, taskClass: 'copilot_drafting', dataClassification: 'real' });

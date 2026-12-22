@@ -256,6 +256,7 @@ export class PgMediaAssetStore {
       if (!canonicalAllowed) throw new PgMediaAssetError('FORBIDDEN', 403);
     }
     if (row.state === 'revoked') throw new PgMediaAssetError('MEDIA_REVOKED', 410);
+    if (row.state === 'expired') throw new PgMediaAssetError('MEDIA_EXPIRED', 410);
     if (row.retention_expires_at && new Date(row.retention_expires_at).getTime() <= this.now().getTime()) {
       await this.db.query(
         `UPDATE media_asset_record SET state='expired', source_url=NULL, cached_content_b64=NULL, updated_at=$3 WHERE workspace_id=$1 AND asset_id=$2`,

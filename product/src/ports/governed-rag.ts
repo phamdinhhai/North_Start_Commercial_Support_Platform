@@ -50,6 +50,7 @@ export interface RagCandidateQueryOptions {
   readonly query?: string;
   readonly actorRole?: AuthRole;
   readonly limit?: number;
+  readonly includeEmbeddings?: boolean;
 }
 
 export interface RagEmbeddingWriteEntry {
@@ -62,6 +63,10 @@ export interface RagEmbeddingWriteEntry {
 export interface GovernedRagSource {
   listCandidateChunks(workspaceId: string, options?: RagCandidateQueryOptions): Promise<readonly GovernedRagChunkRecord[]>;
   getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null>;
+  getDocumentAuthorizationsBatch?(
+    workspaceId: string,
+    documentIds: readonly string[],
+  ): Promise<ReadonlyMap<string, RagDocumentAuthorizationState>>;
   upsertChunkEmbeddings?(workspaceId: string, entries: readonly RagEmbeddingWriteEntry[]): Promise<void>;
 }
 

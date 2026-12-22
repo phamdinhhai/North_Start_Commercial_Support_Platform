@@ -64,6 +64,9 @@ function useAuthenticatedMediaSrc(rawUrl: string | null, disabled: boolean): {
           if (res.status === 410) {
             throw new Error('Liên kết tệp phương tiện đã hết hạn');
           }
+          if (res.status === 404) {
+            throw new Error('Chế độ chỉ tham chiếu (O-MEDIA HOLD — chưa tải tệp nhị phân)');
+          }
           throw new Error('Tệp phương tiện hiện không khả dụng');
         }
         const blob = await res.blob();
@@ -103,10 +106,16 @@ function AttachmentItem({
   const [renderFailed, setRenderFailed] = useState(false);
   const kind = normalizeAttachmentKind(att);
   const state = normalizeAssetState(att.assetState);
-  const primaryUrl = isSafeRenderableMediaUrl(att.streamUrl ?? att.previewUrl ?? att.url);
-  const posterUrl = isSafeRenderableMediaUrl(att.previewUrl);
+  const isSameOriginGovernedUrl = (url: string | null): string | null => {
+    if (!url) return null;
+    if (url.startsWith('/v1/media/') || url.startsWith('data:') || url.startsWith('blob:')) return url;
+    return null;
+  };
+  const primaryUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.streamUrl ?? att.previewUrl ?? att.url));
+  const posterUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.previewUrl));
+  const referenceOnlyHold = state === 'reference_only' && !primaryUrl;
   const blockedByState =
-    state === 'expired' || state === 'unavailable' || state === 'unsupported' || state === 'denied';
+    referenceOnlyHold || state === 'expired' || state === 'unavailable' || state === 'unsupported' || state === 'denied';
 
   const { src, loading, errorReason } = useAuthenticatedMediaSrc(
     primaryUrl,
@@ -199,7 +208,8 @@ function AttachmentItem({
   }
 
   const isUnavailable = blockedByState || !src || Boolean(errorReason) || renderFailed;
-  const degradedReason = errorReason || localizeMediaReason(state, att.unavailableReason);
+  const degradedReason = errorReason
+    || (referenceOnlyHold ? 'Chế độ chỉ tham chiếu (O-MEDIA HOLD — chưa tải tệp nhị phân)' : localizeMediaReason(state, att.unavailableReason));
 
   if (kind === 'image' || kind === 'sticker') {
     if (isUnavailable || !src) {

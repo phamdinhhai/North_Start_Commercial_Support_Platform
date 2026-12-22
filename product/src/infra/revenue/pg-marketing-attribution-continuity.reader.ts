@@ -1,0 +1,233 @@
+import type { PostgresService } from '../postgres/postgres.service';
+import {
+  computeMarketingAttributionContinuity,
+  type AttributionContinuityBucket,
+  type AttributionContinuityBucketInput,
+} from '../../domain/revenue/marketing-attribution-continuity';
+
+export interface MarketingAttributionContinuityReport {
+  readonly workspaceId: string;
+  readonly window: '7d' | '30d' | 'all';
+  readonly generatedAt: string;
+  readonly summary: {
+    readonly totalConversations: number;
+    readonly conversationsWithAdReferral: number;
+    readonly distinctReferredAdIds: number;
+    readonly matchedAdsInObservations: number;
+    readonly unmatchedReferredAdIds: number;
+    readonly hasPartialAdsData: boolean;
+  };
+  readonly buckets: readonly AttributionContinuityBucket[];
+  readonly disclosures: readonly string[];
+}
+
+interface AdSpendRow {
+  readonly ad_id: string;
+  readonly provider: string;
+  readonly advertiser_scope: string;
+  readonly currency: string;
+  readonly spend_minor: string;
+}
+
+interface RefConvRow {
+  readonly ad_id: string;
+  readonly conv_count: string;
+  readonly customer_count: string;
+  readonly lead_count: string;
+  readonly qualified_lead_count: string;
+  readonly won_deal_count: string;
+  readonly corroborated_orders: string;
+  readonly uncorroborated_orders: string;
+  readonly verified_revenue_minor: string;
+  readonly open_service_cases: string;
+}
+
+/**
+ * Durable PostgreSQL reader joining:
+ *   ads_reporting_observation (ad grain, compound `advertisers/<id>/ads/<adId>` normalized to bare `<adId>`)
+ *   <-> conversation_head_projection (`UNNEST(ad_ids)`)
+ *   <-> crm_customer (page-scoped deterministic identity)
+ *   <-> lead (via crm_lead_extension + crm_customer_lead_link, non-superseded)
+ *   <-> crm_deal / crm_order / crm_payment_evidence (corroborated only)
+ *   <-> crm_service_case (service quality by acquisition source)
+ *
+ * Strictly preserves I-01, I-02, I-06, I-08, I-12 (never fabricates Leads or revenue,
+ * never double-counts across ad/adgroup/campaign grains, never mixes currencies).
+ */
+export class PgMarketingAttributionContinuityReader {
+  constructor(private readonly db: PostgresService) {}
+
+  async query(
+    workspaceId: string,
+    window: '7d' | '30d' | 'all' = 'all',
+  ): Promise<MarketingAttributionContinuityReport> {
+    const daysFilter = window === '7d' ? 7 : window === '30d' ? 30 : null;
+    const [totalsRes, partialAdsRes, adSpendRes, refChainRes] = await Promise.all([
+      this.db.query<{ total_convs: string; with_ad_ref: string; distinct_ref_ads: string }>(
+        `SELECT
+           count(*)::text AS total_convs,
+           count(*) FILTER (WHERE ad_ids IS NOT NULL AND array_length(ad_ids, 1) > 0)::text AS with_ad_ref,
+           (SELECT count(DISTINCT aid)::text
+              FROM conversation_head_projection ch2, unnest(ch2.ad_ids) aid
+             WHERE ch2.workspace_id = $1
+               AND ($2::int IS NULL OR ch2.last_activity_at >= now() - ($2::int || ' days')::interval)
+           ) AS distinct_ref_ads
+         FROM conversation_head_projection
+        WHERE workspace_id = $1
+          AND ($2::int IS NULL OR last_activity_at >= now() - ($2::int || ' days')::interval)`,
+        [workspaceId, daysFilter],
+      ),
+      this.db.query<{ partial_count: string }>(
+        `SELECT count(*)::text AS partial_count
+           FROM (
+             SELECT DISTINCT ON (connection_id) state, error_code
+               FROM integration_sync_job
+              WHERE workspace_id = $1 AND provider IN ('meta-ads', 'tiktok-ads', 'google-ads')
+              ORDER BY connection_id, requested_at DESC
+           ) latest
+          WHERE state IN ('PARTIAL', 'RETRY_SCHEDULED', 'FAILED')`,
+        [workspaceId],
+      ),
+      // Ad-level ONLY (prevents campaign + adgroup + ad spend double-counting!), latest revision per (ad, period)
+      this.db.query<AdSpendRow>(
+        `WITH dedup AS (
+           SELECT DISTINCT ON (provider, advertiser_scope, native_resource_id, period_start, period_end, currency)
+             provider, advertiser_scope, currency,
+             CASE
+               WHEN position('/ads/' IN native_resource_id) > 0 THEN split_part(native_resource_id, '/ads/', 2)
+               ELSE COALESCE(dimensions->>'adId', dimensions->>'ad_id', native_resource_id)
+             END AS ad_id,
+             COALESCE(NULLIF(metrics->>'spend', '')::numeric, 0) AS spend_val
+           FROM ads_reporting_observation
+           WHERE workspace_id = $1
+             AND COALESCE(dimensions->>'entityLevel', dimensions->>'level') = 'ad'
+             AND ($2::int IS NULL OR period_end >= (current_date - $2::int))
+           ORDER BY provider, advertiser_scope, native_resource_id, period_start, period_end, currency, observed_at DESC
+         )
+         SELECT ad_id, provider, advertiser_scope, COALESCE(NULLIF(currency, ''), 'UNKNOWN') AS currency,
+                round(sum(spend_val))::text AS spend_minor
+           FROM dedup
+          WHERE ad_id IS NOT NULL AND ad_id <> ''
+          GROUP BY ad_id, provider, advertiser_scope, currency`,
+        [workspaceId, daysFilter],
+      ),
+      this.db.query<RefConvRow>(
+        `WITH ref_convs AS (
+           SELECT DISTINCT
+             ch.page_id, ch.connection_id, ch.conversation_id, ch.pancake_page_customer_id,
+             unnest(ch.ad_ids) AS ad_id
+           FROM conversation_head_projection ch
+           WHERE ch.workspace_id = $1
+             AND ch.ad_ids IS NOT NULL AND array_length(ch.ad_ids, 1) > 0
+             AND ($2::int IS NULL OR ch.last_activity_at >= now() - ($2::int || ' days')::interval)
+         ),
+         conv_cust AS (
+           SELECT rc.ad_id, rc.page_id, rc.connection_id, rc.conversation_id, c.id AS customer_id
+             FROM ref_convs rc
+             LEFT JOIN crm_customer c
+               ON c.workspace_id = $1
+              AND c.custom_fields->>'pancakePageId' = rc.page_id
+              AND c.custom_fields->>'pancakePageCustomerId' = rc.pancake_page_customer_id
+         ),
+         conv_lead AS (
+           SELECT cc.ad_id, cc.conversation_id, cc.customer_id, l.id AS lead_id, l.status AS lead_status
+             FROM conv_cust cc
+             LEFT JOIN crm_lead_extension ext
+               ON ext.workspace_id = $1 AND ext.conversation_id = cc.conversation_id
+             LEFT JOIN crm_customer_lead_link cll
+               ON cll.workspace_id = $1 AND cll.customer_id = cc.customer_id
+             LEFT JOIN lead l
+               ON l.workspace_id = $1 AND l.id = COALESCE(ext.lead_id, cll.lead_id)
+         )
+         SELECT
+           cl.ad_id,
+           count(DISTINCT cl.conversation_id)::text AS conv_count,
+           count(DISTINCT cl.customer_id)::text AS customer_count,
+           count(DISTINCT cl.lead_id)::text AS lead_count,
+           count(DISTINCT cl.lead_id) FILTER (WHERE cl.lead_status IN ('Accepted', 'Contacting', 'Follow-up', 'Won'))::text AS qualified_lead_count,
+           count(DISTINCT d.id) FILTER (WHERE d.stage_key = 'won' OR lower(COALESCE(d.stage_key, '')) LIKE '%won%')::text AS won_deal_count,
+           count(DISTINCT o.id) FILTER (WHERE COALESCE(pe.verified_minor, 0) > 0)::text AS corroborated_orders,
+           count(DISTINCT o.id) FILTER (WHERE COALESCE(pe.verified_minor, 0) = 0)::text AS uncorroborated_orders,
+           COALESCE(sum(DISTINCT COALESCE(pe.verified_minor, 0)), 0)::text AS verified_revenue_minor,
+           count(DISTINCT sc.id) FILTER (WHERE sc.status NOT IN ('resolved', 'closed'))::text AS open_service_cases
+         FROM conv_lead cl
+         LEFT JOIN crm_deal d ON d.workspace_id = $1 AND d.lead_id = cl.lead_id
+         LEFT JOIN crm_order o ON o.workspace_id = $1 AND (o.lead_id = cl.lead_id OR o.customer_id = cl.customer_id)
+         LEFT JOIN (
+           SELECT order_id,
+                  sum(CASE WHEN entry_kind = 'refund' THEN -amount_minor ELSE amount_minor END) AS verified_minor
+             FROM crm_payment_evidence
+            WHERE workspace_id = $1 AND verification_status = 'corroborated'
+            GROUP BY order_id
+         ) pe ON pe.order_id = o.id
+         LEFT JOIN crm_service_case sc ON sc.workspace_id = $1 AND sc.customer_id = cl.customer_id
+         GROUP BY cl.ad_id`,
+        [workspaceId, daysFilter],
+      ),
+    ]);
+
+    const hasPartialAdsData = Number(partialAdsRes.rows[0]?.partial_count ?? 0) > 0;
+    const spendByAd = new Map<string, AdSpendRow>();
+    for (const r of adSpendRes.rows) spendByAd.set(r.ad_id, r);
+
+    const inputs: AttributionContinuityBucketInput[] = [];
+    let matchedAdsInObservations = 0;
+
+    for (const rc of refChainRes.rows) {
+      const ad = spendByAd.get(rc.ad_id);
+      if (ad) matchedAdsInObservations += 1;
+      inputs.push({
+        scopeKey: ad ? `${ad.provider}:${ad.advertiser_scope}:ad:${rc.ad_id}` : `referral:ad:${rc.ad_id}`,
+        provider: ad?.provider ?? 'observed-referral',
+        entityLevel: 'ad',
+        entityName: rc.ad_id,
+        currency: ad?.currency ?? 'UNKNOWN',
+        spendMinor: ad ? Number(ad.spend_minor) : null,
+        spendIncomplete: hasPartialAdsData || !ad,
+        connectedConversations: Number(rc.conv_count),
+        adReferredConversations: Number(rc.conv_count),
+        linkedCustomers: Number(rc.customer_count),
+        linkedLeads: Number(rc.lead_count),
+        qualifiedLeads: Number(rc.qualified_lead_count),
+        wonDeals: Number(rc.won_deal_count),
+        corroboratedOrders: Number(rc.corroborated_orders),
+        uncorroboratedOrders: Number(rc.uncorroborated_orders),
+        verifiedRevenueMinor: Number(rc.verified_revenue_minor),
+        openServiceCases: Number(rc.open_service_cases),
+      });
+    }
+
+    const totalConversations = Number(totalsRes.rows[0]?.total_convs ?? 0);
+    const conversationsWithAdReferral = Number(totalsRes.rows[0]?.with_ad_ref ?? 0);
+    const distinctReferredAdIds = Number(totalsRes.rows[0]?.distinct_ref_ads ?? 0);
+    const unmatchedReferredAdIds = Math.max(0, distinctReferredAdIds - matchedAdsInObservations);
+
+    const disclosures: string[] = [
+      'Liên kết referral quảng cáo là tín hiệu quan sát (observed referral), không đồng nhất với quy bổ doanh thu nhân quả.',
+      'Doanh thu xác minh chỉ tính từ giao dịch thanh toán đã đối soát chứng từ (corroborated); khi thiếu mẫu số hoặc chi phí chưa đầy đủ, chỉ số hiển thị UNKNOWN.',
+    ];
+    if (hasPartialAdsData) {
+      disclosures.push('Cảnh báo độ phủ dữ liệu (PARTIAL_DATA): ít nhất một tài khoản quảng cáo đang đồng bộ một phần/gián đoạn — chỉ số đơn giá và ROAS được giữ UNKNOWN.');
+    }
+
+    const buckets = computeMarketingAttributionContinuity(
+      inputs.sort((a, b) => b.connectedConversations - a.connectedConversations).slice(0, 100),
+    );
+
+    return Object.freeze({
+      workspaceId,
+      window,
+      generatedAt: new Date().toISOString(),
+      summary: Object.freeze({
+        totalConversations,
+        conversationsWithAdReferral,
+        distinctReferredAdIds,
+        matchedAdsInObservations,
+        unmatchedReferredAdIds,
+        hasPartialAdsData,
+      }),
+      buckets,
+      disclosures: Object.freeze(disclosures),
+    });
+  }
+}

@@ -94,6 +94,7 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
     const codeTokens = cleanQuery.match(/[A-Za-z0-9_-]{3,}/g)?.slice(0, 4) ?? [];
     const likePattern = codeTokens.length > 0 ? `%${codeTokens[0]}%` : (cleanQuery ? `%${cleanQuery.slice(0, 64)}%` : null);
 
+    const includeEmbeddings = options?.includeEmbeddings !== false;
     // GR-A03 / BD-J66: Query-aware full-corpus search with DB ACL & exclusion filtering BEFORE ranking (zero recency-only 250 drop!)
     const res = await this.db.query<PgRagChunkRow>(
       `SELECT kc.id::text AS chunk_id,
@@ -110,7 +111,7 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
               kd.category,
               kd.allowed_roles,
               kd.exclude_from_ai_retrieval,
-              kci.embedding AS persisted_embedding
+              ${includeEmbeddings ? 'kci.embedding' : 'NULL::double precision[]'} AS persisted_embedding
          FROM knowledge_document kd
          JOIN knowledge_revision kr
            ON kr.workspace_id = kd.workspace_id
@@ -168,8 +169,19 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
 
   async getDocumentAuthorization(workspaceId: string, documentId: string): Promise<RagDocumentAuthorizationState | null> {
     if (!UUID_RE.test(documentId)) return null;
+    const batch = await this.getDocumentAuthorizationsBatch(workspaceId, [documentId]);
+    return batch.get(documentId) ?? null;
+  }
+
+  async getDocumentAuthorizationsBatch(
+    workspaceId: string,
+    documentIds: readonly string[],
+  ): Promise<ReadonlyMap<string, RagDocumentAuthorizationState>> {
+    const validIds = [...new Set(documentIds.filter((id) => UUID_RE.test(id)))];
+    const out = new Map<string, RagDocumentAuthorizationState>();
+    if (validIds.length === 0) return out;
     const nowMs = this.clock().getTime();
-    const row = (await this.db.query<PgDocAuthRow>(
+    const res = await this.db.query<PgDocAuthRow>(
       `SELECT id::text AS document_id,
               workspace_id,
               current_revision_number AS version,
@@ -181,25 +193,26 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
               allowed_roles,
               exclude_from_ai_retrieval
          FROM knowledge_document
-        WHERE workspace_id = $1 AND id = $2::uuid
-        LIMIT 1`,
-      [workspaceId, documentId],
-    )).rows[0];
-    if (!row) return null;
-    const expiresAt = isoOrNull(row.expires_at);
-    const docStatus = mapDocStatus(row.document_status, expiresAt, nowMs);
-    return Object.freeze({
-      documentId: row.document_id,
-      workspaceId: row.workspace_id,
-      version: Number(row.version),
-      approvalStatus: mapApproval(row.approval_status),
-      documentStatus: docStatus,
-      isRemoved: row.document_status === 'tombstoned',
-      excludeFromAiRetrieval: Boolean(row.exclude_from_ai_retrieval) || docStatus !== 'active',
-      ...(Array.isArray(row.allowed_roles) && row.allowed_roles.length > 0 ? { allowedRoles: Object.freeze([...row.allowed_roles]) } : {}),
-      effectiveFrom: isoOrNull(row.effective_from),
-      effectiveUntil: isoOrNull(row.effective_until),
-    });
+        WHERE workspace_id = $1 AND id = ANY($2::uuid[])`,
+      [workspaceId, validIds],
+    );
+    for (const row of res.rows) {
+      const expiresAt = isoOrNull(row.expires_at);
+      const docStatus = mapDocStatus(row.document_status, expiresAt, nowMs);
+      out.set(row.document_id, Object.freeze({
+        documentId: row.document_id,
+        workspaceId: row.workspace_id,
+        version: Number(row.version),
+        approvalStatus: mapApproval(row.approval_status),
+        documentStatus: docStatus,
+        isRemoved: row.document_status === 'tombstoned',
+        excludeFromAiRetrieval: Boolean(row.exclude_from_ai_retrieval) || docStatus !== 'active',
+        ...(Array.isArray(row.allowed_roles) && row.allowed_roles.length > 0 ? { allowedRoles: Object.freeze([...row.allowed_roles]) } : {}),
+        effectiveFrom: isoOrNull(row.effective_from),
+        effectiveUntil: isoOrNull(row.effective_until),
+      }));
+    }
+    return out;
   }
 
   /**

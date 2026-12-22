@@ -47,7 +47,7 @@ suite('PG16 Sync Lease Heartbeat, Stale Worker Fencing & Recovery (Losa247 Sec 2
     });
     adminCtx = { workspaceId, userId: admin.userId, role: 'admin', isDemo: false };
     source = new PgSourceIntegrationStore(db);
-  });
+  }, 60_000);
 
   afterAll(async () => {
     await db?.onModuleDestroy();

@@ -3,6 +3,7 @@ import { adsObservationSummary } from './ads-observation-summary';
 import type { LeadId } from '../../domain/lead/lead';
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
+import { buildConnectedDataQualitySummary } from '../../ports/connected-data-quality';
 import { KnowledgeError } from '../../ports/knowledge';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
 import type { PilotLoopState } from '../../ports/pilot-loop.types';
@@ -358,9 +359,21 @@ export class CommercialSemanticLayerService {
       const resolvedCurrency = distinctCurrencies.length === 0
         ? 'UNKNOWN'
         : distinctCurrencies.length === 1 ? distinctCurrencies[0] : 'MULTI_CURRENCY_UNAGGREGATED';
+      const distinctLevels = [...new Set(result.buckets.map((b) => b.level).filter(Boolean))];
+      const dataQuality = buildConnectedDataQualitySummary({
+        authenticationState: result.totalRows > 0 ? 'active' : 'unknown',
+        synchronizationState: result.truncated ? 'PARTIAL' : result.totalRows > 0 ? 'COMPLETED' : 'UNKNOWN',
+        truncated: result.truncated,
+        truncationReason: result.truncated ? 'ACQUISITION_CAP' : 'NONE',
+        latestObservedAt: result.latestObservedAt ?? null,
+        returnedRowCount: result.totalRows,
+        internallyConsistent: !result.truncated ? true : false,
+        grainGuard: { activeEntityLevel: distinctLevels.length === 1 ? distinctLevels[0]! : null, multiLevelRollupPrevented: distinctLevels.length > 1, distinctLevelsPresent: distinctLevels },
+      });
+      const qualityNote = dataQuality.warnings.length > 0 ? ` [Chất lượng dữ liệu (${dataQuality.status}): ${dataQuality.warnings.join(' ')}]` : '';
       let summary: string;
       if (result.totalRows === 0) {
-        summary = `Chưa có dữ liệu báo cáo quảng cáo trong kỳ (${period}) (0 bản ghi; trạng thái: UNKNOWN). Mọi phân tích so sánh giữa Meta Ads, TikTok Ads và Google Ads đều tách riêng tuyệt đối theo từng tiền tệ (VND, USD) — không cộng gộp. Vui lòng kiểm tra kết nối hoặc lịch đồng bộ tại mục Quảng cáo & Chiến dịch.`;
+        summary = `Chưa có dữ liệu báo cáo quảng cáo trong kỳ (${period}) (0 bản ghi; trạng thái: ${dataQuality.status}). Mọi phân tích so sánh giữa Meta Ads, TikTok Ads và Google Ads đều tách riêng tuyệt đối theo từng tiền tệ (VND, USD) — không cộng gộp.${qualityNote} Vui lòng kiểm tra kết nối hoặc lịch đồng bộ tại mục Quảng cáo & Chiến dịch.`;
       } else {
         const byCurrency = new Map<string, typeof result.buckets[number][]>();
         for (const b of result.buckets) {
@@ -401,13 +414,13 @@ export class CommercialSemanticLayerService {
           : '';
         const truncatedNote = result.truncated ? ` [Chỉ quét ${result.scannedRows} bản ghi đầu tiên do chạm giới hạn]` : '';
         const flagNote = wasteFlags.length > 0 ? ` Cảnh báo tối ưu (giả thuyết — không thay doanh thu thực thu): ${wasteFlags.join('; ')}.` : '';
-        summary = `So sánh hiệu suất quảng cáo kỳ ${period}${periodInterp} (${result.totalRows} bản ghi). ${sections.join(' | ')}.${flagNote}${truncatedNote} Độ phủ nguồn và doanh thu thực thu cần đối soát riêng.`;
+        summary = `So sánh hiệu suất quảng cáo kỳ ${period}${periodInterp} (${result.totalRows} bản ghi). ${sections.join(' | ')}.${flagNote}${truncatedNote}${qualityNote} Độ phủ nguồn và doanh thu thực thu cần đối soát riêng.`;
       }
       return this.wrap(
         'ads_performance_summary', ctx.workspaceId, dateRange, ['AdsReportingStore'], false, summary,
         {
           rowCount: result.totalRows, scannedRows: result.scannedRows, truncated: result.truncated,
-          summaryCoverage: result.summaryCoverage, currencies: result.buckets, completeness: 'UNKNOWN',
+          summaryCoverage: result.summaryCoverage, currencies: result.buckets, completeness: dataQuality.completeness, dataQuality,
           title: 'Hiệu suất quảng cáo đã ghi nhận',
           columns: ['Nguồn', 'Kỳ', 'Múi giờ', 'Loại báo cáo', 'Cấp', 'Tiền tệ', 'Chi phí', 'Lượt hiển thị', 'Lượt nhấp'],
           rows: result.buckets.map(b => [b.provider, b.period, b.timezone, b.queryShape, b.level, b.currency, b.spend, b.impressions, b.clicks]),

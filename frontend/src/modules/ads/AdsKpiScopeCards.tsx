@@ -33,7 +33,12 @@ function normalizeRollupLevel(level?: string): string {
 }
 
 function summarizeByCurrency(buckets: readonly AdsMetricBucket[]): readonly CurrencyRollup[] {
-  const primaryLevel = buckets.length > 0 ? normalizeRollupLevel(buckets[0]!.level) : 'campaign';
+  const levels = buckets.map((b) => normalizeRollupLevel(b.level));
+  const primaryLevel = levels.includes('campaign')
+    ? 'campaign'
+    : levels.includes('ad_set')
+      ? 'ad_set'
+      : (levels[0] ?? 'campaign');
   const sameLevelBuckets = buckets.filter((b) => normalizeRollupLevel(b.level) === primaryLevel);
   const map = new Map<string, {
     spend: number; hasSpend: boolean;

@@ -304,6 +304,7 @@ export class IntegrationSyncService {
         untilDate: resolvedHistory.dateCoverage.effectiveUntil,
         ...(selectedDatasets && selectedDatasets.length > 0 ? { selectedDatasets } : {}),
         ...(continuationCursor ? { continuationCursor } : {}),
+        ...(request.resumeFromCheckpoint === true || Boolean(continuationCursor) ? { resumeFromCheckpoint: true } : {}),
       });
 
       if (leaseLost) {
@@ -332,6 +333,7 @@ export class IntegrationSyncService {
         const finished = await this.jobStore.completeJob(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, {
           state: effectiveState, connectorId: dispatched.connectorId, credentialVersion: dispatched.credentialVersion ?? null,
           counts, completeness: effectiveCompleteness, errorCode: dispatched.errorCode ?? null, nextAction: dispatched.nextAction,
+          continuationCursor: dispatched.continuationCursor ?? null, truncationReason: dispatched.truncationReason ?? (effectiveState === 'PARTIAL' ? 'ACQUISITION_CAP' : 'NONE'), dateCoverage: dispatched.dateCoverage ?? resolvedHistory.dateCoverage,
         });
         return jobRecordToResponse(finished, false, {
           syncOutcome: dispatched.syncOutcome,

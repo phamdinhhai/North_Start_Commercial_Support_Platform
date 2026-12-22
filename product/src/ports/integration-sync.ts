@@ -65,6 +65,9 @@ export interface IntegrationSyncJobRecord {
   readonly finishedAt: string | null;
   readonly nextRetryAt: string | null;
   readonly updatedAt: string;
+  readonly continuationCursor?: string | null;
+  readonly truncationReason?: string | null;
+  readonly dateCoverage?: IntegrationSyncDateCoverage | null;
 }
 
 export interface IntegrationSyncJobListResponse {
@@ -105,6 +108,7 @@ export interface IntegrationSyncRequest {
   readonly untilDate?: string;
   readonly selectedDatasets?: readonly string[];
   readonly continuationCursor?: string | null;
+  readonly resumeFromCheckpoint?: boolean;
 }
 
 export interface IntegrationSyncResponse {
@@ -149,6 +153,7 @@ export interface ConnectorSyncDispatchOutcome {
   readonly cursorWatermark?: string | null;
   readonly continuationCursor?: string | null;
   readonly truncated?: boolean;
+  readonly truncationReason?: string | null;
   readonly dateCoverage?: IntegrationSyncDateCoverage;
 }
 
@@ -162,6 +167,7 @@ export interface ConnectorSyncDispatchRequest {
   readonly untilDate?: string;
   readonly selectedDatasets?: readonly string[];
   readonly continuationCursor?: string | null;
+  readonly resumeFromCheckpoint?: boolean;
 }
 
 /** Dispatches generic `/v1/integrations/connections/:connectionId/sync` triggers to concrete connectors. */
@@ -218,6 +224,9 @@ export interface CompleteIntegrationSyncJobInput {
   readonly completeness?: IntegrationSyncCompleteness;
   readonly errorCode?: string | null;
   readonly nextAction: string;
+  readonly continuationCursor?: string | null;
+  readonly truncationReason?: string | null;
+  readonly dateCoverage?: IntegrationSyncDateCoverage | null;
 }
 
 export interface FailIntegrationSyncJobInput {

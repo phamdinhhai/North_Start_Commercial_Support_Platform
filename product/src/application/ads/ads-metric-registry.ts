@@ -176,7 +176,8 @@ export function aggregateAdsObservationsByCampaign(
 ): AdsCampaignAggregationResult {
   const campaignGroups = new Map<string, AdsReportingObservationWithProvenance[]>();
   for (const obs of observations) {
-    const scopeKey = `${obs.provider}|${obs.currency}|${obs.accountTimezone}|${obs.units}|${obs.queryShape}`;
+    const level = String(obs.dimensions?.entityLevel ?? obs.dimensions?.level ?? 'campaign').trim().toLowerCase() || 'campaign';
+    const scopeKey = `${obs.provider}|${obs.currency}|${obs.accountTimezone}|${obs.units}|${obs.queryShape}|${level}`;
     const campaignKey = `${scopeKey}|${obs.advertiserScope}|${obs.nativeResourceId}`;
     const list = campaignGroups.get(campaignKey);
     if (list) list.push(obs);
@@ -186,7 +187,8 @@ export function aggregateAdsObservationsByCampaign(
   const campaigns: AggregatedAdsCampaignRow[] = [];
   for (const group of campaignGroups.values()) {
     const sample = group[0]!;
-    const scopeKey = `${sample.provider}|${sample.currency}|${sample.accountTimezone}|${sample.units}|${sample.queryShape}`;
+    const level = String(sample.dimensions?.entityLevel ?? sample.dimensions?.level ?? 'campaign').trim().toLowerCase() || 'campaign';
+    const scopeKey = `${sample.provider}|${sample.currency}|${sample.accountTimezone}|${sample.units}|${sample.queryShape}|${level}`;
 
     // Deduplicate revised daily observations by (periodStart, periodEnd), keeping the latest observedAt.
     const latestByPeriod = new Map<string, AdsReportingObservationWithProvenance>();

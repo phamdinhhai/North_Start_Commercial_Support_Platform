@@ -59,6 +59,7 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
         ...(request?.untilDate !== undefined ? { untilDate: request.untilDate } : {}),
         ...(request?.selectedDatasets !== undefined ? { selectedDatasets: request.selectedDatasets } : {}),
         ...(request?.continuationCursor !== undefined ? { continuationCursor: request.continuationCursor } : {}),
+        ...(request?.resumeFromCheckpoint === true || Boolean(request?.continuationCursor) ? { resumeFromCheckpoint: true } : {}),
       });
       const failedRecords = synced.failedRecords ?? 0;
       const counts: IntegrationSyncJobCounts = {
@@ -70,6 +71,7 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
         failedRecords,
       };
       const isPartial = synced.truncated === true || synced.hasMore === true || failedRecords > 0;
+      const truncationReason = failedRecords > 0 ? 'PARTIAL_ERRORS' : isPartial ? 'ACQUISITION_CAP' : 'NONE';
       return {
         connectorId: this.connectorId,
         state: isPartial ? 'PARTIAL' : 'COMPLETED',
@@ -78,6 +80,7 @@ export class PancakeTokenSyncHandler implements ConnectorSyncHandler {
         completeness: isPartial ? 'PARTIAL' : synced.completeness,
         credentialVersion: metadata?.credentialVersion ?? null,
         truncated: isPartial,
+        truncationReason,
         ...(synced.continuationCursor !== undefined ? { continuationCursor: synced.continuationCursor, cursorWatermark: synced.continuationCursor } : {}),
         ...(synced.dateCoverage !== undefined ? { dateCoverage: synced.dateCoverage } : {}),
         nextAction: isPartial

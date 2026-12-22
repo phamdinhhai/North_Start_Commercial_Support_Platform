@@ -448,50 +448,46 @@ export class AdaptiveRuntimeExtensionsService implements AdaptiveRuntimeExtensio
     const csvText = typeof input.csvText === 'string' ? input.csvText : '';
     const partitionStart = typeof input.partitionStart === 'string' ? input.partitionStart : null;
     const partitionEnd = typeof input.partitionEnd === 'string' ? input.partitionEnd : null;
+    const extra = input as Record<string, unknown>;
+    const targetLevel = typeof extra.entityLevel === 'string' ? extra.entityLevel.trim().toLowerCase() : 'campaign';
+    const targetCurrency = typeof extra.currency === 'string' ? extra.currency.trim().toUpperCase() : null;
     if (!provider || !accountOrResource || !csvText.trim()) throw new DurableAdaptiveError('INPUT_INVALID', 400);
     if (!this.reconciler.listCanonical) throw new DurableAdaptiveError('RECONCILER_LIST_UNAVAILABLE', 501);
-
     const records = await this.reconciler.listCanonical(actor, provider);
     const latestByGrain = new Map<string, { readonly rank: number; readonly effectiveAt: string; readonly row: ComparableAdsMetricRow }>();
-    const upsertGrain = (grainKey: string, rank: number, eff: string, row: ComparableAdsMetricRow) => {
-      const prev = latestByGrain.get(grainKey);
-      if (!prev || rank > prev.rank || (rank === prev.rank && eff >= prev.effectiveAt)) latestByGrain.set(grainKey, { rank, effectiveAt: eff, row });
+    const upsertGrain = (k: string, rank: number, eff: string, row: ComparableAdsMetricRow) => {
+      const prev = latestByGrain.get(k);
+      if (!prev || rank > prev.rank || (rank === prev.rank && eff >= prev.effectiveAt)) latestByGrain.set(k, { rank, effectiveAt: eff, row });
     };
     for (const r of records) {
-      if (r.objectType !== 'ads_reporting_observation') continue;
-      if (r.accountOrResource && r.accountOrResource !== accountOrResource) continue;
+      if (r.objectType !== 'ads_reporting_observation' || (r.accountOrResource && r.accountOrResource !== accountOrResource)) continue;
       const day = r.partitionDay ?? '';
       if ((partitionStart && day && day < partitionStart) || (partitionEnd && day && day > partitionEnd)) continue;
       const f = r.resolvedFields;
-      if (f.syntheticControlPlaneOnly === true) continue;
+      const rowLevel = String(f.entityLevel ?? 'campaign').trim().toLowerCase();
+      const currency = String(f.currency ?? 'UNKNOWN').toUpperCase();
+      if (f.syntheticControlPlaneOnly === true || (targetLevel && rowLevel !== targetLevel) || (targetCurrency && currency !== targetCurrency)) continue;
       const entityId = String(f.entityId ?? f.campaignId ?? '');
-      const currency = String(f.currency ?? 'UNKNOWN');
       upsertGrain(`${day}|${entityId}|${currency}`, Number(r.fieldProvenance?.spend?.authorityPrecedence ?? 0), String(r.latestEffectiveAt ?? ''), {
-        date: day, entityId, currency, spend: f.spend != null ? String(f.spend) : null, impressions: f.impressions != null ? String(f.impressions) : null,
-        clicks: f.clicks != null ? String(f.clicks) : null, conversions: f.conversions != null ? String(f.conversions) : null,
+        date: day, entityId, entityLevel: rowLevel, currency, spend: f.spend != null ? String(f.spend) : null, impressions: f.impressions != null ? String(f.impressions) : null, clicks: f.clicks != null ? String(f.clicks) : null, conversions: f.conversions != null ? String(f.conversions) : null,
       });
     }
     if (this.opts.adsReportingStore && (provider === 'meta-ads' || provider === 'tiktok-ads' || provider === 'google-ads')) {
-      const obsRows = await this.opts.adsReportingStore.list(actor.workspaceId, {
-        provider: provider as AdsReportingProvider, advertiserScope: accountOrResource,
-        ...(partitionStart ? { periodStart: partitionStart } : {}), ...(partitionEnd ? { periodEnd: partitionEnd } : {}),
-      });
+      const obsRows = await this.opts.adsReportingStore.list(actor.workspaceId, { provider: provider as AdsReportingProvider, advertiserScope: accountOrResource, ...(partitionStart ? { periodStart: partitionStart } : {}), ...(partitionEnd ? { periodEnd: partitionEnd } : {}) });
       for (const obs of obsRows) {
         const day = obs.periodStart;
-        if ((partitionStart && day < partitionStart) || (partitionEnd && day > partitionEnd)) continue;
         const dims = obs.dimensions ?? {};
+        const obsLevel = String(dims.entityLevel ?? dims.level ?? 'campaign').trim().toLowerCase();
+        const currency = (obs.currency || 'UNKNOWN').toUpperCase();
+        if ((partitionStart && day < partitionStart) || (partitionEnd && day > partitionEnd) || (targetLevel && obsLevel !== targetLevel) || (targetCurrency && currency !== targetCurrency)) continue;
         const entityId = String(dims.campaignId ?? dims.campaign_id ?? dims.adId ?? dims.entityId ?? obs.nativeResourceId.split('/').at(-1) ?? '');
         const m = obs.latestMetrics ?? obs.metrics ?? {};
-        const currency = obs.currency || 'UNKNOWN';
         upsertGrain(`${day}|${entityId}|${currency}`, 100, obs.observedAt, {
-          date: day, entityId, currency, spend: m.spend != null ? String(m.spend) : null, impressions: m.impressions != null ? String(m.impressions) : null,
-          clicks: m.clicks != null ? String(m.clicks) : null, conversions: m.conversions != null ? String(m.conversions) : null,
+          date: day, entityId, entityLevel: obsLevel, currency, spend: m.spend != null ? String(m.spend) : null, impressions: m.impressions != null ? String(m.impressions) : null, clicks: m.clicks != null ? String(m.clicks) : null, conversions: m.conversions != null ? String(m.conversions) : null,
         });
       }
     }
-    const nsRows = [...latestByGrain.values()].map((entry) => entry.row);
-    const nativeRows = parseNativeAdsExportCsv(csvText);
-    const report = compareNativeCsvAgainstNorthStart(nativeRows, nsRows);
-    return { provider, accountOrResource, partitionStart, partitionEnd, ...report };
+    const report = compareNativeCsvAgainstNorthStart(parseNativeAdsExportCsv(csvText), [...latestByGrain.values()].map((e) => e.row));
+    return { provider, accountOrResource, entityLevel: targetLevel, partitionStart, partitionEnd, ...report };
   }
 }

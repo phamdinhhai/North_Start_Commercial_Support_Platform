@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CommercialExecutionController } from '../api/commercial-execution.controller';
 import { PostSaleAndMarketingController } from '../api/post-sale-and-marketing.controller';
 import { CommercialExecutionService } from '../application/operations/commercial-execution.service';
+import { ConversationQualificationProposalService } from '../application/assist/conversation-qualification-proposal.service';
 import { requirePilotLeadAccess } from '../application/pilot/lead-access';
 import { PilotLoopService } from '../application/pilot/pilot-loop.service';
 import { PostSaleAndMarketingService } from '../application/revenue/post-sale-and-marketing.service';
@@ -128,6 +129,11 @@ import { PilotLoopModule } from './pilot-loop.module';
           : new InMemoryPostSaleAndMarketingStore(),
     },
     {
+      provide: ConversationQualificationProposalService,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService) => new ConversationQualificationProposalService(db),
+    },
+    {
       provide: PostSaleAndMarketingService,
       inject: [POST_SALE_MARKETING_STORE],
       useFactory: (store: PostSaleAndMarketingStore) => new PostSaleAndMarketingService(store),
@@ -135,6 +141,7 @@ import { PilotLoopModule } from './pilot-loop.module';
   ],
   exports: [
     CommercialExecutionService,
+    ConversationQualificationProposalService,
     COMMERCIAL_EXECUTION_STORE,
     PostSaleAndMarketingService,
     POST_SALE_MARKETING_STORE,

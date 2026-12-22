@@ -345,6 +345,7 @@ export function buildKnowledgeCandidatesQuery(
     'd.workspace_id = $1',
     `d.status = 'active'`,
     `d.approval_status = 'approved'`,
+    'COALESCE(d.exclude_from_ai_retrieval, FALSE) = FALSE',
     '(d.expires_at IS NULL OR d.expires_at > $2::timestamptz)',
     '(d.effective_from IS NULL OR d.effective_from <= $2::timestamptz)',
     '(d.effective_until IS NULL OR d.effective_until > $2::timestamptz)',

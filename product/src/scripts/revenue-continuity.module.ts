@@ -19,11 +19,13 @@ import { SYNTHETIC_PILOT_MODE } from '../ports/pilot-mode';
 import { LEAD_ACCESS_POLICY, type LeadAccessPolicy } from '../ports/rbac';
 import {
   EXACT_ATTRIBUTION_STORE,
+  MARKETING_ATTRIBUTION_CONTINUITY_READER,
   REVENUE_CONTINUITY_SERVICE,
   REVENUE_CONTINUITY_STORE,
   type ExactAttributionStorePort,
   type RevenueContinuityStore,
 } from '../ports/revenue-continuity';
+import { PgMarketingAttributionContinuityReader } from '../infra/revenue/pg-marketing-attribution-continuity.reader';
 import { PilotLoopModule } from './pilot-loop.module';
 import { NativeCrmModule } from './native-crm.module';
 import { BusinessGovernanceModule } from './business-governance.module';
@@ -108,7 +110,12 @@ import { resolveEffectivePermissions } from '../domain/governance/enterprise-per
       },
     },
     { provide: REVENUE_CONTINUITY_SERVICE, useExisting: RevenueContinuityService },
+    {
+      provide: MARKETING_ATTRIBUTION_CONTINUITY_READER,
+      inject: [PostgresService],
+      useFactory: (db: PostgresService) => new PgMarketingAttributionContinuityReader(db),
+    },
   ],
-  exports: [REVENUE_CONTINUITY_STORE, EXACT_ATTRIBUTION_STORE, REVENUE_CONTINUITY_SERVICE, RevenueContinuityService],
+  exports: [REVENUE_CONTINUITY_STORE, EXACT_ATTRIBUTION_STORE, REVENUE_CONTINUITY_SERVICE, RevenueContinuityService, MARKETING_ATTRIBUTION_CONTINUITY_READER],
 })
 export class RevenueContinuityModule {}

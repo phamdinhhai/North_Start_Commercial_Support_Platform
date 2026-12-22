@@ -41,6 +41,7 @@ export interface IntegrationSyncJobRecord {
   readonly counts: IntegrationSyncJobCounts;
   readonly completeness: IntegrationSyncCompleteness;
   readonly continuationCursor?: string | null;
+  readonly truncationReason?: string | null;
   readonly checkpointCursor?: string | null;
   readonly dateCoverage?: {
     readonly historyMode: string;
@@ -86,4 +87,7 @@ export interface IntegrationSyncResponse {
   readonly startedAt?: string | null;
   readonly finishedAt?: string | null;
   readonly errorCode?: string | null;
+  readonly continuationCursor?: string | null;
+  readonly truncationReason?: string | null;
+  readonly dateCoverage?: IntegrationSyncJobRecord['dateCoverage'];
 }

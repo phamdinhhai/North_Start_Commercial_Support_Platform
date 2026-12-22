@@ -279,7 +279,7 @@ export function ConnectionJobsPanel({
   const origin = resolveConnectionDataOrigin(connection);
   const displayName = resolveConnectionDisplayName(connection);
 
-  async function runSync(mode: IntegrationSyncTriggerMode, backfill?: BackfillTriggerPayload) {
+  async function runSync(mode: IntegrationSyncTriggerMode, backfill?: BackfillTriggerPayload, resume?: { readonly continuationCursor?: string | null; readonly dateCoverage?: IntegrationSyncResponse['dateCoverage'] }) {
     if (pendingMode !== null || connection.status !== 'active') return;
     const ticket = northStart.generation;
     const controller = new AbortController();
@@ -292,9 +292,13 @@ export function ConnectionJobsPanel({
         payload.historyMode = backfill.historyMode;
         payload.syncWindowDays = backfill.syncWindowDays;
         if (backfill.historyMode === 'custom_range' && backfill.sinceDate && backfill.untilDate) {
-          payload.sinceDate = backfill.sinceDate;
-          payload.untilDate = backfill.untilDate;
+          payload.sinceDate = backfill.sinceDate; payload.untilDate = backfill.untilDate;
         }
+      }
+      if (resume) {
+        payload.resumeFromCheckpoint = true;
+        if (resume.continuationCursor) payload.continuationCursor = resume.continuationCursor;
+        if (resume.dateCoverage) { payload.historyMode = resume.dateCoverage.historyMode; payload.syncWindowDays = resume.dateCoverage.effectiveWindowDays; }
       }
       const response = await northStart.request<IntegrationSyncResponse>(
         `/v1/integrations/connections/${encodeURIComponent(connection.id)}/sync`,
@@ -365,7 +369,7 @@ export function ConnectionJobsPanel({
           </Button>
         )}
         {connection.status === 'active' && canResumeLatest && (
-          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual')} data-testid="resume-sync-btn">
+          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual', undefined, { continuationCursor: latestJob.continuationCursor ?? lastTriggered?.continuationCursor ?? null, dateCoverage: latestJob.dateCoverage ?? lastTriggered?.dateCoverage })} data-testid="resume-sync-btn">
             <Play className="mr-1.5 size-3.5" aria-hidden="true" />
             Tiếp tục (Resume)
           </Button>

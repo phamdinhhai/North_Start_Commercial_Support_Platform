@@ -104,7 +104,7 @@ export async function resolveCommercialCopilotQuestion(
     /(tu\s+choi\s+nhan\s+tin|(?:khong|ngung|dung)\s+(?:muon\s+)?nhan\s+tin|opt[\s-]?out|khieu\s+nai|(?:phieu|ca)\s+ho\s+tro|ticket|gia\s+han|cham\s+soc\s+sau\s+ban|hau\s+mai|tinh\s+trang\s+ho\s+tro|ho\s+tro\s+khach\s+hang)/i.test(folded);
   const asksKbPolicy = /(tai\s+lieu|quy\s+dinh|chinh\s+sach|kho\s+tri\s+thuc|hoc\s+phi|uu\s+dai|chiet\s+khau|giam\s+gia|ban\s+nhap)/i.test(folded);
   const asksUpsellEligibility =
-    /(vuong\s+(?:mac|gi)|co\s+vuong|chan|upsell|ban\s+them|mua\s+them|goi\s+nang\s+cao|rui\s+ro|co\s+nen\s+moi)/i.test(folded);
+    /(vuong\s+(?:mac|gi)|co\s+vuong|chan|upsell|ban\s+them|mua\s+them|moi\s+mua|goi\s+nang\s+(?:cao|cap)|rui\s+ro|co\s+nen\s+moi)/i.test(folded);
   const asksMessageDraft =
     /(soan\s+(?:nhap|tin)|tin\s+nhan|doan\s+ngan\s+gui|goi\s+y\s+thong\s+diep|thong\s+diep\s+truyen\s+thong|noi\s+dung\s+gui\s+khach)/i.test(folded);
   const asksPolicyComparison =

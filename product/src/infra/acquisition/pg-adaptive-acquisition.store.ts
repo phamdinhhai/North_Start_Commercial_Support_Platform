@@ -361,6 +361,7 @@ export class PgAdaptiveAcquisitionStore {
         throw new DurableAdaptiveError('LEASE_EXPIRED', 409, 'Cannot advance checkpoint after lease expiry');
       }
       const nowIso = new Date(nowMs).toISOString();
+      const renewedLeaseIso = new Date(nowMs + 120_000).toISOString();
       const finished = input.nextStatus === 'completed';
       const failed = input.nextStatus === 'failed';
       const releaseLease = finished || failed;
@@ -369,7 +370,7 @@ export class PgAdaptiveAcquisitionStore {
             SET status=$3, checkpoint_cursor=$4, execution_receipt=COALESCE($5::jsonb, execution_receipt),
                 last_error=CASE WHEN $8::text IS NOT NULL THEN $8::text ELSE last_error END,
                 lease_owner=CASE WHEN $6 THEN NULL ELSE lease_owner END,
-                lease_expires_at=CASE WHEN $6 THEN NULL ELSE lease_expires_at END,
+                lease_expires_at=CASE WHEN $6 THEN NULL ELSE $9::timestamptz END,
                 finished_at=CASE WHEN $6 THEN $7::timestamptz ELSE finished_at END,
                 updated_at=$7::timestamptz
           WHERE job_id=$1 AND workspace_id=$2 RETURNING *`,
@@ -377,6 +378,7 @@ export class PgAdaptiveAcquisitionStore {
           input.jobId, auth.workspaceId, input.nextStatus, input.cursor,
           input.executionReceipt ? JSON.stringify(input.executionReceipt) : null, releaseLease, nowIso,
           failed ? (input.failureReason ?? 'JOB_FAILED') : null,
+          renewedLeaseIso,
         ],
       )).rows[0]!;
       if (finished) {

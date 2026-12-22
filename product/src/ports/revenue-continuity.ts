@@ -252,3 +252,9 @@ export interface ExactAttributionStorePort {
     workspaceId: string,
   ): Promise<Readonly<Record<string, ExactCurrencyConservationTotal>>>;
 }
+
+export const MARKETING_ATTRIBUTION_CONTINUITY_READER = Symbol('MARKETING_ATTRIBUTION_CONTINUITY_READER');
+
+export interface MarketingAttributionContinuityPort {
+  query(workspaceId: string, window?: '7d' | '30d' | 'all'): Promise<unknown>;
+}

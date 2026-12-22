@@ -1,7 +1,7 @@
 import {
   MODEL_BUDGET_HONESTY_DISCLOSURE, ModelProviderError, assertModelRequestContext,
-  type ModelEvidenceCitation, type ModelGenerateStructuredRequest, type ModelGenerateStructuredResult,
-  type ModelGenerationMode, type ModelProvider, type ModelUsageTelemetry,
+  type ModelBudgetLedger, type ModelEvidenceCitation, type ModelGenerateStructuredRequest,
+  type ModelGenerateStructuredResult, type ModelGenerationMode, type ModelProvider, type ModelUsageTelemetry,
 } from '../../ports/model-provider';
 import { validateModelBaseUrl } from './model-egress-guard';
 import { UNTRUSTED_CONTEXT_END, UNTRUSTED_CONTEXT_START, fenceUntrustedContext, redactPiiForModel } from './model-pii-redaction';
@@ -39,6 +39,9 @@ export interface MultiProviderAdapterConfig {
   readonly timeoutMs?: number;
   readonly maxOutputTokens?: number;
   readonly maxCostMicroUsd?: number;
+  readonly budgetLedger?: ModelBudgetLedger;
+  readonly dailyBudgetCapMicroUsd?: number;
+  readonly maxConcurrentRequests?: number;
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -248,6 +251,26 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
     const estCost = Math.ceil((estPromptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + effectiveMaxTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
     if (estCost > effectiveMaxCost) throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Pre-call estimated cost exceeds configured budget cap');
 
+    const ledger = this.config.budgetLedger;
+    const ledgerKey = { workspaceId: request.context.workspaceId, correlationId: request.context.correlationId };
+    let reservedInLedger = false;
+    if (ledger) {
+      await ledger.reserve({
+        workspaceId: request.context.workspaceId,
+        actorUserId: request.context.auth.userId,
+        correlationId: request.context.correlationId,
+        purpose: request.context.purpose,
+        providerId: this.providerId,
+        modelId: this.modelId,
+        reservedMicroUsd: estCost,
+        dailyCapMicroUsd: this.config.dailyBudgetCapMicroUsd ?? 5_000_000,
+        maxConcurrentInFlight: this.config.maxConcurrentRequests ?? 4,
+        leaseTtlMs: effectiveTimeoutMs + 15_000,
+        nowIso: new Date().toISOString(),
+      });
+      reservedInLedger = true;
+    }
+
     const { headers, body } = buildProtocolRequest(this.config, this.modelId, request.context.correlationId, systemContent, userContent, effectiveMaxTokens);
     const startedMs = Date.now();
     let rawText: string;
@@ -260,36 +283,54 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
       });
       if (!response.ok) {
         const detail = redactProviderSecrets(await response.text().catch(() => ''), this.config.apiKey);
+        if (ledger && reservedInLedger) await ledger.release({ ...ledgerKey, reasonCode: `http_${response.status}`, settledAtIso: new Date().toISOString() }).catch(() => undefined);
         if (response.status === 401) throw new ModelProviderError('UNAUTHORIZED', 401, `Provider auth failed (HTTP 401): ${detail}`);
         if (response.status === 403) throw new ModelProviderError('FORBIDDEN', 403, `Provider access denied (HTTP 403): ${detail}`);
         if (response.status === 429) throw new ModelProviderError('BUDGET_EXCEEDED', 429, `Provider rate limited (HTTP 429): ${detail}`);
         throw new ModelProviderError('PROVIDER_UNAVAILABLE', 502, `Provider HTTP ${response.status}: ${detail}`);
       }
       rawText = await response.text();
-      if (rawText.length > MAX_RESPONSE_BYTES) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Model response exceeded size limit');
+      if (rawText.length > MAX_RESPONSE_BYTES) {
+        if (ledger && reservedInLedger) await ledger.markAmbiguous({ ...ledgerKey, reasonCode: 'response_size_exceeded', settledAtIso: new Date().toISOString() }).catch(() => undefined);
+        throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Model response exceeded size limit');
+      }
     } catch (error) {
       if (error instanceof ModelProviderError) throw error;
       if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+        if (ledger && reservedInLedger) await ledger.markAmbiguous({ ...ledgerKey, reasonCode: 'model_timeout', settledAtIso: new Date().toISOString() }).catch(() => undefined);
         throw new ModelProviderError('MODEL_TIMEOUT', 504, `Model provider timed out after ${effectiveTimeoutMs}ms`);
       }
+      if (ledger && reservedInLedger) await ledger.release({ ...ledgerKey, reasonCode: 'transport_error', settledAtIso: new Date().toISOString() }).catch(() => undefined);
       const safeMsg = redactProviderSecrets(error instanceof Error ? error.message : 'transport error', this.config.apiKey);
       throw new ModelProviderError('PROVIDER_UNAVAILABLE', 502, `Model provider request failed: ${safeMsg}`);
     }
 
     const latencyMs = Math.max(0, Date.now() - startedMs);
-    const envelope = parseJsonObject(rawText, 'Model HTTP response was not valid JSON');
-    const extracted = extractProtocolEnvelope(this.config.provider, envelope, estPromptTokens);
-    const structuredPayload = parseJsonObject(extracted.contentText, 'Model message content was not a JSON object');
-    const citations = verifyCitations(structuredPayload.citations, authorizedSourceIds);
-
+    let extracted: ReturnType<typeof extractProtocolEnvelope>;
+    let citations: readonly ModelEvidenceCitation[];
     let validatedOutput: TOutput;
-    try { validatedOutput = request.outputContract.parse(structuredPayload); }
-    catch (error) {
+    try {
+      const envelope = parseJsonObject(rawText, 'Model HTTP response was not valid JSON');
+      extracted = extractProtocolEnvelope(this.config.provider, envelope, estPromptTokens);
+      const structuredPayload = parseJsonObject(extracted.contentText, 'Model message content was not a JSON object');
+      citations = verifyCitations(structuredPayload.citations, authorizedSourceIds);
+      validatedOutput = request.outputContract.parse(structuredPayload);
+    } catch (error) {
+      if (ledger && reservedInLedger) await ledger.markAmbiguous({ ...ledgerKey, reasonCode: 'post_call_validation_failed', settledAtIso: new Date().toISOString() }).catch(() => undefined);
       if (error instanceof ModelProviderError) throw error;
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Model output failed structured schema validation');
     }
 
     const observedCost = Math.ceil((extracted.promptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + extracted.completionTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
+    if (ledger && reservedInLedger) {
+      await ledger.settle({
+        ...ledgerKey,
+        observedMicroUsd: observedCost,
+        promptTokens: extracted.promptTokens,
+        completionTokens: extracted.completionTokens,
+        settledAtIso: new Date().toISOString(),
+      }).catch(() => undefined);
+    }
     const telemetry: ModelUsageTelemetry = Object.freeze({
       providerId: this.providerId, modelId: extracted.returnedModelId || this.modelId, requestedModelId: this.modelId,
       ...(extracted.returnedModelId ? { returnedModelId: extracted.returnedModelId } : {}),

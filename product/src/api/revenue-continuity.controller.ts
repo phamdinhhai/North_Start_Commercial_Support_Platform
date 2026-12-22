@@ -18,9 +18,12 @@ import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } fro
 import { ExactAttributionError } from '../domain/revenue/exact-attribution-contract';
 import { PilotDomainError } from '../ports/pilot-loop.types';
 import {
+  MARKETING_ATTRIBUTION_CONTINUITY_READER,
   REVENUE_CONTINUITY_SERVICE,
   RevenueContinuityError,
+  type MarketingAttributionContinuityPort,
 } from '../ports/revenue-continuity';
+import { Optional } from '@nestjs/common';
 
 const ALLOWED_ORDERS_QUERY_KEYS = new Set(['leadId', 'customerId']);
 const ALLOWED_QUOTES_QUERY_KEYS = new Set(['customerId', 'leadId']);
@@ -73,6 +76,7 @@ export class RevenueContinuityController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(REVENUE_CONTINUITY_SERVICE) private readonly revenue: RevenueContinuityService,
+    @Optional() @Inject(MARKETING_ATTRIBUTION_CONTINUITY_READER) private readonly continuityReader?: MarketingAttributionContinuityPort,
   ) {}
 
   private async run<T>(
@@ -223,5 +227,22 @@ export class RevenueContinuityController {
     @Body() body: unknown,
   ) {
     return this.run(headers, (ctx) => this.revenue.recomputeExactAttribution(ctx, body));
+  }
+
+  @Get('marketing-continuity')
+  @Header('Cache-Control', 'no-store')
+  getMarketingContinuity(
+    @Headers() headers: Record<string, string | undefined>,
+    @Query('window') rawWindow?: string,
+  ) {
+    return this.run(headers, async (ctx) => {
+      if (!ctx?.workspaceId || !ctx.userId) throw new HttpException({ code: 'UNAUTHORIZED' }, 401);
+      if (ctx.isDemo || (ctx.role !== 'admin' && ctx.role !== 'manager' && ctx.role !== 'viewer')) {
+        throw new RevenueContinuityError('FORBIDDEN', 403, 'Insufficient permissions');
+      }
+      const win: '7d' | '30d' | 'all' = rawWindow === '7d' || rawWindow === '30d' ? rawWindow : 'all';
+      if (!this.continuityReader) throw new HttpException({ code: 'CONTINUITY_READER_UNAVAILABLE' }, 503);
+      return this.continuityReader.query(ctx.workspaceId, win);
+    });
   }
 }
