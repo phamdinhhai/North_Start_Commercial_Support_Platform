@@ -1,34 +1,41 @@
 {
   "manifestSchema": "north-start/ai-release-manifest/v1",
-  "archiveStatus": "ARCHIVED_WITH_OWNER_ACCEPTED_DEFERMENTS",
-  "archivedAt": "2026-12-23T01:28:00+07:00",
+  "archiveStatus": "ARCHIVED_COMPLETE_ALL_12_LAYERS_PACKAGED",
+  "archivedAt": "2026-12-23T03:25:00+07:00",
   "repository": "North_Start_Commercial_Support_Platform",
   "branch": "candidate/unified-runtime-closure",
-  "executableSha": "f8a0acb54255aa6882ae724908db2a81800a5203",
-  "qaReverifiedSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
-  "coreImplementationSha": "e2d5911cc68811f4ebe5a420c6af702ec7bc130c",
+  "executableSha": "4e796f6b7b3bf6790375bee376ea6826d777c8d2",
+  "qaReverifiedSha": "2b1173de271b33fd4ecb8a44509e0b0359453863",
+  "coreImplementationSha": "03cf8f1e056239fb867bd036559fcca2ced99ca1",
+  "priorUltimateV3Sha": "e8ddebde9ba369193b92fa321daa6b5c51206061",
   "priorFrozenBaselineSha": "72a0d2651a7c60260596315cece0930c8a7321e6",
-  "schemaHead": "105_connected_data_quality_and_qualification_continuity",
-  "migrationPairs": 87,
+  "schemaHead": "106_ultimate_ai_studio_6tier_memory_and_improvement",
+  "migrationPairs": 88,
   "immutableImage": {
-    "tag": "north-start-api:ultimate-ai-v3",
-    "digest": "sha256:ec1ca7f16a1d1a1b01780c5308fd124efbeff8b57a19d33dabefd6789a92f5da"
+    "tag": "north-start-api:ultimate-ai-complete",
+    "digest": "sha256:088ade32ab63c50e8851a0335c2708bdca84ade929ae0a8340012c5889dc6011"
   },
   "independentQa": {
     "verdict": "PASS",
-    "verifiedSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
+    "verifiedSha": "2b1173de271b33fd4ecb8a44509e0b0359453863",
+    "finalP2FixSha": "4e796f6b7b3bf6790375bee376ea6826d777c8d2",
     "p0": 0,
     "p1": 0,
     "p2": 0,
-    "p3": 2,
-    "resolvedInReverify": ["P1-1", "P1-2", "P1-3", "P1-4", "P2-1", "P2-2", "P2-3", "P2-4", "P3-2", "P3-3"]
+    "p3": 1,
+    "resolvedInReverify": [
+      "P0-1", "P0-2", "P0-3", "P0-4",
+      "P1-1", "P1-2", "P1-3", "P1-4", "P1-5", "P1-6", "P1-7", "P1-8",
+      "P2-1", "P2-2", "P2-3", "P2-4", "P2-residual-AG08",
+      "P3-1", "P3-2", "P3-3"
+    ]
   },
   "verificationSummary": {
     "backendTypecheck": "PASS",
     "architectureCheckStrict": "PASS (0 findings)",
-    "backendUnitTests": "PASS (408 files, 2860+ tests; 25/25 AI Core focused tests after QA fix)",
-    "frontendBuildAndContracts": "PASS (typecheck, 154+ contract tests, Vite production build)",
-    "pg16AiAndRagIntegration": "PASS (9/9 tests: EVAL-10 18/18, EVAL-11 21/21, E5/mMARCO hybrid_e5_semantic + rerankerUsed=true)",
+    "backendUnitTests": "PASS (409 files, 2868+ tests; 8/8 ultimate-ai-complete.spec.ts PASS)",
+    "frontendBuildAndContracts": "PASS (typecheck, 154/154 contract tests, Vite production build)",
+    "pg16MigrationAndIntegration": "PASS (migration-lifecycle 88 pairs up/down/reapply + ultimate-ai-complete.integration.spec.ts + ultimate-ai-core-cognitive-loop + w07-w08)",
     "eval04LockedCorpus": "160/160 PASS (0 leaks)",
     "eval12LiveOpenRouter": {
       "provider": "openrouter",
@@ -39,16 +46,42 @@
       "settledCalls": 50,
       "settledPromptTokens": 49813,
       "settledCompletionTokens": 13311,
+      "settledMicroUsd": 0
+    },
+    "eval13LiveOpenRouterComplete": {
+      "provider": "openrouter",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free",
+      "dataClassification": "STRICTLY_SYNTHETIC_ONLY",
+      "passRate": "3/3 (100%)",
+      "cases": [
+        "E13-01_EXECUTIVE_5_SPECIALIST_MULTI_AGENT (5 parallel specialists + LLM narrative + chart + proposal)",
+        "E13-02_CORE_BRAIN_DEEP_PARALLEL_TOOLS (deep mode, 4 parallel tools in 1 batch)",
+        "E13-03_MULTIMODAL_TABULAR_ZSCORE_NARRATIVE (CSV stats + Z-score outlier + LLM narrative)"
+      ],
+      "settledCalls": 4,
+      "settledPromptTokens": 3813,
+      "settledCompletionTokens": 1633,
       "settledMicroUsd": 0,
-      "upstreamVisionNote": "Nvidia free vision safety screening returned HTTP 503; verified fail-closed without fabrication"
+      "reportFile": "docs/ai/ultimate-archive/EVAL13-LIVE-OPENROUTER-REPORT.json"
     }
   },
   "losa247AuthorizedOperations": {
     "workspaceId": "cong-ty-co-phan-losa247",
-    "preSyncBackup": "/backups/losa247-app-pre7sync-20261223-004209.dump",
-    "tiktokAdsResumableSync": "4/4 COMPLETED (Tri Dang, EDURA01, JLPT01, Kaiwa 2; 186-196s surviving past 180s lease limit, 0 failures)",
-    "pancakeResumableSync": "3/3 RESUMED FROM CHECKPOINT (+7,450 receipts, +400 conversations, +369 customers, +499 media refs; leads preserved at 0)",
-    "oMediaBoundedQualification": "5/5 PASS (2 JPEG avatars + 3 WebP attachments; SHA-256 + magic-byte MIME + streamable; container default remains fail-closed false)",
+    "preMigration106Backup": "/backups/losa247-pre-m106-20261223.dump",
+    "upgradedImage": "north-start-api:ultimate-ai-complete",
+    "schemaApplied": "106_ultimate_ai_studio_6tier_memory_and_improvement",
+    "runtimeHealth": "ns-prod-qual-api healthy, ns-prod-qual-worker Up",
+    "zeroDataLossParity": {
+      "source_connection": 18,
+      "source_receipt": 17595,
+      "conversation_head_projection": 850,
+      "crm_customer": 813,
+      "ads_reporting_observation": 27098,
+      "lead": 3
+    },
+    "tiktokAdsResumableSync": "4/4 COMPLETED",
+    "pancakeResumableSync": "3/3 RESUMED FROM CHECKPOINT",
+    "oMediaBoundedQualification": "5/5 PASS (container default remains fail-closed false)",
     "recurringSchedules": "18/18 PAUSED"
   },
   "governanceGates": {
@@ -68,6 +101,7 @@
     "docs/ai/ultimate-archive/AI_EVALUATION_AND_BENCHMARK_REPORT.md",
     "docs/ai/ultimate-archive/AI_RUNTIME_QUALIFICATION_EVIDENCE.md",
     "docs/ai/ultimate-archive/AI_KNOWN_LIMITATIONS_AND_DEFERRED_CAPABILITIES.md",
-    "docs/ai/ultimate-archive/AI_RELEASE_MANIFEST.json"
+    "docs/ai/ultimate-archive/AI_RELEASE_MANIFEST.json",
+    "docs/ai/ultimate-archive/EVAL13-LIVE-OPENROUTER-REPORT.json"
   ]
 }

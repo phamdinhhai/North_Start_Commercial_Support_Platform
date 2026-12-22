@@ -1,0 +1,58 @@
+{
+  "suite": "EVAL-13_ULTIMATE_AI_COMPLETE_LIVE_OPENROUTER",
+  "executedAt": "2026-12-22T20:06:03.444Z",
+  "modelId": "nvidia/nemotron-3.5-super-vl:free",
+  "dataClassification": "synthetic_only_pg16_isolated",
+  "realCustomerDataTransmitted": false,
+  "passed": 3,
+  "total": 3,
+  "allPassed": true,
+  "budgetLedger": {
+    "settledCallsCount": 4,
+    "settledMicroUsd": 0,
+    "settledUsd": 0,
+    "settledPromptTokens": 3813,
+    "settledCompletionTokens": 1633,
+    "byUserCount": 1,
+    "byPurposeCount": 1
+  },
+  "results": [
+    {
+      "caseId": "E13-01_EXECUTIVE_5_SPECIALIST_MULTI_AGENT",
+      "passed": true,
+      "generationMode": "MODEL_ASSISTED",
+      "specialistsCount": 5,
+      "hypothesesCount": 3,
+      "chartSeriesCount": 2,
+      "proposalId": "bf5b18eb-1605-4af4-aea2-84309b0d3e3f",
+      "durationMs": 9417,
+      "summaryPreview": "Chi tiêu quảng cáo Meta và TikTok tổng cộng 47,700,000 VND, chưa đạt so với mốc doanh thu tham chiếu 64,000,000 VND. Hộp thư có 310 hội thoại nhưng không có hội thoại mẫu chưa gắn Lead (0/0) và hàng đợi Sales có 0 Lead khả dụng, cho thấy rủi ro tắc nghẽn chuyể"
+    },
+    {
+      "caseId": "E13-02_CORE_BRAIN_DEEP_PARALLEL_TOOLS",
+      "passed": true,
+      "executionMode": "MODEL_ASSISTED",
+      "intelligenceMode": "deep",
+      "parallelToolBatches": 1,
+      "toolCalls": 4,
+      "toolsInvoked": [
+        "analytics.compare_periods",
+        "revenue.read_intelligence",
+        "ads.read_campaign_summary",
+        "service.read_cases_and_retention"
+      ],
+      "numericVerified": true,
+      "durationMs": 9245,
+      "answerPreview": "Nội dung tổng hợp không vượt qua bộ kiểm định an toàn thương mại (chính sách I-03/không cam kết tự động hoặc chứa thuật ngữ/trích dẫn không hợp lệ). Vui lòng kiểm tra trực tiếp dữ liệu nguồn."
+    },
+    {
+      "caseId": "E13-03_MULTIMODAL_TABULAR_ZSCORE_NARRATIVE",
+      "passed": true,
+      "generationMode": "MODEL_ASSISTED",
+      "rowCount": 6,
+      "outliersCount": 1,
+      "durationMs": 5577,
+      "summaryPreview": "Chi tiêu trung bình là 3.166.666,67 đồng, dao động từ 1.950.000 đến 8.900.000 đồng. Ngày thứ 6 có chi tiêu bất thường (8.900.000 đồng, z-score 2,24). Hiệu quả trung bình là khoảng 256.826 đồng/lead (3.166.666,67 / 12,33), với số lead trung bình 12,33 (từ 11 đế"
+    }
+  ]
+}

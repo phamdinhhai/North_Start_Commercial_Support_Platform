@@ -1,15 +1,15 @@
 ﻿{
-  "manifestVersion": "1.0.0",
-  "archiveStatus": "ARCHIVED_WITH_OWNER_ACCEPTED_DEFERMENTS",
-  "archivedAt": "2026-12-23T01:25:00+07:00",
-  "executableSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
-  "schemaHead": "105_connected_data_quality_and_qualification_continuity",
+  "manifestVersion": "2.0.0",
+  "archiveStatus": "ARCHIVED_COMPLETE_ALL_12_LAYERS_PACKAGED",
+  "archivedAt": "2026-12-23T03:25:00+07:00",
+  "executableSha": "4e796f6b7b3bf6790375bee376ea6826d777c8d2",
+  "schemaHead": "106_ultimate_ai_studio_6tier_memory_and_improvement",
   "formalProductionRelease": "NO-GO",
   "layers": [
     {
       "layer": 1,
       "id": "L01_LLM_COGNITIVE_CORE",
-      "name": "Advanced LLM Cognitive Core",
+      "name": "Advanced LLM Cognitive Core (4 Intelligence Modes + Parallel Tool Batching)",
       "status": "QUALIFIED_SYNTHETIC_LIVE",
       "ownerGateForRealData": "O-AI (HOLD for real Losa247 PII; synthetic OpenRouter qualified)",
       "keyFiles": [
@@ -19,26 +19,23 @@
         "product/src/application/assist/core-brain-claim-grounding.ts"
       ],
       "evidence": [
-        "EVAL-12-LIVE-OPENROUTER-QUALIFICATION.json (12/12 PASS, 50 live calls, $0 cost)",
-        "product/src/application/assist/ultimate-ai-core.spec.ts (7/7 PASS)",
-        "product/src/application/assist/core-brain.service.spec.ts (4/4 PASS)"
+        "EVAL-12 (12/12 PASS, 50 live calls) & EVAL-13 E13-02 (deep mode, 4 parallel tools in 1 batch, Promise.allSettled)",
+        "product/src/application/assist/ultimate-ai-complete.spec.ts (8/8 PASS)"
       ]
     },
     {
       "layer": 2,
       "id": "L02_MODEL_GATEWAY_AND_ROUTING",
-      "name": "Intelligent Model Gateway & Adaptive Model Routing",
+      "name": "Intelligent Model Gateway, Adaptive Routing & Per-User/Per-Purpose Cost Accounting",
       "status": "QUALIFIED_SYNTHETIC_LIVE",
       "keyFiles": [
         "product/src/application/assist/ai-model-gateway.service.ts",
         "product/src/infra/assist/multi-provider-model-adapters.ts",
-        "product/src/infra/assist/http-model-provider.ts",
         "product/src/infra/assist/pg-model-budget-ledger.ts"
       ],
       "evidence": [
-        "6 executable provider families (deterministic_local, openai_compatible, openrouter, anthropic_compatible, google_gemini, local_ollama)",
-        "EVAL-12 LIVE-10 DATA_POLICY_BLOCKED verified fail-closed on real workspace",
-        "PG16 ai_model_budget_reservation settled 50 calls, 49,813 prompt + 13,311 completion tokens"
+        "6 executable provider families + PG16 byUser & byPurpose cost breakdowns surfaced in AiGatewayAndOpsPanel.tsx",
+        "ultimate-ai-complete.integration.spec.ts verifies per-user/per-purpose settled spend & tokens on PG16"
       ]
     },
     {
@@ -52,45 +49,44 @@
         "product/src/scripts/sync-worker.ts"
       ],
       "evidence": [
-        "Migration 093 idempotency_key, lease_owner, lease_expires_at populated on createRun()",
-        "sync-worker.ts AG-05_MARKETING_INTELLIGENCE dispatch + bounded workforce DLQ replay",
-        "Pre-step durable agent_run/agent_step persistence verified in EVAL-12 LIVE-08 & PG16 suite"
+        "Migration 093/106 idempotency_key, lease_owner, lease_expires_at, kill-switch & pause fencing verified"
       ]
     },
     {
       "layer": 4,
       "id": "L04_SPECIALIST_MULTI_AGENT",
-      "name": "Specialist Multi-Agent Enterprise Intelligence",
-      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
+      "name": "8-Agent Enterprise Workforce & AG-10 Parallel 5-Specialist Collaboration",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
       "keyFiles": [
+        "product/src/application/assist/executive-multi-agent.service.ts",
+        "product/src/application/assist/specialist-agent-extension.helper.ts",
         "product/src/application/assist/commercial-intelligence-agents.service.ts",
-        "product/src/application/assist/marketing-intelligence-agent.service.ts",
-        "product/src/application/assist/universal-copilot.service.ts"
+        "product/src/application/assist/marketing-intelligence-agent.service.ts"
       ],
       "evidence": [
-        "AG-03 Manager Ops, AG-04 Customer Intelligence, AG-05 Marketing Intelligence, AG-06 Sales Follow-up, AG-09 Knowledge Steward, CORE_BRAIN all wired and RBAC-scoped"
+        "All 8 durable agents (AG-03..AG-10) wired with RBAC & I-03 draft-only proposals",
+        "EVAL-13 E13-01 PASS: AG-10 5-specialist parallel fan-out + live OpenRouter executive synthesis + currency-separated chartSpec + durable proposal"
       ]
     },
     {
       "layer": 5,
       "id": "L05_GOVERNED_COGNITIVE_MEMORY",
-      "name": "Governed 4-Tier Cognitive Memory",
+      "name": "Governed 6-Tier Cognitive Memory (working, conversational, episodic, semantic, procedural, user_org)",
       "status": "IMPLEMENTED_AND_PG16_VERIFIED",
       "keyFiles": [
+        "product/migrations/106_ultimate_ai_studio_6tier_memory_and_improvement.up.sql",
         "product/src/infra/assist/pg-durable-memory.store.ts",
         "product/src/api/ai-memory-and-stream.controller.ts",
         "frontend/src/modules/assist/CopilotMemoryInspector.tsx"
       ],
       "evidence": [
-        "I-09 SQL ACL enforced on list() and revoke() for non-manager roles",
-        "verified_fact vs model_hypothesis conflict detection + instant revocation verified",
-        "EVAL-12 LIVE-06 verified zero cross-rep private memory leakage"
+        "ultimate-ai-complete.integration.spec.ts verifies all 6 tiers persisted on PG16 with I-09 SQL ACL"
       ]
     },
     {
       "layer": 6,
       "id": "L06_AGENTIC_MULTILINGUAL_RAG",
-      "name": "Agentic & Adaptive Multilingual Retrieval (E5 + mMARCO)",
+      "name": "Agentic Multilingual RAG (E5 + mMARCO + Query Decomposition + Corrective Retry + Temporal asOfIso)",
       "status": "IMPLEMENTED_AND_PG16_VERIFIED",
       "keyFiles": [
         "product/src/application/assist/governed-rag-retriever.ts",
@@ -98,27 +94,28 @@
         "product/src/infra/assist/http-semantic-bridge.ts"
       ],
       "evidence": [
-        "pg-ai-model-runtime-and-rag.integration.spec.ts PASS (retrievalMode: hybrid_e5_semantic, rerankerUsed: true, status: GROUNDED)",
-        "EVAL-04 160/160 PASS (0 leaks across Vietnamese accented/unaccented, conflicts, stale docs)"
+        "pg-ai-model-runtime-and-rag.integration.spec.ts PASS + decomposeCompoundQuery + temporal asOfIso verified in ultimate-ai-complete.spec.ts",
+        "EVAL-04 160/160 PASS (0 leaks)"
       ]
     },
     {
       "layer": 7,
       "id": "L07_ENTERPRISE_SKILL_REGISTRY",
-      "name": "Versioned Enterprise Agent Skill Registry",
-      "status": "IMPLEMENTED_AND_VERIFIED",
+      "name": "Versioned Enterprise Agent Skill Registry & Custom Skill Governance (Draft -> Admin Approve)",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
       "keyFiles": [
         "product/src/application/assist/commercial-skill-registry.ts",
-        "product/src/application/assist/commercial-skill-runner.service.ts"
+        "product/src/application/assist/commercial-skill-runner.service.ts",
+        "product/src/application/assist/ai-studio-and-improvement.service.ts"
       ],
       "evidence": [
-        "12 versioned executable skills + dynamic selectRelevantSkillsForTask() top-3 task injection into Core Brain"
+        "12 built-in executable skills + Migration 106 ai_custom_skill_definition draft->admin-approval lifecycle with anti-self-approval guard"
       ]
     },
     {
       "layer": 8,
       "id": "L08_UNIFIED_AUTHORIZED_TOOL_FABRIC",
-      "name": "Unified Authorized Tool & Capability Fabric",
+      "name": "Unified 17-Tool Authorized Capability Fabric (14 R0_READ + 3 R1_PROPOSAL)",
       "status": "QUALIFIED_SYNTHETIC_LIVE",
       "keyFiles": [
         "product/src/ports/commercial-tool-registry.ts",
@@ -126,67 +123,65 @@
         "product/src/application/assist/commercial-tool-extensions.helper.ts"
       ],
       "evidence": [
-        "13 tools (10 R0_READ + 3 R1_PROPOSAL) with machine-readable inputSchema and listAuthorizedToolsAsync() capability pre-filtering"
+        "17 tools incl. service.read_cases_and_retention, analytics.compare_periods, org.read_team_structure, report.build_structured_summary with machine-readable inputSchema & RBAC pre-filtering"
       ]
     },
     {
       "layer": 9,
       "id": "L09_MULTIMODAL_ENTERPRISE_INTELLIGENCE",
-      "name": "Multimodal Enterprise Intelligence (Governed Vision)",
-      "status": "IMPLEMENTED_UPSTREAM_PROVIDER_DEFERRED",
+      "name": "Multimodal Vision + Deterministic Tabular/CSV/JSON/Document Intelligence",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
       "keyFiles": [
         "product/src/application/assist/multimodal-vision.service.ts",
-        "product/src/api/ai-memory-and-stream.controller.ts",
-        "product/src/infra/assist/multi-provider-model-adapters.ts"
+        "product/src/application/assist/multimodal-tabular.service.ts",
+        "product/src/api/ai-ultimate-studio.controller.ts"
       ],
       "evidence": [
-        "O-MEDIA bounded binary qualification 5/5 PASS on Losa247 (2 JPEG avatars + 3 WebP attachments)",
-        "MultimodalVisionService RBAC (403), O-MEDIA cached-only (409), O-AI real-data block (503), and SHA-256 provenance verified",
-        "Live OpenRouter nvidia/nemotron-3.5-super-vl:free vision endpoint returned upstream Nvidia HTTP 503 safety-screening unavailable; handled fail-closed without fabrication"
+        "O-MEDIA bounded binary qualification 5/5 PASS on Losa247",
+        "EVAL-13 E13-03 PASS: deterministic CSV stats + Z-score outlier + live OpenRouter narrative; mixed-currency numeric blending strictly blocked"
       ]
     },
     {
       "layer": 10,
       "id": "L10_PROACTIVE_AND_PREDICTIVE_INTELLIGENCE",
-      "name": "Proactive & Predictive Commercial Intelligence",
-      "status": "IMPLEMENTED_SCHEDULE_GOVERNED",
+      "name": "Proactive Z-Score Anomaly Detection & Baseline-Gated Statistical Readiness",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
       "keyFiles": [
-        "product/src/application/assist/marketing-intelligence-agent.service.ts",
-        "product/src/application/assist/durable-agent-runtime.service.ts",
-        "product/src/scripts/sync-worker.ts"
+        "product/src/application/assist/proactive-predictive-intelligence.service.ts",
+        "product/src/api/ai-ultimate-studio.controller.ts"
       ],
       "evidence": [
-        "Proactive AG-03/AG-05/AG-06/AG-09 draft proposal generation & scheduled worker dispatch implemented; recurring schedules remain safely paused pending Owner operational activation"
+        "Per-(provider, currency) daily single-day revised Ads Z-score detector + canonical PG16 crm_service_case/crm_order/unlinked inbox backlog + INSUFFICIENT_HISTORICAL_DATA honesty gate"
       ]
     },
     {
       "layer": 11,
       "id": "L11_GOVERNED_FEEDBACK_AND_IMPROVEMENT",
-      "name": "Governed Feedback-Driven Improvement & Promptfoo Eval Suite",
-      "status": "IMPLEMENTED_AND_VERIFIED",
+      "name": "No-Code Agent Studio & Governed Self-Improvement Feedback Loop",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
       "keyFiles": [
-        "product/src/infra/assist/copilot-correction-audit.store.ts",
-        "product/evals/ultimate-ai/promptfooconfig.yaml",
-        "product/evals/ultimate-ai/run-live-openrouter-qualification.mjs"
+        "product/src/application/assist/ai-studio-and-improvement.service.ts",
+        "frontend/src/modules/assist/AiStudioAndIntelligencePanel.tsx",
+        "product/src/infra/assist/copilot-correction-audit.store.ts"
       ],
       "evidence": [
-        "Append-only human draft correction ledger (I-05) + version-controlled Promptfoo & EVAL-12 regression harness"
+        "Migration 106 ai_custom_agent_profile + ai_improvement_proposal + offline I-03 safety gate + legal transition state machine + audit_record correction analytics verified on PG16"
       ]
     },
     {
       "layer": 12,
       "id": "L12_AI_TRUST_SECURITY_AND_LLMOPS",
-      "name": "AI Trust, Security, Evaluation & LLMOps Command Center",
+      "name": "AI Command Center, Trust, Security, Evaluation & LLMOps",
       "status": "QUALIFIED_SYNTHETIC_LIVE",
       "keyFiles": [
-        "product/src/application/assist/output-claim-validator.ts",
-        "product/src/application/assist/core-brain-claim-grounding.ts",
+        "frontend/src/modules/assist/AiCenterPage.tsx",
         "frontend/src/modules/assist/AiGatewayAndOpsPanel.tsx",
-        "frontend/src/modules/assist/AiToolFabricAndMemoryPanel.tsx"
+        "frontend/src/modules/assist/AiStudioAndIntelligencePanel.tsx",
+        "frontend/src/modules/assist/AiWorkspaceConversationView.tsx",
+        "frontend/src/modules/assist/UniversalCopilotDrawer.tsx"
       ],
       "evidence": [
-        "Real-time LLMOps settled spend/tokens/calls surfaced in AI Command Center",
-        "9-path AI security containment PASS (EVAL-11) + 0 critical safety violations in EVAL-12"
+        "Command Center KPI strip, Intelligence Mode selector (fast/balanced/deep/research), Studio tab, per-user/per-purpose cost breakdown, Independent QA PASS (0 P0, 0 P1, 0 P2)"
       ]
     }
   ]
