@@ -61,7 +61,7 @@ export function CopilotMemoryInspector() {
       });
       setItems(Array.isArray(res.items) ? res.items : []);
     } catch {
-      setError('Không thể tải bộ nhớ 4 tầng của Trợ lý AI.');
+      setError('Không thể tải bộ nhớ 6 tầng của Trợ lý AI.');
     } finally {
       setLoading(false);
     }

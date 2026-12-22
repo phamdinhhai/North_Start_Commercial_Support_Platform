@@ -101,6 +101,8 @@ suite('Ultimate AI Complete — PG16 Migration 106, 6-Tier Memory, Cost Accounti
         allowedTools: ['service.read_cases_and_retention'],
       });
       expect(skill.approvalStatus).toBe('draft');
+      // Self-approval / non-admin approval blocked
+      await expect(studio.approveCustomSkill(MANAGER, skill.id)).rejects.toMatchObject({ status: 403 });
       const approvedSkill = await studio.approveCustomSkill(ADMIN, skill.id);
       expect(approvedSkill.approvalStatus).toBe('approved');
 
@@ -113,14 +115,33 @@ suite('Ultimate AI Complete — PG16 Migration 106, 6-Tier Memory, Cost Accounti
         proposedDiff: { addCheck: 'urgent_cases_first' },
       });
       expect(safeImp.offlineEvalStatus).toBe('passed');
+      // Illegal direct pending_review -> activated transition blocked
+      await expect(studio.reviewImprovementProposal(ADMIN, safeImp.id, { decision: 'activated' })).rejects.toMatchObject({ status: 409 });
       const reviewedImp = await studio.reviewImprovementProposal(ADMIN, safeImp.id, { decision: 'approved', reviewNote: 'Verified safe' });
       expect(reviewedImp.status).toBe('approved');
+      // Legal approved -> activated by admin
+      const activatedImp = await studio.reviewImprovementProposal(ADMIN, safeImp.id, { decision: 'activated' });
+      expect(activatedImp.status).toBe('activated');
+      // Illegal activated -> rejected transition blocked
+      await expect(studio.reviewImprovementProposal(ADMIN, safeImp.id, { decision: 'rejected' })).rejects.toMatchObject({ status: 409 });
 
-      // 4. Verify Proactive Statistical Intelligence reads cleanly from PG16
+      // Verify feedback analytics queries real PG16 audit_record (copilot-correction) without silent catch
+      const analytics = await studio.getFeedbackAnalytics(ADMIN);
+      expect(typeof analytics.totalProposals).toBe('number');
+      expect(analytics.humanCorrectionsCount).toBe(0);
+
+      // 4. Verify Proactive Statistical Intelligence executes real PG16 SQL against crm_service_case, crm_order & conversation_head_projection (no silent catch!)
       const proactive = new ProactivePredictiveIntelligenceService(sqlAdapter, new PgDurableAgentRuntimeStore(db));
       const snap = await proactive.evaluateWorkspaceSignals(ADMIN, { emitProposals: false });
       expect(snap.predictiveModels.every((m) => m.status === 'INSUFFICIENT_HISTORICAL_DATA')).toBe(true);
       expect(snap.autoSendForbidden).toBe(true);
+
+      // 5. Verify memberships.base_role query compiles cleanly against real PG16 schema
+      const teamRes = await db.query(
+        `SELECT base_role AS role, COUNT(*) FILTER (WHERE status = 'active')::text AS active_count FROM memberships WHERE workspace_id = $1 GROUP BY base_role`,
+        [WORKSPACE_ID],
+      );
+      expect(Array.isArray(teamRes.rows)).toBe(true);
     } finally {
       await db.onModuleDestroy();
     }

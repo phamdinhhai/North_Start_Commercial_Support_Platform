@@ -24,7 +24,7 @@ export async function runExtendedSpecialistAgent(
 ): Promise<SpecialistAgentBriefOutput> {
   if (agentId === 'AG-07_SERVICE_RETENTION') {
     const res = await agents.toolRegistry.executeTool(ctx, 'service.read_cases_and_retention', { limit: 25 });
-    const d = res.data as { readonly totalCases?: number; readonly openCases?: number; readonly urgentCases?: number; readonly serviceEnabled?: boolean };
+    const d = res.data as { readonly available?: boolean; readonly totalCases?: number; readonly openCases?: number; readonly urgentCases?: number };
     const total = Number(d.totalCases ?? 0);
     const open = Number(d.openCases ?? 0);
     const urgent = Number(d.urgentCases ?? 0);
@@ -47,7 +47,7 @@ export async function runExtendedSpecialistAgent(
       proposals.push(withExecutionSupport(upserted.proposal));
     }
     return Object.freeze({
-      summary: `Bản tin CSKH & Giữ chân (${dateBucket}): ${d.serviceEnabled ? `${total} phiếu hỗ trợ (${open} đang mở, ${urgent} khẩn cấp)` : 'Phân hệ Service Case chưa có dữ liệu kết nối'}. Đã tạo ${proposals.length} đề xuất hành động (I-03 draft-only).`,
+      summary: `Bản tin CSKH & Giữ chân (${dateBucket}): ${d.available ? `${total} phiếu hỗ trợ (${open} đang mở, ${urgent} khẩn cấp)` : 'Phân hệ Service Case chưa khả dụng'}. Đã tạo ${proposals.length} đề xuất hành động (I-03 draft-only).`,
       toolsInvoked: Object.freeze(['service.read_cases_and_retention@1.0']),
       proposals: Object.freeze(proposals),
       data: Object.freeze({ ...d }),
@@ -56,12 +56,26 @@ export async function runExtendedSpecialistAgent(
 
   const [revRes, cmpRes] = await Promise.all([
     agents.toolRegistry.executeTool(ctx, 'revenue.read_intelligence', {}),
-    agents.toolRegistry.executeTool(ctx, 'analytics.compare_periods', { days: 7 }),
+    agents.toolRegistry.executeTool(ctx, 'analytics.compare_periods', {}),
   ]);
-  const rev = revRes.data as { readonly currencyBreakdown?: readonly unknown[]; readonly ordersCount?: number };
-  const cmp = cmpRes.data as { readonly currencyCount?: number; readonly comparisons?: readonly unknown[] };
+  const rev = revRes.data as {
+    readonly available?: boolean;
+    readonly report?: {
+      readonly totals?: { readonly orderCount?: number; readonly currencyTotals?: readonly unknown[] };
+      readonly ordersCount?: number;
+      readonly currencyBreakdown?: readonly unknown[];
+    };
+  };
+  const cmp = cmpRes.data as { readonly available?: boolean; readonly comparisons?: readonly unknown[] };
+  const ordersCount = Number(rev.report?.totals?.orderCount ?? rev.report?.ordersCount ?? 0);
+  const currencyGroups = Array.isArray(rev.report?.totals?.currencyTotals)
+    ? rev.report.totals.currencyTotals.length
+    : Array.isArray(rev.report?.currencyBreakdown)
+      ? rev.report.currencyBreakdown.length
+      : 0;
+  const comparisonsCount = Array.isArray(cmp.comparisons) ? cmp.comparisons.length : 0;
   return Object.freeze({
-    summary: `Phân tích Doanh thu & Đối soát kỳ (${dateBucket}): ${Number(rev.ordersCount ?? 0)} đơn hàng, ${Array.isArray(rev.currencyBreakdown) ? rev.currencyBreakdown.length : 0} nhóm tiền tệ tách biệt, đối chiếu ${Number(cmp.currencyCount ?? 0)} cặp kỳ quảng cáo (không trộn tiền tệ, I-03 draft-only).`,
+    summary: `Phân tích Doanh thu & Đối soát kỳ (${dateBucket}): ${ordersCount} đơn hàng, ${currencyGroups} nhóm tiền tệ tách biệt, đối chiếu ${comparisonsCount} cặp kỳ quảng cáo (không trộn tiền tệ, I-03 draft-only).`,
     toolsInvoked: Object.freeze(['revenue.read_intelligence@1.0', 'analytics.compare_periods@1.0']),
     proposals: Object.freeze([]),
     data: Object.freeze({ revenue: rev, periodComparison: cmp }),

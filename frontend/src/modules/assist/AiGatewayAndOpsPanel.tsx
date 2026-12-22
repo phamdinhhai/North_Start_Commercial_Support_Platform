@@ -30,10 +30,10 @@ interface GatewayPolicyView {
 
 interface LlmBudgetBreakdownItem {
   readonly key: string;
-  readonly callsCount: number;
+  readonly settledCallsCount: number;
   readonly settledMicroUsd: number;
-  readonly promptTokens: number;
-  readonly completionTokens: number;
+  readonly settledPromptTokens: number;
+  readonly settledCompletionTokens: number;
 }
 
 interface LlmBudgetSummaryView {
@@ -216,7 +216,7 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
                             <span className="text-muted-foreground">Theo tác vụ:</span>
                             {ops.llmBudgetSummary.byPurpose!.slice(0, 5).map((r) => (
                               <Badge key={r.key} variant="secondary" className="font-mono text-[10px]">
-                                {r.key}: {r.callsCount} lượt · ${(r.settledMicroUsd / 1_000_000).toFixed(4)}
+                                {r.key}: {r.settledCallsCount} lượt · ${(r.settledMicroUsd / 1_000_000).toFixed(4)}
                               </Badge>
                             ))}
                           </div>
@@ -226,7 +226,7 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
                             <span className="text-muted-foreground">Theo người dùng:</span>
                             {ops.llmBudgetSummary.byUser!.slice(0, 5).map((r) => (
                               <Badge key={r.key} variant="outline" className="font-mono text-[10px]">
-                                {r.key.slice(0, 8)}: {r.callsCount} lượt · {(r.promptTokens + r.completionTokens).toLocaleString('en-US')} tok
+                                {r.key.slice(0, 8)}: {r.settledCallsCount} lượt · {(r.settledPromptTokens + r.settledCompletionTokens).toLocaleString('en-US')} tok
                               </Badge>
                             ))}
                           </div>

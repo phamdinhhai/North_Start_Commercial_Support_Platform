@@ -26,7 +26,7 @@ interface ProactiveSnapshot {
 }
 interface CustomAgentDto { readonly id: string; readonly agentKey: string; readonly displayName: string; readonly goal: string; readonly roleScope: string; readonly preferredModelRole: string; readonly status: string; readonly allowedTools: readonly string[]; }
 interface CustomSkillDto { readonly id: string; readonly skillKey: string; readonly version: number; readonly displayName: string; readonly purpose: string; readonly approvalStatus: string; }
-interface ImprovementProposalDto { readonly id: string; readonly targetKind: string; readonly targetKey: string; readonly title: string; readonly hypothesis: string; readonly offlineEvalStatus: string; readonly status: string; }
+interface ImprovementProposalDto { readonly id: string; readonly targetKind: string; readonly targetKey: string; readonly title: string; readonly evidenceSummary: string; readonly offlineEvalStatus: string; readonly status: string; }
 interface FeedbackAnalyticsDto { readonly totalProposals: number; readonly humanCorrectionsCount: number; readonly byAgent: ReadonlyArray<{ readonly agentId: string; readonly total: number; readonly acceptanceRate: number | null }>; }
 interface TabularResult { readonly rowCount: number; readonly columnCount: number; readonly summary: string; readonly outliers: ReadonlyArray<{ readonly rowIndex: number; readonly column: string; readonly value: number; readonly zScore: number }>; readonly caveats: readonly string[]; }
 
@@ -70,11 +70,11 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
     setLoading(true);
     setError('');
     const [p, a, s, imp, fb] = await Promise.allSettled([
-      northStart.request<ProactiveSnapshot>('/v1/ai-center/proactive/signals', { redirectOnForbidden: false }),
+      northStart.request<ProactiveSnapshot>('/v1/ai-center/intelligence/proactive-signals', { redirectOnForbidden: false }),
       northStart.request<{ items?: CustomAgentDto[] }>('/v1/ai-center/studio/agents', { redirectOnForbidden: false }),
       northStart.request<{ items?: CustomSkillDto[] }>('/v1/ai-center/studio/skills', { redirectOnForbidden: false }),
       canManage ? northStart.request<{ items?: ImprovementProposalDto[] }>('/v1/ai-center/improvement/proposals', { redirectOnForbidden: false }) : Promise.resolve({ items: [] }),
-      canManage ? northStart.request<FeedbackAnalyticsDto>('/v1/ai-center/feedback/analytics', { redirectOnForbidden: false }) : Promise.resolve(null),
+      canManage ? northStart.request<FeedbackAnalyticsDto>('/v1/ai-center/improvement/analytics', { redirectOnForbidden: false }) : Promise.resolve(null),
     ]);
     if (p.status === 'fulfilled') setProactive(p.value);
     if (a.status === 'fulfilled') setCustomAgents(a.value.items ?? []);
@@ -90,7 +90,7 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
     if (execBusy || execPrompt.trim().length < 3) return;
     setExecBusy(true); setError(''); setNotice('');
     try {
-      const res = await northStart.request<ExecutiveResult>('/v1/ai-center/runs/executive-multi-agent', {
+      const res = await northStart.request<ExecutiveResult>('/v1/ai-center/executive/root-cause-analysis', {
         method: 'POST', body: JSON.stringify({ question: execPrompt.trim(), intelligenceMode: execMode }), redirectOnForbidden: false,
       });
       setExecResult(res); setNotice(`Đã hoàn tất phân tích 5 Agent chuyên trách (runId: ${res.runId.slice(0, 8)}).`); onChanged?.();
@@ -155,7 +155,7 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
     setCsvBusy(true);
     setError('');
     try {
-      const res = await northStart.request<TabularResult>('/v1/ai-center/multimodal/tabular', {
+      const res = await northStart.request<TabularResult>('/v1/ai-center/multimodal/analyze-tabular', {
         method: 'POST',
         body: JSON.stringify({ format: 'csv', content: csvContent, title: 'Phân tích bảng thương mại' }),
         redirectOnForbidden: false,
@@ -168,7 +168,10 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
     }
   }
 
-  const maxChartVal = Math.max(1, ...(execResult?.chartSpec.series.map((s) => s.value) ?? [1]));
+  const maxByCurrency = new Map<string, number>();
+  for (const s of execResult?.chartSpec.series ?? []) {
+    maxByCurrency.set(s.currency, Math.max(maxByCurrency.get(s.currency) ?? 1, s.value));
+  }
 
   return (
     <div className="space-y-4" data-testid="ai-studio-intelligence-panel">
@@ -244,7 +247,7 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
                       <div key={s.label} className="grid grid-cols-12 items-center gap-2 text-[11px]">
                         <span className="col-span-4 truncate font-medium text-foreground">{s.label}</span>
                         <div className="col-span-6 h-3 overflow-hidden rounded bg-muted">
-                          <div className="h-full rounded bg-[#0D9488]" style={{ width: `${Math.max(4, Math.round((s.value / maxChartVal) * 100))}%` }} />
+                          <div className="h-full rounded bg-[#0D9488]" style={{ width: `${Math.max(4, Math.round((s.value / (maxByCurrency.get(s.currency) ?? 1)) * 100))}%` }} />
                         </div>
                         <span className="col-span-2 text-right font-mono tabular-nums">{s.value.toLocaleString('en-US')} {s.currency}</span>
                       </div>

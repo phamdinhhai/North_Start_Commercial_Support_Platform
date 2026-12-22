@@ -346,10 +346,10 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
             dataQualityReader: new PgConnectedDataQualityReader(db),
             orgTeamReader: async (wsId: string) => {
               const res = await db.query<{ readonly role: string; readonly active_count: string; readonly suspended_count: string }>(
-                `SELECT role,
+                `SELECT base_role AS role,
                         COUNT(*) FILTER (WHERE status = 'active')::text AS active_count,
                         COUNT(*) FILTER (WHERE status <> 'active')::text AS suspended_count
-                   FROM memberships WHERE workspace_id = $1 GROUP BY role ORDER BY role ASC`,
+                   FROM memberships WHERE workspace_id = $1 GROUP BY base_role ORDER BY base_role ASC`,
                 [wsId],
               );
               return Object.freeze(res.rows.map((r) => Object.freeze({

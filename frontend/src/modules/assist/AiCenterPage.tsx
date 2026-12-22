@@ -361,6 +361,10 @@ export function AiCenterPage() {
                           <Play className="mr-1 size-3.5" aria-hidden="true" />
                           {runningAgent === agent.agentId ? 'Đang chạy…' : 'Chạy ngay'}
                         </Button>
+                      ) : agent.agentId === 'AG-10_EXECUTIVE_MASTER' ? (
+                        <Button type="button" size="sm" variant="outline" onClick={() => setTab('studio')}>
+                          Mở Agent Studio →
+                        </Button>
                       ) : (
                         <Link to="/customers" className="text-xs font-medium text-primary hover:underline">
                           Mở hồ sơ khách hàng →

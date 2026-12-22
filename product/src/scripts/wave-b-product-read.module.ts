@@ -26,6 +26,7 @@ import { WORKFORCE_GOVERNANCE_STORE } from '../ports/wave-c-workforce-governance
 import { AiSalesCopilotModule } from './ai-sales-copilot.module';
 import { PilotLoopModule } from './pilot-loop.module';
 import { WorkflowAutomationModule } from './workflow-automation.module';
+import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 
 /** Non-AI Wave B product read models (always active, safe under commercial_stable). */
 @Global()
@@ -69,13 +70,24 @@ export class WaveBProductReadModule {}
     },
     {
       provide: ExecutiveMultiAgentService,
-      inject: [CommercialIntelligenceAgentsService, DURABLE_AGENT_RUNTIME_STORE, AiModelGatewayService, SYNTHETIC_PILOT_MODE],
+      inject: [CommercialIntelligenceAgentsService, DURABLE_AGENT_RUNTIME_STORE, AiModelGatewayService, WorkflowAutomationService, PostgresService, SYNTHETIC_PILOT_MODE],
       useFactory: (
         agents: CommercialIntelligenceAgentsService,
         store: DurableAgentRuntimeStore,
         gateway: AiModelGatewayService,
+        automation: WorkflowAutomationService,
+        db: PostgresService,
         syntheticWorkspace: boolean,
-      ) => new ExecutiveMultiAgentService({ tools: agents.toolRegistry, store, gateway, syntheticWorkspace }),
+      ) => new ExecutiveMultiAgentService({
+        tools: agents.toolRegistry, store, gateway,
+        automation: { isKillSwitchActive: (wsId) => automation.isKillSwitchActive(wsId) },
+        isAgentPaused: async (wsId, agentId) => {
+          if (resolvePilotStoreMode() !== 'postgres') return false;
+          const res = await new PgWorkforceGovernanceStore(db).enforceAgentExecutionPolicy(wsId, agentId).catch(() => ({ allowed: false }));
+          return !res.allowed;
+        },
+        syntheticWorkspace,
+      }),
     },
     {
       provide: MultimodalTabularService,

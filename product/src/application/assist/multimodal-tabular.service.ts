@@ -141,15 +141,26 @@ export class MultimodalTabularService {
     let labelCol: string | null = null;
 
     if (headers.length > 0 && rows.length > 0) {
-      const hasCurrencyCol = headers.some((h) => /currency|tien_te|tiền_tệ/i.test(h));
-      if (hasCurrencyCol) {
-        caveats.push('Phát hiện cột tiền tệ: không cộng gộp tổng giá trị giữa các đơn vị tiền tệ khác nhau.');
+      const currencyCol = headers.find((h) => /currency|tien_te|tiền_tệ/i.test(h)) ?? null;
+      const distinctCurrencies = new Set<string>();
+      if (currencyCol) {
+        for (const r of rows) {
+          const val = Object.prototype.hasOwnProperty.call(r, currencyCol) ? r[currencyCol] : undefined;
+          const norm = val === null || val === undefined ? '' : String(val).trim().toUpperCase();
+          if (norm) distinctCurrencies.add(norm);
+        }
+      }
+      const isMixedCurrency = distinctCurrencies.size > 1;
+      if (isMixedCurrency) {
+        caveats.push(`Phát hiện nhiều đơn vị tiền tệ (${[...distinctCurrencies].join(', ')}): không cộng gộp hoặc tính trung bình/Z-score xuyên tiền tệ.`);
+      } else if (currencyCol) {
+        caveats.push(`Phát hiện cột tiền tệ (${[...distinctCurrencies][0] ?? 'đơn nhất'}): chỉ số được giữ nguyên theo nguyên tệ.`);
       }
       for (const col of headers) {
         let nonNull = 0;
         const nums: Array<{ idx: number; val: number }> = [];
         rows.forEach((r, idx) => {
-          const raw = r[col];
+          const raw = Object.prototype.hasOwnProperty.call(r, col) ? r[col] : undefined;
           const str = raw === null || raw === undefined ? '' : String(raw).trim();
           if (str.length > 0) {
             nonNull += 1;
@@ -159,23 +170,34 @@ export class MultimodalTabularService {
         });
         if (!labelCol && nums.length === 0 && nonNull > 0) labelCol = col;
         if (nums.length > 0) {
+          if (!primaryMetricCol) primaryMetricCol = col;
+          if (isMixedCurrency) {
+            columns.push(Object.freeze({
+              column: col, nonNullCount: nonNull, nullCount: rows.length - nonNull, numericCount: nums.length,
+              sum: null, mean: null, min: null, max: null, stdDev: null,
+            }));
+            continue;
+          }
           const sum = nums.reduce((s, x) => s + x.val, 0);
           const mean = sum / nums.length;
           const variance = nums.reduce((s, x) => s + (x.val - mean) ** 2, 0) / nums.length;
           const stdDev = Math.sqrt(variance);
-          if (!primaryMetricCol) primaryMetricCol = col;
-          if (stdDev > 0 && nums.length >= 4) {
+          const finiteStats = Number.isFinite(sum) && Number.isFinite(mean) && Number.isFinite(stdDev);
+          if (finiteStats && stdDev > 0 && nums.length >= 4) {
             for (const item of nums) {
               const z = (item.val - mean) / stdDev;
-              if (Math.abs(z) >= 2.0 && outliers.length < 10) {
+              if (Number.isFinite(z) && Math.abs(z) >= 2.0 && outliers.length < 10) {
                 outliers.push(Object.freeze({ rowIndex: item.idx + 1, column: col, value: item.val, zScore: Number(z.toFixed(2)) }));
               }
             }
           }
           columns.push(Object.freeze({
             column: col, nonNullCount: nonNull, nullCount: rows.length - nonNull, numericCount: nums.length,
-            sum: hasCurrencyCol ? null : Number(sum.toFixed(2)), mean: Number(mean.toFixed(2)),
-            min: Math.min(...nums.map((x) => x.val)), max: Math.max(...nums.map((x) => x.val)), stdDev: Number(stdDev.toFixed(2)),
+            sum: finiteStats ? Number(sum.toFixed(2)) : null,
+            mean: finiteStats ? Number(mean.toFixed(2)) : null,
+            min: Math.min(...nums.map((x) => x.val)),
+            max: Math.max(...nums.map((x) => x.val)),
+            stdDev: finiteStats ? Number(stdDev.toFixed(2)) : null,
           }));
         } else {
           columns.push(Object.freeze({

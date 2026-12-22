@@ -184,9 +184,9 @@ export class AiStudioAndImprovementService {
     }
     const allowedTools = sanitizeTools(obj.allowedTools);
     const allowedSkills = Array.isArray(obj.allowedSkills) ? obj.allowedSkills.filter((x): x is string => typeof x === 'string').slice(0, 12) : [];
-    const maxSteps = typeof obj.maxSteps === 'number' ? Math.max(1, Math.min(6, Math.floor(obj.maxSteps))) : 3;
-    const timeoutMs = typeof obj.timeoutMs === 'number' ? Math.max(1000, Math.min(90_000, Math.floor(obj.timeoutMs))) : 45_000;
-    const budgetMicroUsd = typeof obj.budgetMicroUsd === 'number' ? Math.max(0, Math.min(5_000_000, Math.floor(obj.budgetMicroUsd))) : 50_000;
+    const maxSteps = typeof obj.maxSteps === 'number' && Number.isFinite(obj.maxSteps) ? Math.max(1, Math.min(6, Math.floor(obj.maxSteps))) : 3;
+    const timeoutMs = typeof obj.timeoutMs === 'number' && Number.isFinite(obj.timeoutMs) ? Math.max(1000, Math.min(90_000, Math.floor(obj.timeoutMs))) : 45_000;
+    const budgetMicroUsd = typeof obj.budgetMicroUsd === 'number' && Number.isFinite(obj.budgetMicroUsd) ? Math.max(0, Math.min(5_000_000, Math.floor(obj.budgetMicroUsd))) : 50_000;
 
     const res = await this.requireDb().query<Record<string, unknown>>(
       `INSERT INTO ai_custom_agent_profile (
@@ -277,8 +277,18 @@ export class AiStudioAndImprovementService {
   }
 
   async approveCustomSkill(actor: AuthContext | null, id: string): Promise<CustomSkillDefinitionDto> {
-    const ctx = requireAuth(actor, ['admin', 'manager']);
+    const ctx = requireAuth(actor, ['admin']);
     if (!UUID_RE.test(id)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid skill id');
+    const existing = await this.requireDb().query<Record<string, unknown>>(
+      `SELECT id, created_by, approval_status FROM ai_custom_skill_definition WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
+      [ctx.workspaceId, id],
+    );
+    if (!existing.rows[0] || existing.rows[0].approval_status !== 'draft') {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Draft custom skill not found');
+    }
+    if (String(existing.rows[0].created_by ?? '') === ctx.userId) {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Skill creator cannot self-approve their own draft skill');
+    }
     const res = await this.requireDb().query<Record<string, unknown>>(
       `UPDATE ai_custom_skill_definition
           SET approval_status = 'approved', approved_by = $3, approved_at = now(), updated_at = now()
@@ -302,23 +312,33 @@ export class AiStudioAndImprovementService {
                 COUNT(*) FILTER (WHERE status = 'pending_review')::text AS pending
            FROM agent_action_proposal WHERE workspace_id = $1 GROUP BY agent_id ORDER BY agent_id`,
         [ctx.workspaceId],
-      ).catch(() => ({ rows: [] })),
-      db.query<{ n: string }>(`SELECT COUNT(*)::text AS n FROM copilot_correction_audit WHERE workspace_id = $1`, [ctx.workspaceId]).catch(() => ({ rows: [{ n: '0' }] })),
-      db.query<{ failed: string; total: string }>(`SELECT COUNT(*) FILTER (WHERE status = 'failed')::text AS failed, COUNT(*)::text AS total FROM agent_run WHERE workspace_id = $1`, [ctx.workspaceId]).catch(() => ({ rows: [{ failed: '0', total: '0' }] })),
+      ),
+      db.query<{ n: string }>(
+        `SELECT COUNT(*)::text AS n FROM audit_record WHERE workspace_id = $1 AND entity_type = 'copilot-correction'`,
+        [ctx.workspaceId],
+      ),
+      db.query<{ failed: string; total: string }>(
+        `SELECT COUNT(*) FILTER (WHERE status = 'failed')::text AS failed, COUNT(*)::text AS total FROM agent_run WHERE workspace_id = $1`,
+        [ctx.workspaceId],
+      ),
     ]);
+    const byAgent = propRes.rows.map((r) => {
+      const app = Number(r.approved) + Number(r.executed);
+      const rej = Number(r.rejected);
+      const pend = Number(r.pending);
+      return Object.freeze({
+        agentId: r.agent_id, total: app + rej + pend, approvedOrExecuted: app, rejected: rej, pending: pend,
+        acceptanceRate: app + rej > 0 ? Number((app / (app + rej)).toFixed(4)) : null,
+      });
+    });
+    const totalProposals = byAgent.reduce((sum, row) => sum + row.total, 0);
     return Object.freeze({
       workspaceId: ctx.workspaceId,
+      totalProposals,
       humanCorrectionsCount: Number(corrRes.rows[0]?.n ?? 0),
       totalAgentRuns: Number(runRes.rows[0]?.total ?? 0),
       failedAgentRuns: Number(runRes.rows[0]?.failed ?? 0),
-      byAgent: Object.freeze(propRes.rows.map((r) => {
-        const app = Number(r.approved) + Number(r.executed);
-        const rej = Number(r.rejected);
-        return Object.freeze({
-          agentId: r.agent_id, approvedOrExecuted: app, rejected: rej, pending: Number(r.pending),
-          acceptanceRate: app + rej > 0 ? Number((app / (app + rej)).toFixed(4)) : null,
-        });
-      })),
+      byAgent: Object.freeze(byAgent),
     });
   }
 
@@ -346,12 +366,15 @@ export class AiStudioAndImprovementService {
       : {};
     // Offline governance safety gate: block any diff attempting to enable auto-send or bypass I-03!
     const diffText = JSON.stringify(diffObj).toLowerCase();
-    const violatesI03 = /auto[_-]?send|bypass[_-]?approval|disable[_-]?rbac|grant[_-]?sql/.test(diffText);
+    const violatesI03 = /auto[\s_-]*send|bypass[\s_-]*approval|disable[\s_-]*rbac|grant[\s_-]*sql/.test(diffText);
     const offlineEvalStatus = violatesI03 ? 'failed' : 'passed';
     const offlineEvalSummary = violatesI03
       ? 'BLOCKED: Đề xuất chứa chỉ thị vi phạm bất biến I-03/RBAC.'
       : 'PASSED: Kiểm định tĩnh hợp đồng I-03/RBAC/schema hợp lệ; sẵn sàng chờ Quản trị viên phê duyệt.';
 
+    const sampleCount = typeof obj.feedbackSampleCount === 'number' && Number.isFinite(obj.feedbackSampleCount)
+      ? Math.max(0, Math.min(1_000_000, Math.floor(obj.feedbackSampleCount)))
+      : 0;
     const res = await this.requireDb().query<Record<string, unknown>>(
       `INSERT INTO ai_improvement_proposal (
          id, workspace_id, target_kind, target_key, title, evidence_summary,
@@ -361,8 +384,7 @@ export class AiStudioAndImprovementService {
        RETURNING *`,
       [
         randomUUID(), ctx.workspaceId, targetKind, targetKey, title, evidenceSummary,
-        typeof obj.feedbackSampleCount === 'number' ? Math.max(0, Math.floor(obj.feedbackSampleCount)) : 0,
-        JSON.stringify(diffObj), offlineEvalStatus, offlineEvalSummary, ctx.userId,
+        sampleCount, JSON.stringify(diffObj), offlineEvalStatus, offlineEvalSummary, ctx.userId,
       ],
     );
     return mapImprovement(res.rows[0]!);
@@ -382,6 +404,13 @@ export class AiStudioAndImprovementService {
       [ctx.workspaceId, id],
     );
     if (!existing.rows[0]) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Improvement proposal not found');
+    const currentStatus = String(existing.rows[0].status ?? '');
+    const legalTransition =
+      (currentStatus === 'pending_review' && (decision === 'approved' || decision === 'rejected')) ||
+      (currentStatus === 'approved' && decision === 'activated');
+    if (!legalTransition) {
+      throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, `Illegal improvement proposal transition: ${currentStatus} -> ${decision}`);
+    }
     if ((decision === 'approved' || decision === 'activated') && existing.rows[0].offline_eval_status !== 'passed') {
       throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Cannot approve/activate proposal that failed offline evaluation');
     }

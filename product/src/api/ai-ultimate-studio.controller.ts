@@ -82,6 +82,7 @@ export class AiUltimateStudioController {
   @Post('intelligence/detect-anomalies')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
   detectAnomalies(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, async (ctx) => {
       if (!this.proactive) throw new HttpException({ code: 'PROACTIVE_AI_UNAVAILABLE' }, 503);
@@ -141,6 +142,7 @@ export class AiUltimateStudioController {
   @Post('studio/skills/:id/approve')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 4096 })
   approveCustomSkill(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string) {
     return this.run(headers, async (ctx) => {
       if (!this.studio) throw new HttpException({ code: 'AI_STUDIO_UNAVAILABLE' }, 503);

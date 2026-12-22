@@ -283,11 +283,17 @@ export function buildExtendedCommercialTools(
         const customerId = typeof input.customerId === 'string' && input.customerId.trim() ? input.customerId.trim() : undefined;
         const res = await deps.commercialDepth.listServiceCases(actor, { ...(customerId ? { customerId } : {}), limit });
         const openCases = res.items.filter((c) => c.status !== 'resolved' && c.status !== 'closed').length;
+        const urgentCases = res.items.filter((c) => {
+          const open = c.status !== 'resolved' && c.status !== 'closed';
+          const sev = String((c as { severity?: string; priority?: string }).severity ?? (c as { priority?: string }).priority ?? '').toLowerCase();
+          return open && (sev === 'critical' || sev === 'urgent' || sev === 'high');
+        }).length;
         return {
           data: {
             available: true,
             totalCases: res.items.length,
             openCases,
+            urgentCases,
             resolvedCases: res.items.length - openCases,
             items: res.items.slice(0, limit),
           },

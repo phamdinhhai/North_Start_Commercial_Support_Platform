@@ -143,44 +143,26 @@ export class CoreBrainService {
       ?? (deps.durableRuntimeStore ? createDurableCoreBrainReceiptStore(deps.durableRuntimeStore) : undefined);
   }
 
-  /** §9 Workspace & RBAC-scoped Core Brain run history (sales/viewer see only own runs). */
   async listRuns(actor: AuthContext | null, options?: { readonly limit?: number }): Promise<readonly AgentRunRecord[]> {
     const auth = requireActor(actor);
     if (!this.runtimeStore) return Object.freeze([]);
     const limit = Math.max(1, Math.min(100, Math.floor(options?.limit ?? 25)));
     const all = await this.runtimeStore.listRuns(auth.workspaceId, { agentId: CORE_BRAIN_AGENT_ID, limit });
-    const scoped = auth.role === 'admin' || auth.role === 'manager'
-      ? all
-      : all.filter((r) => r.actorUserId === auth.userId);
-    return Object.freeze(scoped);
+    return Object.freeze(auth.role === 'admin' || auth.role === 'manager' ? all : all.filter((r) => r.actorUserId === auth.userId));
   }
 
-  /** §9 Workspace & RBAC-scoped single Core Brain run detail with durable step-by-step trace. */
-  async getRun(
-    actor: AuthContext | null,
-    runId: string,
-  ): Promise<{ readonly run: AgentRunRecord; readonly steps: readonly AgentStepRecord[] }> {
+  async getRun(actor: AuthContext | null, runId: string): Promise<{ readonly run: AgentRunRecord; readonly steps: readonly AgentStepRecord[] }> {
     const auth = requireActor(actor);
     if (!this.runtimeStore) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Core Brain run store unavailable');
     const found = await this.runtimeStore.getRun(auth.workspaceId, runId);
-    if (!found || found.run.agentId !== CORE_BRAIN_AGENT_ID) {
-      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Core Brain run not found');
-    }
-    if (auth.role !== 'admin' && auth.role !== 'manager' && found.run.actorUserId !== auth.userId) {
-      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Insufficient role to inspect another actor Core Brain run');
-    }
+    if (!found || found.run.agentId !== CORE_BRAIN_AGENT_ID) throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Core Brain run not found');
+    if (auth.role !== 'admin' && auth.role !== 'manager' && found.run.actorUserId !== auth.userId) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Insufficient role to inspect another actor Core Brain run');
     return found;
   }
 
-  /** §7 Recovers orphaned/interrupted Core Brain runs stuck in `running` beyond `staleAfterMs` (admin/manager only). */
-  async recoverInterruptedRuns(
-    actor: AuthContext | null,
-    options?: { readonly staleAfterMs?: number },
-  ): Promise<{ readonly recoveredRunIds: readonly string[] }> {
+  async recoverInterruptedRuns(actor: AuthContext | null, options?: { readonly staleAfterMs?: number }): Promise<{ readonly recoveredRunIds: readonly string[] }> {
     const auth = requireActor(actor);
-    if (auth.role !== 'admin' && auth.role !== 'manager') {
-      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Interrupted-run recovery requires admin or manager role');
-    }
+    if (auth.role !== 'admin' && auth.role !== 'manager') throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Interrupted-run recovery requires admin or manager role');
     return recoverInterruptedCoreBrainRunsHelper(this.runtimeStore, auth.workspaceId, auth.userId, this.clock().getTime(), options?.staleAfterMs);
   }
 
@@ -329,34 +311,39 @@ export class CoreBrainService {
       let parallelToolBatches = 0;
 
       const executeValidatedTool = async (stepSpec: CoreBrainToolStepSpec, stepIdx: number) => {
-        if (!TOOL_IDS.has(stepSpec.toolId) || !authorizedToolIds.has(stepSpec.toolId)) {
-          throw new DurableAgentRuntimeError('FORBIDDEN', 403, `Model selected an unauthorized tool: ${stepSpec.toolId}`);
-        }
-        if (this.deps.revalidateActorScope && !(await this.deps.revalidateActorScope(auth))) {
-          throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor scope revoked before tool execution');
-        }
+        this.checkNotCancelled(input.signal);
+        if (!TOOL_IDS.has(stepSpec.toolId) || !authorizedToolIds.has(stepSpec.toolId)) throw new DurableAgentRuntimeError('FORBIDDEN', 403, `Model selected an unauthorized tool: ${stepSpec.toolId}`);
+        if (this.deps.revalidateActorScope && !(await this.deps.revalidateActorScope(auth))) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor scope revoked before tool execution');
         const startedMs = this.clock().getTime();
         input.onProgress?.({ stage: 'tool_start', detail: { stepIndex: stepIdx, toolId: stepSpec.toolId } });
         try {
           const result = await this.deps.tools.executeTool(auth, stepSpec.toolId, stepSpec.toolInput);
-          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
-          return { result, durationMs, stepIdx };
+          return { result, durationMs: Math.max(0, this.clock().getTime() - startedMs), stepIdx };
         } catch (error) {
           const errorCode = error instanceof CommercialToolError ? error.code : 'TOOL_EXECUTION_FAILED';
           const durationMs = Math.max(0, this.clock().getTime() - startedMs);
           toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: stepSpec.toolId, status: 'failed', durationMs, errorCode }));
-          await appendLiveStep('tool_call', stepSpec.toolId, 'failed', { requestId, errorCode }, durationMs);
-          if (error instanceof CommercialToolError) throw error;
-          throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed');
+          throw { __toolErr: error instanceof CommercialToolError ? error : new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed'), toolId: stepSpec.toolId, errorCode, durationMs };
         }
       };
 
-      // Parallel independent batch execution for planned distinct R0_READ steps when intelligenceMode allows it
+      // Parallel independent batch execution (Promise.allSettled prevents post-completion step races)
       if (modeCfg.parallelTools && stepQueue.length > 1) {
+        this.checkNotCancelled(input.signal);
         const batch = stepQueue.splice(0, Math.min(stepQueue.length, maxSteps));
         parallelToolBatches += 1;
-        const settled = await Promise.all(batch.map((s, idx) => executeValidatedTool(s, idx + 1)));
-        for (const item of settled) {
+        const settled = await Promise.allSettled(batch.map((s, idx) => executeValidatedTool(s, idx + 1)));
+        let firstErr: unknown = null;
+        for (const outcome of settled) {
+          if (outcome.status === 'rejected') {
+            const r = outcome.reason as { __toolErr?: unknown; toolId?: string; errorCode?: string; durationMs?: number };
+            if (r?.__toolErr) {
+              await appendLiveStep('tool_call', r.toolId ?? 'unknown', 'failed', { requestId, errorCode: r.errorCode, parallelBatch: parallelToolBatches }, r.durationMs ?? 0);
+              if (!firstErr) firstErr = r.__toolErr;
+            } else if (!firstErr) firstErr = outcome.reason;
+            continue;
+          }
+          const item = outcome.value;
           const sourceId = `tool:${item.result.toolId}:${requestId}:step${item.stepIdx}`;
           toolResults.push(item.result);
           toolInvocations.push(Object.freeze({ stepIndex: item.stepIdx, toolId: item.result.toolId, status: 'completed', durationMs: item.durationMs, evidenceSourceId: sourceId }));
@@ -365,6 +352,7 @@ export class CoreBrainService {
           await appendLiveStep('tool_call', item.result.toolId, 'completed', { requestId, evidenceSourceId: sourceId, parallelBatch: parallelToolBatches }, item.durationMs);
           input.onProgress?.({ stage: 'tool_done', detail: { stepIndex: item.stepIdx, toolId: item.result.toolId, durationMs: item.durationMs } });
         }
+        if (firstErr) throw firstErr;
       }
 
       while (toolResults.length < maxSteps) {
@@ -385,7 +373,13 @@ export class CoreBrainService {
           await appendLiveStep('context_load', 'core_brain.replan', 'completed', { requestId, replanCount, nextToolId: nextStep.toolId }, Math.max(0, this.clock().getTime() - replanStart));
         }
         if (!nextStep) break;
-        const item = await executeValidatedTool(nextStep, toolResults.length + 1);
+        let item: { result: CommercialToolExecutionResult; durationMs: number; stepIdx: number };
+        try { item = await executeValidatedTool(nextStep, toolResults.length + 1); }
+        catch (err) {
+          const r = err as { __toolErr?: unknown; toolId?: string; errorCode?: string; durationMs?: number };
+          if (r?.__toolErr) { await appendLiveStep('tool_call', r.toolId ?? nextStep.toolId, 'failed', { requestId, errorCode: r.errorCode }, r.durationMs ?? 0); throw r.__toolErr; }
+          throw err;
+        }
         const sourceId = `tool:${item.result.toolId}:${requestId}:step${item.stepIdx}`;
         toolResults.push(item.result);
         toolInvocations.push(Object.freeze({ stepIndex: item.stepIdx, toolId: item.result.toolId, status: 'completed', durationMs: item.durationMs, evidenceSourceId: sourceId }));

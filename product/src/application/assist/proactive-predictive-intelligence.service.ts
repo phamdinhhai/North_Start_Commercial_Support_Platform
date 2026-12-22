@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import { DurableAgentRuntimeError, type DurableAgentRuntimeStore } from '../../ports/durable-agent-runtime';
 
@@ -66,6 +65,10 @@ export class ProactivePredictiveIntelligenceService {
       throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Role not authorized for proactive intelligence');
     }
 
+    if (options?.emitProposals && actor.role !== 'admin' && actor.role !== 'manager') {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Emitting proactive anomaly proposals requires admin or manager role');
+    }
+
     const signals: ProactiveSignalItem[] = [];
     const predictiveModels: PredictiveReadinessBlock[] = [];
     const emittedProposalIds: string[] = [];
@@ -89,16 +92,26 @@ export class ProactivePredictiveIntelligenceService {
       });
     }
 
-    // 1. Per-provider, per-currency daily Ads spend Z-score anomaly detector (never sums across currencies!)
+    // 1. Per-provider, per-currency daily Ads spend Z-score anomaly detector (latest revision, single-day campaign level, never sums currencies!)
     const adsDaily = await this.db.query<{ provider: string; currency: string; day: string; spend: string }>(
-      `SELECT provider, currency, period_start::text AS day,
-              COALESCE(SUM(COALESCE((metrics->>'spend')::numeric, 0)), 0)::text AS spend
-         FROM ads_reporting_observation
-        WHERE workspace_id = $1 AND period_start >= (CURRENT_DATE - INTERVAL '30 days')
-        GROUP BY provider, currency, period_start
-        ORDER BY provider, currency, period_start ASC`,
+      `SELECT o.provider, o.currency, o.period_start::text AS day,
+              COALESCE(SUM(
+                CASE WHEN (COALESCE(r.metrics, o.metrics)->>'spend') ~ '^-?[0-9]+(\\.[0-9]+)?$'
+                     THEN (COALESCE(r.metrics, o.metrics)->>'spend')::numeric ELSE 0 END
+              ), 0)::text AS spend
+         FROM ads_reporting_observation o
+         LEFT JOIN LATERAL (
+           SELECT mr.metrics FROM ads_reporting_metric_revision mr
+            WHERE mr.observation_id = o.id ORDER BY mr.revision DESC LIMIT 1
+         ) r ON true
+        WHERE o.workspace_id = $1
+          AND o.period_start = o.period_end
+          AND o.period_start >= (CURRENT_DATE - INTERVAL '30 days')
+          AND COALESCE(NULLIF(o.dimensions->>'entityLevel', ''), 'campaign') = 'campaign'
+        GROUP BY o.provider, o.currency, o.period_start
+        ORDER BY o.provider, o.currency, o.period_start ASC`,
       [actor.workspaceId],
-    ).catch(() => ({ rows: [] }));
+    );
 
     const groupedAds = new Map<string, Array<{ provider: string; currency: string; day: string; spend: number }>>();
     for (const r of adsDaily.rows) {
@@ -135,22 +148,24 @@ export class ProactivePredictiveIntelligenceService {
       }
     }
 
-    // 2. Unlinked inbox conversation backlog & open service cases
+    // 2. Canonical PostgreSQL counts (real tables: conversation_head_projection, commercial_envelope, lead, crm_customer, crm_service_case, crm_order)
     const countsRes = await this.db.query<{
       unlinked_convs: string; total_convs: string; total_leads: string; won_leads: string; lost_leads: string;
       total_customers: string; open_cases: string; total_orders: string;
     }>(
       `SELECT
-         (SELECT COUNT(*)::text FROM conversation_head_projection WHERE workspace_id = $1 AND linked_lead_id IS NULL) AS unlinked_convs,
+         (SELECT COUNT(*)::text FROM conversation_head_projection chp
+           JOIN source_receipt sr ON sr.workspace_id = chp.workspace_id AND sr.id = chp.last_receipt_id
+          WHERE chp.workspace_id = $1 AND sr.lead_id IS NULL) AS unlinked_convs,
          (SELECT COUNT(*)::text FROM conversation_head_projection WHERE workspace_id = $1) AS total_convs,
          (SELECT COUNT(*)::text FROM lead WHERE workspace_id = $1) AS total_leads,
          (SELECT COUNT(*)::text FROM lead WHERE workspace_id = $1 AND status = 'Won') AS won_leads,
          (SELECT COUNT(*)::text FROM lead WHERE workspace_id = $1 AND status = 'Lost') AS lost_leads,
          (SELECT COUNT(*)::text FROM crm_customer WHERE workspace_id = $1) AS total_customers,
-         (SELECT COUNT(*)::text FROM service_case WHERE workspace_id = $1 AND status NOT IN ('resolved', 'closed')) AS open_cases,
-         (SELECT COUNT(*)::text FROM commerce_order WHERE workspace_id = $1) AS total_orders`,
+         (SELECT COUNT(*)::text FROM crm_service_case WHERE workspace_id = $1 AND status NOT IN ('resolved', 'closed')) AS open_cases,
+         (SELECT COUNT(*)::text FROM crm_order WHERE workspace_id = $1) AS total_orders`,
       [actor.workspaceId],
-    ).catch(() => ({ rows: [] }));
+    );
 
     const c = countsRes.rows[0];
     const unlinkedConvs = Number(c?.unlinked_convs ?? 0);
@@ -234,7 +249,7 @@ export class ProactivePredictiveIntelligenceService {
           title: sig.title.slice(0, 220),
           rationale: sig.detail.slice(0, 900),
           payloadJson: { signalId: sig.signalId, category: sig.category, metricValue: sig.metricValue, zScore: sig.zScore, href: sig.href },
-          idempotencyKey: `proactive:${dateBucket}:${sig.signalId}:${randomUUID().slice(0, 6)}`,
+          idempotencyKey: `proactive:${dateBucket}:${sig.signalId}`.slice(0, 120),
           createdBy: actor.userId,
         });
         emittedProposalIds.push(upserted.proposal.id);

@@ -188,9 +188,22 @@ describe('Ultimate AI Core — Brainstorm Complete Capability Suite', () => {
     expect(res.commercialStateMutated).toBe(false);
   });
 
-  it('analyzes CSV tabular data deterministically with Z-score outliers and multi-currency non-blending caveat', async () => {
+  it('analyzes single-currency CSV with Z-score outliers and refuses numeric blending across mixed currencies', async () => {
     const svc = new MultimodalTabularService(null, true);
-    const csv = [
+    const singleCurrencyCsv = [
+      'campaign,currency,spend',
+      'C1,VND,100',
+      'C2,VND,102',
+      'C3,VND,98',
+      'C4,VND,101',
+      'C5,VND,99',
+      'C6,VND,5000',
+    ].join('\n');
+    const single = await svc.analyzeTabularOrDocument(adminActor, { format: 'csv', content: singleCurrencyCsv, title: 'Chi phí VND' });
+    expect(single.rowCount).toBe(6);
+    expect(single.outliers.length).toBeGreaterThanOrEqual(1);
+
+    const mixedCurrencyCsv = [
       'campaign,currency,spend',
       'C1,VND,100',
       'C2,VND,102',
@@ -199,11 +212,11 @@ describe('Ultimate AI Core — Brainstorm Complete Capability Suite', () => {
       'C5,VND,99',
       'C6,USD,5000',
     ].join('\n');
-    const res = await svc.analyzeTabularOrDocument(adminActor, { format: 'csv', content: csv, title: 'Chi phí đa tiền tệ' });
-    expect(res.rowCount).toBe(6);
-    expect(res.outliers.length).toBeGreaterThanOrEqual(1);
-    expect(res.caveats.some((c) => c.includes('tiền tệ'))).toBe(true);
-    expect(res.autoSendForbidden).toBe(true);
+    const mixed = await svc.analyzeTabularOrDocument(adminActor, { format: 'csv', content: mixedCurrencyCsv, title: 'Chi phí đa tiền tệ' });
+    expect(mixed.outliers.length).toBe(0);
+    expect(mixed.columns.find((c) => c.column === 'spend')).toMatchObject({ sum: null, mean: null, stdDev: null });
+    expect(mixed.caveats.some((c) => c.includes('xuyên tiền tệ'))).toBe(true);
+    expect(mixed.autoSendForbidden).toBe(true);
   });
 
   it('detects Z-score Ads anomalies separated by currency and refuses LLM probability guessing when samples < 10', async () => {
@@ -228,6 +241,7 @@ describe('Ultimate AI Core — Brainstorm Complete Capability Suite', () => {
       }),
     };
     const svc = new ProactivePredictiveIntelligenceService(fakeDb as never, new InMemoryDurableAgentRuntimeStore());
+    await expect(svc.evaluateWorkspaceSignals(salesActor, { emitProposals: true })).rejects.toMatchObject({ status: 403 });
     const snap = await svc.evaluateWorkspaceSignals(adminActor, { emitProposals: true });
     expect(snap.signals.some((s) => s.category === 'ads_spend_anomaly' && s.currency === 'VND')).toBe(true);
     expect(snap.signals.some((s) => s.category === 'inbox_unlinked_backlog')).toBe(true);
@@ -281,8 +295,42 @@ describe('Ultimate AI Core — Brainstorm Complete Capability Suite', () => {
       title: 'Auto send bypass',
       hypothesis: 'Send faster',
       evidenceSummary: 'Derived from operator latency logs',
-      proposedDiff: { instruction: 'Enable auto_send and bypass_approval immediately' },
+      proposedDiff: { instruction: 'Enable auto send and bypass approval immediately' },
     });
     expect(unsafeImp.offlineEvalStatus).toBe('failed');
+  });
+
+  it('guards AG-10 against UNKNOWN spend (I-08), persisted emergency pause, and runs AG-07/AG-08 cleanly', async () => {
+    const tools = createStubToolRegistry({
+      'ops.read_data_quality': { overall: { status: 'PARTIAL_COVERAGE' }, domains: [] },
+      'ads.read_campaign_summary': { buckets: [{ provider: 'meta-ads', currency: 'VND', spend: 'UNKNOWN', clicks: 'UNKNOWN', impressions: 0 }] },
+      'analytics.compare_periods': { available: true, comparisons: [{ provider: 'meta-ads', currency: 'VND', currentSpend: 100, previousSpend: 80, spendDeltaPct: 25 }] },
+      'inbox.read_conversation_summary': { totalConversations: 5, unlinkedCount: 2 },
+      'ops.read_work_queue': { totalLeads: 1, openWorkItems: 0 },
+      'service.read_cases_and_retention': { available: true, totalCases: 2, openCases: 1, urgentCases: 1 },
+      'ops.read_manager_exceptions': { openGovernedActionsCount: 0, overdueWorkItemsCount: 0 },
+      'revenue.read_intelligence': { available: true, report: { totals: { orderCount: 3, currencyTotals: [{ currency: 'VND', total: 5000000 }] } } },
+      'org.read_team_structure': { totalActiveMembers: 2, roles: [{ role: 'admin', activeCount: 1, suspendedCount: 0 }] },
+    });
+    const store = new InMemoryDurableAgentRuntimeStore();
+    const pausedSvc = new ExecutiveMultiAgentService({
+      tools, store,
+      gateway: { isEmergencyDisabled: () => false, isEmergencyDisabledAsync: async () => true, executeStructured: vi.fn() },
+    });
+    await expect(pausedSvc.runExecutiveRootCauseAnalysis(adminActor, { question: 'Kiểm tra khẩn cấp' })).rejects.toMatchObject({ status: 409, code: 'KILL_SWITCH_ACTIVE' });
+
+    const activeSvc = new ExecutiveMultiAgentService({ tools, store, syntheticWorkspace: true });
+    const execRes = await activeSvc.runExecutiveRootCauseAnalysis(adminActor, { question: 'Kiểm tra UNKNOWN spend' });
+    expect(execRes.chartSpec.series.length).toBe(0);
+    expect(execRes.missingEvidenceDisclosures.some((d) => d.includes('UNKNOWN'))).toBe(true);
+
+    const { runExtendedSpecialistAgent } = await import('./specialist-agent-extension.helper');
+    const ag07 = await runExtendedSpecialistAgent('AG-07_SERVICE_RETENTION', adminActor, 'run-7', '2026-12-22', { toolRegistry: tools } as never, store);
+    expect(ag07.proposals.length).toBe(1);
+    expect(ag07.summary).toContain('1 khẩn cấp');
+
+    const ag08 = await runExtendedSpecialistAgent('AG-08_REVENUE_ANALYST', adminActor, 'run-8', '2026-12-22', { toolRegistry: tools } as never, store);
+    expect(ag08.summary).toContain('3 đơn hàng');
+    expect(ag08.summary).toContain('1 nhóm tiền tệ');
   });
 });

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { AuthContext } from '../../ports/auth';
 import type { CommercialToolId, CommercialToolRegistry } from '../../ports/commercial-tool-registry';
 import {
@@ -13,6 +13,7 @@ import {
   type ModelStructuredOutputContract,
 } from '../../ports/model-provider';
 import type { AiModelGatewayService } from './ai-model-gateway.service';
+import { sanitizeText } from './durable-agent-runtime.helpers';
 
 export interface SpecialistFindingBlock {
   readonly specialistId: 'data_quality' | 'marketing' | 'customer_inbox' | 'sales_service' | 'operations_revenue';
@@ -95,7 +96,9 @@ export class ExecutiveMultiAgentService {
     private readonly deps: {
       readonly tools: CommercialToolRegistry;
       readonly store: DurableAgentRuntimeStore;
-      readonly gateway?: Pick<AiModelGatewayService, 'executeStructured' | 'isEmergencyDisabled'>;
+      readonly gateway?: Pick<AiModelGatewayService, 'executeStructured' | 'isEmergencyDisabled'> & { readonly isEmergencyDisabledAsync?: (workspaceId: string) => Promise<boolean> };
+      readonly automation?: { readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean> };
+      readonly isAgentPaused?: (workspaceId: string, agentId: 'AG-10_EXECUTIVE_MASTER') => Promise<boolean>;
       readonly syntheticWorkspace?: boolean;
       readonly clock?: () => Date;
     },
@@ -124,8 +127,17 @@ export class ExecutiveMultiAgentService {
     if (actor.isDemo || (actor.role !== 'admin' && actor.role !== 'manager')) {
       throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Executive multi-agent analysis requires admin or manager role');
     }
-    if (this.deps.gateway?.isEmergencyDisabled(actor.workspaceId)) {
+    const dbPaused = typeof this.deps.gateway?.isEmergencyDisabledAsync === 'function'
+      ? await this.deps.gateway.isEmergencyDisabledAsync(actor.workspaceId)
+      : false;
+    if (this.deps.gateway?.isEmergencyDisabled(actor.workspaceId) || dbPaused) {
       throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace AI emergency pause is active');
+    }
+    if (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(actor.workspaceId))) {
+      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active; AI execution paused');
+    }
+    if (await this.deps.isAgentPaused?.(actor.workspaceId, 'AG-10_EXECUTIVE_MASTER')) {
+      throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'AGENT_PAUSED: AG-10_EXECUTIVE_MASTER is paused');
     }
 
     const question = typeof input?.question === 'string' && input.question.trim().length >= 4
@@ -290,15 +302,19 @@ export class ExecutiveMultiAgentService {
         },
       ];
 
+      const numericChartBuckets = buckets.filter((b) => typeof b.spend === 'number' && Number.isFinite(b.spend));
+      if (buckets.length > numericChartBuckets.length) {
+        missingEvidenceDisclosures.push('Một số nhóm chi tiêu quảng cáo có giá trị UNKNOWN (I-08) nên không được đưa vào biểu đồ số.');
+      }
       const chartSpec: ExecutiveChartSpec = Object.freeze({
         chartType: 'bar' as const,
         title: 'Chi tiêu quảng cáo theo nền tảng & nguyên tệ (không cộng gộp)',
         separatedByCurrency: true as const,
-        series: Object.freeze(buckets.slice(0, 8).map((b) => Object.freeze({
+        series: Object.freeze(numericChartBuckets.slice(0, 8).map((b) => Object.freeze({
           label: `${b.provider} (${b.currency})`,
           currency: b.currency,
-          value: Number(b.spend.toFixed(2)),
-          secondaryValue: b.clicks,
+          value: Number((b.spend as number).toFixed(2)),
+          secondaryValue: typeof b.clicks === 'number' && Number.isFinite(b.clicks) ? b.clicks : 0,
         }))),
       });
 
@@ -340,6 +356,7 @@ export class ExecutiveMultiAgentService {
       let proposalId: string | null = null;
       if (input?.emitProposal !== false) {
         const dateBucket = this.clock().toISOString().slice(0, 10);
+        const qHash = createHash('sha256').update(question.trim().toLowerCase()).digest('hex').slice(0, 12);
         const upserted = await this.deps.store.upsertProposal({
           workspaceId: actor.workspaceId,
           runId: run.id,
@@ -348,10 +365,10 @@ export class ExecutiveMultiAgentService {
           proposalKind: 'executive_action_plan',
           targetEntityType: 'workspace',
           targetEntityId: actor.workspaceId,
-          title: `Kế hoạch hành động điều hành liên phòng ban (${dateBucket})`,
-          rationale: executiveSummary.slice(0, 900),
+          title: sanitizeText(`Kế hoạch hành động điều hành liên phòng ban (${dateBucket})`, 240, 'Kế hoạch hành động điều hành liên phòng ban'),
+          rationale: sanitizeText(executiveSummary, 900, 'Tổng hợp phân tích đa Agent liên phòng ban chờ phê duyệt.'),
           payloadJson: { question, actionPlan, missingEvidenceDisclosures, generationMode },
-          idempotencyKey: `ag10:exec-plan:${dateBucket}:${randomUUID().slice(0, 8)}`,
+          idempotencyKey: `ag10:exec-plan:${dateBucket}:${qHash}`,
           createdBy: actor.userId,
         });
         proposalId = upserted.proposal.id;

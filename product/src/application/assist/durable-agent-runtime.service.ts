@@ -255,7 +255,7 @@ export class DurableAgentRuntimeService {
 
     const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-05_MARKETING_INTELLIGENCE' || typedAgentId === 'AG-08_REVENUE_ANALYST' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' || typedAgentId === 'AG-10_EXECUTIVE_MASTER' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
     if (typedAgentId === 'AG-05_MARKETING_INTELLIGENCE') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/marketing-intelligence for AG-05_MARKETING_INTELLIGENCE');
-    if (typedAgentId === 'AG-10_EXECUTIVE_MASTER') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/executive-multi-agent for AG-10_EXECUTIVE_MASTER');
+    if (typedAgentId === 'AG-10_EXECUTIVE_MASTER') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/executive/root-cause-analysis for AG-10_EXECUTIVE_MASTER');
     await this.assertNotKillSwitched(ctx.workspaceId);
     if (await this.deps.isAgentPaused?.(ctx.workspaceId, typedAgentId)) {
       throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, `AGENT_PAUSED: ${typedAgentId} is paused`);

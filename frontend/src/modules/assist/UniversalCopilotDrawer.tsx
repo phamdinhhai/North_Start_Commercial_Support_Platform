@@ -197,8 +197,8 @@ function CopilotDrawer({ role }: { readonly role: string }) {
                 size="icon"
                 variant={showMemory ? 'secondary' : 'ghost'}
                 className="size-7"
-                title="Bộ nhớ 4 tầng AI"
-                aria-label="Mở bộ nhớ 4 tầng AI"
+                title="Bộ nhớ 6 tầng AI"
+                aria-label="Mở bộ nhớ 6 tầng AI"
                 onClick={() => setShowMemory((v) => !v)}
                 data-testid="universal-copilot-memory-toggle"
               >
