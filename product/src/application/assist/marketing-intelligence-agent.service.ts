@@ -122,12 +122,13 @@ export class MarketingIntelligenceAgentService {
 
   async runMarketingIntelligence(
     actor: AuthContext | null,
-    options?: { readonly limit?: number; readonly triggerKey?: string; readonly provider?: string },
+    options?: { readonly limit?: number; readonly triggerKey?: string; readonly idempotencyKey?: string; readonly provider?: string },
   ): Promise<MarketingIntelligenceRunResult> {
     const ctx = requireManager(actor);
     await this.assertNotKillSwitched(ctx.workspaceId);
     const limit = Math.max(1, Math.min(5000, Math.floor(options?.limit ?? 500)));
     const triggerKey = typeof options?.triggerKey === 'string' ? options.triggerKey.trim().slice(0, 160) : '';
+    const idempotencyKey = typeof options?.idempotencyKey === 'string' ? options.idempotencyKey.trim().slice(0, 160) : '';
     const providerRaw = typeof options?.provider === 'string' ? options.provider.trim().toLowerCase() : '';
     const providerFilter = ['meta-ads', 'tiktok-ads', 'google-ads'].includes(providerRaw) ? providerRaw : undefined;
 
@@ -135,11 +136,11 @@ export class MarketingIntelligenceAgentService {
       workspaceId: ctx.workspaceId,
       agentId: 'AG-05_MARKETING_INTELLIGENCE',
       agentVersion: '1.0',
-      triggerKind: 'manual',
+      triggerKind: idempotencyKey ? 'scheduled_preview' : 'manual',
       generationMode: 'DETERMINISTIC_RULES',
       actorUserId: ctx.userId,
       actorRole: ctx.role,
-      inputSummary: { limit, ...(triggerKey ? { triggerKey, idempotencyKey: triggerKey } : {}), ...(providerFilter ? { provider: providerFilter } : {}) },
+      inputSummary: { limit, ...(triggerKey ? { triggerKey } : {}), ...(idempotencyKey ? { idempotencyKey } : {}), ...(providerFilter ? { provider: providerFilter } : {}) },
       budgetTokensMax: 0,
       timeoutMs: 15_000,
     });

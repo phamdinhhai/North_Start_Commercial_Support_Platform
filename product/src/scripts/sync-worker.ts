@@ -220,7 +220,7 @@ async function main(): Promise<void> {
           const actor = { workspaceId: row.workspace_id, userId: row.owner_user_id, role: row.owner_role, isDemo: false };
           const execPromise =
             row.agent_id === 'AG-05_MARKETING_INTELLIGENCE' && marketingAgent
-              ? marketingAgent.runMarketingIntelligence(actor, { triggerKey: idempotencyKey })
+              ? marketingAgent.runMarketingIntelligence(actor, { triggerKey: idempotencyKey, idempotencyKey })
               : agentRuntime.runAgent(actor, row.agent_id, { idempotencyKey, triggerKind: 'scheduled_preview' });
           await execPromise
             .then(() => { triggered += 1; })
@@ -272,7 +272,7 @@ async function main(): Promise<void> {
               const dlqActor = { workspaceId: item.workspaceId, userId: ownerUserId, role: liveRole, isDemo: false };
               const replayKey = `dlq:${item.id}`;
               if (agentId === 'AG-05_MARKETING_INTELLIGENCE' && marketingAgent) {
-                await marketingAgent.runMarketingIntelligence(dlqActor, { triggerKey: replayKey });
+                await marketingAgent.runMarketingIntelligence(dlqActor, { triggerKey: replayKey, idempotencyKey: replayKey });
               } else {
                 await agentRuntime.runAgent(dlqActor, agentId, { idempotencyKey: replayKey, triggerKind: 'scheduled_preview' });
               }
