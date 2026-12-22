@@ -1,0 +1,225 @@
+{
+  "qualificationRun": "WAVE-J-EXACT-SHA-PRODUCTION-QUALIFICATION-V1",
+  "executedAt": "2026-12-22T07:22:53.064Z",
+  "exactArtifact": {
+    "gitSha": "100d31faf1d8ce12b8285a5cade917c1d128f9e4",
+    "imageTag": "north-start-api:wave-j",
+    "imageDigest": "sha256:41a31f295fc48b199dd46ab366356e9826ecaf0803f6b1fde3922faa1808f48c",
+    "schemaHead": "104_wave_j_capability_overrides_and_session_lifecycle",
+    "migrationPairsCount": 86,
+    "orchestrationPath": "product/infra/production/qualification/docker-compose.qualification.yml"
+  },
+  "identityVerification": {
+    "preCreatedUsersCount": 0,
+    "newFounderSelfRegistered": true,
+    "newEmployeeSelfRegistered": true,
+    "emailVerificationProvider": "Keycloak 26.1.4 + Mailpit SMTP (Qualification only — real SMTP required for Production)"
+  },
+  "ownerGatesStatus": "17/17 HOLD (zero unauthorized live provider calls, $0 hosted LLM spend)",
+  "productionReleaseVerdict": "NO-GO (pending O-CRED, O-PAN, O-META, O-TIK, O-MEDIA, O-SYNC, O-AI, O-PILOT, O-PROMOTE)",
+  "checksPassed": 12,
+  "checksTotal": 12,
+  "checks": [
+    {
+      "id": "Q01_EXACT_ARTIFACT_AND_PRODUCTION_BOOT",
+      "pass": true,
+      "detail": {
+        "gitSha": "100d31faf1d8ce12b8285a5cade917c1d128f9e4",
+        "runtimeSha": "100d31faf1d8",
+        "imageTag": "north-start-api:wave-j",
+        "imageDigest": "sha256:41a31f295fc48b199dd46ab366356e9826ecaf0803f6b1fde3922faa1808f48c",
+        "schemaReady": "ok"
+      }
+    },
+    {
+      "id": "Q02_REAL_NEW_USER_REGISTRATION_AND_CREATE_ENTERPRISE",
+      "pass": true,
+      "detail": {
+        "founderEmail": "founder.wavej.6c99adcd@enterprise.local",
+        "verifiedViaMailpit": true
+      }
+    },
+    {
+      "id": "Q03_ENTERPRISE_CREATED_VIA_UI",
+      "pass": true,
+      "detail": {
+        "workspaceId": "cong-ty-cp-thuong-mai-an-phat-6c99",
+        "ownerUserId": "a0af99ad-582a-47e8-be5b-f89282d81c14"
+      }
+    },
+    {
+      "id": "Q04_ORG_TREE_AND_JOB_POSITIONS",
+      "pass": true,
+      "detail": {
+        "branchId": "d448352a-b57c-4520-a761-3db4c61fb259",
+        "deptId": "c415c15f-ecb6-4ab7-881e-af9382e6ab35",
+        "positionCode": "CV-CSKH"
+      }
+    },
+    {
+      "id": "Q05_DOMAIN_ALLOWLIST_AND_INVITATION",
+      "pass": true,
+      "detail": {
+        "blockedDomainStatus": 403,
+        "allowedDomainStatus": 201
+      }
+    },
+    {
+      "id": "Q06_STAFF_SELF_REGISTRATION_AND_INVITE_ACCEPT",
+      "pass": true,
+      "detail": {
+        "staffUserId": "a08b079a-0a19-42fd-9c00-26cb0c02613d"
+      }
+    },
+    {
+      "id": "Q07_PER_USER_CAPABILITY_OVERRIDES_AND_CYCLE_GUARD",
+      "pass": true,
+      "detail": {
+        "cycleStatus": 409,
+        "deniedQuoteStatus": 403,
+        "ceilingRestricted": true
+      }
+    },
+    {
+      "id": "Q08_SESSION_INSPECTION_SUSPENSION_AND_REACTIVATION",
+      "pass": true,
+      "detail": {
+        "sessionsFound": 1,
+        "revokedSessions": 1,
+        "statusWhileSuspended": 401
+      }
+    },
+    {
+      "id": "Q09_POPULATED_COMMAND_CENTER_AND_COMMERCIAL_LIFECYCLE",
+      "pass": true,
+      "detail": {
+        "deptScope": "department",
+        "wsSummary": {
+          "openWorkItems": 0,
+          "activeSlaObligations": 0,
+          "openServiceCases": 1,
+          "pendingBusinessApprovals": 0,
+          "pendingAiProposals": 0,
+          "slaEscalations": 1
+        }
+      }
+    },
+    {
+      "id": "Q10_AI_COPILOT_CONTINUITY_ACROSS_RELOAD",
+      "pass": true,
+      "detail": {
+        "threadId": "438461a0-6142-431c-a84d-4c932e5a9f43",
+        "persistedTitle": "Xem giúp mình khách Phạm Minh Anh có đang vướng phiếu hỗ trợ hay điều…",
+        "questionPreserved": true,
+        "answerPreview": "Kết luận đánh giá mời mua thêm cho Phạm Minh Anh: KHÔNG NÊN / TẠM DỪNG mời mua thêm ngay lúc này.\n- [CẦN RÀ SOÁT] Thanh toán / Chứng từ đối soát: còn 6.500.000 VND chưa có chứng từ"
+      }
+    },
+    {
+      "id": "Q11_FOUR_VIEWPORT_IMPECCABLE_ZERO_OVERFLOW_ZERO_ERRORS",
+      "pass": true,
+      "detail": {
+        "screenshotsCaptured": 10,
+        "viewportsVerified": [
+          "1920x1080",
+          "1440x900",
+          "1280x800",
+          "390x844"
+        ],
+        "maxOverflowPx": 0,
+        "pageErrors": []
+      }
+    },
+    {
+      "id": "Q12_WORKER_RESTART_BACKUP_RESTORE_AND_LOSA247_INTACT",
+      "pass": true,
+      "detail": {
+        "workerStatus": "running",
+        "workerLastTickAt": "2026-12-22T07:21:31.751Z",
+        "losa247ConnectionsPreserved": 18,
+        "pgDumpRestoreVerified": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "01-login-production-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "bodyTextLen": 130,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/01-login-production-1440.png"
+    },
+    {
+      "name": "02-create-enterprise-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "bodyTextLen": 443,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/02-create-enterprise-1440.png"
+    },
+    {
+      "name": "03-permission-matrix-overrides-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "bodyTextLen": 4701,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/03-permission-matrix-overrides-1440.png"
+    },
+    {
+      "name": "04-command-center-populated-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "bodyTextLen": 3411,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/04-command-center-populated-1440.png"
+    },
+    {
+      "name": "05-overview-1920",
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0,
+      "bodyTextLen": 1864,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/05-overview-1920.png"
+    },
+    {
+      "name": "06-ai-center-1440",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0,
+      "bodyTextLen": 2200,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/06-ai-center-1440.png"
+    },
+    {
+      "name": "07-leads-1280",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "bodyTextLen": 1321,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/07-leads-1280.png"
+    },
+    {
+      "name": "08-operations-1280",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0,
+      "bodyTextLen": 1690,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/08-operations-1280.png"
+    },
+    {
+      "name": "09-settings-mobile-390",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "bodyTextLen": 3253,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/09-settings-mobile-390.png"
+    },
+    {
+      "name": "10-overview-mobile-390",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0,
+      "bodyTextLen": 1335,
+      "file": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/wave-j-prod-qual-screenshots/10-overview-mobile-390.png"
+    }
+  ]
+}

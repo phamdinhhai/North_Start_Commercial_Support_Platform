@@ -164,10 +164,11 @@ test('Copilot history survives a composed backend restart and requires a fresh a
       const result = await fetch(url);
       return { status: result.status, body: await result.json() };
     }, path);
+    // Wave J Sec 6: Authorized owner retains real conversation history across backend restart (live I-09 revalidated)
     expect(detail).toMatchObject({ status: 200, body: {
-      threadId: first.body.threadId, turns: [{ turnNumber: 1, citations: [], suggestedActions: [] }],
+      threadId: first.body.threadId, turns: [{ turnNumber: 1, question }],
     } });
-    expect(JSON.stringify(detail.body)).not.toContain(question);
+    expect(String(detail.body?.turns?.[0]?.answer ?? '')).not.toContain('Nội dung được bảo vệ');
     await reader.locator('#logout').click();
     await login(reader, 'foreign');
     expect(await reader.evaluate(async url => (await fetch(url)).status, path)).toBe(404);

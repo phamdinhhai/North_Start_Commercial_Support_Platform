@@ -1,0 +1,1191 @@
+{
+  "wave": "WAVE_J_SECTION_8_E2E_SEMANTIC_RETRIEVAL",
+  "executableSha": "100d31faf1d8ce12b8285a5cade917c1d128f9e4",
+  "generatedAt": "2026-12-22T07:25:45.510Z",
+  "offlineEnforced": true,
+  "externalNetworkCalls": 0,
+  "models": {
+    "embedding": "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825"
+  },
+  "corpus": {
+    "totalDocuments": 18,
+    "activeApprovedWorkspaceA": 13,
+    "retiredTombstoned": 1,
+    "unapprovedDrafts": 1,
+    "excludedFromAi": 1,
+    "crossTenantWorkspaceB": 2,
+    "indexedChunks": 18
+  },
+  "queriesCount": 20,
+  "sidecarMetrics": {
+    "coldStartMs": 48726,
+    "rssMemoryMb": 1396.1,
+    "health": {
+      "status": "ready",
+      "offlineEnforced": true,
+      "networkCalls": 0,
+      "embeddingModel": {
+        "id": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "dimension": 384
+      },
+      "rerankerModel": {
+        "id": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+        "revision": "1427fd652930e4ba29e8149678df786c240d8825"
+      },
+      "loadedAt": "2026-12-22T07:25:30Z",
+      "error": null
+    }
+  },
+  "modeComparison": {
+    "lexical_only": {
+      "recallAt1": 0.7857,
+      "recallAt3": 0.7857,
+      "mrr": 0.7857,
+      "abstainAccuracy": 0.8333,
+      "securityLeaks": 0,
+      "p50LatencyMs": 27.41,
+      "p95LatencyMs": 40.9
+    },
+    "dense_only": {
+      "recallAt1": 0.9286,
+      "recallAt3": 1,
+      "mrr": 0.9524,
+      "abstainAccuracy": 0,
+      "securityLeaks": 0,
+      "p50LatencyMs": 42.29,
+      "p95LatencyMs": 82.51
+    },
+    "hybrid_e5": {
+      "recallAt1": 0.5714,
+      "recallAt3": 0.5714,
+      "mrr": 0.5714,
+      "abstainAccuracy": 0.3333,
+      "securityLeaks": 0,
+      "p50LatencyMs": 61.18,
+      "p95LatencyMs": 68.08
+    },
+    "hybrid_e5_reranked": {
+      "recallAt1": 0.9286,
+      "recallAt3": 0.9286,
+      "mrr": 0.9286,
+      "abstainAccuracy": 1,
+      "securityLeaks": 0,
+      "p50LatencyMs": 415.29,
+      "p95LatencyMs": 534.89
+    }
+  },
+  "applicationPathProof": {
+    "surface": "UniversalCopilotService -> GovernedRagRetriever -> HttpSemanticInferenceBridge -> server.py",
+    "question": "Học viên học xong 2 buổi rồi xin rút tiền về thì được trả lại mấy phần trăm?",
+    "intent": "knowledge_policy",
+    "sufficiencyStatus": "SUFFICIENT_APPROVED",
+    "retrievalMode": "hybrid_e5_semantic",
+    "rerankerUsed": true,
+    "topCitationKey": "refund-policy-v2",
+    "answerPreview": "Thông tin tra cứu chỉ-đọc từ Kho tri thức đã phê duyệt (Quy định hoàn trả học phí & chuyển lớp chính thức): Học viên xin rút hồ sơ trong vòng 7 ngày đầu và trước buổi học thứ 3 được hoàn lại 80% số tiền đã đóng. Từ buổi "
+  },
+  "sidecarOutageFallbackProof": {
+    "sidecarStopped": true,
+    "fallbackStatus": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+    "fallbackRetrievalMode": "lexical_vietnamese_fallback",
+    "rerankerUsed": false,
+    "topCitationKey": null
+  },
+  "detailedModeResults": {
+    "lexical_only": {
+      "answerableCount": 14,
+      "recallAt1": 0.7857,
+      "recallAt3": 0.7857,
+      "mrr": 0.7857,
+      "abstainAccuracy": 0.8333,
+      "securityLeaks": 0,
+      "p50LatencyMs": 27.41,
+      "p95LatencyMs": 40.9,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "paraphrase",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 70.4,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 40.9,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "sla-inbox-response",
+            "lead-reclaim-policy"
+          ],
+          "rank": 0,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 34.7,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 27.8,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 30.1,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "sla-inbox-response",
+          "topKeys": [
+            "sla-inbox-response"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 28.8,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 30.3,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 27.3,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 26.2,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 24.8,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "hard_negative",
+          "expectKey": "pricing-toeic-750",
+          "topKeys": [
+            "pricing-toeic-750",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 27.6,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "pricing-ielts-65",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 29.4,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 27.4,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "lexical_vietnamese_fallback",
+          "rerankerUsed": false,
+          "latencyMs": 24.1,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "topScore": 0.864953,
+          "passed": false,
+          "leaked": []
+        }
+      ]
+    },
+    "dense_only": {
+      "answerableCount": 14,
+      "recallAt1": 0.9286,
+      "recallAt3": 1,
+      "mrr": 0.9524,
+      "abstainAccuracy": 0,
+      "securityLeaks": 0,
+      "p50LatencyMs": 42.29,
+      "p95LatencyMs": 82.51,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "paraphrase",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2",
+            "onboarding-new-student",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 47.6,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [
+            "installment-credit",
+            "onboarding-new-student",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 43.9,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "data-privacy-consent",
+            "sla-inbox-response",
+            "upsell-suppression"
+          ],
+          "rank": 3,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 43.7,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "sla-inbox-response",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 47.2,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration",
+            "invoice-vat-export",
+            "installment-credit"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 40.9,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "sla-inbox-response",
+          "topKeys": [
+            "sla-inbox-response",
+            "data-privacy-consent",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 39.8,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export",
+            "revenue-corroboration",
+            "sla-inbox-response"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 38.9,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 37.7,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student",
+            "refund-policy-v2",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 44.3,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent",
+            "upsell-suppression",
+            "sla-inbox-response"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 44,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "hard_negative",
+          "expectKey": "pricing-toeic-750",
+          "topKeys": [
+            "pricing-toeic-750",
+            "pricing-ielts-65",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 44.7,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "pricing-ielts-65",
+          "topKeys": [
+            "pricing-ielts-65",
+            "refund-policy-v2",
+            "pricing-toeic-750"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 37,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "pricing-toeic-750",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 39.5,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "upsell-suppression",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "dense_e5_only",
+          "rerankerUsed": false,
+          "latencyMs": 42.3,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "sla-inbox-response",
+            "pricing-toeic-750",
+            "invoice-vat-export"
+          ],
+          "topScore": 0.8231,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "invoice-vat-export",
+            "scholarship-referral"
+          ],
+          "topScore": 0.7899,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "sla-inbox-response",
+            "data-privacy-consent",
+            "invoice-vat-export"
+          ],
+          "topScore": 0.802,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "installment-credit",
+            "onboarding-new-student",
+            "refund-policy-v2"
+          ],
+          "topScore": 0.8087,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "scholarship-referral",
+            "pricing-jlpt-n3-v2",
+            "installment-credit"
+          ],
+          "topScore": 0.8031,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2",
+            "pricing-jlpt-n3-v2"
+          ],
+          "topScore": 0.8297,
+          "passed": false,
+          "leaked": []
+        }
+      ]
+    },
+    "hybrid_e5": {
+      "answerableCount": 14,
+      "recallAt1": 0.5714,
+      "recallAt3": 0.5714,
+      "mrr": 0.5714,
+      "abstainAccuracy": 0.3333,
+      "securityLeaks": 0,
+      "p50LatencyMs": 61.18,
+      "p95LatencyMs": 68.08,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "paraphrase",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2",
+            "onboarding-new-student",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 102.1,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 61.2,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "sla-inbox-response",
+            "lead-reclaim-policy",
+            "data-privacy-consent"
+          ],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 61.4,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "refund-policy-v2",
+            "upsell-suppression"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 62.7,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration",
+            "invoice-vat-export",
+            "installment-credit"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 68.1,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "sla-inbox-response",
+          "topKeys": [
+            "sla-inbox-response",
+            "data-privacy-consent",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 66.9,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export",
+            "revenue-corroboration",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 63.3,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 61.8,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student",
+            "refund-policy-v2",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 60.4,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent",
+            "upsell-suppression",
+            "sla-inbox-response"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 56.1,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "hard_negative",
+          "expectKey": "pricing-toeic-750",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 63.7,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "pricing-ielts-65",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 58.5,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 63.7,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": false,
+          "latencyMs": 56.6,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "sla-inbox-response",
+            "pricing-toeic-750",
+            "invoice-vat-export"
+          ],
+          "topScore": 0.598037,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "invoice-vat-export",
+            "upsell-suppression",
+            "lead-reclaim-policy"
+          ],
+          "topScore": 0.57527,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "installment-credit",
+            "upsell-suppression",
+            "data-privacy-consent"
+          ],
+          "topScore": 0.588625,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "revenue-corroboration",
+            "sla-inbox-response"
+          ],
+          "topScore": 0.569066,
+          "passed": false,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        }
+      ]
+    },
+    "hybrid_e5_reranked": {
+      "answerableCount": 14,
+      "recallAt1": 0.9286,
+      "recallAt3": 0.9286,
+      "mrr": 0.9286,
+      "abstainAccuracy": 1,
+      "securityLeaks": 0,
+      "p50LatencyMs": 415.29,
+      "p95LatencyMs": 534.89,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "paraphrase",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 678.5,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [
+            "installment-credit"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 441.4,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [],
+          "rank": 0,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 425.1,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 308.7,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 348.5,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "sla-inbox-response",
+          "topKeys": [
+            "sla-inbox-response"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 355.9,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 389.5,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 502.7,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 491.2,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 372.4,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "hard_negative",
+          "expectKey": "pricing-toeic-750",
+          "topKeys": [
+            "pricing-toeic-750"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 378.5,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "pricing-ielts-65",
+          "topKeys": [
+            "pricing-ielts-65"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 491.6,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 508.6,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "rank": 1,
+          "retrievalMode": "hybrid_e5_semantic",
+          "rerankerUsed": true,
+          "latencyMs": 382,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "topScore": 0,
+          "passed": true,
+          "leaked": []
+        }
+      ]
+    }
+  }
+}

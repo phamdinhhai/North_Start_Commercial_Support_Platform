@@ -148,7 +148,7 @@ async function main() {
     await captureViewport(ownerPage, '02-create-enterprise-1440', 1440, 900);
     record('Q02_REAL_NEW_USER_REGISTRATION_AND_CREATE_ENTERPRISE', true, { founderEmail, verifiedViaMailpit: true });
 
-    await ownerPage.fill('[data-testid="enterprise-name-input"]', 'Công ty CP Thương mại An Phát');
+    await ownerPage.fill('[data-testid="enterprise-name-input"]', `Công ty CP Thương mại An Phát ${runSuffix.slice(0, 4)}`);
     await ownerPage.click('[data-testid="create-enterprise-submit-btn"]');
     await ownerPage.waitForURL((u) => u.href.includes('/v1/app/'), { timeout: 25_000 });
     await ownerPage.waitForSelector('nav, aside', { timeout: 25_000 });
