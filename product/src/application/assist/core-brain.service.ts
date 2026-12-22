@@ -17,8 +17,10 @@ import type { OutputValidationResult } from './output-claim-validator';
 import {
   assembleCoreBrainContext,
   buildPlanningSystemPrompt,
+  buildPlanningUserPrompt,
   buildSynthesisSystemPrompt,
   classifyToolEvidenceSourceKind,
+  validateCoreBrainOptionalInputs,
   verifyCoreBrainSynthesizedAnswer,
   type CoreBrainPriorTurn,
 } from './core-brain-context.helper';
@@ -84,39 +86,25 @@ export interface CoreBrainInput {
   readonly signal?: AbortSignal;
   readonly priorTurns?: readonly CoreBrainPriorTurn[];
   readonly activeEntity?: { readonly entityType: string; readonly entityId: string } | null;
+  readonly activeEntityAuthorized?: boolean;
   readonly surfaceRoute?: string | null;
 }
 export interface CoreBrainPlan {
-  readonly goal: string;
-  readonly toolId: CommercialToolId;
-  readonly toolInput: Readonly<Record<string, unknown>>;
-  readonly completionCriteria: readonly string[];
-  readonly followUpToolId?: CommercialToolId;
-  readonly followUpToolInput?: Readonly<Record<string, unknown>>;
-  readonly additionalSteps?: readonly CoreBrainToolStepSpec[];
+  readonly goal: string; readonly toolId: CommercialToolId; readonly toolInput: Readonly<Record<string, unknown>>;
+  readonly completionCriteria: readonly string[]; readonly followUpToolId?: CommercialToolId;
+  readonly followUpToolInput?: Readonly<Record<string, unknown>>; readonly additionalSteps?: readonly CoreBrainToolStepSpec[];
   readonly needsIterativeRefinement?: boolean;
 }
 export interface CoreBrainResponse {
-  readonly requestId: string;
-  readonly runId: string | null;
+  readonly requestId: string; readonly runId: string | null;
   readonly executionMode: 'MODEL_ASSISTED' | 'MODEL_ASSISTED_TEST_DOUBLE' | 'DETERMINISTIC_RULES';
-  readonly plan: CoreBrainPlan;
-  readonly answer: string;
+  readonly plan: CoreBrainPlan; readonly answer: string;
   readonly citations: readonly { readonly sourceId: string; readonly quote: string }[];
-  readonly toolCalls: number;
-  readonly toolsInvoked: readonly CommercialToolId[];
-  readonly numericVerification: CoreBrainNumericVerification;
-  readonly outputValidation?: OutputValidationResult;
-  readonly contextSummary?: Readonly<{
-    readonly dataQualityStatus: string;
-    readonly memoryEntriesLoaded: number;
-    readonly priorTurnsUsed: number;
-    readonly replanCount: number;
-  }>;
-  readonly providerId: string;
-  readonly persistedReceipt: boolean;
-  readonly autoSendForbidden: true;
-  readonly commercialStateMutated: false;
+  readonly toolCalls: number; readonly toolsInvoked: readonly CommercialToolId[];
+  readonly numericVerification: CoreBrainNumericVerification; readonly outputValidation?: OutputValidationResult;
+  readonly contextSummary?: Readonly<{ readonly dataQualityStatus: string; readonly memoryEntriesLoaded: number; readonly priorTurnsUsed: number; readonly replanCount: number }>;
+  readonly providerId: string; readonly persistedReceipt: boolean;
+  readonly autoSendForbidden: true; readonly commercialStateMutated: false;
 }
 
 import {
@@ -243,6 +231,7 @@ export class CoreBrainService {
     if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 4) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolSteps must be 1..4');
     }
+    validateCoreBrainOptionalInputs(input);
     this.checkNotCancelled(input.signal);
 
     // Prompt-injection pre-gate BEFORE touching any LLM provider or commercial tool
@@ -282,7 +271,8 @@ export class CoreBrainService {
     const assembledCtx = await assembleCoreBrainContext({
       auth, authorizedTools: authorizedToolDescriptors,
       dataQualityReader: this.deps.dataQualityReader, memoryStore: this.deps.memoryStore,
-      priorTurns: input.priorTurns, activeEntity: input.activeEntity, surfaceRoute: input.surfaceRoute,
+      priorTurns: input.priorTurns, activeEntity: input.activeEntity,
+      activeEntityAuthorized: Boolean(input.activeEntityAuthorized), surfaceRoute: input.surfaceRoute,
       nowMs: this.clock().getTime(),
     });
     const toolInvocations: CoreBrainToolInvocationRecord[] = [];
@@ -327,7 +317,7 @@ export class CoreBrainService {
       const planResult = await provider.generateStructured({
         context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:plan`, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: buildPlanningSystemPrompt(assembledCtx, authorizedToolIds, maxSteps),
-        userPrompt: input.question, evidence: [], outputContract: PLAN_CONTRACT,
+        userPrompt: buildPlanningUserPrompt(input.question, assembledCtx), evidence: [], outputContract: PLAN_CONTRACT,
       });
       if (gatewayFamily) this.deps.gateway?.recordProviderOutcome(gatewayFamily, true);
       const plan = planResult.output;
@@ -401,6 +391,8 @@ export class CoreBrainService {
         userPrompt: JSON.stringify({
           question: input.question, plan: responsePlan,
           ...(this.deps.dataQualityReader ? { dataQuality: { status: assembledCtx.dataQualityStatus, warnings: assembledCtx.dataQualityWarnings } } : {}),
+          ...(assembledCtx.memoryEntries.length > 0 ? { governedMemory: assembledCtx.memoryEntries } : {}),
+          ...(assembledCtx.priorTurns.length > 0 ? { priorTurns: assembledCtx.priorTurns } : {}),
           results: toolResults.map((r, i) => ({ step: i + 1, toolId: r.toolId, data: r.data })),
         }),
         evidence: evidenceSnippets, outputContract: ANSWER_CONTRACT,

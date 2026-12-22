@@ -96,6 +96,8 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       useFactory: (db: PostgresService, fallback: ModelProvider, ledger: ModelBudgetLedger, syntheticOnly: boolean) => {
         const dailyCap = Number(process.env.MODEL_PROVIDER_DAILY_CAP_MICRO_USD ?? process.env.MODEL_MAX_DAILY_COST_MICRO_USD ?? '5000000');
         const maxConcurrent = Number(process.env.MODEL_PROVIDER_MAX_CONCURRENT_REQUESTS ?? '4');
+        const resolvedDailyCap = Number.isFinite(dailyCap) && dailyCap > 0 ? dailyCap : 5_000_000;
+        const resolvedMaxConcurrent = Number.isFinite(maxConcurrent) && maxConcurrent > 0 ? maxConcurrent : 4;
         return new ModelManagementService(
           db as unknown as ModelManagementStore,
           ({ provider, baseUrl, modelId, apiKey }) => {
@@ -110,13 +112,15 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               enableLocalOllama: provider === 'local_ollama' && isLoopback,
               apiKey,
               budgetLedger: ledger,
+              dailyBudgetCapMicroUsd: resolvedDailyCap,
+              maxConcurrentRequests: resolvedMaxConcurrent,
             });
           },
           fetch,
           {
             budgetLedger: ledger,
-            dailyBudgetCapMicroUsd: Number.isFinite(dailyCap) && dailyCap > 0 ? dailyCap : 5_000_000,
-            maxConcurrentInFlight: Number.isFinite(maxConcurrent) && maxConcurrent > 0 ? maxConcurrent : 4,
+            dailyBudgetCapMicroUsd: resolvedDailyCap,
+            maxConcurrentInFlight: resolvedMaxConcurrent,
           },
         );
       },
@@ -246,7 +250,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               const pol = await workforceGov.getAiWorkspaceRuntimePolicy(workspaceId);
               return Boolean(pol?.emergencyDisabled);
             } catch {
-              return false;
+              return true; // Fail CLOSED on DB read error (matches P1-3)
             }
           },
           writeEmergencyDisabled: async (actor, disabled) => {

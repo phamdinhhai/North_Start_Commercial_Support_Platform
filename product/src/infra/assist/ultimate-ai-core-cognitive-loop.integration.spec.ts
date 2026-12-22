@@ -310,11 +310,13 @@ suite('Ultimate AI Core Priority 1 — Governed LLM Cognitive Loop, Tool Parity 
       'core_brain.verify',
     ]);
 
-    // Verify active workspace memory + data quality injected, revoked memory excluded, and inbox evidence fenced!
+    // Verify active workspace memory + data quality injected (memory fenced in userPrompt, NOT systemPrompt!), revoked memory excluded, and inbox evidence fenced!
     const allSys = capturedSystemPrompts.join('\n');
     const allUsr = capturedUserPrompts.join('\n');
-    expect(allSys).toContain('Ưu tiên phản hồi hội thoại tư vấn mới trong vòng 15 phút.');
+    expect(allUsr).toContain('Ưu tiên phản hồi hội thoại tư vấn mới trong vòng 15 phút.');
+    expect(allSys).not.toContain('Ưu tiên phản hồi hội thoại tư vấn mới trong vòng 15 phút.');
     expect(allSys).not.toContain('REVOKED-MEMORY-MUST-NOT-APPEAR-999');
+    expect(allUsr).not.toContain('REVOKED-MEMORY-MUST-NOT-APPEAR-999');
     expect(allSys).toContain('Workspace data quality:');
     expect(allUsr).toContain(UNTRUSTED_CONTEXT_START);
 
@@ -325,10 +327,11 @@ suite('Ultimate AI Core Priority 1 — Governed LLM Cognitive Loop, Tool Parity 
     );
     expect(Number(budgetRows.rows[0]?.c ?? 0)).toBeGreaterThanOrEqual(3);
 
-    // Turn 2: Multi-turn continuity passes prior turn into CoreBrain planning context!
+    // Turn 2: Multi-turn continuity passes prior turn in untrusted userPrompt (never systemPrompt)!
     const t2 = await copilot.ask(sales, { threadId: t1.threadId, question: 'Vậy nên ưu tiên xử lý bước tiếp theo ra sao?' });
     expect(t2.threadId).toBe(t1.threadId);
-    expect(capturedSystemPrompts.slice(-3).join('\n')).toContain('Prior conversation turns:');
+    expect(capturedUserPrompts.slice(-3).join('\n')).toContain('[PRIOR_CONVERSATION_TURNS]');
+    expect(capturedSystemPrompts.slice(-3).join('\n')).not.toContain('[PRIOR_CONVERSATION_TURNS]');
   }, 30_000);
 
   it('enforces dual output validator fail-closed, prompt-injection pre-gate, O-AI HOLD real-data egress block, and DB-persisted emergency stop across restarts', async () => {
@@ -368,13 +371,27 @@ suite('Ultimate AI Core Priority 1 — Governed LLM Cognitive Loop, Tool Parity 
       .rejects.toMatchObject({ code: 'MODEL_DISABLED', status: 503 });
     expect(httpCalls).toBe(callsBeforeReal);
 
-    // 4. DB-persisted Emergency Pause survives restart (fresh AiModelGatewayService instance reads DB!)
-    gateway.updateWorkspacePolicy(admin, { emergencyAiDisabled: true });
-    await new Promise((r) => setTimeout(r, 150)); // allow async DB persist
+    // 4. Malformed priorTurns fails cleanly with 400 INPUT_INVALID (never 503 TypeError!)
+    await expect(makeBrain(true).ask(sales, {
+      question: 'Kiểm tra báo cáo',
+      priorTurns: ['not-an-object' as unknown as { question: string; answer: string }],
+    })).rejects.toMatchObject({ code: 'INPUT_INVALID', status: 400 });
+
+    // 5. DB-persisted Emergency Pause survives restart across Gateway GET, CoreBrain AND UniversalCopilot!
+    await gateway.updateWorkspacePolicyAsync(admin, { emergencyAiDisabled: true });
     const freshGatewayAfterRestart = makeGateway();
+    const hydratedPolicy = await freshGatewayAfterRestart.getWorkspacePolicyAsync(admin);
+    expect(hydratedPolicy.emergencyAiDisabled).toBe(true);
     const callsBeforePause = httpCalls;
     await expect(makeBrain(true, freshGatewayAfterRestart).ask(sales, { question: 'Tổng hợp báo cáo quảng cáo' }))
       .rejects.toMatchObject({ code: 'MODEL_DISABLED', status: 503 });
+    const freshCopilot = new UniversalCopilotService({
+      pilotStore, leadAccessPolicy: rbac, knowledge, nativeCrm, revenue,
+      agents, gateway: freshGatewayAfterRestart, coreBrain: makeBrain(true, freshGatewayAfterRestart),
+      threadStore, syntheticWorkspace: true,
+    });
+    const pausedCopilot = await freshCopilot.ask(sales, { question: 'Hôm nay nên làm gì?' });
+    expect(pausedCopilot.status).toBe('EMERGENCY_AI_PAUSED');
     expect(httpCalls).toBe(callsBeforePause);
 
     // Cleanly re-enable workspace policy

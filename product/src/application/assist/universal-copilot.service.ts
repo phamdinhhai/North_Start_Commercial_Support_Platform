@@ -303,8 +303,11 @@ export class UniversalCopilotService {
     const activeEntityId = thread.entityId;
     const responseStatus = routeDecision.blockedByDataPolicy ? 'DATA_POLICY_LOCAL_ONLY' as const : 'OK' as const;
 
-    // §13 Gateway Emergency Stop — refuse AI execution immediately without reading business entities.
-    if (routeDecision.blockedByEmergencyStop) {
+    // §13 Gateway Emergency Stop (unified in-memory + DB-persisted, fail-closed) — refuse AI immediately without reading business entities.
+    const dbEmergencyPaused = typeof this.deps.gateway.isEmergencyDisabledAsync === 'function'
+      ? await this.deps.gateway.isEmergencyDisabledAsync(auth.workspaceId)
+      : false;
+    if (routeDecision.blockedByEmergencyStop || dbEmergencyPaused) {
       return this.recordTurn(auth, grantId, thread, question, {
         status: 'EMERGENCY_AI_PAUSED',
         answer: 'Trợ lý AI đang tạm dừng theo chính sách Emergency AI Pause của không gian làm việc. Vui lòng liên hệ Quản trị viên để kích hoạt lại trong AI Center.',
@@ -319,6 +322,14 @@ export class UniversalCopilotService {
         autoSendForbidden: true as const,
         commercialStateMutated: false as const,
       });
+    }
+
+    // I-09: Enforce viewer customer-level restriction (403) and entity access (404) BEFORE invoking CoreBrain or entity memory!
+    if (activeEntityType === 'customer' && activeEntityId && auth.role === 'viewer') {
+      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Viewer cannot query customer-level Copilot intelligence');
+    }
+    if (activeEntityId && !(await this.canReadThreadContext(auth, thread))) {
+      throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread context not found');
     }
 
     // Prompt injection gate before touching business context.
@@ -366,6 +377,7 @@ export class UniversalCopilotService {
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         llmCentricActive,
         activeEntityType, activeEntityId,
+        activeEntityAuthorized: Boolean(activeEntityId),
         surfaceRoute: routePath,
         priorTurns,
       });

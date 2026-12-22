@@ -48,6 +48,7 @@ export async function tryExecuteViaSharedCoreBrain(input: {
   readonly llmCentricActive?: boolean;
   readonly activeEntityType?: string | null;
   readonly activeEntityId?: string | null;
+  readonly activeEntityAuthorized?: boolean;
   readonly surfaceRoute?: string | null;
   readonly priorTurns?: readonly CoreBrainPriorTurn[];
 }): Promise<BrainRoutingAttemptResult> {
@@ -77,7 +78,7 @@ export async function tryExecuteViaSharedCoreBrain(input: {
       maxToolSteps: 3,
       ...(input.priorTurns && input.priorTurns.length > 0 ? { priorTurns: input.priorTurns } : {}),
       ...(input.activeEntityType && input.activeEntityId
-        ? { activeEntity: { entityType: input.activeEntityType, entityId: input.activeEntityId } }
+        ? { activeEntity: { entityType: input.activeEntityType, entityId: input.activeEntityId }, activeEntityAuthorized: Boolean(input.activeEntityAuthorized) }
         : {}),
       ...(input.surfaceRoute ? { surfaceRoute: input.surfaceRoute } : {}),
     });

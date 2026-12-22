@@ -209,7 +209,9 @@ export class AiCenterController {
   getGatewayPolicy(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, async (ctx) => {
       if (!this.gateway) throw new HttpException({ code: 'AI_GATEWAY_UNAVAILABLE' }, 503);
-      return this.gateway.getWorkspacePolicy(ctx);
+      return typeof this.gateway.getWorkspacePolicyAsync === 'function'
+        ? this.gateway.getWorkspacePolicyAsync(ctx)
+        : this.gateway.getWorkspacePolicy(ctx);
     });
   }
 
@@ -223,7 +225,9 @@ export class AiCenterController {
   ) {
     return this.run(headers, async (ctx) => {
       if (!this.gateway) throw new HttpException({ code: 'AI_GATEWAY_UNAVAILABLE' }, 503);
-      return this.gateway.updateWorkspacePolicy(ctx, body);
+      return typeof this.gateway.updateWorkspacePolicyAsync === 'function'
+        ? this.gateway.updateWorkspacePolicyAsync(ctx, body)
+        : this.gateway.updateWorkspacePolicy(ctx, body);
     });
   }
 
@@ -344,16 +348,16 @@ export class AiCenterController {
   askCoreBrain(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
     return this.run(headers, async (ctx) => {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
-      return this.coreBrain.ask(ctx, body as { readonly question: string; readonly maxToolSteps?: number; readonly signal?: AbortSignal });
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Body must be a JSON object');
+      const obj = body as Record<string, unknown>;
+      if (Object.keys(obj).some((k) => k !== 'question' && k !== 'maxToolSteps')) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Disallowed field in core-brain request');
+      return this.coreBrain.ask(ctx, { question: obj.question as string, ...(obj.maxToolSteps !== undefined ? { maxToolSteps: obj.maxToolSteps as number } : {}) });
     });
   }
 
   @Get('core-brain/runs')
   @Header('Cache-Control', 'no-store')
-  listCoreBrainRuns(
-    @Headers() headers: Record<string, string | undefined>,
-    @Query('limit') limit?: string,
-  ) {
+  listCoreBrainRuns(@Headers() headers: Record<string, string | undefined>, @Query('limit') limit?: string) {
     return this.run(headers, async (ctx) => {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
       return { items: await this.coreBrain.listRuns(ctx, { limit: limit ? Number(limit) : undefined }) };
@@ -362,10 +366,7 @@ export class AiCenterController {
 
   @Get('core-brain/runs/:runId')
   @Header('Cache-Control', 'no-store')
-  getCoreBrainRun(
-    @Headers() headers: Record<string, string | undefined>,
-    @Param('runId') runId: string,
-  ) {
+  getCoreBrainRun(@Headers() headers: Record<string, string | undefined>, @Param('runId') runId: string) {
     return this.run(headers, async (ctx) => {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
       return this.coreBrain.getRun(ctx, runId);

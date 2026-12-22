@@ -19,8 +19,11 @@ export function createPgInboxSummaryReader(db: PostgresService): InboxConversati
       [actor.workspaceId, isScopedSales, actor.userId, opts.query ?? null, opts.limit],
     );
     const totalRes = await db.query<{ c: string }>(
-      `SELECT count(*)::text AS c FROM conversation_head_projection WHERE workspace_id = $1`,
-      [actor.workspaceId],
+      `SELECT count(*)::text AS c
+         FROM conversation_head_projection chp
+        WHERE chp.workspace_id = $1
+          AND ($2::boolean = FALSE OR $3 = ANY(chp.assignee_user_ids) OR cardinality(chp.assignee_user_ids) = 0)`,
+      [actor.workspaceId, isScopedSales, actor.userId],
     );
     return {
       totalConversations: Number(totalRes.rows[0]?.c ?? rows.rows.length),

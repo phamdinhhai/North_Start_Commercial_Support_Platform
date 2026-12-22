@@ -77,42 +77,10 @@ const VALID_PROVIDER_FAMILIES = new Set<ModelProviderFamily>([
 ]);
 
 const DEFAULT_TASK_ROUTES: readonly TaskRoutingPolicy[] = Object.freeze([
-  {
-    taskClass: 'classification_extraction',
-    preferredProvider: 'deterministic_local',
-    preferredModel: 'north-start-rules-v2',
-    fallbackProvider: 'deterministic_local',
-    maxLatencyMs: 500,
-    maxCostMicroUsd: 10_000,
-    allowExternalProviderForRealData: false,
-  },
-  {
-    taskClass: 'copilot_drafting',
-    preferredProvider: 'openai_compatible',
-    preferredModel: 'gpt-4o-mini',
-    fallbackProvider: 'deterministic_local',
-    maxLatencyMs: 8_000,
-    maxCostMicroUsd: 50_000,
-    allowExternalProviderForRealData: false,
-  },
-  {
-    taskClass: 'complex_reasoning',
-    preferredProvider: 'openai_compatible',
-    preferredModel: 'gpt-4o-mini',
-    fallbackProvider: 'deterministic_local',
-    maxLatencyMs: 12_000,
-    maxCostMicroUsd: 100_000,
-    allowExternalProviderForRealData: false,
-  },
-  {
-    taskClass: 'executive_summary',
-    preferredProvider: 'openai_compatible',
-    preferredModel: 'gpt-4o-mini',
-    fallbackProvider: 'deterministic_local',
-    maxLatencyMs: 10_000,
-    maxCostMicroUsd: 50_000,
-    allowExternalProviderForRealData: false,
-  },
+  { taskClass: 'classification_extraction', preferredProvider: 'deterministic_local', preferredModel: 'north-start-rules-v2', fallbackProvider: 'deterministic_local', maxLatencyMs: 500, maxCostMicroUsd: 10_000, allowExternalProviderForRealData: false },
+  { taskClass: 'copilot_drafting', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 8_000, maxCostMicroUsd: 50_000, allowExternalProviderForRealData: false },
+  { taskClass: 'complex_reasoning', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 12_000, maxCostMicroUsd: 100_000, allowExternalProviderForRealData: false },
+  { taskClass: 'executive_summary', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 10_000, maxCostMicroUsd: 50_000, allowExternalProviderForRealData: false },
 ]);
 
 /**
@@ -143,6 +111,18 @@ export class AiModelGatewayService {
     },
   ) {}
 
+  async isEmergencyDisabledAsync(workspaceId: string): Promise<boolean> {
+    if (this.isEmergencyDisabled(workspaceId)) return true;
+    if (!this.extras?.readEmergencyDisabled) return false;
+    try {
+      const dbDisabled = await this.extras.readEmergencyDisabled(workspaceId);
+      if (dbDisabled) this.emergencyDisabledByWorkspace.set(workspaceId, true);
+      return Boolean(dbDisabled);
+    } catch {
+      return true; // Fail CLOSED on DB/policy read failure
+    }
+  }
+
   async checkExecutionPolicy(input: {
     readonly actor: AuthContext;
     readonly taskClass: AiTaskClass;
@@ -155,8 +135,10 @@ export class AiModelGatewayService {
     readonly reason?: string;
   }> {
     if (this.extras?.readEmergencyDisabled) {
-      const dbDisabled = await this.extras.readEmergencyDisabled(input.actor.workspaceId).catch(() => false);
+      let dbDisabled = false;
+      try { dbDisabled = await this.extras.readEmergencyDisabled(input.actor.workspaceId); } catch { dbDisabled = true; }
       if (dbDisabled) {
+        this.emergencyDisabledByWorkspace.set(input.actor.workspaceId, true);
         return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'EMERGENCY_STOP_PERSISTED' };
       }
     }
@@ -312,10 +294,22 @@ export class AiModelGatewayService {
     return this.getWorkspacePolicyInternal(actor.workspaceId);
   }
 
-  updateWorkspacePolicy(
-    actor: AuthContext | null,
-    body: unknown,
-  ): WorkspaceGatewayPolicy {
+  async getWorkspacePolicyAsync(actor: AuthContext | null): Promise<WorkspaceGatewayPolicy> {
+    const base = this.getWorkspacePolicy(actor);
+    if (!actor || !this.extras?.readEmergencyDisabled) return base;
+    const dbDisabled = await this.isEmergencyDisabledAsync(actor.workspaceId);
+    return dbDisabled === base.emergencyAiDisabled ? base : this.getWorkspacePolicyInternal(actor.workspaceId);
+  }
+
+  async updateWorkspacePolicyAsync(actor: AuthContext | null, body: unknown): Promise<WorkspaceGatewayPolicy> {
+    const updated = this.updateWorkspacePolicy(actor, body, true);
+    if (actor && this.extras?.writeEmergencyDisabled && body && typeof body === 'object' && 'emergencyAiDisabled' in (body as Record<string, unknown>)) {
+      await this.extras.writeEmergencyDisabled(actor, updated.emergencyAiDisabled);
+    }
+    return updated;
+  }
+
+  updateWorkspacePolicy(actor: AuthContext | null, body: unknown, skipAsyncWrite = false): WorkspaceGatewayPolicy {
     if (!actor || !actor.workspaceId?.trim() || !actor.userId?.trim()) {
       throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
     }
@@ -331,7 +325,7 @@ export class AiModelGatewayService {
         throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'emergencyAiDisabled must be boolean');
       }
       this.emergencyDisabledByWorkspace.set(actor.workspaceId, obj.emergencyAiDisabled);
-      if (this.extras?.writeEmergencyDisabled) {
+      if (!skipAsyncWrite && this.extras?.writeEmergencyDisabled) {
         void this.extras.writeEmergencyDisabled(actor, obj.emergencyAiDisabled).catch(() => undefined);
       }
     }
