@@ -294,7 +294,6 @@ export function AdsPage() {
         </form>
 
         <TabsContent value="performance" className="mt-0 space-y-3">
-          <ConnectedDataQualityStrip scope="ads" />
           <DurableAdsReporting
             filters={filters}
             accountFilter={advertiserScope}
@@ -302,6 +301,7 @@ export function AdsPage() {
             onAccountsDiscovered={handleAccountsDiscovered}
             onResetFilters={resetAllFilters}
           />
+          <ConnectedDataQualityStrip scope="ads" />
         </TabsContent>
 
         <TabsContent value="attribution" className="mt-0">

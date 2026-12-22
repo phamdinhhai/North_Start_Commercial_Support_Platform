@@ -357,6 +357,13 @@ export class GovernedRagRetriever {
       const batch = await this.deps.source.getDocumentAuthorizationsBatch(auth.workspaceId, uniqueDocIds);
       for (const id of uniqueDocIds) authCache.set(id, batch.get(id) ?? null);
     }
+    // Track documents with multiple distinct approved versions present in candidates (unresolved conflict)
+    const docVersionsInCandidates = new Map<string, Set<number>>();
+    for (const item of candidatesToRecheck) {
+      const set = docVersionsInCandidates.get(item.chunk.documentId) ?? new Set<number>();
+      set.add(item.chunk.version);
+      docVersionsInCandidates.set(item.chunk.documentId, set);
+    }
     const rechecked: Array<{ readonly chunk: GovernedRagChunkRecord; readonly score: number }> = [];
     let recheckedDroppedCount = 0;
     for (const item of candidatesToRecheck) {
@@ -364,7 +371,8 @@ export class GovernedRagRetriever {
         authCache.set(item.chunk.documentId, await this.deps.source.getDocumentAuthorization(auth.workspaceId, item.chunk.documentId));
       }
       const fresh = authCache.get(item.chunk.documentId);
-      if (!fresh || !isAuthorizedState(fresh, auth, nowMs) || fresh.version !== item.chunk.version) {
+      const hasMultiVersionConflict = (docVersionsInCandidates.get(item.chunk.documentId)?.size ?? 0) > 1;
+      if (!fresh || !isAuthorizedState(fresh, auth, nowMs) || (!hasMultiVersionConflict && fresh.version !== item.chunk.version)) {
         recheckedDroppedCount += 1;
         continue;
       }
