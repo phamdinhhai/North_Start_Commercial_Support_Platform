@@ -61,18 +61,25 @@ export async function runExtendedSpecialistAgent(
   const rev = revRes.data as {
     readonly available?: boolean;
     readonly report?: {
+      readonly currencyTotals?: ReadonlyArray<{ readonly corroboratedOrdersCount?: number; readonly uncorroboratedOrdersCount?: number }>;
       readonly totals?: { readonly orderCount?: number; readonly currencyTotals?: readonly unknown[] };
       readonly ordersCount?: number;
       readonly currencyBreakdown?: readonly unknown[];
     };
   };
   const cmp = cmpRes.data as { readonly available?: boolean; readonly comparisons?: readonly unknown[] };
-  const ordersCount = Number(rev.report?.totals?.orderCount ?? rev.report?.ordersCount ?? 0);
-  const currencyGroups = Array.isArray(rev.report?.totals?.currencyTotals)
-    ? rev.report.totals.currencyTotals.length
-    : Array.isArray(rev.report?.currencyBreakdown)
-      ? rev.report.currencyBreakdown.length
-      : 0;
+  const directCurrencies = Array.isArray(rev.report?.currencyTotals) ? rev.report.currencyTotals : null;
+  const currencyGroups = directCurrencies
+    ? directCurrencies.length
+    : Array.isArray(rev.report?.totals?.currencyTotals)
+      ? rev.report.totals.currencyTotals.length
+      : Array.isArray(rev.report?.currencyBreakdown)
+        ? rev.report.currencyBreakdown.length
+        : 0;
+  const derivedOrders = directCurrencies
+    ? directCurrencies.reduce((sum, c) => sum + Number(c.corroboratedOrdersCount ?? 0) + Number(c.uncorroboratedOrdersCount ?? 0), 0)
+    : 0;
+  const ordersCount = Number(rev.report?.totals?.orderCount ?? rev.report?.ordersCount ?? derivedOrders);
   const comparisonsCount = Array.isArray(cmp.comparisons) ? cmp.comparisons.length : 0;
   return Object.freeze({
     summary: `Phân tích Doanh thu & Đối soát kỳ (${dateBucket}): ${ordersCount} đơn hàng, ${currencyGroups} nhóm tiền tệ tách biệt, đối chiếu ${comparisonsCount} cặp kỳ quảng cáo (không trộn tiền tệ, I-03 draft-only).`,

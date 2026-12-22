@@ -309,7 +309,7 @@ describe('Ultimate AI Core — Brainstorm Complete Capability Suite', () => {
       'ops.read_work_queue': { totalLeads: 1, openWorkItems: 0 },
       'service.read_cases_and_retention': { available: true, totalCases: 2, openCases: 1, urgentCases: 1 },
       'ops.read_manager_exceptions': { openGovernedActionsCount: 0, overdueWorkItemsCount: 0 },
-      'revenue.read_intelligence': { available: true, report: { totals: { orderCount: 3, currencyTotals: [{ currency: 'VND', total: 5000000 }] } } },
+      'revenue.read_intelligence': { available: true, report: { currencyTotals: [{ currency: 'VND', corroboratedOrdersCount: 2, uncorroboratedOrdersCount: 1 }] } },
       'org.read_team_structure': { totalActiveMembers: 2, roles: [{ role: 'admin', activeCount: 1, suspendedCount: 0 }] },
     });
     const store = new InMemoryDurableAgentRuntimeStore();
