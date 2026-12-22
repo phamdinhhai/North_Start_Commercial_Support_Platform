@@ -178,6 +178,10 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
     leadId = leadState.lead.id;
     authorizedSourceIds.add(leadId);
     authorizedSourceIds.add(`lead:${leadId}`);
+    authorizedSourceIds.add(`revenue:orders:${leadId}`);
+    authorizedSourceIds.add(`service:cases:${customerId}`);
+    authorizedSourceIds.add(`service:cases:${leadId}`);
+    authorizedSourceIds.add(`consent:${customerId}:marketing`);
     await nativeCrm.linkCustomerLead(actors.admin, customerId, {
       leadId,
       reason: 'EVAL-09 fixture link',

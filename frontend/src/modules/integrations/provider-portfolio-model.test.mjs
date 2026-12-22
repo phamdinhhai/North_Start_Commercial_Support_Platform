@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildProviderPortfolioGroups,
   buildProviderPortfolioGroupsFromInventory,
+  resolveOperationalConnectionState,
 } from './provider-portfolio-model.ts';
 
 test('fallback portfolio never fabricates discovered=connected or eligible=discovered when loading or unavailable', () => {
@@ -98,4 +99,35 @@ test('authoritative, partial, and stale backend inventory preserve distinct unio
 
   const partial = buildProviderPortfolioGroupsFromInventory({ ...payload, partial: true });
   assert.equal(partial[0].inventoryState, 'partial');
+  assert.equal(auth[0].resources[0].operationalState, 'PARTIAL_DATA');
+});
+
+test('resolveOperationalConnectionState separates all 7 canonical operational lifecycle states', () => {
+  const base = {
+    canonicalResourceKey: 'tiktok:1',
+    providerFamily: 'tiktok',
+    resourceId: '1',
+    displayName: 'Adv 1',
+    nameResolved: true,
+    nativeChannel: 'TikTok Ads',
+    avatarUrl: null,
+    primaryConnectionId: 'c1',
+    isQueryable: true,
+    unavailableReason: null,
+    typedCounts: { receipts: 0, quarantined: 0, conversations: null, adRecords: 0 },
+  };
+  const mkRoute = (overrides = {}) => ({
+    connectionId: 'c1', connectorId: 'tiktok-ads-mcp', route: 'tiktok-ads-mcp', routeFamily: 'mcp',
+    status: 'active', credentialVersion: 1, credentialState: 'pending', credentialExpiresAt: null,
+    webhookStatus: null, lastSyncState: null, lastSyncAt: null, scheduleEnabled: false, schedulePaused: false,
+    ...overrides,
+  });
+
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'connected', routes: [mkRoute()] }), 'CONNECTED');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'connected', routes: [mkRoute({ credentialState: 'active' })] }), 'AUTHENTICATED');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'synced', routes: [mkRoute({ credentialState: 'active', lastSyncState: 'COMPLETED' })] }), 'INITIAL_SYNC_COMPLETE');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'partial', routes: [mkRoute({ credentialState: 'active', lastSyncState: 'RETRY_SCHEDULED' })] }), 'PARTIAL_DATA');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'reconciled', routes: [mkRoute({ credentialState: 'active', lastSyncState: 'COMPLETED' })] }), 'SOURCE_RECONCILED');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'qualified', routes: [mkRoute({ credentialState: 'active', lastSyncState: 'COMPLETED', scheduleEnabled: true, schedulePaused: false })] }), 'RECURRING_SYNC_QUALIFIED');
+  assert.equal(resolveOperationalConnectionState({ ...base, stage: 'revoked', routes: [mkRoute({ credentialState: 'revoked', lastSyncState: 'REAUTHORIZATION_REQUIRED' })] }), 'REAUTHORIZATION_REQUIRED');
 });

@@ -272,6 +272,9 @@ export class RecurringSyncWorkerService {
       if (!lease) return 'skipped';
       return await this.runLeasedDispatch(dispatchCtx, connection, schedule, lease, executionMode, meta?.credentialVersion);
     } catch (error) {
+      if (error instanceof IntegrationSyncError && error.code === 'SYNC_LEASE_CONFLICT') {
+        return 'skipped';
+      }
       const reauth = isReauthError(error);
       await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, {
         jobId: null, succeeded: false, reauthRequired: reauth, pauseReason: reauth ? REAUTH_PAUSE_REASON : null, now: this.now(),
@@ -285,10 +288,18 @@ export class RecurringSyncWorkerService {
     lease: ClaimedSyncJobLease, executionMode: 'synthetic' | 'live', credentialVersion?: number,
   ): Promise<'completed' | 'failed' | 'pausedForReauth' | 'skipped'> {
     const { leaseToken, job: { syncJobId: jobId } } = lease;
-    const heartbeatIntervalMs = Math.max(5_000, Math.floor(this.leaseTtlMs / 3));
+    let leaseLost = false;
+    const heartbeatIntervalMs = Math.max(25, Math.min(60_000, Math.floor(this.leaseTtlMs / 3)));
     const leaseHeartbeat = typeof this.jobStore.renewLease === 'function'
       ? setInterval(() => {
-          void this.jobStore.renewLease?.(schedule.workspaceId, jobId, leaseToken, this.leaseTtlMs).catch(() => undefined);
+          void this.jobStore.renewLease?.(schedule.workspaceId, jobId, leaseToken, this.leaseTtlMs)
+            .then((renewedUntil) => {
+              if (!renewedUntil) {
+                leaseLost = true;
+                if (leaseHeartbeat) clearInterval(leaseHeartbeat);
+              }
+            })
+            .catch(() => undefined);
         }, heartbeatIntervalMs)
       : null;
     leaseHeartbeat?.unref?.();
@@ -322,6 +333,9 @@ export class RecurringSyncWorkerService {
         ...(bindingScope?.syncWindowDays !== undefined ? { syncWindowDays: bindingScope.syncWindowDays } : {}),
         ...(bindingScope?.selectedDatasets?.length ? { selectedDatasets: bindingScope.selectedDatasets } : {}),
       });
+      if (leaseLost) {
+        throw new IntegrationSyncError('SYNC_LEASE_CONFLICT', 409, 'Scheduled worker lease lost during dispatch.');
+      }
       if (!dispatched) {
         await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, { state: 'FAILED', errorCode: 'SYNC_NOT_SUPPORTED', nextAction: 'Scheduled sync connector is not supported.' });
         await this.scheduleStore.recordScheduleOutcome(schedule.workspaceId, schedule.connectionId, { jobId, succeeded: false, reauthRequired: false, now: this.now() });
@@ -348,6 +362,9 @@ export class RecurringSyncWorkerService {
       });
       return reauth ? 'pausedForReauth' : 'failed';
     } catch (error) {
+      if (error instanceof IntegrationSyncError && error.code === 'SYNC_LEASE_CONFLICT') {
+        return 'skipped';
+      }
       const reauth = isReauthError(error);
       const nextRetryAt = reauth ? null : new Date(this.now().getTime() + DEFAULT_RETRY_BACKOFF_MS).toISOString();
       await this.safeFailJob(schedule.workspaceId, jobId, leaseToken, {

@@ -58,6 +58,8 @@ export interface ExtractedPolicyFacts {
   readonly salesDiscountCapText: string | null;
   readonly managerApprovalRule: boolean;
   readonly summaryClause: string | null;
+  readonly customerSafeClause: string | null;
+  readonly internalAuthorityClause: string | null;
 }
 
 export function extractApprovedPolicyFacts(kbHits: readonly GroundedKbSnippet[]): ExtractedPolicyFacts {
@@ -65,16 +67,68 @@ export function extractApprovedPolicyFacts(kbHits: readonly GroundedKbSnippet[])
   const tuition = combined.match(/(\d{1,3}(?:[.,]\d{3})+\s*(?:VND|VNĐ|đ|USD))/i)?.[1] ?? null;
   const discountCap = combined.match(/(?:chiết\s*khấu|giảm(?:\s*giá)?)\s*(?:tối\s*đa\s*)?(\d{1,2}(?:\.\d+)?%)/i)?.[1] ?? null;
   const managerApprovalRule = /quản\s*lý\s*phê\s*duyệt|vượt\s*mức|phê\s*duyệt/i.test(combined);
-  const clauses: string[] = [];
-  if (tuition) clauses.push(`học phí niêm yết ${tuition}`);
-  if (discountCap) clauses.push(`ưu đãi trực tiếp tối đa ${discountCap} trong thẩm quyền tư vấn`);
-  if (managerApprovalRule) clauses.push('mọi mức ưu đãi cao hơn đều cần Quản lý phê duyệt trước khi phát hành báo giá');
+  const internalClauses: string[] = [];
+  if (discountCap) internalClauses.push(`thẩm quyền chiết khấu nội bộ của tư vấn viên tối đa ${discountCap} (không tự hứa như khuyến mãi công khai)`);
+  if (managerApprovalRule) internalClauses.push('mọi ngoại lệ vượt trần bắt buộc trình Quản lý phê duyệt trước khi phát hành báo giá');
+  const customerSafeClause = tuition
+    ? `học phí niêm yết chính thức ${tuition} (chương trình ưu đãi cụ thể áp dụng theo báo giá được phê duyệt tại thời điểm đăng ký)`
+    : null;
+  const internalAuthorityClause = internalClauses.length > 0 ? internalClauses.join('; ') : null;
+  const allClauses = [tuition ? `học phí niêm yết ${tuition}` : null, internalAuthorityClause].filter(Boolean);
   return {
     tuitionText: tuition,
     salesDiscountCapText: discountCap,
     managerApprovalRule,
-    summaryClause: clauses.length > 0 ? clauses.join('; ') : null,
+    summaryClause: allClauses.length > 0 ? allClauses.join('; ') : null,
+    customerSafeClause,
+    internalAuthorityClause,
   };
+}
+
+export function formatUpsellEligibilitySections(input: {
+  readonly displayName: string;
+  readonly totalUnverifiedMinor: number;
+  readonly orderCurrency: string;
+  readonly openCasesCount: number | null;
+  readonly openCaseTitles: readonly string[];
+  readonly consentStatus: 'granted' | 'opted_out' | 'unknown' | null;
+  readonly orderLines: readonly string[];
+}): string[] {
+  const { displayName, totalUnverifiedMinor, orderCurrency, openCasesCount, openCaseTitles, consentStatus, orderLines } = input;
+  const checks: string[] = [];
+  checks.push(
+    totalUnverifiedMinor > 0
+      ? `[CẦN RÀ SOÁT] Thanh toán / Chứng từ đối soát: còn ${formatCurrencyMinor(totalUnverifiedMinor, orderCurrency)} chưa có chứng từ đối soát (lưu ý: chưa xác minh chứng từ khác với công nợ quá hạn — cần đối chiếu kế toán trước khi mời nâng cấp).`
+      : '[ĐẠT] Thanh toán / Chứng từ đối soát: không ghi nhận số dư đơn hàng chưa đối soát.',
+  );
+  if (openCasesCount !== null && openCasesCount > 0) {
+    checks.push(`[CHẶN] Phiếu hỗ trợ / Khiếu nại (Service Cases): đang có ${openCasesCount} phiếu mở (${openCaseTitles.join(', ')}) — chính sách yêu cầu tạm dừng chào bán thêm.`);
+  } else if (openCasesCount === 0) {
+    checks.push('[ĐẠT] Phiếu hỗ trợ / Khiếu nại (Service Cases): đã kiểm tra — 0 phiếu hỗ trợ/khiếu nại đang mở.');
+  } else {
+    checks.push('[UNKNOWN] Phiếu hỗ trợ / Khiếu nại: chưa kiểm tra được theo hồ sơ — cần xác nhận tại mục CSKH trước khi liên hệ.');
+  }
+  if (consentStatus === 'opted_out') {
+    checks.push('[CHẶN] Đồng ý nhận tin tiếp thị (Consent / Opt-out): khách hàng đã thu hồi / từ chối nhận tin tiếp thị (Opt-out) — BẮT BUỘC không gửi lời mời mua thêm.');
+  } else if (consentStatus === 'granted') {
+    checks.push('[ĐẠT] Đồng ý nhận tin tiếp thị (Consent): đã ghi nhận đồng ý nhận tin tiếp thị chủ động theo mục đích.');
+  } else if (consentStatus === 'unknown') {
+    checks.push('[CẦN XÁC MINH] Đồng ý nhận tin tiếp thị (Consent): chưa ghi nhận từ chối (no recorded opt-out) nhưng CHƯA có xác nhận đồng ý chủ động (UNKNOWN consent) — không đồng nhất với đã đồng ý tiếp thị.');
+  } else {
+    checks.push('[UNKNOWN] Đồng ý nhận tin tiếp thị (Consent): chưa có bản ghi kiểm tra quyền liên hệ — cần xác nhận trước khi gửi.');
+  }
+  const hardBlocked = consentStatus === 'opted_out' || (openCasesCount !== null && openCasesCount > 0);
+  const out: string[] = [
+    hardBlocked
+      ? `Kết luận đánh giá mời mua thêm cho ${displayName}: KHÔNG NÊN / TẠM DỪNG mời mua thêm ngay lúc này.`
+      : totalUnverifiedMinor > 0 || openCasesCount === null || consentStatus !== 'granted'
+        ? `Kết luận đánh giá mời mua thêm cho ${displayName}: CHƯA ĐỦ ĐIỀU KIỆN gửi ngay — cần hoàn tất rà soát các cổng kiểm tra sau:`
+        : `Kết luận đánh giá mời mua thêm cho ${displayName}: Không phát hiện rào cản chính sách (nhưng vẫn cần nhân sự quyết định & gửi thủ công theo I-03):`,
+    ...checks.map((c) => `- ${c}`),
+    ...orderLines,
+    'Lưu ý tuân thủ (I-03): Trợ lý chỉ đánh giá và gợi ý nội bộ, không tự động gửi tin nhắn cho khách hàng.',
+  ];
+  return out;
 }
 
 export function dedupeCitations(list: readonly UniversalCopilotCitation[]): UniversalCopilotCitation[] {

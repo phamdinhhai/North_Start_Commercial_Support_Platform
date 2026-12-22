@@ -92,6 +92,34 @@ export interface ProviderRouteRow {
   readonly actionConnectorId?: string;
 }
 
+export type OperationalConnectionState =
+  | 'CONNECTED'
+  | 'AUTHENTICATED'
+  | 'INITIAL_SYNC_COMPLETE'
+  | 'PARTIAL_DATA'
+  | 'SOURCE_RECONCILED'
+  | 'RECURRING_SYNC_QUALIFIED'
+  | 'REAUTHORIZATION_REQUIRED';
+
+export function resolveOperationalConnectionState(res: PortfolioInventoryResource): OperationalConnectionState {
+  const routes = res.routes ?? [];
+  if (res.stage === 'revoked' || routes.some((r) => r.credentialState === 'revoked' || r.lastSyncState === 'REAUTHORIZATION_REQUIRED')) {
+    return 'REAUTHORIZATION_REQUIRED';
+  }
+  if (res.stage === 'qualified' && routes.some((r) => r.scheduleEnabled && !r.schedulePaused)) {
+    return 'RECURRING_SYNC_QUALIFIED';
+  }
+  if (res.stage === 'reconciled' || res.stage === 'qualified') return 'SOURCE_RECONCILED';
+  if (res.stage === 'partial' || routes.some((r) => r.lastSyncState === 'PARTIAL' || r.lastSyncState === 'RETRY_SCHEDULED')) {
+    return 'PARTIAL_DATA';
+  }
+  if (res.stage === 'synced' || routes.some((r) => r.lastSyncState === 'COMPLETED')) {
+    return 'INITIAL_SYNC_COMPLETE';
+  }
+  if (routes.some((r) => r.credentialState === 'active')) return 'AUTHENTICATED';
+  return 'CONNECTED';
+}
+
 export interface ProviderPortfolioResourceItem {
   readonly canonicalKey: string;
   readonly resourceId: string;
@@ -99,6 +127,7 @@ export interface ProviderPortfolioResourceItem {
   readonly name: string;
   readonly nameResolved: boolean;
   readonly channel: string;
+  readonly operationalState?: OperationalConnectionState;
   readonly stageLabel: string;
   readonly stageTone: 'warning' | 'success' | 'info' | 'neutral';
   readonly routeBadges: readonly string[];
@@ -248,6 +277,7 @@ export function buildProviderPortfolioGroupsFromInventory(
       routes: buildRoutesForProvider(key, p.hasRestRoute, p.hasMcpRoute, p.activeWebhooks, p.pausedWebhooks),
       resources: selectedOrActive.map((res) => {
         const st = STAGE_UI[res.stage] ?? { label: 'Cần đối soát', tone: 'warning' as const };
+        const opState = resolveOperationalConnectionState(res);
         const activeFamilies = new Set<string>(res.routes.filter((rt) => rt.status === 'active').map((rt) => rt.routeFamily));
         const badges = [...activeFamilies].map((f) => ROUTE_LABEL[f] ?? f.toUpperCase());
         if (res.routes.some((rt) => rt.webhookStatus === 'active')) badges.push('Webhook');
@@ -258,6 +288,7 @@ export function buildProviderPortfolioGroupsFromInventory(
           name: res.nameResolved ? res.displayName : `${meta.unitLabel} · ${res.resourceId.slice(-6)}`,
           nameResolved: res.nameResolved,
           channel: res.nativeChannel,
+          operationalState: opState,
           stageLabel: st.label,
           stageTone: st.tone,
           routeBadges: badges,
@@ -345,6 +376,7 @@ export function buildProviderPortfolioGroups(
           name,
           nameResolved,
           channel: resolveConnectionNativeChannel(primary),
+          operationalState: primary.status === 'active' ? 'CONNECTED' : 'REAUTHORIZATION_REQUIRED',
           stageLabel: primary.status === 'active' ? 'Cần đối soát' : 'Đã thu hồi',
           stageTone: primary.status === 'active' ? 'warning' : 'neutral',
           routeBadges: [...fams].map((f) => ROUTE_LABEL[f] ?? f.toUpperCase()),

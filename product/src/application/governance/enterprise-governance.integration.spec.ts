@@ -169,6 +169,8 @@ describePg('Wave G (P02/P03/P04/P05) Enterprise Governance PG16 Integration', ()
     expect(viewerPerms.evaluation.ceilingRestricted).toBe(true);
     expect(viewerPerms.evaluation.effectiveCapabilities).not.toContain('workspace:admin');
     expect(viewerPerms.evaluation.effectiveCapabilities).toContain('revenue:read');
+    expect(viewerPerms.roleCeilingCapabilities).toContain('revenue:read');
+    expect(viewerPerms.roleCeilingCapabilities).not.toContain('workspace:admin');
 
     // Approval policy configuration is admin-only
     await expect(
@@ -244,6 +246,13 @@ describePg('Wave G (P02/P03/P04/P05) Enterprise Governance PG16 Integration', ()
     const hub = await svc.getCommandCenterWorkHub(admin, 'workspace');
     expect(hub.scope).toBe('workspace');
     expect(hub.summary).toBeDefined();
+    expect(hub.raciGovernance.configuredTemplatesCount).toBeGreaterThanOrEqual(1);
+    expect(hub.raciGovernance.byObligationKind.workItems).toMatchObject({
+      responsible_bundle: 'sales_rep',
+      accountable_bundle: 'sales_manager',
+      ai_agent_id: 'AG-06_SALES_FOLLOWUP_AGENT',
+      sla_minutes: 60,
+    });
   });
 
   it('Wave J (Migration 104): enforces job positions, reporting cycle guard, per-user capability overrides, employee suspension, domain allowlist & team/dept WorkHub', async () => {

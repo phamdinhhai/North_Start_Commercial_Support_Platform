@@ -275,12 +275,20 @@ export class IntegrationSyncService {
       return jobRecordToResponse(latest ?? created.job, true);
     }
 
-    // Wave J P0: Keep active lease alive during long paginated Pancake/TikTok Ads syncs
-    // so the background worker never prematurely kills healthy in-flight jobs with LEASE_EXPIRED.
-    const heartbeatIntervalMs = Math.max(5_000, Math.floor(this.leaseTtlMs / 3));
+    // Wave J/K P0: Keep active lease alive during long paginated Pancake/TikTok Ads syncs
+    // and actively fence this worker if lease renewal fails (returns null -> lease stolen/expired).
+    let leaseLost = false;
+    const heartbeatIntervalMs = Math.max(25, Math.min(60_000, Math.floor(this.leaseTtlMs / 3)));
     const leaseHeartbeat = typeof this.jobStore.renewLease === 'function'
       ? setInterval(() => {
-          void this.jobStore.renewLease?.(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, this.leaseTtlMs).catch(() => undefined);
+          void this.jobStore.renewLease?.(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, this.leaseTtlMs)
+            .then((renewedUntil) => {
+              if (!renewedUntil) {
+                leaseLost = true;
+                if (leaseHeartbeat) clearInterval(leaseHeartbeat);
+              }
+            })
+            .catch(() => undefined);
         }, heartbeatIntervalMs)
       : null;
     leaseHeartbeat?.unref?.();
@@ -297,6 +305,14 @@ export class IntegrationSyncService {
         ...(selectedDatasets && selectedDatasets.length > 0 ? { selectedDatasets } : {}),
         ...(continuationCursor ? { continuationCursor } : {}),
       });
+
+      if (leaseLost) {
+        throw new IntegrationSyncError(
+          'SYNC_LEASE_CONFLICT',
+          409,
+          'Lease đồng bộ đã bị thu hồi hoặc chuyển sang worker khác; dừng ghi kết quả cũ.',
+        );
+      }
 
       if (!dispatched) {
         const msg = `Kết nối ${connection.provider} chưa có bộ thực thi đồng bộ trực tiếp được hỗ trợ.`;

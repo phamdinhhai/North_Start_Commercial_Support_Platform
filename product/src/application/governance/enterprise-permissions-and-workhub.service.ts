@@ -7,6 +7,7 @@ import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { EnterpriseSqlDb } from '../../ports/enterprise-governance';
 import {
   ALL_ENTERPRISE_CAPABILITIES,
+  BASE_ROLE_CEILINGS,
   getPermissionBundleSpec,
   isEnterpriseCapability,
   PERMISSION_BUNDLE_CATALOG,
@@ -83,6 +84,7 @@ export class EnterprisePermissionsAndWorkhubService {
     return Object.freeze({
       userId: effectiveTarget,
       evaluation,
+      roleCeilingCapabilities: BASE_ROLE_CEILINGS[targetRole],
       activeBundleAssignments: bundleRows.rows,
       activeOverrides: overrideRows.rows,
       allCapabilities: ALL_ENTERPRISE_CAPABILITIES,
@@ -305,7 +307,7 @@ export class EnterprisePermissionsAndWorkhubService {
     const canBroadScope = actor.role === 'admin' || actor.role === 'manager';
     const effectiveScope: WorkHubScope = canBroadScope && (scope === 'workspace' || scope === 'department' || scope === 'team') ? scope : 'my';
     const scopedUsers = await this.resolveScopedUserIds(actor, effectiveScope, unitId);
-    const [workItems, slaBreaches, serviceCases, approvals, aiProposals, escalations] = await Promise.all([
+    const [workItems, slaBreaches, serviceCases, approvals, aiProposals, escalations, raciTemplates] = await Promise.all([
       this.db.query<Record<string, unknown>>(`SELECT id, lead_id, action, status, due_at, actor AS assignee_user_id, origin FROM pilot_work_item WHERE workspace_id = $1 AND status IN ('proposed','accepted','open','awaiting-external') AND ($2::text[] IS NULL OR actor = ANY($2::text[])) ORDER BY due_at ASC NULLS LAST LIMIT 50`, [actor.workspaceId, scopedUsers]),
       this.db.query<Record<string, unknown>>(
         `SELECT ao.id, ao.conversation_id, ao.obligation_kind, ao.lifecycle_state, ao.due_at
@@ -334,13 +336,27 @@ export class EnterprisePermissionsAndWorkhubService {
         [actor.workspaceId, scopedUsers],
       ),
       this.db.query<Record<string, unknown>>(`SELECT id, source_kind, source_id, escalation_level, escalated_to_user_id, reason, created_at FROM sla_escalation_event WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 20`, [actor.workspaceId]).catch(() => ({ rows: [] })),
+      this.db.query<Record<string, unknown>>(`SELECT process_key, stage_key, responsible_bundle, accountable_bundle, ai_agent_id, sla_minutes, escalation_chain_json FROM responsibility_raci_template WHERE workspace_id = $1 ORDER BY process_key, stage_key`, [actor.workspaceId]).catch(() => ({ rows: [] })),
     ]);
+    const raciRows = raciTemplates.rows;
+    const findRaci = (hints: readonly string[]) => raciRows.find((r) => hints.some((h) => `${String(r.process_key)}:${String(r.stage_key)}`.toLowerCase().includes(h))) ?? null;
+    const raciGovernance = Object.freeze({
+      configuredTemplatesCount: raciRows.length,
+      byObligationKind: Object.freeze({
+        workItems: findRaci(['lead', 'sales', 'work', 'qualification']),
+        slaObligations: findRaci(['inbox', 'sla', 'first_response', 'attention']),
+        serviceCases: findRaci(['service', 'cskh', 'post_sale', 'support']),
+        businessApprovals: findRaci(['approval', 'discount', 'quote', 'order']),
+        aiDraftProposals: findRaci(['ai', 'agent', 'proposal']),
+      }),
+    });
     return Object.freeze({
       scope: effectiveScope,
       ...(unitId && UUID_RE.test(unitId) ? { unitId } : {}),
       summary: { openWorkItems: workItems.rows.length, activeSlaObligations: slaBreaches.rows.length, openServiceCases: serviceCases.rows.length, pendingBusinessApprovals: approvals.rows.length, pendingAiProposals: aiProposals.rows.length, slaEscalations: escalations.rows.length },
       humanObligations: { workItems: workItems.rows, slaObligations: slaBreaches.rows, serviceCases: serviceCases.rows, businessApprovals: approvals.rows, slaEscalations: escalations.rows },
       aiDraftProposals: aiProposals.rows,
+      raciGovernance,
     });
   }
 

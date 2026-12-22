@@ -85,6 +85,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
 
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [evaluation, setEvaluation] = useState<EffectiveEval | null>(null);
+  const [roleCeilingCapabilities, setRoleCeilingCapabilities] = useState<readonly string[] | null>(null);
   const [bundleAssignments, setBundleAssignments] = useState<readonly BundleAssignmentRow[]>([]);
   const [activeOverrides, setActiveOverrides] = useState<readonly CapabilityOverrideRow[]>([]);
   const [delegations, setDelegations] = useState<readonly DelegationRow[]>([]);
@@ -108,6 +109,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
       const [permRes, polRes, delRes] = await Promise.all([
         northStart.request<{
           evaluation: EffectiveEval;
+          roleCeilingCapabilities?: readonly string[];
           activeBundleAssignments?: readonly BundleAssignmentRow[];
           activeOverrides?: readonly CapabilityOverrideRow[];
           catalog: readonly BundleSpec[];
@@ -118,6 +120,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
           : Promise.resolve({ items: [] }),
       ]);
       setEvaluation(permRes.evaluation);
+      setRoleCeilingCapabilities(permRes.roleCeilingCapabilities ?? null);
       setBundleAssignments(permRes.activeBundleAssignments ?? []);
       setActiveOverrides(permRes.activeOverrides ?? []);
       setCatalog(permRes.catalog ?? []);
@@ -135,6 +138,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
   const previewSpec = useMemo(() => catalog.find((b) => b.key === selectedBundle) ?? null, [catalog, selectedBundle]);
   const effectiveSet = useMemo(() => new Set(evaluation?.effectiveCapabilities ?? []), [evaluation]);
   const deniedSet = useMemo(() => new Set(evaluation?.deniedCapabilities ?? []), [evaluation]);
+  const ceilingSet = useMemo(() => (roleCeilingCapabilities ? new Set(roleCeilingCapabilities) : null), [roleCeilingCapabilities]);
   const overrideMap = useMemo(() => new Map(activeOverrides.map((o) => [o.capability, o])), [activeOverrides]);
 
   const previewDelta = useMemo(() => {
@@ -356,6 +360,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
               {group.items.map((item) => {
                 const allowed = effectiveSet.has(item.cap);
                 const denied = deniedSet.has(item.cap);
+                const withinCeiling = ceilingSet ? ceilingSet.has(item.cap) : true;
                 const ov = overrideMap.get(item.cap);
                 return (
                   <li key={item.cap} className="flex items-center justify-between gap-2 px-3.5 py-2">
@@ -365,18 +370,20 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
                         <span className="inline-flex items-center gap-1 font-medium text-emerald-700"><Check className="size-3.5" aria-hidden="true" /> Được phép</span>
                       ) : denied ? (
                         <span className="inline-flex items-center gap-1 font-medium text-rose-700"><ShieldAlert className="size-3.5" aria-hidden="true" /> Từ chối</span>
+                      ) : !withinCeiling ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground" title="Ngoài trần vai trò chuẩn ADR-006">Ngoài trần vai trò</span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-muted-foreground"><X className="size-3.5" aria-hidden="true" /> Không cấp</span>
                       )}
                       {canAdmin && selectedUserId && (
                         ov ? (
                           <button type="button" onClick={() => void handleRevokeOverride(ov.id)} disabled={submitting} className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted">Gỡ</button>
-                        ) : (
+                        ) : withinCeiling ? (
                           <>
                             {!allowed && <button type="button" onClick={() => void handleSetOverride(item.cap, 'grant')} disabled={submitting} className="rounded border border-emerald-300 px-1.5 py-0.5 text-[10px] text-emerald-700 hover:bg-emerald-50">+Cấp</button>}
                             {allowed && <button type="button" onClick={() => void handleSetOverride(item.cap, 'deny')} disabled={submitting} className="rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-50">Chặn</button>}
                           </>
-                        )
+                        ) : null
                       )}
                     </div>
                   </li>

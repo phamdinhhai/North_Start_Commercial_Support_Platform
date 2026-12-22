@@ -1,0 +1,108 @@
+# North Start — Isolated Ephemeral Engineering Qualification Stack (Losa247 Sec 1)
+#
+# PURPOSE:
+#   Strictly separates destructive testing, migration rehearsals, and synthetic evaluation
+#   from the PROTECTED Losa247 Operational Environment (`docker-compose.qualification.yml`
+#   / `ns-prod-qual-*` / database `north_start_qual`).
+#
+#   NEVER run `docker compose down -v`, destructive resets, or fixture seeding against
+#   `docker-compose.qualification.yml`. Use THIS ephemeral compose file instead:
+#     docker compose -p ns-ephem-qual -f product/infra/production/qualification/docker-compose.ephemeral-qual.yml ...
+
+services:
+  ephem-pg:
+    image: postgres:16-alpine
+    container_name: ns-ephem-qual-pg
+    environment:
+      POSTGRES_DB: ${EPHEM_POSTGRES_DB:-north_start_ephem}
+      POSTGRES_USER: ${EPHEM_POSTGRES_USER:-north_start_ephem}
+      POSTGRES_PASSWORD: ${EPHEM_POSTGRES_PASSWORD:?set ephemeral password}
+      KC_DB_NAME: ${EPHEM_KC_DB_NAME:-keycloak_ephem}
+      KC_DB_USERNAME: ${EPHEM_KC_DB_USERNAME:-keycloak_ephem}
+      KC_DB_PASSWORD: ${EPHEM_KC_DB_PASSWORD:?set ephemeral kc password}
+    ports:
+      - "127.0.0.1:55525:5432"
+    volumes:
+      - ../init-keycloak-db.sh:/docker-entrypoint-initdb.d/01-init-keycloak-db.sh:ro
+    tmpfs:
+      - /var/lib/postgresql/data:size=1024m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EPHEM_POSTGRES_USER:-north_start_ephem} -d ${EPHEM_POSTGRES_DB:-north_start_ephem}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - ephem-net
+
+  ephem-mailpit:
+    image: axllent/mailpit:v1.22
+    container_name: ns-ephem-qual-mailpit
+    ports:
+      - "127.0.0.1:8026:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    networks:
+      - ephem-net
+
+  ephem-migrate:
+    image: ${NORTH_START_IMAGE:?NORTH_START_IMAGE digest or exact tag required}
+    container_name: ns-ephem-qual-migrate
+    profiles: ["ops"]
+    restart: "no"
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/scripts/migrate.js", "up"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${EPHEM_POSTGRES_USER:-north_start_ephem}:${EPHEM_POSTGRES_PASSWORD:?set ephemeral password}@ephem-pg:5432/${EPHEM_POSTGRES_DB:-north_start_ephem}
+      NORTH_START_REQUIRE_IMMUTABLE_MANIFEST: "true"
+    depends_on:
+      ephem-pg:
+        condition: service_healthy
+    networks:
+      - ephem-net
+
+  ephem-api:
+    image: ${NORTH_START_IMAGE:?NORTH_START_IMAGE digest or exact tag required}
+    container_name: ns-ephem-qual-api
+    user: "1000:1000"
+    working_dir: /workspace/product
+    command: ["node", "dist/main.js"]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:3596:3000"
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_MODE: staging
+      PILOT_STORE_MODE: postgres
+      PROVIDER_EXECUTION_MODE: synthetic
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      LOG_LEVEL: info
+      DATABASE_URL: postgres://${EPHEM_POSTGRES_USER:-north_start_ephem}:${EPHEM_POSTGRES_PASSWORD:?set ephemeral password}@ephem-pg:5432/${EPHEM_POSTGRES_DB:-north_start_ephem}
+      AUTH_MODE: dev-header
+      NORTH_START_REQUIRE_IMMUTABLE_MANIFEST: "true"
+      DISTRIBUTION_ENABLED: "true"
+      DISTRIBUTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      ATTENTION_ENABLED: "true"
+      ATTENTION_ALLOW_ALL_ENTERPRISE_WORKSPACES: "true"
+      KNOWLEDGE_ENABLED: "true"
+      KNOWLEDGE_SYNTHETIC_ONLY: "true"
+      MODEL_PROVIDER_MODE: disabled
+    tmpfs:
+      - /tmp:noexec,nosuid,size=128m
+      - /workspace/product/.runtime-local:noexec,nosuid,size=32m,uid=1000,gid=1000,mode=0750
+    depends_on:
+      ephem-pg:
+        condition: service_healthy
+    networks:
+      - ephem-net
+
+networks:
+  ephem-net:
+    driver: bridge
