@@ -131,6 +131,7 @@ export interface CommercialIntelligenceDeps {
   readonly adsReporting?: Pick<import('../../ports/ads-reporting').AdsReportingPageStore, 'summarize'>;
   readonly inboxSummaryReader?: import('./commercial-tool-extensions.helper').InboxConversationSummaryReader;
   readonly dataQualityReader?: import('../../ports/connected-data-quality').ConnectedDataQualityReaderPort;
+  readonly orgTeamReader?: import('./commercial-tool-extensions.helper').ExtendedCommercialToolDeps['orgTeamReader'];
   readonly permissionEvaluator?: import('./commercial-tool-registry.service').CommercialToolEffectivePermissionEvaluator;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;

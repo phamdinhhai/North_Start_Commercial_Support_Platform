@@ -28,6 +28,14 @@ interface GatewayPolicyView {
   readonly providers: readonly GatewayProviderProfile[];
 }
 
+interface LlmBudgetBreakdownItem {
+  readonly key: string;
+  readonly callsCount: number;
+  readonly settledMicroUsd: number;
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+}
+
 interface LlmBudgetSummaryView {
   readonly usageDate: string;
   readonly settledMicroUsd: number;
@@ -37,6 +45,8 @@ interface LlmBudgetSummaryView {
   readonly settledCallsCount?: number;
   readonly settledPromptTokens?: number;
   readonly settledCompletionTokens?: number;
+  readonly byUser?: readonly LlmBudgetBreakdownItem[];
+  readonly byPurpose?: readonly LlmBudgetBreakdownItem[];
 }
 
 interface AgentOpsView {
@@ -199,6 +209,30 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
                         Đang chạy: {ops.llmBudgetSummary.activeInFlightCount}
                       </Badge>
                     </div>
+                    {((ops.llmBudgetSummary.byPurpose?.length ?? 0) > 0 || (ops.llmBudgetSummary.byUser?.length ?? 0) > 0) && (
+                      <div className="w-full space-y-1 border-t border-border/60 pt-2 text-[11px]">
+                        {(ops.llmBudgetSummary.byPurpose?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-muted-foreground">Theo tác vụ:</span>
+                            {ops.llmBudgetSummary.byPurpose!.slice(0, 5).map((r) => (
+                              <Badge key={r.key} variant="secondary" className="font-mono text-[10px]">
+                                {r.key}: {r.callsCount} lượt · ${(r.settledMicroUsd / 1_000_000).toFixed(4)}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {(ops.llmBudgetSummary.byUser?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-muted-foreground">Theo người dùng:</span>
+                            {ops.llmBudgetSummary.byUser!.slice(0, 5).map((r) => (
+                              <Badge key={r.key} variant="outline" className="font-mono text-[10px]">
+                                {r.key.slice(0, 8)}: {r.callsCount} lượt · {(r.promptTokens + r.completionTokens).toLocaleString('en-US')} tok
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </>

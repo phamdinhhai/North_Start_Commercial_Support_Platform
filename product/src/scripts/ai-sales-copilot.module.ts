@@ -344,6 +344,18 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
             adsReporting: new PgAdsReportingStore(db),
             inboxSummaryReader: createPgInboxSummaryReader(db),
             dataQualityReader: new PgConnectedDataQualityReader(db),
+            orgTeamReader: async (wsId: string) => {
+              const res = await db.query<{ readonly role: string; readonly active_count: string; readonly suspended_count: string }>(
+                `SELECT role,
+                        COUNT(*) FILTER (WHERE status = 'active')::text AS active_count,
+                        COUNT(*) FILTER (WHERE status <> 'active')::text AS suspended_count
+                   FROM memberships WHERE workspace_id = $1 GROUP BY role ORDER BY role ASC`,
+                [wsId],
+              );
+              return Object.freeze(res.rows.map((r) => Object.freeze({
+                role: r.role, activeCount: Number(r.active_count ?? 0), suspendedCount: Number(r.suspended_count ?? 0),
+              })));
+            },
           } : {}),
           ...(permSvc
             ? {

@@ -191,7 +191,7 @@ export function buildPlanningSystemPrompt(
   const parts: string[] = [
     `Create a bounded commercial execution plan. Authorized read-only tools: ${[...authorizedToolIds].join(', ')}.`,
     `Return ONLY valid JSON with EXACT keys: {"goal":"short goal","toolId":"<one authorized toolId>","toolInput":{},"completionCriteria":["criterion"],"citations":[]}.`,
-    `Only include optional "followUpToolId" and "followUpToolInput" when a SECOND DIFFERENT tool is genuinely needed (omit them otherwise, never set to null or repeat the same tool). Max ${maxSteps} steps. Never invent IDs or permissions.`,
+    `Only include optional "followUpToolId" and "followUpToolInput" when a SECOND DIFFERENT tool is needed (never set to null or repeat the same tool).${maxSteps >= 3 ? ` When the question covers 3 or more domains (e.g. ads, revenue, service, inbox, data quality), ALSO populate optional "additionalSteps":[{"toolId":"<distinct authorized toolId>","toolInput":{}}] so all needed domains are fetched in parallel (up to ${maxSteps} total steps).` : ` Max ${maxSteps} steps.`} Never invent IDs or permissions.`,
   ];
   if (ctx.toolCatalogLines.length > 0) {
     parts.push(`Tool capabilities: ${ctx.toolCatalogLines.join(' | ').slice(0, 1400)}`);

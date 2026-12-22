@@ -2,19 +2,32 @@
 
 import type { CopilotGenerationMode } from './ai-automation-types';
 
+export type IntelligenceMode = 'fast' | 'balanced' | 'deep' | 'research';
+
 export type DurableAgentId =
   | 'AG-03_MANAGER_OPS_COPILOT'
   | 'AG-04_CUSTOMER_INTELLIGENCE'
   | 'AG-05_MARKETING_INTELLIGENCE'
   | 'AG-06_SALES_FOLLOWUP_AGENT'
-  | 'AG-09_KNOWLEDGE_STEWARD';
+  | 'AG-07_SERVICE_RETENTION'
+  | 'AG-08_REVENUE_ANALYST'
+  | 'AG-09_KNOWLEDGE_STEWARD'
+  | 'AG-10_EXECUTIVE_MASTER';
 
 export type AgentAllowedRole = 'admin' | 'manager' | 'sales' | 'viewer';
 export type AgentTriggerKind = 'manual' | 'fixture' | 'scheduled_preview';
 export type AgentRunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type AgentStepKind = 'context_load' | 'tool_call' | 'proposal_emit' | 'verify' | 'fallback';
 export type AgentStepStatus = 'completed' | 'failed' | 'skipped';
-export type AgentProposalKind = 'follow_up_work_item' | 'kb_review_reminder' | 'quote_follow_up' | 'handoff_review';
+export type AgentProposalKind =
+  | 'follow_up_work_item'
+  | 'kb_review_reminder'
+  | 'quote_follow_up'
+  | 'handoff_review'
+  | 'service_retention_action'
+  | 'revenue_reconciliation_review'
+  | 'executive_action_plan'
+  | 'proactive_anomaly_alert';
 export type AgentProposalTargetType = 'lead' | 'customer' | 'knowledge_document' | 'workspace';
 export type AgentProposalStatus = 'pending_review' | 'approved' | 'rejected' | 'executed' | 'cancelled';
 export type AgentProposalReviewDecision = 'approved' | 'rejected';

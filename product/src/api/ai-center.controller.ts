@@ -350,8 +350,11 @@ export class AiCenterController {
       if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Body must be a JSON object');
       const obj = body as Record<string, unknown>;
-      if (Object.keys(obj).some((k) => k !== 'question' && k !== 'maxToolSteps')) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Disallowed field in core-brain request');
-      return this.coreBrain.ask(ctx, { question: obj.question as string, ...(obj.maxToolSteps !== undefined ? { maxToolSteps: obj.maxToolSteps as number } : {}) });
+      if (Object.keys(obj).some((k) => k !== 'question' && k !== 'maxToolSteps' && k !== 'intelligenceMode')) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Disallowed field in core-brain request');
+      const rawMode = obj.intelligenceMode;
+      const intelligenceMode = rawMode === 'fast' || rawMode === 'balanced' || rawMode === 'deep' || rawMode === 'research' ? rawMode : undefined;
+      if (rawMode !== undefined && !intelligenceMode) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'intelligenceMode must be fast, balanced, deep, or research');
+      return this.coreBrain.ask(ctx, { question: obj.question as string, ...(intelligenceMode ? { intelligenceMode } : {}), ...(obj.maxToolSteps !== undefined ? { maxToolSteps: obj.maxToolSteps as number } : {}) });
     });
   }
 

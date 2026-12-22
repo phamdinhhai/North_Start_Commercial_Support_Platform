@@ -191,7 +191,7 @@ describe('Wave C-D Platform Packages 1..4', () => {
 
     // 1d. DurableAgentRuntime truthful catalog mode, executionSupport, and cancelRun
     const catalog = runtime.listAgentCatalog(VIEWER);
-    expect(catalog.every((c) => c.generationMode === 'DETERMINISTIC_RULES')).toBe(true);
+    expect(catalog.filter((c) => c.agentId !== 'AG-10_EXECUTIVE_MASTER').every((c) => c.generationMode === 'DETERMINISTIC_RULES')).toBe(true);
 
     const ag06 = await runtime.runSalesDailyBrief(SALES_A);
     expect(ag06.proposals[0].executionSupport).toBe('executable');

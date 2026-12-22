@@ -134,6 +134,7 @@ const requiredSuites = [
   'src/infra/auth/effective-permission-enforcement.integration.spec.ts',
   'src/infra/revenue/pg-connected-intelligence-continuity.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-lease-fencing.integration.spec.ts',
+  'src/infra/assist/ultimate-ai-complete.integration.spec.ts',
 ];
 
 /** Every PostgreSQL suite on disk must be required, so a new suite can never be silently skipped. */

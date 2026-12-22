@@ -75,10 +75,10 @@ export function useCopilotHistory(enabled: boolean) {
     }
   }
 
-  async function submit(question: string, route: string, signal?: AbortSignal) {
+  async function submit(question: string, route: string, signal?: AbortSignal, intelligenceMode?: 'fast' | 'balanced' | 'deep' | 'research') {
     const ticket = version.current;
     try {
-      const { id, turn } = await submitCopilotTurn(question, route, active?.id, signal);
+      const { id, turn } = await submitCopilotTurn(question, route, active?.id, signal, intelligenceMode);
       if (ticket !== version.current) return;
       const current = active?.id === id ? active : null;
       const next: StoredCopilotThread = {

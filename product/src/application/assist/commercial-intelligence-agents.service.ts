@@ -240,6 +240,8 @@ export class CommercialIntelligenceAgentsService {
             revenue: deps.revenue,
             dataQualityReader: deps.dataQualityReader,
             pilotStore: deps.pilotStore,
+            commercialDepth: deps.commercialDepth,
+            orgTeamReader: deps.orgTeamReader,
           },
           synthetic,
         ),

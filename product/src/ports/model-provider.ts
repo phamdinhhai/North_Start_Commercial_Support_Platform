@@ -20,6 +20,8 @@ export type ModelGenerationMode =
   | 'MODEL_ASSISTED'
   | 'MODEL_ASSISTED_TEST_DOUBLE';
 
+export type ModelIntelligenceMode = 'fast' | 'balanced' | 'deep' | 'research';
+
 export type ModelTaskPurpose =
   | 'copilot_analysis'
   | 'reply_draft'
@@ -250,6 +252,14 @@ export interface ModelBudgetReservationRecord {
   readonly replayed: boolean;
 }
 
+export interface ModelBudgetBreakdownRow {
+  readonly key: string;
+  readonly settledCallsCount: number;
+  readonly settledMicroUsd: number;
+  readonly settledPromptTokens: number;
+  readonly settledCompletionTokens: number;
+}
+
 export interface ModelBudgetWorkspaceSummary {
   readonly workspaceId: string;
   readonly usageDate: string;
@@ -260,6 +270,8 @@ export interface ModelBudgetWorkspaceSummary {
   readonly settledCallsCount?: number;
   readonly settledPromptTokens?: number;
   readonly settledCompletionTokens?: number;
+  readonly byUser?: readonly ModelBudgetBreakdownRow[];
+  readonly byPurpose?: readonly ModelBudgetBreakdownRow[];
 }
 
 /**

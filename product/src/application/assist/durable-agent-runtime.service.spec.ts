@@ -110,7 +110,7 @@ async function setupFixture() {
 }
 
 describe('DurableAgentRuntimeService (AIP-05 & AUT-T03 / AG-06)', () => {
-  it('lists all 5 catalog agents for authenticated non-demo roles and denies unauth/demo', async () => {
+  it('lists all 8 catalog agents for authenticated non-demo roles and denies unauth/demo', async () => {
     const { service } = await setupFixture();
     const catalog = service.listAgentCatalog(viewer);
     expect(catalog.map((c) => c.agentId)).toEqual([
@@ -118,7 +118,10 @@ describe('DurableAgentRuntimeService (AIP-05 & AUT-T03 / AG-06)', () => {
       'AG-04_CUSTOMER_INTELLIGENCE',
       'AG-05_MARKETING_INTELLIGENCE',
       'AG-06_SALES_FOLLOWUP_AGENT',
+      'AG-07_SERVICE_RETENTION',
+      'AG-08_REVENUE_ANALYST',
       'AG-09_KNOWLEDGE_STEWARD',
+      'AG-10_EXECUTIVE_MASTER',
     ]);
     expect(catalog.every((c) => c.generationMode === 'DETERMINISTIC_RULES' && c.autoSendForbidden && !c.commercialStateMutated)).toBe(true);
     expect(() => service.listAgentCatalog(null)).toThrowError(expect.objectContaining({ code: 'UNAUTHORIZED', status: 401 }));

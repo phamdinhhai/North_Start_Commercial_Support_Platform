@@ -150,7 +150,7 @@ export interface ChannelPerformanceReaderPort {
   readChannelPerformance(actor: AuthContext): Promise<ChannelPerformanceResponse>;
 }
 
-export type DurableMemoryTier = 'working' | 'episodic' | 'semantic' | 'procedural';
+export type DurableMemoryTier = 'working' | 'conversational' | 'episodic' | 'semantic' | 'procedural' | 'user_org';
 export type DurableMemoryFactKind = 'verified_fact' | 'model_hypothesis' | 'operator_preference';
 export type DurableMemoryStatus = 'active' | 'stale' | 'conflicting' | 'revoked';
 

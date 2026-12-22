@@ -80,6 +80,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
   const contextLabel = adsScope ? resolveRouteContextLabel(pathname) : history.active?.contextLabel ?? resolveRouteContextLabel(pathname);
   const [expanded, setExpanded] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
+  const [intelligenceMode, setIntelligenceMode] = useState<'fast' | 'balanced' | 'deep' | 'research'>('balanced');
   const [question, setQuestion] = useState('');
   const [streamStage, setStreamStage] = useState<string>('');
   const streamAbortRef = useRef<AbortController | null>(null);
@@ -118,7 +119,7 @@ function CopilotDrawer({ role }: { readonly role: string }) {
     setStreamStage('Đang kiểm tra ngữ cảnh & bằng chứng…');
     setLastFailure(null);
     try {
-      await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname, ctrl.signal);
+      await history.submit(trimmed, adsScope ?? history.active?.route.split('?')[0] ?? pathname, ctrl.signal, intelligenceMode);
       if (!ctrl.signal.aborted) {
         setQuestion('');
         setLastFailure(null);
@@ -423,25 +424,42 @@ function CopilotDrawer({ role }: { readonly role: string }) {
 
           {!commercialStable && (
           <form
-            className="flex items-center gap-2 border-t border-border bg-card p-3"
+            className="space-y-2 border-t border-border bg-card p-3"
             onSubmit={(e) => {
               e.preventDefault();
               void askCopilot(question);
             }}
           >
-            <Input
-              ref={inputRef}
-              aria-label="Câu hỏi cho trợ lý"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder={activeThreadId ? 'Hỏi tiếp trong cuộc trò chuyện này…' : 'Hỏi về Lead, SLA, Marketing, Tri thức…'}
-              disabled={busy}
-              className="h-9 text-xs"
-              data-testid="universal-copilot-input"
-            />
-            <Button type="submit" size="sm" aria-label="Gửi câu hỏi" disabled={busy || history.loading || question.trim().length < 2} data-testid="universal-copilot-send">
-              <Send className="size-3.5" aria-hidden="true" />
-            </Button>
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-muted-foreground">Chế độ suy luận</span>
+              <select
+                aria-label="Chế độ suy luận Trợ lý AI"
+                value={intelligenceMode}
+                onChange={(e) => setIntelligenceMode(e.target.value as 'fast' | 'balanced' | 'deep' | 'research')}
+                data-testid="universal-copilot-intelligence-mode"
+                className="h-6 rounded border border-border bg-background px-1.5 text-[11px] font-medium text-[#17233B]"
+              >
+                <option value="fast">Nhanh</option>
+                <option value="balanced">Cân bằng</option>
+                <option value="deep">Chuyên sâu</option>
+                <option value="research">Nghiên cứu</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                ref={inputRef}
+                aria-label="Câu hỏi cho trợ lý"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder={activeThreadId ? 'Hỏi tiếp trong cuộc trò chuyện này…' : 'Hỏi về Lead, SLA, Marketing, Tri thức…'}
+                disabled={busy}
+                className="h-9 text-xs"
+                data-testid="universal-copilot-input"
+              />
+              <Button type="submit" size="sm" aria-label="Gửi câu hỏi" disabled={busy || history.loading || question.trim().length < 2} data-testid="universal-copilot-send">
+                <Send className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
           </form>
           )}
         </aside>

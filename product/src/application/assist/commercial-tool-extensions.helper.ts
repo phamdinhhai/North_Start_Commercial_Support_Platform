@@ -11,6 +11,11 @@ import {
 
 export type { InboxConversationSummaryReader, InboxConversationSummaryRow };
 
+export interface OrgTeamMemberSummary {
+  readonly role: string;
+  readonly activeCount: number;
+}
+
 export interface ExtendedCommercialToolDeps {
   readonly adsReporting?: Pick<AdsReportingPageStore, 'summarize'>;
   readonly inboxSummaryReader?: InboxConversationSummaryReader;
@@ -18,6 +23,10 @@ export interface ExtendedCommercialToolDeps {
   readonly revenue?: Partial<Pick<RevenueContinuityService, 'getRevenueIntelligence'>>;
   readonly dataQualityReader?: ConnectedDataQualityReaderPort;
   readonly pilotStore?: Pick<PilotLoopStore, 'leads'>;
+  readonly commercialDepth?: {
+    listServiceCases(ctx: import('../../ports/auth').AuthContext, filter?: { customerId?: string; limit?: number }): Promise<{ readonly items: ReadonlyArray<{ readonly id?: string; readonly status: string; readonly priority?: string; readonly category?: string }> }>;
+  };
+  readonly orgTeamReader?: (workspaceId: string) => Promise<readonly OrgTeamMemberSummary[]>;
 }
 
 /**
@@ -250,6 +259,165 @@ export function buildExtendedCommercialTools(
             })),
           },
           provenance: { sourceService: 'PilotLoopStore', dataClassification, authoritative: true, completeness: 'UNKNOWN' },
+        };
+      },
+    },
+    {
+      descriptor: createCommercialToolDescriptor({
+        toolId: 'service.read_cases_and_retention',
+        version: '1.0',
+        effectClass: 'R0_READ',
+        allowedRoles: ['admin', 'manager', 'sales'],
+        description: 'Read authorized CSKH service cases, open complaints, and retention risk indicators',
+        inputSchema: { type: 'object', properties: { customerId: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 25 } } },
+      }),
+      allowedInputKeys: new Set(['customerId', 'limit']),
+      execute: async (actor, input) => {
+        if (!deps.commercialDepth?.listServiceCases) {
+          return {
+            data: { available: false, totalCases: 0, openCases: 0, items: [] },
+            provenance: { sourceService: 'CommercialDepthService', dataClassification, authoritative: false, completeness: 'UNKNOWN' },
+          };
+        }
+        const limit = typeof input.limit === 'number' ? Math.min(25, Math.max(1, Math.floor(input.limit))) : 15;
+        const customerId = typeof input.customerId === 'string' && input.customerId.trim() ? input.customerId.trim() : undefined;
+        const res = await deps.commercialDepth.listServiceCases(actor, { ...(customerId ? { customerId } : {}), limit });
+        const openCases = res.items.filter((c) => c.status !== 'resolved' && c.status !== 'closed').length;
+        return {
+          data: {
+            available: true,
+            totalCases: res.items.length,
+            openCases,
+            resolvedCases: res.items.length - openCases,
+            items: res.items.slice(0, limit),
+          },
+          provenance: { sourceService: 'CommercialDepthService', dataClassification, authoritative: true, completeness: 'UNKNOWN' },
+        };
+      },
+    },
+    {
+      descriptor: createCommercialToolDescriptor({
+        toolId: 'analytics.compare_periods',
+        version: '1.0',
+        effectClass: 'R0_READ',
+        allowedRoles: ['admin', 'manager', 'sales', 'viewer'],
+        description: 'Compare per-currency Ads KPIs across two date ranges (current vs previous period, never sums currencies)',
+        inputSchema: { type: 'object', properties: { currentFrom: { type: 'string' }, currentTo: { type: 'string' }, previousFrom: { type: 'string' }, previousTo: { type: 'string' }, provider: { enum: ['meta-ads', 'tiktok-ads', 'google-ads'] } } },
+      }),
+      allowedInputKeys: new Set(['currentFrom', 'currentTo', 'previousFrom', 'previousTo', 'provider']),
+      execute: async (actor, input) => {
+        if (!deps.adsReporting?.summarize) {
+          return {
+            data: { available: false, comparisons: [] },
+            provenance: { sourceService: 'PgAdsReportingStore', dataClassification, authoritative: false, completeness: 'UNKNOWN' },
+          };
+        }
+        const isoDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+        const now = new Date();
+        const fmt = (d: Date) => d.toISOString().slice(0, 10);
+        const cTo = isoDate(input.currentTo) ?? fmt(now);
+        const cFrom = isoDate(input.currentFrom) ?? fmt(new Date(Date.parse(cTo) - 14 * 86_400_000));
+        const pTo = isoDate(input.previousTo) ?? fmt(new Date(Date.parse(cFrom) - 86_400_000));
+        const pFrom = isoDate(input.previousFrom) ?? fmt(new Date(Date.parse(pTo) - 14 * 86_400_000));
+        const provider = typeof input.provider === 'string' && ['meta-ads', 'tiktok-ads', 'google-ads'].includes(input.provider)
+          ? (input.provider as 'meta-ads' | 'tiktok-ads' | 'google-ads')
+          : undefined;
+        const [cur, prev] = await Promise.all([
+          deps.adsReporting.summarize(actor.workspaceId, { ...(provider ? { provider } : {}), periodStart: cFrom, periodEnd: cTo }),
+          deps.adsReporting.summarize(actor.workspaceId, { ...(provider ? { provider } : {}), periodStart: pFrom, periodEnd: pTo }),
+        ]);
+        const numOf = (v: number | string | null | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+        const keyOf = (b: { provider: string; currency: string }) => `${b.provider}:${b.currency}`;
+        const prevMap = new Map<string, { spend: number; impressions: number; clicks: number }>();
+        for (const b of prev.buckets) {
+          const k = keyOf(b);
+          const acc = prevMap.get(k) ?? { spend: 0, impressions: 0, clicks: 0 };
+          acc.spend += numOf(b.spend); acc.impressions += numOf(b.impressions); acc.clicks += numOf(b.clicks);
+          prevMap.set(k, acc);
+        }
+        const curMap = new Map<string, { provider: string; currency: string; spend: number; impressions: number; clicks: number }>();
+        for (const b of cur.buckets) {
+          const k = keyOf(b);
+          const acc = curMap.get(k) ?? { provider: b.provider, currency: b.currency, spend: 0, impressions: 0, clicks: 0 };
+          acc.spend += numOf(b.spend); acc.impressions += numOf(b.impressions); acc.clicks += numOf(b.clicks);
+          curMap.set(k, acc);
+        }
+        const comparisons = [...curMap.entries()].map(([k, c]) => {
+          const p = prevMap.get(k) ?? { spend: 0, impressions: 0, clicks: 0 };
+          return {
+            provider: c.provider,
+            currency: c.currency,
+            currentSpend: Number(c.spend.toFixed(2)),
+            previousSpend: Number(p.spend.toFixed(2)),
+            spendDeltaPct: p.spend > 0 ? Number((((c.spend - p.spend) / p.spend) * 100).toFixed(2)) : null,
+            currentClicks: c.clicks,
+            previousClicks: p.clicks,
+            currentImpressions: c.impressions,
+          };
+        });
+        return {
+          data: { available: true, currentPeriod: { from: cFrom, to: cTo }, previousPeriod: { from: pFrom, to: pTo }, comparisons },
+          provenance: { sourceService: 'PgAdsReportingStore', dataClassification, authoritative: true, completeness: cur.truncated || prev.truncated ? 'PARTIAL' : 'UNKNOWN' },
+        };
+      },
+    },
+    {
+      descriptor: createCommercialToolDescriptor({
+        toolId: 'org.read_team_structure',
+        version: '1.0',
+        effectClass: 'R0_READ',
+        allowedRoles: ['admin', 'manager'],
+        description: 'Read active workspace role distribution and team staffing counts (no PII)',
+        inputSchema: { type: 'object', properties: {} },
+      }),
+      allowedInputKeys: new Set([]),
+      execute: async (actor) => {
+        if (!deps.orgTeamReader) {
+          return {
+            data: { available: false, roles: [], totalActiveMembers: 0 },
+            provenance: { sourceService: 'MembershipStore', dataClassification, authoritative: false, completeness: 'UNKNOWN' },
+          };
+        }
+        const roles = await deps.orgTeamReader(actor.workspaceId);
+        const totalActiveMembers = roles.reduce((s, r) => s + r.activeCount, 0);
+        return {
+          data: { available: true, totalActiveMembers, roles },
+          provenance: { sourceService: 'MembershipStore', dataClassification, authoritative: true, completeness: 'COMPLETE' },
+        };
+      },
+    },
+    {
+      descriptor: createCommercialToolDescriptor({
+        toolId: 'report.build_structured_summary',
+        version: '1.0',
+        effectClass: 'R0_READ',
+        allowedRoles: ['admin', 'manager', 'sales', 'viewer'],
+        description: 'Build structured KPI table & chart specification from authorized Ads and Data Quality summaries',
+        inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+      }),
+      allowedInputKeys: new Set(['title']),
+      execute: async (actor, input) => {
+        const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim().slice(0, 120) : 'Tổng hợp chỉ số thương mại';
+        const [ads, dq] = await Promise.all([
+          deps.adsReporting?.summarize ? deps.adsReporting.summarize(actor.workspaceId, {}).catch(() => null) : Promise.resolve(null),
+          deps.dataQualityReader ? deps.dataQualityReader.queryWorkspace(actor.workspaceId).catch(() => null) : Promise.resolve(null),
+        ]);
+        const series = (ads?.buckets ?? []).slice(0, 8).map((b) => ({
+          label: `${b.provider} (${b.currency})`,
+          provider: b.provider,
+          currency: b.currency,
+          spend: typeof b.spend === 'number' && Number.isFinite(b.spend) ? Number(b.spend.toFixed(2)) : 0,
+          impressions: typeof b.impressions === 'number' && Number.isFinite(b.impressions) ? b.impressions : 0,
+          clicks: typeof b.clicks === 'number' && Number.isFinite(b.clicks) ? b.clicks : 0,
+        }));
+        return {
+          data: {
+            available: true,
+            title,
+            dataQualityStatus: dq?.overall.status ?? 'UNKNOWN',
+            chartSpec: { chartType: 'bar', metric: 'spend', separatedByCurrency: true, series },
+          },
+          provenance: { sourceService: 'StructuredReportBuilder', dataClassification, authoritative: true, completeness: dq?.overall.status === 'SOURCE_RECONCILED' ? 'COMPLETE' : 'PARTIAL' },
         };
       },
     },

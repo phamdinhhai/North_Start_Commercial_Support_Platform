@@ -228,6 +228,15 @@ function detectUnresolvedConflicts(candidates: readonly GovernedRagChunkRecord[]
   return conflicts;
 }
 
+export function decomposeCompoundQuery(query: string): readonly string[] {
+  const parts = query
+    .split(/\s+(?:và\s+cho\s+biết|và|cũng\s+như|đồng\s+thời|and|plus)\s+|[;?\n]+/i)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 4);
+  const unique = [...new Set(parts)];
+  return unique.length > 1 ? Object.freeze(unique.slice(0, 3)) : Object.freeze([query]);
+}
+
 export class GovernedRagRetriever {
   private readonly minScoreThreshold: number;
   private readonly topK: number;
@@ -254,7 +263,50 @@ export class GovernedRagRetriever {
 
   async retrieve(
     actor: AuthContext | null,
-    input: { readonly query: string; readonly limit?: number; readonly minScoreThreshold?: number },
+    input: { readonly query: string; readonly limit?: number; readonly minScoreThreshold?: number; readonly asOfIso?: string; readonly enableDecompositionRetry?: boolean },
+  ): Promise<GovernedRagQueryResult> {
+    const primary = await this.retrieveSingle(actor, input);
+    if (
+      primary.status === 'GROUNDED' ||
+      primary.abstentionReason === 'CONFLICTING_VERSIONS_UNRESOLVED' ||
+      input.enableDecompositionRetry === false
+    ) {
+      return primary;
+    }
+    const subQueries = decomposeCompoundQuery(input.query);
+    if (subQueries.length <= 1) return primary;
+    const mergedByChunk = new Map<string, GovernedRagCitation>();
+    let anySemantic = primary.retrievalMode === 'hybrid_e5_semantic';
+    let anyReranked = primary.rerankerUsed;
+    let totalFiltered = primary.filteredOutCount;
+    let totalDropped = primary.recheckedDroppedCount;
+    for (const sub of subQueries) {
+      const subRes = await this.retrieveSingle(actor, { query: sub, limit: input.limit, minScoreThreshold: input.minScoreThreshold, asOfIso: input.asOfIso });
+      if (subRes.abstentionReason === 'CONFLICTING_VERSIONS_UNRESOLVED') return subRes;
+      if (subRes.retrievalMode === 'hybrid_e5_semantic') anySemantic = true;
+      if (subRes.rerankerUsed) anyReranked = true;
+      totalFiltered += subRes.filteredOutCount;
+      totalDropped += subRes.recheckedDroppedCount;
+      for (const c of subRes.citations) {
+        const prev = mergedByChunk.get(c.chunkId);
+        if (!prev || c.score > prev.score) mergedByChunk.set(c.chunkId, c);
+      }
+    }
+    if (mergedByChunk.size === 0) return primary;
+    const limit = Math.max(1, Math.min(20, Math.floor(input.limit ?? this.topK)));
+    return Object.freeze({
+      status: 'GROUNDED' as const, abstentionReason: null,
+      retrievalMode: anySemantic ? 'hybrid_e5_semantic' : 'lexical_vietnamese_fallback',
+      rerankerUsed: anyReranked,
+      citations: Object.freeze([...mergedByChunk.values()].sort((a, b) => b.score - a.score || a.documentId.localeCompare(b.documentId)).slice(0, limit)),
+      conflicts: Object.freeze([]), filteredOutCount: totalFiltered, recheckedDroppedCount: totalDropped,
+      autoSendForbidden: true as const, commercialStateMutated: false as const,
+    });
+  }
+
+  private async retrieveSingle(
+    actor: AuthContext | null,
+    input: { readonly query: string; readonly limit?: number; readonly minScoreThreshold?: number; readonly asOfIso?: string },
   ): Promise<GovernedRagQueryResult> {
     const auth = requireActor(actor);
     if (!input || typeof input.query !== 'string' || input.query.trim().length < 2 || input.query.length > 600) {
@@ -263,7 +315,8 @@ export class GovernedRagRetriever {
     const query = input.query.trim();
     const limit = Math.max(1, Math.min(20, Math.floor(input.limit ?? this.topK)));
     const threshold = input.minScoreThreshold ?? this.minScoreThreshold;
-    const nowMs = this.clock().getTime();
+    const parsedAsOf = input.asOfIso ? Date.parse(input.asOfIso) : Number.NaN;
+    const nowMs = Number.isFinite(parsedAsOf) ? parsedAsOf : this.clock().getTime();
 
     const rawChunks = await this.deps.source.listCandidateChunks(auth.workspaceId, {
       query,

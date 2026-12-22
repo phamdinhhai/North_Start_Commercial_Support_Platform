@@ -37,7 +37,7 @@ import { synthesizeGroundedCopilotAnswer } from './copilot-generative-synthesize
 import type { GovernedRagRetriever } from './governed-rag-retriever';
 import type { GovernedRagSource } from '../../ports/governed-rag';
 
-const ALLOWED_KEYS = new Set(['question', 'route', 'entityType', 'entityId', 'profileKey', 'threadId']);
+const ALLOWED_KEYS = new Set(['question', 'route', 'entityType', 'entityId', 'profileKey', 'threadId', 'intelligenceMode']);
 const ALLOWED_ENTITY_TYPES = new Set(['lead', 'customer', 'conversation', 'workspace']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_THREADS_PER_WORKSPACE = 200;
@@ -257,6 +257,11 @@ export class UniversalCopilotService {
     for (const k of Object.keys(obj)) {
       if (!ALLOWED_KEYS.has(k)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Unknown field "${k}"`);
     }
+    const rawMode = obj.intelligenceMode;
+    const intelligenceMode = rawMode === 'fast' || rawMode === 'balanced' || rawMode === 'deep' || rawMode === 'research' ? rawMode : undefined;
+    if (rawMode !== undefined && !intelligenceMode) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'intelligenceMode must be fast, balanced, deep, or research');
+    }
     const question = typeof obj.question === 'string' ? obj.question.trim() : '';
     if (question.length < 2 || question.length > 600) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'question must be 2..600 characters');
@@ -380,6 +385,7 @@ export class UniversalCopilotService {
         activeEntityAuthorized: Boolean(activeEntityId),
         surfaceRoute: routePath,
         priorTurns,
+        ...(intelligenceMode ? { intelligenceMode } : {}),
       });
       if (brainAttempt.handled && brainAttempt.answer) {
         return this.recordTurn(auth, grantId, thread, question, {

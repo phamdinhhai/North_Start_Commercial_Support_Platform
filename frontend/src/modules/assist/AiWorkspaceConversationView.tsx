@@ -47,6 +47,7 @@ function ConversationWorkspace({
   const { threads, active: activeThread } = history;
   const [search, setSearch] = useState('');
   const [prompt, setPrompt] = useState('');
+  const [intelligenceMode, setIntelligenceMode] = useState<'fast' | 'balanced' | 'deep' | 'research'>('balanced');
   const [contextScope, setContextScope] = useState<'Marketing' | 'Khách hàng' | 'Kho tri thức' | 'Vận hành'>('Marketing');
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -80,7 +81,7 @@ function ConversationWorkspace({
     setBusy(true);
     setError('');
     try {
-      await history.submit(trimmed, activeThread?.route ?? scopeRoutes[contextScope]);
+      await history.submit(trimmed, activeThread?.route ?? scopeRoutes[contextScope], undefined, intelligenceMode);
       setPrompt('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không thể gửi yêu cầu tới Trợ lý AI.');
@@ -371,6 +372,18 @@ function ConversationWorkspace({
               <span className="text-[11px] text-muted-foreground">
                 Ngữ cảnh đang gắn: <strong>{activeThread?.contextLabel ?? contextScope}</strong> · Chỉ đọc &amp; đề xuất
               </span>
+              <select
+                aria-label="Chế độ suy luận AI"
+                value={intelligenceMode}
+                onChange={(e) => setIntelligenceMode(e.target.value as 'fast' | 'balanced' | 'deep' | 'research')}
+                data-testid="ai-workspace-intelligence-mode"
+                className="h-7 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-[#17233B]"
+              >
+                <option value="fast">Nhanh (1 bước)</option>
+                <option value="balanced">Cân bằng (2 bước)</option>
+                <option value="deep">Chuyên sâu (4 bước · song song)</option>
+                <option value="research">Nghiên cứu (6 bước · phân tích sâu)</option>
+              </select>
               <button
                 type="button"
                 aria-expanded={memoryOpen}

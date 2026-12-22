@@ -13,7 +13,7 @@ import {
   type DurableMemoryTier,
 } from '../ports/wave-b-product-read';
 
-const VALID_TIERS = new Set<DurableMemoryTier>(['working', 'episodic', 'semantic', 'procedural']);
+const VALID_TIERS = new Set<DurableMemoryTier>(['working', 'conversational', 'episodic', 'semantic', 'procedural', 'user_org']);
 const VALID_FACT_KINDS = new Set<DurableMemoryFactKind>(['verified_fact', 'model_hypothesis', 'operator_preference']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -118,11 +118,14 @@ export class AiMemoryAndStreamController {
         reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       }
     };
-    emit('stage', { stage: 'planning', draftOnly: true });
+    const rawMode = typeof obj.intelligenceMode === 'string' ? obj.intelligenceMode.trim().toLowerCase() : undefined;
+    const intelligenceMode = rawMode === 'fast' || rawMode === 'balanced' || rawMode === 'deep' || rawMode === 'research' ? rawMode : undefined;
+    emit('stage', { stage: 'planning', draftOnly: true, intelligenceMode: intelligenceMode ?? 'balanced' });
     try {
       const result = await this.coreBrain.ask(ctx, {
         question: prompt,
-        maxToolSteps: typeof obj.maxSteps === 'number' ? Math.min(Math.max(1, obj.maxSteps), 4) : 2,
+        ...(intelligenceMode ? { intelligenceMode } : {}),
+        ...(typeof obj.maxSteps === 'number' ? { maxToolSteps: Math.min(Math.max(1, obj.maxSteps), 6) } : {}),
         signal: abortController.signal,
         onProgress: (ev) => emit('stage', ev),
       });

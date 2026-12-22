@@ -16,6 +16,7 @@ import type { KnowledgeService } from '../knowledge/knowledge.service';
 import { canViewPilotLead, requirePilotLeadAccess } from '../pilot/lead-access';
 import type { PilotLoopService } from '../pilot/pilot-loop.service';
 import { emitAg03ManagerProposals } from './ag03-proposal-helper';
+import { runExtendedSpecialistAgent } from './specialist-agent-extension.helper';
 import type {
   CommercialIntelligenceAgentsService, CustomerIntelligenceResult,
   KnowledgeStewardBriefResult, ManagerOpsBriefResult,
@@ -79,12 +80,8 @@ export class DurableAgentRuntimeService {
   }
 
   private authorize(actor: AuthContext | null | undefined, allowedRoles: ReadonlySet<AuthRole>): AuthContext {
-    if (!actor || !actor.workspaceId?.trim() || !actor.userId?.trim()) {
-      throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
-    }
-    if (actor.isDemo || !allowedRoles.has(actor.role)) {
-      throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor is not authorized for this AI Center action');
-    }
+    if (!actor || !actor.workspaceId?.trim() || !actor.userId?.trim()) throw new DurableAgentRuntimeError('UNAUTHORIZED', 401, 'Authenticated session required');
+    if (actor.isDemo || !allowedRoles.has(actor.role)) throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor is not authorized for this AI Center action');
     return actor;
   }
 
@@ -128,12 +125,8 @@ export class DurableAgentRuntimeService {
   }
 
   private async assertNotKillSwitched(workspaceId: string): Promise<void> {
-    if (this.deps.gateway?.isEmergencyDisabled(workspaceId)) {
-      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace AI emergency pause is active');
-    }
-    if (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(workspaceId))) {
-      throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active; AI execution paused');
-    }
+    if (this.deps.gateway?.isEmergencyDisabled(workspaceId)) throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace AI emergency pause is active');
+    if (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(workspaceId))) throw new DurableAgentRuntimeError('KILL_SWITCH_ACTIVE', 409, 'Workspace automation kill-switch is active; AI execution paused');
   }
 
   async getAgentOpsMetrics(actor: AuthContext | null): Promise<{
@@ -260,10 +253,9 @@ export class DurableAgentRuntimeService {
     const typedAgentId = agentId as DurableAgentId;
     if (typedAgentId === 'AG-06_SALES_FOLLOWUP_AGENT') return this.runSalesDailyBrief(actor, body);
 
-    const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-05_MARKETING_INTELLIGENCE' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
-    if (typedAgentId === 'AG-05_MARKETING_INTELLIGENCE') {
-      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/marketing-intelligence for AG-05_MARKETING_INTELLIGENCE');
-    }
+    const ctx = this.authorize(actor, typedAgentId === 'AG-03_MANAGER_OPS_COPILOT' || typedAgentId === 'AG-05_MARKETING_INTELLIGENCE' || typedAgentId === 'AG-08_REVENUE_ANALYST' || typedAgentId === 'AG-09_KNOWLEDGE_STEWARD' || typedAgentId === 'AG-10_EXECUTIVE_MASTER' ? MANAGER_ROLES : OPERATOR_AND_SALES_ROLES);
+    if (typedAgentId === 'AG-05_MARKETING_INTELLIGENCE') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/marketing-intelligence for AG-05_MARKETING_INTELLIGENCE');
+    if (typedAgentId === 'AG-10_EXECUTIVE_MASTER') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Use POST /v1/ai-center/runs/executive-multi-agent for AG-10_EXECUTIVE_MASTER');
     await this.assertNotKillSwitched(ctx.workspaceId);
     if (await this.deps.isAgentPaused?.(ctx.workspaceId, typedAgentId)) {
       throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, `AGENT_PAUSED: ${typedAgentId} is paused`);
@@ -289,6 +281,17 @@ export class DurableAgentRuntimeService {
       let result: ManagerOpsBriefResult | CustomerIntelligenceResult | KnowledgeStewardBriefResult;
       const toolStart = this.clock().getTime();
 
+      if (typedAgentId === 'AG-07_SERVICE_RETENTION' || typedAgentId === 'AG-08_REVENUE_ANALYST') {
+        const ext = await runExtendedSpecialistAgent(typedAgentId, ctx, run.id, dateBucket, this.deps.agents, this.deps.store);
+        await this.recordStep(ctx.workspaceId, run.id, steps, 'tool_call', ext.toolsInvoked[0] ?? typedAgentId, 'completed', { proposalsEmitted: ext.proposals.length }, toolStart);
+        await this.recordStep(ctx.workspaceId, run.id, steps, 'verify', 'guard.i03_i09_verify', 'completed', { autoSendForbidden: true, commercialStateMutated: false }, this.clock().getTime());
+        const completedRun = await this.deps.store.completeRun({
+          workspaceId: ctx.workspaceId, runId: run.id, status: 'completed',
+          outputJson: { summary: ext.summary, proposalIds: ext.proposals.map((p) => p.id), data: ext.data, autoSendForbidden: true, commercialStateMutated: false },
+          toolsInvoked: [...ext.toolsInvoked], stepCount: steps.length,
+        });
+        return Object.freeze({ run: completedRun, steps: Object.freeze(steps), summary: ext.summary, proposals: ext.proposals, generationMode: 'DETERMINISTIC_RULES', autoSendForbidden: true as const, commercialStateMutated: false as const });
+      }
       if (typedAgentId === 'AG-03_MANAGER_OPS_COPILOT') {
         result = await this.deps.agents.generateManagerOpsBrief(ctx);
         await this.recordStep(ctx.workspaceId, run.id, steps, 'tool_call', 'ops.read_manager_exceptions', 'completed', { openActionsCount: result.metrics.openGovernedActionsCount }, toolStart);
@@ -470,16 +473,12 @@ export class DurableAgentRuntimeService {
         reason: `Executed approved proposal ${proposal.id} (${proposal.templateId}) by ${ctx.userId}`,
       });
       try {
-        await this.deps.pilotStore.save(
-          { ...state, workItems: [...state.workItems, workItem] },
-          [{
-            entityType: 'commercial-event', entityId: workItem.id, workspaceId: ctx.workspaceId, actor: ctx.userId,
-            newValue: JSON.stringify({ workItemId: workItem.id, leadId: state.lead.id, proposalId: proposal.id, templateId: proposal.templateId, action: workItem.action, status: workItem.status }),
-            reason: `Created PilotWorkItem from approved AI proposal ${proposal.id}`, eventType: 'work_created_from_agent_proposal',
-          }],
-        );
-        createdWorkItem = workItem;
-        break;
+        await this.deps.pilotStore.save({ ...state, workItems: [...state.workItems, workItem] }, [{
+          entityType: 'commercial-event', entityId: workItem.id, workspaceId: ctx.workspaceId, actor: ctx.userId,
+          newValue: JSON.stringify({ workItemId: workItem.id, leadId: state.lead.id, proposalId: proposal.id, templateId: proposal.templateId, action: workItem.action, status: workItem.status }),
+          reason: `Created PilotWorkItem from approved AI proposal ${proposal.id}`, eventType: 'work_created_from_agent_proposal',
+        }]);
+        createdWorkItem = workItem; break;
       } catch (error) {
         if (error instanceof PilotStaleVersionError && attempt < MAX_STALE_RETRIES - 1) continue;
         throw error;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronDown, ChevronRight, ClipboardCheck, History, Info, Play, RefreshCw, ShieldAlert, ShieldCheck, Sliders, Sparkles } from 'lucide-react';
+import { Bot, ChevronDown, ChevronRight, ClipboardCheck, History, Info, Layers, Play, RefreshCw, ShieldAlert, ShieldCheck, Sliders, Sparkles } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,10 +21,11 @@ import type {
 } from '@/api/ai-center-types';
 import { AiCenterProposalInbox } from './AiCenterProposalInbox';
 import { AiGatewayAndOpsPanel } from './AiGatewayAndOpsPanel';
+import { AiStudioAndIntelligencePanel } from './AiStudioAndIntelligencePanel';
 import { AiWorkspaceConversationView } from './AiWorkspaceConversationView';
 import { WorkforceQueueAndControlsPanel } from './WorkforceQueueAndControlsPanel';
 
-type AiCenterTab = 'workspace' | 'catalog' | 'proposals' | 'runs' | 'governance';
+type AiCenterTab = 'workspace' | 'studio' | 'catalog' | 'proposals' | 'runs' | 'governance';
 
 const GENERATION_MODE_LABELS: Readonly<Record<CopilotGenerationMode, string>> = {
   DETERMINISTIC_RULES: 'Chế độ quy tắc · Model ngoài đang tắt',
@@ -36,6 +37,8 @@ const RUNNABLE_ENDPOINTS: Partial<Record<DurableAgentId, string>> = {
   'AG-06_SALES_FOLLOWUP_AGENT': '/v1/ai-center/runs/sales-daily-brief',
   'AG-03_MANAGER_OPS_COPILOT': '/v1/ai-center/runs/AG-03_MANAGER_OPS_COPILOT',
   'AG-05_MARKETING_INTELLIGENCE': '/v1/ai-center/runs/marketing-intelligence',
+  'AG-07_SERVICE_RETENTION': '/v1/ai-center/runs/AG-07_SERVICE_RETENTION',
+  'AG-08_REVENUE_ANALYST': '/v1/ai-center/runs/AG-08_REVENUE_ANALYST',
   'AG-09_KNOWLEDGE_STEWARD': '/v1/ai-center/runs/AG-09_KNOWLEDGE_STEWARD',
 };
 
@@ -61,7 +64,8 @@ export function AiCenterPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const tab: AiCenterTab =
-    rawTab === 'proposals' ? 'proposals'
+    rawTab === 'studio' ? 'studio'
+    : rawTab === 'proposals' ? 'proposals'
     : rawTab === 'runs' ? 'runs'
     : rawTab === 'catalog' ? 'catalog'
     : rawTab === 'governance' && canManageModels ? 'governance'
@@ -238,27 +242,11 @@ export function AiCenterPage() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="truncate text-base font-bold tracking-tight text-foreground">AI Workspace</h2>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-expanded={mobileInfoOpen}
-              data-testid="ai-center-mobile-policy-toggle"
-              className="h-7 px-2 text-[11px]"
-              onClick={() => setMobileInfoOpen((v) => !v)}
-            >
-              <Info className="mr-1 size-3.5" aria-hidden="true" />
-              Thông tin & chính sách
+            <Button type="button" size="sm" variant="outline" aria-expanded={mobileInfoOpen} data-testid="ai-center-mobile-policy-toggle" className="h-7 px-2 text-[11px]" onClick={() => setMobileInfoOpen((v) => !v)}>
+              <Info className="mr-1 size-3.5" aria-hidden="true" />Thông tin &amp; chính sách
               <ChevronDown className={`ml-1 size-3 transition-transform ${mobileInfoOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
             </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label="Làm mới AI Workspace"
-              className="size-7"
-              onClick={() => setRefreshSignal((v) => v + 1)}
-            >
+            <Button type="button" size="icon" variant="outline" aria-label="Làm mới AI Workspace" className="size-7" onClick={() => setRefreshSignal((v) => v + 1)}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
             </Button>
           </div>
@@ -266,12 +254,8 @@ export function AiCenterPage() {
         {mobileInfoOpen && (
           <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs shadow-xs" data-testid="ai-center-mobile-policy-panel">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] text-amber-900">
-                <ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ đề xuất · Không tự gửi
-              </Badge>
-              <Badge variant="outline" className="max-w-full whitespace-normal text-[11px]">
-                {GENERATION_MODE_LABELS[generationMode]}
-              </Badge>
+              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[11px] text-amber-900"><ShieldAlert className="mr-1 size-3" aria-hidden="true" /> Chỉ đề xuất · Không tự gửi</Badge>
+              <Badge variant="outline" className="max-w-full whitespace-normal text-[11px]">{GENERATION_MODE_LABELS[generationMode]}</Badge>
             </div>
           </div>
         )}
@@ -279,6 +263,19 @@ export function AiCenterPage() {
 
       <ErrorNotice message={error} />
       <ConnectedDataQualityStrip scope="overall" />
+      <div className="hidden grid-cols-4 gap-2.5 lg:grid" data-testid="ai-command-center-kpi-strip">
+        {[
+          { label: 'Agent chuyên trách', val: String(agents.length), cls: 'text-lg font-bold tabular-nums text-[#17233B]' },
+          { label: 'Phiên chạy gần đây', val: String(runs.length), cls: 'text-lg font-bold tabular-nums text-[#2457D6]' },
+          { label: 'Đề xuất chờ duyệt (I-03)', val: String(pendingProposals), cls: 'text-lg font-bold tabular-nums text-amber-700' },
+          { label: 'Chế độ thực thi', val: generationMode === 'MODEL_ASSISTED' ? 'LLM Agentic Core' : 'Quy tắc tất định', cls: 'truncate text-xs font-semibold text-[#0D9488]' },
+        ].map((k) => (
+          <div key={k.label} className="rounded-lg border border-border bg-card px-3 py-2">
+            <p className="text-[11px] text-muted-foreground">{k.label}</p>
+            <p className={k.cls}>{k.val}</p>
+          </div>
+        ))}
+      </div>
       {runNotice && (
         <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950">
           {runNotice}
@@ -292,6 +289,9 @@ export function AiCenterPage() {
         >
           <TabsTrigger value="workspace" data-testid="ai-center-tab-workspace">
             <Sparkles className="mr-1.5 size-4" aria-hidden="true" /> AI Workspace
+          </TabsTrigger>
+          <TabsTrigger value="studio" data-testid="ai-center-tab-studio">
+            <Layers className="mr-1.5 size-4" aria-hidden="true" /> Agent Studio &amp; Trí tuệ
           </TabsTrigger>
           <TabsTrigger value="proposals" data-testid="ai-center-tab-proposals">
             <ClipboardCheck className="mr-1.5 size-4" aria-hidden="true" /> Đề xuất chờ duyệt ({pendingProposals})
@@ -321,6 +321,10 @@ export function AiCenterPage() {
               onOpenProposals={() => setTab('proposals')}
             />
           </div>
+        </TabsContent>
+
+        <TabsContent value="studio">
+          <AiStudioAndIntelligencePanel onChanged={() => setRefreshSignal((v) => v + 1)} />
         </TabsContent>
 
         <TabsContent value="catalog">

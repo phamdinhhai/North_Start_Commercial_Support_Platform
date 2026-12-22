@@ -105,7 +105,7 @@ describe('Ultimate AI Core (Waves 1-8): OpenRouter, 13-Tool Fabric, Skills, SSE,
       },
       true,
     );
-    expect(extended.length).toBe(6);
+    expect(extended.length).toBe(10);
     for (const t of extended) {
       expect(t.descriptor.inputSchema).toBeDefined();
     }

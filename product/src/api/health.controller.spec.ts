@@ -53,7 +53,7 @@ describe('HealthController', () => {
     process.env = { DEPLOYMENT_MODE: 'pilot', DATABASE_URL: 'postgres://local/db' };
     expect(resolveRequiredMigrations()).toEqual(allMigrationVersions);
     expect(allMigrationVersions.length).toBeGreaterThanOrEqual(56);
-    expect(latestMigrationVersion).toBe('105_connected_data_quality_and_qualification_continuity');
+    expect(latestMigrationVersion).toBe('106_ultimate_ai_studio_6tier_memory_and_improvement');
 
     const ready = await controller.readiness();
     expect(ready.checks).toEqual({

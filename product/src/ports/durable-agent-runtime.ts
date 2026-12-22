@@ -6,7 +6,10 @@ export type DurableAgentId =
   | 'AG-04_CUSTOMER_INTELLIGENCE'
   | 'AG-05_MARKETING_INTELLIGENCE'
   | 'AG-06_SALES_FOLLOWUP_AGENT'
-  | 'AG-09_KNOWLEDGE_STEWARD';
+  | 'AG-07_SERVICE_RETENTION'
+  | 'AG-08_REVENUE_ANALYST'
+  | 'AG-09_KNOWLEDGE_STEWARD'
+  | 'AG-10_EXECUTIVE_MASTER';
 
 export type AgentTriggerKind = 'manual' | 'fixture' | 'scheduled_preview';
 export type AgentRunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -17,7 +20,11 @@ export type AgentProposalKind =
   | 'follow_up_work_item'
   | 'kb_review_reminder'
   | 'quote_follow_up'
-  | 'handoff_review';
+  | 'handoff_review'
+  | 'service_retention_action'
+  | 'revenue_reconciliation_review'
+  | 'executive_action_plan'
+  | 'proactive_anomaly_alert';
 
 export type AgentProposalExecutionSupport = 'executable' | 'proposal_only';
 

@@ -222,21 +222,48 @@ export class PgModelBudgetLedger implements ModelBudgetLedger {
 
   async getWorkspaceSummary(workspaceId: string, nowIso: string): Promise<ModelBudgetWorkspaceSummary> {
     const usageDate = toUsageDate(nowIso);
-    const res = await this.db.query<AggregateRow>(
-      `SELECT
-         COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(observed_micro_usd, reserved_micro_usd) ELSE 0 END), 0)::bigint AS settled_micro_usd,
-         COALESCE(SUM(CASE WHEN status = 'reserved' AND lease_expires_at > $3::timestamptz THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS active_reserved_micro_usd,
-         COALESCE(SUM(CASE WHEN status = 'ambiguous' THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS ambiguous_micro_usd,
-         COALESCE(COUNT(*) FILTER (WHERE status = 'reserved' AND lease_expires_at > $3::timestamptz), 0)::int AS active_in_flight_count,
-         COALESCE(COUNT(*) FILTER (WHERE status = 'settled'), 0)::int AS settled_calls_count,
-         COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(prompt_tokens, 0) ELSE 0 END), 0)::bigint AS settled_prompt_tokens,
-         COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(completion_tokens, 0) ELSE 0 END), 0)::bigint AS settled_completion_tokens
-       FROM ai_model_budget_reservation
-      WHERE workspace_id = $1
-        AND usage_date = $2::date`,
-      [workspaceId, usageDate, nowIso],
-    );
+    const [res, byUserRes, byPurposeRes] = await Promise.all([
+      this.db.query<AggregateRow>(
+        `SELECT
+           COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(observed_micro_usd, reserved_micro_usd) ELSE 0 END), 0)::bigint AS settled_micro_usd,
+           COALESCE(SUM(CASE WHEN status = 'reserved' AND lease_expires_at > $3::timestamptz THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS active_reserved_micro_usd,
+           COALESCE(SUM(CASE WHEN status = 'ambiguous' THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS ambiguous_micro_usd,
+           COALESCE(COUNT(*) FILTER (WHERE status = 'reserved' AND lease_expires_at > $3::timestamptz), 0)::int AS active_in_flight_count,
+           COALESCE(COUNT(*) FILTER (WHERE status = 'settled'), 0)::int AS settled_calls_count,
+           COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(prompt_tokens, 0) ELSE 0 END), 0)::bigint AS settled_prompt_tokens,
+           COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(completion_tokens, 0) ELSE 0 END), 0)::bigint AS settled_completion_tokens
+         FROM ai_model_budget_reservation
+        WHERE workspace_id = $1
+          AND usage_date = $2::date`,
+        [workspaceId, usageDate, nowIso],
+      ),
+      this.db.query<{ key: string; calls: string; micro: string; pt: string; ct: string }>(
+        `SELECT actor_user_id AS key, COUNT(*)::int AS calls,
+                COALESCE(SUM(COALESCE(observed_micro_usd, reserved_micro_usd)), 0)::bigint AS micro,
+                COALESCE(SUM(COALESCE(prompt_tokens, 0)), 0)::bigint AS pt,
+                COALESCE(SUM(COALESCE(completion_tokens, 0)), 0)::bigint AS ct
+           FROM ai_model_budget_reservation
+          WHERE workspace_id = $1 AND usage_date = $2::date AND status = 'settled'
+          GROUP BY actor_user_id ORDER BY micro DESC, calls DESC LIMIT 10`,
+        [workspaceId, usageDate],
+      ).catch(() => ({ rows: [] })),
+      this.db.query<{ key: string; calls: string; micro: string; pt: string; ct: string }>(
+        `SELECT purpose AS key, COUNT(*)::int AS calls,
+                COALESCE(SUM(COALESCE(observed_micro_usd, reserved_micro_usd)), 0)::bigint AS micro,
+                COALESCE(SUM(COALESCE(prompt_tokens, 0)), 0)::bigint AS pt,
+                COALESCE(SUM(COALESCE(completion_tokens, 0)), 0)::bigint AS ct
+           FROM ai_model_budget_reservation
+          WHERE workspace_id = $1 AND usage_date = $2::date AND status = 'settled'
+          GROUP BY purpose ORDER BY micro DESC, calls DESC LIMIT 10`,
+        [workspaceId, usageDate],
+      ).catch(() => ({ rows: [] })),
+    ]);
     const row = res.rows[0];
+    const mapRows = (rows: ReadonlyArray<{ key: string; calls: string; micro: string; pt: string; ct: string }>) =>
+      Object.freeze(rows.map((r) => Object.freeze({
+        key: String(r.key), settledCallsCount: Number(r.calls), settledMicroUsd: Number(r.micro),
+        settledPromptTokens: Number(r.pt), settledCompletionTokens: Number(r.ct),
+      })));
     return Object.freeze({
       workspaceId,
       usageDate,
@@ -247,6 +274,8 @@ export class PgModelBudgetLedger implements ModelBudgetLedger {
       settledCallsCount: Number(row.settled_calls_count ?? 0),
       settledPromptTokens: Number(row.settled_prompt_tokens ?? 0),
       settledCompletionTokens: Number(row.settled_completion_tokens ?? 0),
+      byUser: mapRows(byUserRes.rows),
+      byPurpose: mapRows(byPurposeRes.rows),
     });
   }
 }

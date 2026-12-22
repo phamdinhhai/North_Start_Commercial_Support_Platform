@@ -51,6 +51,7 @@ export async function tryExecuteViaSharedCoreBrain(input: {
   readonly activeEntityAuthorized?: boolean;
   readonly surfaceRoute?: string | null;
   readonly priorTurns?: readonly CoreBrainPriorTurn[];
+  readonly intelligenceMode?: import('../../ports/model-provider').ModelIntelligenceMode;
 }): Promise<BrainRoutingAttemptResult> {
   if (!input.coreBrain) {
     return { handled: false, fallbackReason: 'CORE_BRAIN_NOT_CONFIGURED' };
@@ -75,7 +76,7 @@ export async function tryExecuteViaSharedCoreBrain(input: {
       question: input.activeEntityType && input.activeEntityId
         ? `[${input.activeEntityType}:${input.activeEntityId}] ${input.question}`.slice(0, 600)
         : input.question,
-      maxToolSteps: 3,
+      ...(input.intelligenceMode ? { intelligenceMode: input.intelligenceMode } : { maxToolSteps: 3 }),
       ...(input.priorTurns && input.priorTurns.length > 0 ? { priorTurns: input.priorTurns } : {}),
       ...(input.activeEntityType && input.activeEntityId
         ? { activeEntity: { entityType: input.activeEntityType, entityId: input.activeEntityId }, activeEntityAuthorized: Boolean(input.activeEntityAuthorized) }

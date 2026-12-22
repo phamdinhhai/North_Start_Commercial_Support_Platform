@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { northStart, useSession } from '@/providers/north-start';
 
-type MemoryTier = 'working' | 'episodic' | 'semantic' | 'procedural';
+type MemoryTier = 'working' | 'conversational' | 'episodic' | 'semantic' | 'procedural' | 'user_org';
 type FactKind = 'verified_fact' | 'model_hypothesis' | 'operator_preference';
 
 interface MemoryEntryDto {
@@ -22,9 +22,11 @@ interface MemoryEntryDto {
 
 const TIER_LABELS: Readonly<Record<MemoryTier, string>> = {
   working: 'Tầng 1 · Working',
-  episodic: 'Tầng 2 · Episodic',
-  semantic: 'Tầng 3 · Semantic',
-  procedural: 'Tầng 4 · Procedural',
+  conversational: 'Tầng 2 · Conversational',
+  episodic: 'Tầng 3 · Episodic',
+  semantic: 'Tầng 4 · Semantic',
+  procedural: 'Tầng 5 · Procedural',
+  user_org: 'Tầng 6 · User / Org',
 };
 
 const FACT_LABELS: Readonly<Record<FactKind, string>> = {
@@ -118,7 +120,7 @@ export function CopilotMemoryInspector() {
     <section className="rounded-lg border border-border bg-card p-3 space-y-2.5 text-xs" data-testid="copilot-memory-inspector">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-[#17233B]">
-          <Brain className="size-3.5 text-[#0D9488]" /> Bộ nhớ 4 tầng bền vững ({items.length})
+          <Brain className="size-3.5 text-[#0D9488]" /> Bộ nhớ 6 tầng bền vững ({items.length})
         </div>
         <div className="flex items-center gap-1">
           <select
@@ -127,11 +129,13 @@ export function CopilotMemoryInspector() {
             onChange={(e) => setTierFilter(e.target.value as MemoryTier | 'all')}
             className="h-7 rounded border border-input bg-background px-1.5 text-[11px]"
           >
-            <option value="all">Tất cả 4 tầng</option>
+            <option value="all">Tất cả 6 tầng</option>
             <option value="working">Working</option>
+            <option value="conversational">Conversational</option>
             <option value="episodic">Episodic</option>
             <option value="semantic">Semantic</option>
             <option value="procedural">Procedural</option>
+            <option value="user_org">User / Org</option>
           </select>
           <Button type="button" size="icon" variant="ghost" className="size-7" aria-label="Làm mới bộ nhớ AI" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={`size-3 ${loading ? 'animate-spin' : ''}`} />
@@ -145,9 +149,11 @@ export function CopilotMemoryInspector() {
         <div className="grid grid-cols-2 gap-1.5">
           <select value={newTier} onChange={(e) => setNewTier(e.target.value as MemoryTier)} aria-label="Tầng bộ nhớ mới" className="h-7 rounded border border-input bg-background px-1.5 text-[11px]">
             <option value="working">Working</option>
+            <option value="conversational">Conversational</option>
             <option value="episodic">Episodic</option>
             <option value="semantic">Semantic</option>
             <option value="procedural">Procedural</option>
+            <option value="user_org">User / Org</option>
           </select>
           <select value={newFactKind} onChange={(e) => setNewFactKind(e.target.value as FactKind)} aria-label="Loại nguồn bộ nhớ" className="h-7 rounded border border-input bg-background px-1.5 text-[11px]">
             <option value="verified_fact">Sự thật đã xác minh</option>

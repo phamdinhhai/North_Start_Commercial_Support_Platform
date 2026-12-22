@@ -9,7 +9,7 @@ import {
 } from '../../ports/durable-agent-runtime';
 import { CommercialToolError, type CommercialToolDescriptor, type CommercialToolExecutionResult, type CommercialToolId, type CommercialToolRegistry } from '../../ports/commercial-tool-registry';
 import type { ConnectedDataQualityReaderPort } from '../../ports/connected-data-quality';
-import { ModelProviderError, type ModelEvidenceSnippet, type ModelProvider } from '../../ports/model-provider';
+import { ModelProviderError, type ModelEvidenceSnippet, type ModelIntelligenceMode, type ModelProvider } from '../../ports/model-provider';
 import type { DurableMemoryStorePort } from '../../ports/wave-b-product-read';
 import type { AiModelGatewayService, ModelProviderFamily } from './ai-model-gateway.service';
 import { evaluateEvidenceSufficiency } from './evidence-sufficiency-gate';
@@ -83,6 +83,7 @@ export interface CoreBrainDeps {
 }
 export interface CoreBrainInput {
   readonly question: string;
+  readonly intelligenceMode?: ModelIntelligenceMode;
   readonly maxToolSteps?: number;
   readonly signal?: AbortSignal;
   readonly priorTurns?: readonly CoreBrainPriorTurn[];
@@ -104,7 +105,7 @@ export interface CoreBrainResponse {
   readonly citations: readonly { readonly sourceId: string; readonly quote: string }[];
   readonly toolCalls: number; readonly toolsInvoked: readonly CommercialToolId[];
   readonly numericVerification: CoreBrainNumericVerification; readonly outputValidation?: OutputValidationResult;
-  readonly contextSummary?: Readonly<{ readonly dataQualityStatus: string; readonly memoryEntriesLoaded: number; readonly priorTurnsUsed: number; readonly replanCount: number }>;
+  readonly contextSummary?: Readonly<{ readonly dataQualityStatus: string; readonly memoryEntriesLoaded: number; readonly priorTurnsUsed: number; readonly replanCount: number; readonly intelligenceMode?: ModelIntelligenceMode; readonly parallelToolBatches?: number }>;
   readonly providerId: string; readonly persistedReceipt: boolean;
   readonly autoSendForbidden: true; readonly commercialStateMutated: false;
 }
@@ -115,6 +116,8 @@ import {
   CORE_BRAIN_ANSWER_CONTRACT,
   CORE_BRAIN_PLAN_CONTRACT,
   createDurableCoreBrainReceiptStore,
+  recoverInterruptedCoreBrainRunsHelper,
+  resolveIntelligenceModeConfig,
 } from './core-brain.helpers';
 export { CORE_BRAIN_ALLOWED_TOOL_IDS, createDurableCoreBrainReceiptStore, verifyNumericClaimsAgainstEvidence } from './core-brain.helpers';
 
@@ -178,31 +181,7 @@ export class CoreBrainService {
     if (auth.role !== 'admin' && auth.role !== 'manager') {
       throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Interrupted-run recovery requires admin or manager role');
     }
-    if (!this.runtimeStore) return Object.freeze({ recoveredRunIds: Object.freeze([]) });
-    const staleAfterMs = Math.max(0, Math.floor(options?.staleAfterMs ?? 60_000));
-    const cutoffMs = this.clock().getTime() - staleAfterMs;
-    const candidates = await this.runtimeStore.listRuns(auth.workspaceId, { agentId: CORE_BRAIN_AGENT_ID, limit: 100 });
-    const recoveredRunIds: string[] = [];
-    for (const run of candidates) {
-      if (run.status !== 'running') continue;
-      const startedMs = Date.parse(run.startedAt);
-      if (staleAfterMs > 0 && Number.isFinite(startedMs) && startedMs > cutoffMs) continue;
-      const detail = await this.runtimeStore.getRun(auth.workspaceId, run.id);
-      const nextStepIdx = (detail?.steps.length ?? 0) + 1;
-      await this.runtimeStore.appendStep({
-        workspaceId: auth.workspaceId, runId: run.id, stepIndex: nextStepIdx,
-        stepKind: 'verify', toolId: 'core_brain.recover', status: 'failed',
-        provenanceJson: { reason: 'INTERRUPTED_RUN_RECOVERED', recoveredBy: auth.userId, staleAfterMs }, durationMs: 0,
-      });
-      await this.runtimeStore.completeRun({
-        workspaceId: auth.workspaceId, runId: run.id, status: 'failed',
-        outputJson: { recoveredBy: auth.userId, reason: 'INTERRUPTED_RUN_RECOVERED' },
-        toolsInvoked: ['core_brain.recover'], stepCount: nextStepIdx,
-        errorCode: 'INTERRUPTED_RUN_RECOVERED',
-      });
-      recoveredRunIds.push(run.id);
-    }
-    return Object.freeze({ recoveredRunIds: Object.freeze(recoveredRunIds) });
+    return recoverInterruptedCoreBrainRunsHelper(this.runtimeStore, auth.workspaceId, auth.userId, this.clock().getTime(), options?.staleAfterMs);
   }
 
   private async resolveAuthorizedTools(auth: AuthContext): Promise<{ readonly ids: ReadonlySet<CommercialToolId>; readonly descriptors: readonly CommercialToolDescriptor[] }> {
@@ -231,9 +210,10 @@ export class CoreBrainService {
     if (!input || typeof input.question !== 'string' || input.question.trim().length < 2 || input.question.length > 600) {
       throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'question must be 2..600 characters');
     }
-    const maxSteps = input.maxToolSteps ?? 2;
-    if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 4) {
-      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolSteps must be 1..4');
+    const modeCfg = resolveIntelligenceModeConfig(input.intelligenceMode);
+    const maxSteps = input.maxToolSteps ?? modeCfg.defaultMaxSteps;
+    if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 6) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'maxToolSteps must be 1..6');
     }
     validateCoreBrainOptionalInputs(input);
     this.checkNotCancelled(input.signal);
@@ -324,7 +304,7 @@ export class CoreBrainService {
     try {
       const planStart = this.clock().getTime();
       const planResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:plan`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 2_500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:plan`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: modeCfg.planTokens, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: buildPlanningSystemPrompt(assembledCtx, authorizedToolIds, maxSteps),
         userPrompt: buildPlanningUserPrompt(input.question, assembledCtx), evidence: [], outputContract: PLAN_CONTRACT,
       });
@@ -337,71 +317,89 @@ export class CoreBrainService {
         ...(plan.additionalSteps ? { additionalSteps: plan.additionalSteps } : {}),
         ...(plan.needsIterativeRefinement !== undefined ? { needsIterativeRefinement: plan.needsIterativeRefinement } : {}),
       });
-      input.onProgress?.({ stage: 'plan_ready', detail: { goal: plan.goal, toolId: plan.toolId, followUpToolId: plan.followUpToolId ?? null } });
+      input.onProgress?.({ stage: 'plan_ready', detail: { goal: plan.goal, toolId: plan.toolId, followUpToolId: plan.followUpToolId ?? null, intelligenceMode: modeCfg.mode } });
       await appendLiveStep('context_load', 'core_brain.plan', 'completed', {
-        requestId, providerId: provider.providerId, executionMode, plan: responsePlan,
-        dataQualityStatus: assembledCtx.dataQualityStatus, memoryEntriesLoaded: assembledCtx.memoryEntries.length,
-        priorTurnsUsed: assembledCtx.priorTurns.length,
+        requestId, providerId: provider.providerId, executionMode, plan: responsePlan, intelligenceMode: modeCfg.mode,
+        dataQualityStatus: assembledCtx.dataQualityStatus, memoryEntriesLoaded: assembledCtx.memoryEntries.length, priorTurnsUsed: assembledCtx.priorTurns.length,
       }, Math.max(0, this.clock().getTime() - planStart));
 
       const stepQueue: CoreBrainToolStepSpec[] = [{ toolId: plan.toolId, toolInput: plan.toolInput }];
       if (plan.followUpToolId) stepQueue.push({ toolId: plan.followUpToolId, toolInput: plan.followUpToolInput ?? {} });
       if (plan.additionalSteps) stepQueue.push(...plan.additionalSteps);
+      let parallelToolBatches = 0;
+
+      const executeValidatedTool = async (stepSpec: CoreBrainToolStepSpec, stepIdx: number) => {
+        if (!TOOL_IDS.has(stepSpec.toolId) || !authorizedToolIds.has(stepSpec.toolId)) {
+          throw new DurableAgentRuntimeError('FORBIDDEN', 403, `Model selected an unauthorized tool: ${stepSpec.toolId}`);
+        }
+        if (this.deps.revalidateActorScope && !(await this.deps.revalidateActorScope(auth))) {
+          throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor scope revoked before tool execution');
+        }
+        const startedMs = this.clock().getTime();
+        input.onProgress?.({ stage: 'tool_start', detail: { stepIndex: stepIdx, toolId: stepSpec.toolId } });
+        try {
+          const result = await this.deps.tools.executeTool(auth, stepSpec.toolId, stepSpec.toolInput);
+          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
+          return { result, durationMs, stepIdx };
+        } catch (error) {
+          const errorCode = error instanceof CommercialToolError ? error.code : 'TOOL_EXECUTION_FAILED';
+          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
+          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: stepSpec.toolId, status: 'failed', durationMs, errorCode }));
+          await appendLiveStep('tool_call', stepSpec.toolId, 'failed', { requestId, errorCode }, durationMs);
+          if (error instanceof CommercialToolError) throw error;
+          throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed');
+        }
+      };
+
+      // Parallel independent batch execution for planned distinct R0_READ steps when intelligenceMode allows it
+      if (modeCfg.parallelTools && stepQueue.length > 1) {
+        const batch = stepQueue.splice(0, Math.min(stepQueue.length, maxSteps));
+        parallelToolBatches += 1;
+        const settled = await Promise.all(batch.map((s, idx) => executeValidatedTool(s, idx + 1)));
+        for (const item of settled) {
+          const sourceId = `tool:${item.result.toolId}:${requestId}:step${item.stepIdx}`;
+          toolResults.push(item.result);
+          toolInvocations.push(Object.freeze({ stepIndex: item.stepIdx, toolId: item.result.toolId, status: 'completed', durationMs: item.durationMs, evidenceSourceId: sourceId }));
+          evidenceSnippets.push(Object.freeze({ sourceId, sourceKind: classifyToolEvidenceSourceKind(item.result.toolId), excerpt: JSON.stringify(item.result.data).slice(0, 1600) }));
+          evidenceSnippets.push(...extractKbEvidenceSnippets(item.result.toolId, item.result.data));
+          await appendLiveStep('tool_call', item.result.toolId, 'completed', { requestId, evidenceSourceId: sourceId, parallelBatch: parallelToolBatches }, item.durationMs);
+          input.onProgress?.({ stage: 'tool_done', detail: { stepIndex: item.stepIdx, toolId: item.result.toolId, durationMs: item.durationMs } });
+        }
+      }
 
       while (toolResults.length < maxSteps) {
         this.checkNotCancelled(input.signal);
         let nextStep = stepQueue.shift();
-        if (!nextStep && plan.needsIterativeRefinement && replanCount < 1 && toolResults.length > 0) {
+        if (!nextStep && plan.needsIterativeRefinement && replanCount < modeCfg.maxReplans && toolResults.length > 0) {
           replanCount += 1;
           input.onProgress?.({ stage: 'replanning', detail: { replanCount } });
           const replanStart = this.clock().getTime();
           const refineResult = await provider.generateStructured({
-            context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:replan:${replanCount}`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 2_500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+            context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:replan:${replanCount}`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: modeCfg.planTokens, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
             systemPrompt: `Inspect prior tool observations and return ONLY JSON {"goal":"...","toolId":"<one of: ${[...authorizedToolIds].join(', ')}>","toolInput":{},"completionCriteria":["..."],"citations":[{"sourceId":"<sourceId>","quote":"..."}]}. Workspace data quality: ${assembledCtx.dataQualityStatus}.`,
             userPrompt: JSON.stringify({ question: input.question, priorResults: toolResults.map((r) => ({ toolId: r.toolId, data: r.data })) }),
             evidence: evidenceSnippets, outputContract: PLAN_CONTRACT,
           });
           if (gatewayFamily) this.deps.gateway?.recordProviderOutcome(gatewayFamily, true);
           nextStep = { toolId: refineResult.output.toolId, toolInput: refineResult.output.toolInput };
-          await appendLiveStep('context_load', 'core_brain.replan', 'completed', {
-            requestId, replanCount, nextToolId: nextStep.toolId,
-          }, Math.max(0, this.clock().getTime() - replanStart));
+          await appendLiveStep('context_load', 'core_brain.replan', 'completed', { requestId, replanCount, nextToolId: nextStep.toolId }, Math.max(0, this.clock().getTime() - replanStart));
         }
         if (!nextStep) break;
-        if (!TOOL_IDS.has(nextStep.toolId) || !authorizedToolIds.has(nextStep.toolId)) {
-          throw new DurableAgentRuntimeError('FORBIDDEN', 403, `Model selected an unauthorized tool: ${nextStep.toolId}`);
-        }
-        if (this.deps.revalidateActorScope && !(await this.deps.revalidateActorScope(auth))) {
-          throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'Actor scope revoked before tool execution');
-        }
-        const stepIdx = toolResults.length + 1;
-        const startedMs = this.clock().getTime();
-        input.onProgress?.({ stage: 'tool_start', detail: { stepIndex: stepIdx, toolId: nextStep.toolId } });
-        try {
-          const result = await this.deps.tools.executeTool(auth, nextStep.toolId, nextStep.toolInput);
-          const sourceId = `tool:${result.toolId}:${requestId}:step${stepIdx}`;
-          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
-          toolResults.push(result);
-          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: result.toolId, status: 'completed', durationMs, evidenceSourceId: sourceId }));
-          evidenceSnippets.push(Object.freeze({ sourceId, sourceKind: classifyToolEvidenceSourceKind(result.toolId), excerpt: JSON.stringify(result.data).slice(0, 1600) }));
-          evidenceSnippets.push(...extractKbEvidenceSnippets(result.toolId, result.data));
-          await appendLiveStep('tool_call', result.toolId, 'completed', { requestId, evidenceSourceId: sourceId }, durationMs);
-          input.onProgress?.({ stage: 'tool_done', detail: { stepIndex: stepIdx, toolId: result.toolId, durationMs } });
-        } catch (error) {
-          const errorCode = error instanceof CommercialToolError ? error.code : 'TOOL_EXECUTION_FAILED';
-          const durationMs = Math.max(0, this.clock().getTime() - startedMs);
-          toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: nextStep.toolId, status: 'failed', durationMs, errorCode }));
-          await appendLiveStep('tool_call', nextStep.toolId, 'failed', { requestId, errorCode }, durationMs);
-          if (error instanceof CommercialToolError) throw error;
-          throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 502, 'Authorized tool execution failed');
-        }
+        const item = await executeValidatedTool(nextStep, toolResults.length + 1);
+        const sourceId = `tool:${item.result.toolId}:${requestId}:step${item.stepIdx}`;
+        toolResults.push(item.result);
+        toolInvocations.push(Object.freeze({ stepIndex: item.stepIdx, toolId: item.result.toolId, status: 'completed', durationMs: item.durationMs, evidenceSourceId: sourceId }));
+        evidenceSnippets.push(Object.freeze({ sourceId, sourceKind: classifyToolEvidenceSourceKind(item.result.toolId), excerpt: JSON.stringify(item.result.data).slice(0, 1600) }));
+        evidenceSnippets.push(...extractKbEvidenceSnippets(item.result.toolId, item.result.data));
+        await appendLiveStep('tool_call', item.result.toolId, 'completed', { requestId, evidenceSourceId: sourceId }, item.durationMs);
+        input.onProgress?.({ stage: 'tool_done', detail: { stepIndex: item.stepIdx, toolId: item.result.toolId, durationMs: item.durationMs } });
       }
 
       this.checkNotCancelled(input.signal);
       input.onProgress?.({ stage: 'synthesizing', detail: { toolCalls: toolResults.length } });
       const synthStart = this.clock().getTime();
       const answerResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:synth`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 3_000, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:synth`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: modeCfg.synthTokens, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: buildSynthesisSystemPrompt(assembledCtx),
         userPrompt: JSON.stringify({
           question: input.question, plan: responsePlan,
@@ -429,6 +427,8 @@ export class CoreBrainService {
         memoryEntriesLoaded: assembledCtx.memoryEntries.length,
         priorTurnsUsed: assembledCtx.priorTurns.length,
         replanCount,
+        intelligenceMode: modeCfg.mode,
+        parallelToolBatches,
       });
       let runId: string | null = liveRunId;
       let persistedReceipt = false;

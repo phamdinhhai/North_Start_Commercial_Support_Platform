@@ -148,6 +148,7 @@ describe('Migrator — PH3 T3-08', () => {
       '103_wave_g_enterprise_governance_identity_ai_ops',
       '104_wave_j_capability_overrides_and_session_lifecycle',
       '105_connected_data_quality_and_qualification_continuity',
+      '106_ultimate_ai_studio_6tier_memory_and_improvement',
     ]);
     expect(files.every((m) => m.up.length > 0 && m.down.length > 0)).toBe(true);
 

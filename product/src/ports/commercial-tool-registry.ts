@@ -27,6 +27,10 @@ export type CommercialToolId =
   | 'ads.read_campaign_summary'
   | 'inbox.read_conversation_summary'
   | 'revenue.read_intelligence'
+  | 'service.read_cases_and_retention'
+  | 'analytics.compare_periods'
+  | 'org.read_team_structure'
+  | 'report.build_structured_summary'
   | 'assist.draft_qualification_proposal'
   | 'assist.draft_followup_proposal'
   | 'assist.draft_kb_steward_proposal';

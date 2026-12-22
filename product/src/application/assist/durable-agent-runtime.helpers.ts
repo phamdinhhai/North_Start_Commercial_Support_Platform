@@ -23,7 +23,10 @@ export const VALID_AGENT_IDS = new Set<DurableAgentId>([
   'AG-04_CUSTOMER_INTELLIGENCE',
   'AG-05_MARKETING_INTELLIGENCE',
   'AG-06_SALES_FOLLOWUP_AGENT',
+  'AG-07_SERVICE_RETENTION',
+  'AG-08_REVENUE_ANALYST',
   'AG-09_KNOWLEDGE_STEWARD',
+  'AG-10_EXECUTIVE_MASTER',
 ]);
 export const VALID_PROPOSAL_STATUSES = new Set<AgentProposalStatus>([
   'pending_review',
@@ -47,6 +50,10 @@ export const PROPOSAL_EXECUTION_SUPPORT: Readonly<Record<AgentProposalKind, 'exe
   kb_review_reminder: 'proposal_only',
   quote_follow_up: 'proposal_only',
   handoff_review: 'proposal_only',
+  service_retention_action: 'proposal_only',
+  revenue_reconciliation_review: 'proposal_only',
+  executive_action_plan: 'proposal_only',
+  proactive_anomaly_alert: 'proposal_only',
 });
 
 export const AGENT_CATALOG_SPECS: ReadonlyArray<
@@ -95,6 +102,26 @@ export const AGENT_CATALOG_SPECS: ReadonlyArray<
     deterministicOnly: true,
   },
   {
+    agentId: 'AG-07_SERVICE_RETENTION',
+    version: '1.0',
+    displayName: 'Service & Retention Intelligence',
+    description: 'Giám sát phiếu CSKH, khiếu nại mở và tín hiệu rủi ro rời bỏ khách hàng để đề xuất chăm sóc ưu tiên.',
+    effectClass: 'R1_PROPOSAL',
+    allowedRoles: Object.freeze(['admin', 'manager', 'sales'] as const),
+    supportedTemplates: Object.freeze(['AG-07', 'AUT-T03']),
+    deterministicOnly: true,
+  },
+  {
+    agentId: 'AG-08_REVENUE_ANALYST',
+    version: '1.0',
+    displayName: 'Revenue & Reconciliation Analyst',
+    description: 'Đối soát doanh thu thực thu xác minh với tổng đơn hàng theo từng tiền tệ gốc và phát hiện sai lệch chứng từ.',
+    effectClass: 'R1_PROPOSAL',
+    allowedRoles: Object.freeze(['admin', 'manager'] as const),
+    supportedTemplates: Object.freeze(['AG-08', 'AUT-T03']),
+    deterministicOnly: true,
+  },
+  {
     agentId: 'AG-09_KNOWLEDGE_STEWARD',
     version: '1.0',
     displayName: 'Knowledge Steward',
@@ -103,6 +130,16 @@ export const AGENT_CATALOG_SPECS: ReadonlyArray<
     allowedRoles: Object.freeze(['admin', 'manager'] as const),
     supportedTemplates: Object.freeze(['AG-09', 'AUT-T03']),
     deterministicOnly: true,
+  },
+  {
+    agentId: 'AG-10_EXECUTIVE_MASTER',
+    version: '1.0',
+    displayName: 'Executive Master Cross-Domain Agent',
+    description: 'Phối hợp song song 5 chuyên gia (Dữ liệu, Marketing, Khách hàng, Sales/CSKH, Vận hành/Doanh thu) để phân tích nguyên nhân gốc và đề xuất kế hoạch KPI.',
+    effectClass: 'R1_PROPOSAL',
+    allowedRoles: Object.freeze(['admin', 'manager'] as const),
+    supportedTemplates: Object.freeze(['AG-10', 'AUT-T03']),
+    deterministicOnly: false,
   },
 ];
 

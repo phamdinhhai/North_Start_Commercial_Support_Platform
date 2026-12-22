@@ -76,7 +76,7 @@ describe('AiCenterController HTTP (/v1/ai-center)', () => {
     const agentsRes = await server.inject({ method: 'GET', url: '/v1/ai-center/agents', headers: { authorization: 'viewer' } });
     expect(agentsRes.statusCode).toBe(200);
     expect(agentsRes.headers['cache-control']).toBe('no-store');
-    expect(agentsRes.json().items).toHaveLength(5);
+    expect(agentsRes.json().items).toHaveLength(8);
 
     const briefRes = await server.inject({
       method: 'POST', url: '/v1/ai-center/runs/sales-daily-brief',
