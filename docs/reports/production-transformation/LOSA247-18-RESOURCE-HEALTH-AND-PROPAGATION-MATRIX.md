@@ -1,10 +1,11 @@
 # Losa247 18-Resource Connection Health, Ads Parity & Pancake Propagation Matrix
 
 - **Workspace:** `cong-ty-co-phan-losa247` (`Công ty cổ phần Losa247`)
+- **Executable SHA / Image:** `343bd51588656aab1459122f863d84050d04c3ac` / `north-start-api:losa247-v2` (`sha256:cc983630e4591f06f91d80d668f91f6f870473ad73e2998dca40709a6d155853`)
 - **Snapshot Date:** `2026-12-22` (Read-Only Diagnostic — zero unauthorized live external calls executed)
 - **Connected Active Resources:** `18` (`7` Meta Ads + `8` TikTok Ads + `3` Pancake Pages)
 - **Active Recurring Schedules:** `0` (all 18 resources currently manual-only; zero autonomous background polling)
-- **Incident Scope Honesty Note (Sec 2):** All 18 historical jobs in `north_start_qual` executed `2026-12-22T05:59Z–06:18Z` **before** the Wave J lease-heartbeat patch deployed at `07:01Z`. Deterministic PG16 lease-heartbeat & stale-worker fencing regression tests are now **PASS**, and the hardened image is ready for Owner-initiated post-patch resync of the 4 TikTok + 3 Pancake partial resources. **Post-patch live sync incident closure remains PENDING Owner-initiated execution.**
+- **Incident Scope Honesty Note (Sec 2):** All 18 historical jobs in `north_start_qual` executed `2026-12-22T05:59Z–06:18Z` **before** the Wave J lease-heartbeat patch and the `343bd515` cursor-continuation fix (`pancake-token-normalize.ts` `defaultLimit = 150` cap for `windowDays >= 90` + `integration_sync_job` `continuation_cursor` / `truncation_reason` / `date_coverage_json` persistence + UI Resume cursor forwarding). Deterministic PG16 lease-heartbeat, stale-worker fencing, and cursor-resumption regression tests are **PASS**, and `north-start-api:losa247-v2` is deployed non-destructively. **Post-patch live sync incident closure remains PENDING Owner-initiated execution.**
 
 ---
 
@@ -65,9 +66,14 @@ All 7 Meta Ads connections are `active`, currency `VND`, timezone `Asia/Ho_Chi_M
 | 17 | `ttm_-000lRbbO38CuZaO4iTVSIUmQn_5kwzqOjXf` | `Học tiếng Nhật cùng cô Yoko` | TikTok Business Messaging | `PARTIAL` (150-conv cap) | `2026-12-18..2026-12-21` | `150` | `3,630 / 3,631` | `0` | `149` | `136` | **`PARTIAL_DATA`** | Continue paginated history under Owner-initiated sync / `O-PAN` |
 | 18 | `ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp` | `Anh Anh Sensei` | TikTok Business Messaging | `RETRY_SCHEDULED` (`LEASE_EXPIRED`) | `2026-11-20..2026-12-21` | `150` | `3,347 / 3,347` | `0` | `150` | `125` | **`PARTIAL_DATA`** | Owner-initiated resync on post-patch runtime -> verify heartbeat completion |
 
-### Pancake-to-Inbox-to-Customer-360 Propagation Audit (Sec 6)
+### Pancake-to-Inbox-to-Customer-360 Propagation Audit (Sec 6 & Sec 9)
 - **Receipts & Conversation Heads:** `10,145` durable `source_receipt` -> `450` `conversation_head_projection` (`150` per Page) & `450` `conversation_mutable_context` (`100%` projected, `0` quarantined receipts).
-- **Customer 360 Projection:** `441` distinct `crm_customer` records projected from `448` Page-scoped native customer IDs (`7` customers appear across more than one Page or share canonical identity keys without forced merge — `0` auto-merges, `crm_identity_candidate = 0`, honoring **I-06**).
-- **Advertising Referral Linkage:** `386 / 450` conversations (`85.8%`) carry native TikTok `ad_ids` referral provenance, ready for verified cross-channel Ads -> Inbox -> Customer 360 drill-down once TikTok `ad` pagination finishes post-patch.
+- **Pancake 150-Conversation Cap Root Cause (Sec 2 & Sec 5):** Verified **not** provider pagination (`60/page`) and **not** lease expiration on `Shiraki Hinako` / `Cô Yoko`. Root cause was `pancake-token-normalize.ts:408-415` (`defaultLimit = 150` for `windowDays >= 90`) combined with `PancakeTokenSyncHandler.execute` omitting `resumeFromCheckpoint`, `integration_sync_job` lacking `continuation_cursor`/`truncation_reason`/`date_coverage_json`, and `ConnectionJobsPanel.tsx` Resume button not forwarding cursor/window. Remediated in `343bd515` (Migration `105`).
+- **Exact Identity Reconciliation (`450 -> 448 -> 441`, Zero Cross-Page Auto-Merges — I-06):**
+  - `450` conversations = `448` with `pancake_page_customer_id` + `2` zero-message conversations (`NULL` on `conversation_head_projection`, whose Pancake metadata still projected `2` `crm_customer` records).
+  - The `448` non-null references = **`439` distinct `(page_id, pancake_page_customer_id)`** + **`9` same-Page repeat conversations** (`3` Shiraki Hinako + `1` Cô Yoko + `5` Anh Anh Sensei).
+  - Cross-page overlap = **`0`** (`DUPLICATE_GLOBAL_IDS_ACROSS_PAGES = 0`, `DUPLICATE_PSIDS_ACROSS_PAGES = 0`, `crm_identity_candidate = 0`).
+  - Exact equation: **`439 + 2 = 441`** canonical `crm_customer` rows — zero cross-page merges, **I-06 100% intact**.
+- **Advertising Referral Attribution Linkage (Sec 9):** `386 / 450` conversations (`85.8%`) carry native TikTok `ad_ids` referral provenance containing `149` distinct TikTok `ad_id` values. Direct read-only SQL join against synced `ads_reporting_observation` (`ad` grain via `split_part(native_resource_id, '/ads/', 2) = ad_id`) empirically confirms **`139 / 149` (`93.3%`)** distinct `ad_ids` already link across all 4 active Losa247 TikTok advertisers (`Tri Dang`, `EDURA01`, `JLPT01`, `Kaiwa 2`), with the remaining `10` pending post-patch TikTok ad pagination completion. Wired into `GET /v1/revenue/marketing-continuity` (strictly separating `observedReferral` vs `verifiedOutcome`, `causalAttributionClaimed: false`).
 - **Commercial Non-Fabrication (I-01 / I-12):** `lead = 0`, `crm_deal = 0`, `revenue_order = 0` — zero Leads or revenue records fabricated from raw Pancake conversations.
-- **Media Safety (`O-MEDIA` HOLD):** `672` `media_asset_record` rows (`441` avatars + `231` conversation attachments) are `100%` `reference_only` (`0` unauthorized binary fetches).
+- **Media Safety (`O-MEDIA` HOLD):** `672` `media_asset_record` rows (`441` avatars + `231` conversation attachments) are `100%` `reference_only` (`0` unauthorized binary fetches). `POST /v1/media/ingest` and `POST /v1/media/:id/refresh` now fail-closed with `403 MEDIA_LIVE_FETCH_HOLD` under `O-MEDIA` HOLD, and `InboxMediaAttachmentView.tsx` allows only same-origin `/v1/media/`, `data:`, or `blob:` URLs.

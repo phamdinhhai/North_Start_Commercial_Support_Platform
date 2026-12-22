@@ -1,11 +1,25 @@
 {
   "program": "LOSA247_FIRST_ENTERPRISE_ACTIVATION_SEC2_SEC3_SEC5_SEC6",
+  "executableSha": "343bd51588656aab1459122f863d84050d04c3ac",
+  "imageTag": "north-start-api:losa247-v2",
+  "imageDigest": "sha256:cc983630e4591f06f91d80d668f91f6f870473ad73e2998dca40709a6d155853",
   "workspaceSlug": "cong-ty-co-phan-losa247",
-  "snapshotAt": "2026-12-22T11:30:00Z",
+  "snapshotAt": "2026-12-22T13:55:00Z",
   "unauthorizedExternalCallsExecuted": 0,
   "activeRecurringSchedules": 0,
   "postPatchLiveSyncExecuted": false,
   "postPatchIncidentClosureStatus": "PENDING_OWNER_INITIATED_RESYNC",
+  "empiricalIdentityAndAttributionAudit": {
+    "pancakeIdentityEquation": "450 conversations = 448 with pancake_page_customer_id + 2 zero-message metadata conversations; 448 = 439 distinct (page_id, pancake_page_customer_id) + 9 same-page repeats (3 Shiraki Hinako, 1 Co Yoko, 5 Anh Anh Sensei); 0 cross-page merges (DUPLICATE_GLOBAL_IDS_ACROSS_PAGES=0, DUPLICATE_PSIDS_ACROSS_PAGES=0); 439 + 2 = 441 canonical crm_customer rows",
+    "tiktokAdReferralJoin": {
+      "distinctAdIdsInPancakeConversations": 149,
+      "matchedInSyncedAdsReportingObservation": 139,
+      "matchRatePct": 93.3,
+      "matchedAdvertisers": ["Tri Dang", "EDURA01", "JLPT01", "Kaiwa 2"],
+      "joinKey": "split_part(native_resource_id, '/ads/', 2) = ad_id"
+    },
+    "pancake150CapRootCause": "pancake-token-normalize.ts defaultLimit=150 for windowDays>=90 + missing continuation_cursor persistence/forwarding; remediated in 343bd515 (Migration 105)"
+  },
   "summaryCounts": {
     "totalConnectedResources": 18,
     "byProvider": { "meta": 7, "tiktok": 8, "pancake": 3 },

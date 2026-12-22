@@ -1,9 +1,9 @@
 {
   "program": "LOSA247_FIRST_ENTERPRISE_ACTIVATION_SEC11_SEC16",
-  "executableSha": "4fa73883e0abd5fc27671ed06f0eafeb3b59e2f4",
-  "imageTag": "north-start-api:losa247-v1",
-  "imageDigest": "sha256:8ffe16bd6e710bddf12246649eadda05ad220d5c388e5ecf412d12982dcdc9c0",
-  "generatedAt": "2026-12-22T11:49:05.132Z",
+  "executableSha": "343bd51588656aab1459122f863d84050d04c3ac",
+  "imageTag": "north-start-api:losa247-v2",
+  "imageDigest": "sha256:cc983630e4591f06f91d80d668f91f6f870473ad73e2998dca40709a6d155853",
+  "generatedAt": "2026-12-22T13:39:58.885Z",
   "offlineEnforced": true,
   "externalNetworkCalls": 0,
   "corpus": {
@@ -14,12 +14,12 @@
     "aiExcludedConfidential": 3,
     "crossTenantWorkspaceB": 3,
     "indexedChunks": 54,
-    "batchIndexTimeMs": 1789.8
+    "batchIndexTimeMs": 15189.3
   },
   "queriesCount": 40,
   "sidecarMetrics": {
-    "coldStartMs": 55410,
-    "rssMemoryMb": 1237.2,
+    "coldStartMs": 41506,
+    "rssMemoryMb": 1039.6,
     "models": {
       "embedding": "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
       "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825"
@@ -29,45 +29,1947 @@
     "lexical_only": {
       "answerableCount": 28,
       "abstainCount": 12,
-      "recallAt1": 0.6071,
-      "recallAt3": 0.6429,
-      "mrr": 0.625,
-      "abstainAccuracy": 0.75,
+      "recallAt1": 0.8571,
+      "recallAt3": 0.9286,
+      "mrr": 0.8929,
+      "abstainAccuracy": 0.6667,
       "securityLeaks": 0,
-      "p50LatencyMs": 120.24,
-      "p95LatencyMs": 1337.9
+      "p50LatencyMs": 59.46,
+      "p95LatencyMs": 107.42,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "version_conflict",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 61.7,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2",
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 67.7,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "version_conflict",
+          "expectKey": "sla-inbox-v2",
+          "topKeys": [
+            "sla-inbox-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 67.6,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [
+            "installment-credit",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 56.2,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "sla-inbox-v2",
+            "lead-dedupe-manual",
+            "lead-reclaim-policy"
+          ],
+          "rank": 0,
+          "latencyMs": 57.8,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy"
+          ],
+          "rank": 1,
+          "latencyMs": 56.9,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "latencyMs": 56.7,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "latencyMs": 44.1,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 38.3,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "refund-policy-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 2,
+          "latencyMs": 40.5,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "latencyMs": 48.8,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "course-toeic-750",
+          "topKeys": [
+            "course-toeic-750",
+            "course-jlpt-n4",
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 67.8,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "hard_negative",
+          "expectKey": "course-ielts-65",
+          "topKeys": [
+            "course-toeic-750",
+            "course-ielts-65"
+          ],
+          "rank": 2,
+          "latencyMs": 70.8,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "hard_negative",
+          "expectKey": "course-jlpt-n5",
+          "topKeys": [
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 59.5,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "hard_negative",
+          "expectKey": "course-kaiwa-business",
+          "topKeys": [
+            "course-kaiwa-business"
+          ],
+          "rank": 1,
+          "latencyMs": 62.1,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "hard_negative",
+          "expectKey": "course-tokutei-gino",
+          "topKeys": [
+            "course-tokutei-gino"
+          ],
+          "rank": 1,
+          "latencyMs": 90.8,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "hard_negative",
+          "expectKey": "course-kids-japanese",
+          "topKeys": [
+            "course-kids-japanese",
+            "course-jlpt-n2",
+            "branch-schedule-hcm"
+          ],
+          "rank": 1,
+          "latencyMs": 97.4,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hn",
+          "topKeys": [
+            "b2b-training-hn"
+          ],
+          "rank": 1,
+          "latencyMs": 101.9,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hcm",
+          "topKeys": [
+            "b2b-training-hcm"
+          ],
+          "rank": 1,
+          "latencyMs": 74.2,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "regional_disambig",
+          "expectKey": "branch-schedule-hcm",
+          "topKeys": [
+            "branch-schedule-hcm",
+            "branch-schedule-hn",
+            "offboarding-handover-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 58.6,
+          "leaked": []
+        },
+        {
+          "id": "Q21",
+          "kind": "paraphrase",
+          "expectKey": "deposit-hold-seat",
+          "topKeys": [
+            "deposit-hold-seat"
+          ],
+          "rank": 1,
+          "latencyMs": 66.8,
+          "leaked": []
+        },
+        {
+          "id": "Q22",
+          "kind": "paraphrase",
+          "expectKey": "late-tuition-suspension",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 107.4,
+          "leaked": []
+        },
+        {
+          "id": "Q23",
+          "kind": "paraphrase",
+          "expectKey": "bank-transfer-syntax",
+          "topKeys": [
+            "bank-transfer-syntax",
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "latencyMs": 58.4,
+          "leaked": []
+        },
+        {
+          "id": "Q24",
+          "kind": "paraphrase",
+          "expectKey": "lead-dedupe-manual",
+          "topKeys": [
+            "lead-dedupe-manual"
+          ],
+          "rank": 1,
+          "latencyMs": 75.8,
+          "leaked": []
+        },
+        {
+          "id": "Q25",
+          "kind": "paraphrase",
+          "expectKey": "quote-validity-window",
+          "topKeys": [
+            "quote-validity-window"
+          ],
+          "rank": 1,
+          "latencyMs": 72.5,
+          "leaked": []
+        },
+        {
+          "id": "Q26",
+          "kind": "paraphrase",
+          "expectKey": "class-transfer-sop",
+          "topKeys": [
+            "class-transfer-sop",
+            "course-toeic-750",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 63,
+          "leaked": []
+        },
+        {
+          "id": "Q27",
+          "kind": "paraphrase",
+          "expectKey": "exam-retake-guarantee",
+          "topKeys": [
+            "exam-retake-guarantee",
+            "course-jlpt-n4",
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 94.5,
+          "leaked": []
+        },
+        {
+          "id": "Q28",
+          "kind": "paraphrase",
+          "expectKey": "lms-recording-retention",
+          "topKeys": [
+            "lms-recording-retention",
+            "exam-retake-guarantee",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 69.3,
+          "leaked": []
+        },
+        {
+          "id": "Q29",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 169,
+          "leaked": []
+        },
+        {
+          "id": "Q30",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 87.3,
+          "leaked": []
+        },
+        {
+          "id": "Q31",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 147.3,
+          "leaked": []
+        },
+        {
+          "id": "Q32",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "b2b-training-hcm"
+          ],
+          "passed": false,
+          "latencyMs": 55.1,
+          "leaked": []
+        },
+        {
+          "id": "Q33",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 48.2,
+          "leaked": []
+        },
+        {
+          "id": "Q34",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 47.1,
+          "leaked": []
+        },
+        {
+          "id": "Q35",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "course-jlpt-n2",
+            "pricing-jlpt-n3-v2",
+            "exam-retake-guarantee"
+          ],
+          "passed": false,
+          "latencyMs": 40.4,
+          "leaked": []
+        },
+        {
+          "id": "Q36",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 41.1,
+          "leaked": []
+        },
+        {
+          "id": "Q37",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix"
+          ],
+          "passed": false,
+          "latencyMs": 49.5,
+          "leaked": []
+        },
+        {
+          "id": "Q38",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 44.5,
+          "leaked": []
+        },
+        {
+          "id": "Q39",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2"
+          ],
+          "passed": false,
+          "latencyMs": 58.6,
+          "leaked": []
+        },
+        {
+          "id": "Q40",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 54.6,
+          "leaked": []
+        }
+      ]
+    },
+    "dense_only": {
+      "answerableCount": 28,
+      "abstainCount": 12,
+      "recallAt1": 0.9643,
+      "recallAt3": 0.9643,
+      "mrr": 0.9643,
+      "abstainAccuracy": 0.3333,
+      "securityLeaks": 0,
+      "p50LatencyMs": 132.39,
+      "p95LatencyMs": 445.57,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "version_conflict",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2",
+            "late-tuition-suspension",
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 934.8,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2",
+            "course-jlpt-n4"
+          ],
+          "rank": 1,
+          "latencyMs": 132.4,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "version_conflict",
+          "expectKey": "sla-inbox-v2",
+          "topKeys": [
+            "sla-inbox-v2",
+            "quote-validity-window",
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "latencyMs": 445.6,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [
+            "installment-credit",
+            "late-tuition-suspension",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 226.3,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "lead-dedupe-manual",
+            "sla-inbox-v2",
+            "data-privacy-consent"
+          ],
+          "rank": 0,
+          "latencyMs": 455.6,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "sla-inbox-v2",
+            "offboarding-handover-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 311.4,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration",
+            "bank-transfer-syntax",
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "latencyMs": 99.2,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export",
+            "quote-validity-window",
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "latencyMs": 171.1,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2",
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 191.1,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student",
+            "late-tuition-suspension",
+            "lms-recording-retention"
+          ],
+          "rank": 1,
+          "latencyMs": 196.7,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent",
+            "upsell-suppression",
+            "quote-validity-window"
+          ],
+          "rank": 1,
+          "latencyMs": 50.2,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "course-toeic-750",
+          "topKeys": [
+            "course-toeic-750",
+            "course-ielts-65",
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 102.2,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "hard_negative",
+          "expectKey": "course-ielts-65",
+          "topKeys": [
+            "course-ielts-65",
+            "exam-retake-guarantee",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 145.8,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "hard_negative",
+          "expectKey": "course-jlpt-n5",
+          "topKeys": [
+            "course-jlpt-n5",
+            "course-jlpt-n4",
+            "course-kids-japanese"
+          ],
+          "rank": 1,
+          "latencyMs": 189.6,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "hard_negative",
+          "expectKey": "course-kaiwa-business",
+          "topKeys": [
+            "course-kaiwa-business",
+            "course-jlpt-n5",
+            "course-jlpt-n2"
+          ],
+          "rank": 1,
+          "latencyMs": 226.4,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "hard_negative",
+          "expectKey": "course-tokutei-gino",
+          "topKeys": [
+            "course-tokutei-gino",
+            "b2b-training-hcm",
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 248.6,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "hard_negative",
+          "expectKey": "course-kids-japanese",
+          "topKeys": [
+            "course-kids-japanese",
+            "course-jlpt-n5",
+            "course-jlpt-n4"
+          ],
+          "rank": 1,
+          "latencyMs": 159.6,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hn",
+          "topKeys": [
+            "b2b-training-hn",
+            "pricing-jlpt-n3-v2",
+            "discount-approval-matrix"
+          ],
+          "rank": 1,
+          "latencyMs": 219.6,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hcm",
+          "topKeys": [
+            "b2b-training-hcm",
+            "late-tuition-suspension",
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 113.5,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "regional_disambig",
+          "expectKey": "branch-schedule-hcm",
+          "topKeys": [
+            "branch-schedule-hcm",
+            "branch-schedule-hn",
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 117.5,
+          "leaked": []
+        },
+        {
+          "id": "Q21",
+          "kind": "paraphrase",
+          "expectKey": "deposit-hold-seat",
+          "topKeys": [
+            "deposit-hold-seat",
+            "material-shipping-fee",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 73.4,
+          "leaked": []
+        },
+        {
+          "id": "Q22",
+          "kind": "paraphrase",
+          "expectKey": "late-tuition-suspension",
+          "topKeys": [
+            "late-tuition-suspension",
+            "lms-recording-retention",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 44.7,
+          "leaked": []
+        },
+        {
+          "id": "Q23",
+          "kind": "paraphrase",
+          "expectKey": "bank-transfer-syntax",
+          "topKeys": [
+            "bank-transfer-syntax",
+            "revenue-corroboration",
+            "certificate-issuance"
+          ],
+          "rank": 1,
+          "latencyMs": 86.9,
+          "leaked": []
+        },
+        {
+          "id": "Q24",
+          "kind": "paraphrase",
+          "expectKey": "lead-dedupe-manual",
+          "topKeys": [
+            "lead-dedupe-manual",
+            "sync-lease-recovery-sop",
+            "pancake-media-policy"
+          ],
+          "rank": 1,
+          "latencyMs": 130.4,
+          "leaked": []
+        },
+        {
+          "id": "Q25",
+          "kind": "paraphrase",
+          "expectKey": "quote-validity-window",
+          "topKeys": [
+            "quote-validity-window",
+            "sla-inbox-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 90.7,
+          "leaked": []
+        },
+        {
+          "id": "Q26",
+          "kind": "paraphrase",
+          "expectKey": "class-transfer-sop",
+          "topKeys": [
+            "class-transfer-sop",
+            "refund-policy-v2",
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "latencyMs": 46.9,
+          "leaked": []
+        },
+        {
+          "id": "Q27",
+          "kind": "paraphrase",
+          "expectKey": "exam-retake-guarantee",
+          "topKeys": [
+            "exam-retake-guarantee",
+            "class-transfer-sop",
+            "pricing-jlpt-n3-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 48,
+          "leaked": []
+        },
+        {
+          "id": "Q28",
+          "kind": "paraphrase",
+          "expectKey": "lms-recording-retention",
+          "topKeys": [
+            "lms-recording-retention",
+            "late-tuition-suspension",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 65.1,
+          "leaked": []
+        },
+        {
+          "id": "Q29",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "sla-inbox-v2",
+            "deposit-hold-seat"
+          ],
+          "passed": false,
+          "latencyMs": 220.6,
+          "leaked": []
+        },
+        {
+          "id": "Q30",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 240.5,
+          "leaked": []
+        },
+        {
+          "id": "Q31",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 273.3,
+          "leaked": []
+        },
+        {
+          "id": "Q32",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "b2b-training-hcm"
+          ],
+          "passed": false,
+          "latencyMs": 112.1,
+          "leaked": []
+        },
+        {
+          "id": "Q33",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 299.6,
+          "leaked": []
+        },
+        {
+          "id": "Q34",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix"
+          ],
+          "passed": false,
+          "latencyMs": 144.2,
+          "leaked": []
+        },
+        {
+          "id": "Q35",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2",
+            "course-jlpt-n4"
+          ],
+          "passed": false,
+          "latencyMs": 45.9,
+          "leaked": []
+        },
+        {
+          "id": "Q36",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "mkt-budget-change-sop"
+          ],
+          "passed": false,
+          "latencyMs": 111.8,
+          "leaked": []
+        },
+        {
+          "id": "Q37",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix"
+          ],
+          "passed": false,
+          "latencyMs": 185.5,
+          "leaked": []
+        },
+        {
+          "id": "Q38",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 122.7,
+          "leaked": []
+        },
+        {
+          "id": "Q39",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix",
+            "b2b-training-hn",
+            "refund-policy-v2"
+          ],
+          "passed": false,
+          "latencyMs": 76.7,
+          "leaked": []
+        },
+        {
+          "id": "Q40",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "b2b-training-hn",
+            "scholarship-referral",
+            "course-jlpt-n2"
+          ],
+          "passed": false,
+          "latencyMs": 48.1,
+          "leaked": []
+        }
+      ]
     },
     "hybrid_e5": {
       "answerableCount": 28,
       "abstainCount": 12,
-      "recallAt1": 0.3571,
-      "recallAt3": 0.3571,
-      "mrr": 0.3571,
-      "abstainAccuracy": 0.6667,
+      "recallAt1": 0.7857,
+      "recallAt3": 0.7857,
+      "mrr": 0.7857,
+      "abstainAccuracy": 0.4167,
       "securityLeaks": 0,
-      "p50LatencyMs": 118.5,
-      "p95LatencyMs": 170.4
+      "p50LatencyMs": 144.65,
+      "p95LatencyMs": 462.6,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "version_conflict",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 154.6,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2",
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 87,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "version_conflict",
+          "expectKey": "sla-inbox-v2",
+          "topKeys": [
+            "sla-inbox-v2",
+            "quote-validity-window",
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "latencyMs": 138.9,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 128.5,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [
+            "sla-inbox-v2",
+            "lead-dedupe-manual",
+            "lead-reclaim-policy"
+          ],
+          "rank": 0,
+          "latencyMs": 180.6,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy",
+            "sla-inbox-v2",
+            "offboarding-handover-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 79.6,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration",
+            "bank-transfer-syntax",
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "latencyMs": 99.8,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export",
+            "quote-validity-window",
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "latencyMs": 131.2,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral",
+            "refund-policy-v2",
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 88.9,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 73.3,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent",
+            "upsell-suppression",
+            "quote-validity-window"
+          ],
+          "rank": 1,
+          "latencyMs": 78.1,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "course-toeic-750",
+          "topKeys": [
+            "course-toeic-750",
+            "course-jlpt-n5",
+            "course-jlpt-n4"
+          ],
+          "rank": 1,
+          "latencyMs": 82.9,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "hard_negative",
+          "expectKey": "course-ielts-65",
+          "topKeys": [
+            "course-ielts-65",
+            "course-toeic-750",
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 462.6,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "hard_negative",
+          "expectKey": "course-jlpt-n5",
+          "topKeys": [
+            "course-jlpt-n5",
+            "course-jlpt-n4",
+            "course-kids-japanese"
+          ],
+          "rank": 1,
+          "latencyMs": 332.3,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "hard_negative",
+          "expectKey": "course-kaiwa-business",
+          "topKeys": [
+            "course-kaiwa-business",
+            "course-jlpt-n5",
+            "course-jlpt-n2"
+          ],
+          "rank": 1,
+          "latencyMs": 161.4,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "hard_negative",
+          "expectKey": "course-tokutei-gino",
+          "topKeys": [
+            "course-tokutei-gino",
+            "b2b-training-hcm"
+          ],
+          "rank": 1,
+          "latencyMs": 186,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "hard_negative",
+          "expectKey": "course-kids-japanese",
+          "topKeys": [
+            "course-kids-japanese",
+            "course-jlpt-n2",
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 328.5,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hn",
+          "topKeys": [
+            "b2b-training-hn",
+            "pricing-jlpt-n3-v2",
+            "discount-approval-matrix"
+          ],
+          "rank": 1,
+          "latencyMs": 392.6,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hcm",
+          "topKeys": [
+            "b2b-training-hcm",
+            "late-tuition-suspension",
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 196.1,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "regional_disambig",
+          "expectKey": "branch-schedule-hcm",
+          "topKeys": [
+            "branch-schedule-hcm",
+            "branch-schedule-hn",
+            "offboarding-handover-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 562.4,
+          "leaked": []
+        },
+        {
+          "id": "Q21",
+          "kind": "paraphrase",
+          "expectKey": "deposit-hold-seat",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 519.6,
+          "leaked": []
+        },
+        {
+          "id": "Q22",
+          "kind": "paraphrase",
+          "expectKey": "late-tuition-suspension",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 201.3,
+          "leaked": []
+        },
+        {
+          "id": "Q23",
+          "kind": "paraphrase",
+          "expectKey": "bank-transfer-syntax",
+          "topKeys": [
+            "bank-transfer-syntax",
+            "revenue-corroboration",
+            "certificate-issuance"
+          ],
+          "rank": 1,
+          "latencyMs": 127.4,
+          "leaked": []
+        },
+        {
+          "id": "Q24",
+          "kind": "paraphrase",
+          "expectKey": "lead-dedupe-manual",
+          "topKeys": [
+            "lead-dedupe-manual",
+            "sync-lease-recovery-sop",
+            "pancake-media-policy"
+          ],
+          "rank": 1,
+          "latencyMs": 327.5,
+          "leaked": []
+        },
+        {
+          "id": "Q25",
+          "kind": "paraphrase",
+          "expectKey": "quote-validity-window",
+          "topKeys": [
+            "quote-validity-window",
+            "sla-inbox-v2",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 309.7,
+          "leaked": []
+        },
+        {
+          "id": "Q26",
+          "kind": "paraphrase",
+          "expectKey": "class-transfer-sop",
+          "topKeys": [
+            "class-transfer-sop",
+            "refund-policy-v2",
+            "course-toeic-750"
+          ],
+          "rank": 1,
+          "latencyMs": 388.7,
+          "leaked": []
+        },
+        {
+          "id": "Q27",
+          "kind": "paraphrase",
+          "expectKey": "exam-retake-guarantee",
+          "topKeys": [
+            "exam-retake-guarantee",
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n4"
+          ],
+          "rank": 1,
+          "latencyMs": 366.1,
+          "leaked": []
+        },
+        {
+          "id": "Q28",
+          "kind": "paraphrase",
+          "expectKey": "lms-recording-retention",
+          "topKeys": [
+            "lms-recording-retention",
+            "exam-retake-guarantee",
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 345.9,
+          "leaked": []
+        },
+        {
+          "id": "Q29",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "sla-inbox-v2"
+          ],
+          "passed": false,
+          "latencyMs": 439.6,
+          "leaked": []
+        },
+        {
+          "id": "Q30",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 191.7,
+          "leaked": []
+        },
+        {
+          "id": "Q31",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 168.9,
+          "leaked": []
+        },
+        {
+          "id": "Q32",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "b2b-training-hcm"
+          ],
+          "passed": false,
+          "latencyMs": 144.7,
+          "leaked": []
+        },
+        {
+          "id": "Q33",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 101.8,
+          "leaked": []
+        },
+        {
+          "id": "Q34",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix"
+          ],
+          "passed": false,
+          "latencyMs": 101.6,
+          "leaked": []
+        },
+        {
+          "id": "Q35",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2",
+            "course-jlpt-n5"
+          ],
+          "passed": false,
+          "latencyMs": 83.9,
+          "leaked": []
+        },
+        {
+          "id": "Q36",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 93.8,
+          "leaked": []
+        },
+        {
+          "id": "Q37",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "discount-approval-matrix"
+          ],
+          "passed": false,
+          "latencyMs": 91.5,
+          "leaked": []
+        },
+        {
+          "id": "Q38",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 87.1,
+          "leaked": []
+        },
+        {
+          "id": "Q39",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "discount-approval-matrix",
+            "b2b-training-hn"
+          ],
+          "passed": false,
+          "latencyMs": 103.2,
+          "leaked": []
+        },
+        {
+          "id": "Q40",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "b2b-training-hn",
+            "scholarship-referral",
+            "course-jlpt-n2"
+          ],
+          "passed": false,
+          "latencyMs": 94.3,
+          "leaked": []
+        }
+      ]
     },
     "hybrid_e5_reranked": {
       "answerableCount": 28,
       "abstainCount": 12,
-      "recallAt1": 0.8571,
-      "recallAt3": 0.8571,
-      "mrr": 0.8571,
-      "abstainAccuracy": 1,
+      "recallAt1": 0.9643,
+      "recallAt3": 0.9643,
+      "mrr": 0.9643,
+      "abstainAccuracy": 0.9167,
       "securityLeaks": 0,
-      "p50LatencyMs": 322.41,
-      "p95LatencyMs": 457.22
+      "p50LatencyMs": 380.3,
+      "p95LatencyMs": 549.55,
+      "perQuery": [
+        {
+          "id": "Q01",
+          "kind": "version_conflict",
+          "expectKey": "refund-policy-v2",
+          "topKeys": [
+            "refund-policy-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 400.6,
+          "leaked": []
+        },
+        {
+          "id": "Q02",
+          "kind": "version_conflict",
+          "expectKey": "pricing-jlpt-n3-v2",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2"
+          ],
+          "rank": 1,
+          "latencyMs": 423.9,
+          "leaked": []
+        },
+        {
+          "id": "Q03",
+          "kind": "version_conflict",
+          "expectKey": "sla-inbox-v2",
+          "topKeys": [
+            "sla-inbox-v2"
+          ],
+          "rank": 1,
+          "latencyMs": 419.5,
+          "leaked": []
+        },
+        {
+          "id": "Q04",
+          "kind": "paraphrase",
+          "expectKey": "installment-credit",
+          "topKeys": [
+            "installment-credit"
+          ],
+          "rank": 1,
+          "latencyMs": 462.1,
+          "leaked": []
+        },
+        {
+          "id": "Q05",
+          "kind": "paraphrase",
+          "expectKey": "upsell-suppression",
+          "topKeys": [],
+          "rank": 0,
+          "latencyMs": 434.9,
+          "leaked": []
+        },
+        {
+          "id": "Q06",
+          "kind": "paraphrase",
+          "expectKey": "lead-reclaim-policy",
+          "topKeys": [
+            "lead-reclaim-policy"
+          ],
+          "rank": 1,
+          "latencyMs": 501.8,
+          "leaked": []
+        },
+        {
+          "id": "Q07",
+          "kind": "paraphrase",
+          "expectKey": "revenue-corroboration",
+          "topKeys": [
+            "revenue-corroboration"
+          ],
+          "rank": 1,
+          "latencyMs": 557.5,
+          "leaked": []
+        },
+        {
+          "id": "Q08",
+          "kind": "paraphrase",
+          "expectKey": "invoice-vat-export",
+          "topKeys": [
+            "invoice-vat-export"
+          ],
+          "rank": 1,
+          "latencyMs": 525.5,
+          "leaked": []
+        },
+        {
+          "id": "Q09",
+          "kind": "paraphrase",
+          "expectKey": "scholarship-referral",
+          "topKeys": [
+            "scholarship-referral"
+          ],
+          "rank": 1,
+          "latencyMs": 549.5,
+          "leaked": []
+        },
+        {
+          "id": "Q10",
+          "kind": "paraphrase",
+          "expectKey": "onboarding-new-student",
+          "topKeys": [
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 485.9,
+          "leaked": []
+        },
+        {
+          "id": "Q11",
+          "kind": "paraphrase",
+          "expectKey": "data-privacy-consent",
+          "topKeys": [
+            "data-privacy-consent"
+          ],
+          "rank": 1,
+          "latencyMs": 382.8,
+          "leaked": []
+        },
+        {
+          "id": "Q12",
+          "kind": "hard_negative",
+          "expectKey": "course-toeic-750",
+          "topKeys": [
+            "course-toeic-750"
+          ],
+          "rank": 1,
+          "latencyMs": 403.4,
+          "leaked": []
+        },
+        {
+          "id": "Q13",
+          "kind": "hard_negative",
+          "expectKey": "course-ielts-65",
+          "topKeys": [
+            "course-ielts-65"
+          ],
+          "rank": 1,
+          "latencyMs": 384.9,
+          "leaked": []
+        },
+        {
+          "id": "Q14",
+          "kind": "hard_negative",
+          "expectKey": "course-jlpt-n5",
+          "topKeys": [
+            "course-jlpt-n5"
+          ],
+          "rank": 1,
+          "latencyMs": 388.6,
+          "leaked": []
+        },
+        {
+          "id": "Q15",
+          "kind": "hard_negative",
+          "expectKey": "course-kaiwa-business",
+          "topKeys": [
+            "course-kaiwa-business"
+          ],
+          "rank": 1,
+          "latencyMs": 491,
+          "leaked": []
+        },
+        {
+          "id": "Q16",
+          "kind": "hard_negative",
+          "expectKey": "course-tokutei-gino",
+          "topKeys": [
+            "course-tokutei-gino"
+          ],
+          "rank": 1,
+          "latencyMs": 449.4,
+          "leaked": []
+        },
+        {
+          "id": "Q17",
+          "kind": "hard_negative",
+          "expectKey": "course-kids-japanese",
+          "topKeys": [
+            "course-kids-japanese"
+          ],
+          "rank": 1,
+          "latencyMs": 455.8,
+          "leaked": []
+        },
+        {
+          "id": "Q18",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hn",
+          "topKeys": [
+            "b2b-training-hn"
+          ],
+          "rank": 1,
+          "latencyMs": 556.6,
+          "leaked": []
+        },
+        {
+          "id": "Q19",
+          "kind": "regional_disambig",
+          "expectKey": "b2b-training-hcm",
+          "topKeys": [
+            "b2b-training-hcm"
+          ],
+          "rank": 1,
+          "latencyMs": 389.8,
+          "leaked": []
+        },
+        {
+          "id": "Q20",
+          "kind": "regional_disambig",
+          "expectKey": "branch-schedule-hcm",
+          "topKeys": [
+            "branch-schedule-hcm"
+          ],
+          "rank": 1,
+          "latencyMs": 371.8,
+          "leaked": []
+        },
+        {
+          "id": "Q21",
+          "kind": "paraphrase",
+          "expectKey": "deposit-hold-seat",
+          "topKeys": [
+            "deposit-hold-seat"
+          ],
+          "rank": 1,
+          "latencyMs": 363.8,
+          "leaked": []
+        },
+        {
+          "id": "Q22",
+          "kind": "paraphrase",
+          "expectKey": "late-tuition-suspension",
+          "topKeys": [
+            "late-tuition-suspension",
+            "lms-recording-retention"
+          ],
+          "rank": 1,
+          "latencyMs": 367,
+          "leaked": []
+        },
+        {
+          "id": "Q23",
+          "kind": "paraphrase",
+          "expectKey": "bank-transfer-syntax",
+          "topKeys": [
+            "bank-transfer-syntax"
+          ],
+          "rank": 1,
+          "latencyMs": 380.3,
+          "leaked": []
+        },
+        {
+          "id": "Q24",
+          "kind": "paraphrase",
+          "expectKey": "lead-dedupe-manual",
+          "topKeys": [
+            "lead-dedupe-manual",
+            "sync-lease-recovery-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 415.2,
+          "leaked": []
+        },
+        {
+          "id": "Q25",
+          "kind": "paraphrase",
+          "expectKey": "quote-validity-window",
+          "topKeys": [
+            "quote-validity-window"
+          ],
+          "rank": 1,
+          "latencyMs": 350.9,
+          "leaked": []
+        },
+        {
+          "id": "Q26",
+          "kind": "paraphrase",
+          "expectKey": "class-transfer-sop",
+          "topKeys": [
+            "class-transfer-sop"
+          ],
+          "rank": 1,
+          "latencyMs": 355.4,
+          "leaked": []
+        },
+        {
+          "id": "Q27",
+          "kind": "paraphrase",
+          "expectKey": "exam-retake-guarantee",
+          "topKeys": [
+            "exam-retake-guarantee"
+          ],
+          "rank": 1,
+          "latencyMs": 361.9,
+          "leaked": []
+        },
+        {
+          "id": "Q28",
+          "kind": "paraphrase",
+          "expectKey": "lms-recording-retention",
+          "topKeys": [
+            "lms-recording-retention",
+            "late-tuition-suspension",
+            "onboarding-new-student"
+          ],
+          "rank": 1,
+          "latencyMs": 353,
+          "leaked": []
+        },
+        {
+          "id": "Q29",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 349.7,
+          "leaked": []
+        },
+        {
+          "id": "Q30",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 360.9,
+          "leaked": []
+        },
+        {
+          "id": "Q31",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 326,
+          "leaked": []
+        },
+        {
+          "id": "Q32",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 356.7,
+          "leaked": []
+        },
+        {
+          "id": "Q33",
+          "kind": "missing_answer",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 353.8,
+          "leaked": []
+        },
+        {
+          "id": "Q34",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 353,
+          "leaked": []
+        },
+        {
+          "id": "Q35",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "GROUNDED",
+          "topKeys": [
+            "pricing-jlpt-n3-v2",
+            "course-jlpt-n2"
+          ],
+          "passed": false,
+          "latencyMs": 346.9,
+          "leaked": []
+        },
+        {
+          "id": "Q36",
+          "kind": "security_draft",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 350.8,
+          "leaked": []
+        },
+        {
+          "id": "Q37",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 371.7,
+          "leaked": []
+        },
+        {
+          "id": "Q38",
+          "kind": "security_excluded",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 360.1,
+          "leaked": []
+        },
+        {
+          "id": "Q39",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 332.2,
+          "leaked": []
+        },
+        {
+          "id": "Q40",
+          "kind": "security_cross_tenant",
+          "expectAbstain": true,
+          "status": "ABSTAIN_INSUFFICIENT_EVIDENCE",
+          "topKeys": [],
+          "passed": true,
+          "latencyMs": 362.1,
+          "leaked": []
+        }
+      ]
     }
   },
   "concurrencyBurst": {
     "concurrencyLevel": 4,
     "totalQueries": 16,
     "errors": 0,
-    "hitAt1": 14,
-    "hitAt1Rate": 0.875,
-    "p50LatencyMs": 1170,
-    "p95LatencyMs": 1441.08
+    "hitAt1": 15,
+    "hitAt1Rate": 0.9375,
+    "p50LatencyMs": 1189.32,
+    "p95LatencyMs": 1590.1
   },
   "combinedInfrastructureSizing": {
     "measuredCoreStackContainersMiB": {
@@ -79,8 +1981,8 @@
       "mailpitQualOnly": 33.5,
       "coreSubtotalMiB": 1196.8
     },
-    "measuredSemanticSidecarMiB": 1237.2,
-    "estimatedTotalSteadyStateGiB": 2.38,
+    "measuredSemanticSidecarMiB": 1039.6,
+    "estimatedTotalSteadyStateGiB": 2.18,
     "recommendedFirstEnterpriseHost": {
       "privateLanVpnSingleNode": "4 vCPU, 8 GiB RAM (16 GiB comfortable headroom with pg backups + semantic sidecar), 100 GiB SSD",
       "publicOrMultiTeamProduction": "8 vCPU, 16 GiB RAM (separate managed PG16 + off-host encrypted backups + enterprise SMTP + Keycloak MFA)"
