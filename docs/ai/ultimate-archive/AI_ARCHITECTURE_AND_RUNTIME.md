@@ -1,6 +1,6 @@
-﻿# NORTH START â€” AI ARCHITECTURE AND RUNTIME SPECIFICATION
+# NORTH START â€” AI ARCHITECTURE AND RUNTIME SPECIFICATION
 
-**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`  
+**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`
 **Architecture Verification:** `npm run architecture:check:strict` = **PASS (0 findings)**
 
 ## 1. Unified Cognitive Execution Loop

@@ -1,7 +1,7 @@
-﻿# NORTH START â€” AI EVALUATION AND BENCHMARK REPORT
+# NORTH START â€” AI EVALUATION AND BENCHMARK REPORT
 
-**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`  
-**Live Qualification Evidence:** `docs/reports/production-transformation/EVAL-12-LIVE-OPENROUTER-QUALIFICATION.json`  
+**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`
+**Live Qualification Evidence:** `docs/reports/production-transformation/EVAL-12-LIVE-OPENROUTER-QUALIFICATION.json`
 **Promptfoo Suite:** `product/evals/ultimate-ai/promptfooconfig.yaml` (`--no-share --no-cache`)
 
 ## 1. Consolidated Evaluation Matrix (Distinct Suites â€” Never Conflated)

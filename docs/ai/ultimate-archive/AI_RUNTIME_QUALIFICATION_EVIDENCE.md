@@ -1,6 +1,6 @@
-﻿# NORTH START â€” AI RUNTIME QUALIFICATION EVIDENCE
+# NORTH START â€” AI RUNTIME QUALIFICATION EVIDENCE
 
-**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`  
+**Executable SHA:** `2b8aa34da17d9cf58ed83c813858c15cf5acdd67`
 **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible migration pairs)
 
 ## 1. Exact Build & Verification Commands Run on `2b8aa34d`
