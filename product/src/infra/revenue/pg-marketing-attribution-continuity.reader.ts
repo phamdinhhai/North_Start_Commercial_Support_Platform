@@ -272,7 +272,7 @@ export class PgMarketingAttributionContinuityReader {
         provider: ad?.provider ?? 'observed-referral',
         entityLevel: 'ad',
         entityName: rc.ad_id,
-        currency: currencyMismatch ? 'UNKNOWN' : (ad?.currency ?? 'UNKNOWN'),
+        currency: currencyMismatch ? 'UNKNOWN' : (ad?.currency ?? payCurrencies[0] ?? 'UNKNOWN'),
         spendMinor: ad ? Number(ad.spend_minor) : null,
         spendIncomplete: hasPartialAdsData || !ad || currencyMismatch,
         connectedConversations: Number(rc.conv_count),

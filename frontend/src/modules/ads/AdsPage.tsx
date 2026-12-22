@@ -40,7 +40,7 @@ const WORKSPACE_TABS: readonly { readonly id: AdsWorkspaceTab; readonly label: s
 ];
 
 function resolveTab(raw: string | null): AdsWorkspaceTab {
-  if (raw === 'creatives' || raw === 'optimization') return raw;
+  if (raw === 'attribution' || raw === 'creatives' || raw === 'optimization') return raw;
   return 'performance';
 }
 

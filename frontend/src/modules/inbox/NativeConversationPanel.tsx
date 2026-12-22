@@ -460,8 +460,8 @@ export function NativeConversationPanel({
               {!contextError && (
                 <div className={`${mobileShowNote ? 'block' : 'hidden lg:block'} shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5`}>
                   <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
-                  {contextItem && (
-                    <InboxAiQualificationPanel connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} defaultDisplayName={activeConv ? resolveConversationDisplayTitle(activeConv) : null} onLeadChanged={() => void openProtectedContext(contextItem)} />
+                  {(contextItem ?? activeConv) && (
+                    <InboxAiQualificationPanel connectionId={(contextItem ?? activeConv)!.connectionId} conversationId={(contextItem ?? activeConv)!.conversationId} defaultDisplayName={activeConv ? resolveConversationDisplayTitle(activeConv) : null} onLeadChanged={() => { if (contextItem) void openProtectedContext(contextItem); }} />
                   )}
                   {contextItem && (
                     <details className="rounded-lg border border-border/80 bg-[#F4F7FB]/60 px-2.5 py-1.5 text-xs">
