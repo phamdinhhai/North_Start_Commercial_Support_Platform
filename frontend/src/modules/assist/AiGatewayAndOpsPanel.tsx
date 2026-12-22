@@ -28,6 +28,17 @@ interface GatewayPolicyView {
   readonly providers: readonly GatewayProviderProfile[];
 }
 
+interface LlmBudgetSummaryView {
+  readonly usageDate: string;
+  readonly settledMicroUsd: number;
+  readonly activeReservedMicroUsd: number;
+  readonly ambiguousMicroUsd: number;
+  readonly activeInFlightCount: number;
+  readonly settledCallsCount?: number;
+  readonly settledPromptTokens?: number;
+  readonly settledCompletionTokens?: number;
+}
+
 interface AgentOpsView {
   readonly totalRuns: number;
   readonly completedRuns: number;
@@ -36,6 +47,7 @@ interface AgentOpsView {
   readonly approvalRate: number | null;
   readonly executionRate: number | null;
   readonly killSwitchActive: boolean;
+  readonly llmBudgetSummary?: LlmBudgetSummaryView | null;
 }
 
 interface CommercialSkillItem {
@@ -171,6 +183,24 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
                   <Badge variant="outline" className="text-[10px]">Đã duyệt: {ops.proposalsByStatus.approved ?? 0}</Badge>
                   <Badge variant="outline" className="text-[10px]">Đã thực thi: {ops.proposalsByStatus.executed ?? 0}</Badge>
                 </div>
+                {ops.llmBudgetSummary && (
+                  <div className="rounded-lg border bg-muted/15 p-2.5 flex flex-wrap items-center justify-between gap-2" data-testid="ai-llmops-budget-ledger">
+                    <div>
+                      <p className="text-[11px] text-muted-foreground">LLMOps Sổ cái hôm nay ({ops.llmBudgetSummary.usageDate})</p>
+                      <p className="font-mono text-xs font-semibold text-foreground">
+                        ${(ops.llmBudgetSummary.settledMicroUsd / 1_000_000).toFixed(4)} đã quyết toán · {ops.llmBudgetSummary.settledCallsCount ?? 0} lượt gọi
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        Tokens: {((ops.llmBudgetSummary.settledPromptTokens ?? 0) + (ops.llmBudgetSummary.settledCompletionTokens ?? 0)).toLocaleString('en-US')}
+                      </Badge>
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        Đang chạy: {ops.llmBudgetSummary.activeInFlightCount}
+                      </Badge>
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-muted-foreground">Đang tải số liệu AgentOps…</p>

@@ -16,10 +16,14 @@ export type CommercialToolEffectivePermissionEvaluator = (
 const DEFAULT_TOOL_CAPABILITY: Readonly<Record<CommercialToolId, EnterpriseCapability>> = Object.freeze({
   'crm.read_lead_context': 'crm:lead_read_assigned',
   'crm.read_customer_360': 'crm:lead_read_assigned',
+  'crm.search_customers': 'crm:lead_read_assigned',
   'kb.search_approved': 'ai:copilot_use',
   'ops.read_manager_exceptions': 'inbox:manage_sla',
+  'ops.read_data_quality': 'ai:copilot_use',
+  'ops.read_work_queue': 'crm:lead_read_assigned',
   'ads.read_campaign_summary': 'ads:read',
   'inbox.read_conversation_summary': 'inbox:read_assigned',
+  'revenue.read_intelligence': 'revenue:read',
   'assist.draft_qualification_proposal': 'ai:copilot_use',
   'assist.draft_followup_proposal': 'ai:copilot_use',
   'assist.draft_kb_steward_proposal': 'ai:copilot_use',
@@ -56,6 +60,7 @@ export function createCommercialToolDescriptor(input: {
   readonly allowedRoles: readonly AuthRole[];
   readonly requiredCapability?: EnterpriseCapability;
   readonly description: string;
+  readonly inputSchema?: Readonly<Record<string, unknown>>;
   readonly maxOutputBytes?: number;
   readonly timeoutMs?: number;
 }): CommercialToolDescriptor {
@@ -66,6 +71,7 @@ export function createCommercialToolDescriptor(input: {
     allowedRoles: Object.freeze([...input.allowedRoles]),
     requiredCapability: input.requiredCapability ?? DEFAULT_TOOL_CAPABILITY[input.toolId],
     description: input.description,
+    ...(input.inputSchema ? { inputSchema: Object.freeze({ ...input.inputSchema }) } : {}),
     maxOutputBytes: input.maxOutputBytes ?? 32_768,
     timeoutMs: input.timeoutMs ?? 5_000,
     draftOnly: true as const,
@@ -112,6 +118,20 @@ export class CommercialToolRegistryService implements CommercialToolRegistry {
       }
     }
     return Object.freeze(visible.sort((a, b) => a.toolId.localeCompare(b.toolId)));
+  }
+
+  /** Wave 2: Pre-filters tools against dynamic EnterprisePermissionsAndWorkhubService denials before LLM discovery. */
+  async listAuthorizedToolsAsync(actor: AuthContext | null): Promise<readonly CommercialToolDescriptor[]> {
+    const roleScoped = this.listAuthorizedTools(actor);
+    if (!actor || !this.permissionEvaluator || roleScoped.length === 0) return roleScoped;
+    const effective = await this.permissionEvaluator(actor);
+    return Object.freeze(
+      roleScoped.filter((desc) => {
+        const cap = desc.requiredCapability ?? DEFAULT_TOOL_CAPABILITY[desc.toolId];
+        if (!cap) return true;
+        return !effective.deniedCapabilities.includes(cap) && effective.effectiveCapabilities.includes(cap);
+      }),
+    );
   }
 
   async executeTool<TData = unknown>(

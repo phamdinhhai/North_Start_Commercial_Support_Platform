@@ -117,7 +117,7 @@ describe('EVAL-03 Long-Run AI Reliability, Model Gateway, Kill-Switch, Universal
       () => new Date(NOW_ISO),
     );
     const view = gateway.getWorkspacePolicy(ADMIN);
-    expect(view.providers.length).toBe(5);
+    expect(view.providers.length).toBe(6);
     expect(JSON.stringify(view)).not.toContain('sk-super-secret');
     expect(view.activeProviderFamily).toBe('openai_compatible');
 

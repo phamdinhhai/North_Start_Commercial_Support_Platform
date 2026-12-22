@@ -78,11 +78,17 @@ export interface ModelStructuredOutputContract<TOutput> {
   readonly parse: (raw: unknown) => TOutput;
 }
 
+export interface ModelImagePart {
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  readonly dataBase64: string;
+}
+
 export interface ModelGenerateStructuredRequest<TOutput> {
   readonly context: ModelRequestContext;
   readonly systemPrompt: string;
   readonly userPrompt: string;
   readonly evidence: readonly ModelEvidenceSnippet[];
+  readonly imageParts?: readonly ModelImagePart[];
   readonly outputContract: ModelStructuredOutputContract<TOutput>;
 }
 
@@ -150,8 +156,8 @@ export function assertModelRequestContext(context: ModelRequestContext): void {
   if (context.draftOnly !== true || context.requireEvidenceCitations !== true) {
     throw new ModelProviderError('FORBIDDEN', 403, 'I-03 draft-only and evidence citation guards required');
   }
-  if (!Number.isFinite(context.timeoutMs) || context.timeoutMs < 100 || context.timeoutMs > 60_000) {
-    throw new ModelProviderError('PROVIDER_UNAVAILABLE', 400, 'timeoutMs must be between 100 and 60000');
+  if (!Number.isFinite(context.timeoutMs) || context.timeoutMs < 100 || context.timeoutMs > 90_000) {
+    throw new ModelProviderError('PROVIDER_UNAVAILABLE', 400, 'timeoutMs must be between 100 and 90000');
   }
 }
 
@@ -251,6 +257,9 @@ export interface ModelBudgetWorkspaceSummary {
   readonly activeReservedMicroUsd: number;
   readonly ambiguousMicroUsd: number;
   readonly activeInFlightCount: number;
+  readonly settledCallsCount?: number;
+  readonly settledPromptTokens?: number;
+  readonly settledCompletionTokens?: number;
 }
 
 /**

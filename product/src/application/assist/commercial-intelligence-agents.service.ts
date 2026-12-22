@@ -233,7 +233,14 @@ export class CommercialIntelligenceAgentsService {
           },
         },
         ...buildExtendedCommercialTools(
-          { adsReporting: deps.adsReporting, inboxSummaryReader: deps.inboxSummaryReader },
+          {
+            adsReporting: deps.adsReporting,
+            inboxSummaryReader: deps.inboxSummaryReader,
+            nativeCrm: deps.nativeCrm,
+            revenue: deps.revenue,
+            dataQualityReader: deps.dataQualityReader,
+            pilotStore: deps.pilotStore,
+          },
           synthetic,
         ),
       ],

@@ -115,9 +115,10 @@ export interface KnowledgeStewardBriefResult {
 
 export interface CommercialIntelligenceDeps {
   readonly pilotLoop: Pick<PilotLoopService, 'get'>;
+  readonly pilotStore?: Pick<import('../../ports/pilot-loop.store').PilotLoopStore, 'leads'>;
   readonly leadAccessPolicy: LeadAccessPolicy;
-  readonly nativeCrm: Pick<NativeCrmService, 'getCustomer' | 'getProfile'>;
-  readonly revenue: Pick<RevenueContinuityService, 'listOrders' | 'listQuotes'>;
+  readonly nativeCrm: Pick<NativeCrmService, 'getCustomer' | 'getProfile'> & Partial<Pick<NativeCrmService, 'listCustomers'>>;
+  readonly revenue: Pick<RevenueContinuityService, 'listOrders' | 'listQuotes'> & Partial<Pick<RevenueContinuityService, 'getRevenueIntelligence'>>;
   readonly automation: Pick<WorkflowAutomationService, 'getRules' | 'listActions' | 'listRuns'>;
   readonly knowledge: Pick<KnowledgeService, 'listDocuments' | 'search'>;
   readonly governedRagRetriever?: Pick<GovernedRagRetriever, 'retrieve'>;
@@ -129,6 +130,7 @@ export interface CommercialIntelligenceDeps {
   };
   readonly adsReporting?: Pick<import('../../ports/ads-reporting').AdsReportingPageStore, 'summarize'>;
   readonly inboxSummaryReader?: import('./commercial-tool-extensions.helper').InboxConversationSummaryReader;
+  readonly dataQualityReader?: import('../../ports/connected-data-quality').ConnectedDataQualityReaderPort;
   readonly permissionEvaluator?: import('./commercial-tool-registry.service').CommercialToolEffectivePermissionEvaluator;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;

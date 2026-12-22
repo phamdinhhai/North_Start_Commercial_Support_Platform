@@ -10,6 +10,7 @@ import { CommercialSkillRunnerService } from '../application/assist/commercial-s
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { MarketingIntelligenceAgentService } from '../application/assist/marketing-intelligence-agent.service';
 import { UniversalCopilotService } from '../application/assist/universal-copilot.service';
+import { MultimodalVisionService } from '../application/assist/multimodal-vision.service';
 import { ModelManagementService } from '../application/assist/model-management.service';
 import { CoreBrainService } from '../application/assist/core-brain.service';
 import { GovernedRagRetriever } from '../application/assist/governed-rag-retriever';
@@ -49,6 +50,7 @@ import { EnterprisePermissionsAndWorkhubService } from '../application/governanc
 import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
 import { PgDurableMemoryStore } from '../infra/assist/pg-durable-memory.store';
 import { PgConnectedDataQualityReader } from '../infra/integration/pg-connected-data-quality.reader';
+import { PgMediaAssetStore } from '../infra/media/pg-media-asset.store';
 import { createPgInboxSummaryReader, createPgMarketingAdsReader } from '../infra/assist/pg-marketing-ads-reader';
 import { CommercialDepthService } from '../application/revenue/commercial-depth.service';
 import { CustomerConsentAndScopeService } from '../application/governance/customer-consent-and-scope.service';
@@ -299,6 +301,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       provide: CommercialIntelligenceAgentsService,
       inject: [
         PilotLoopService,
+        PILOT_STORE,
         LEAD_ACCESS_POLICY,
         NativeCrmService,
         RevenueContinuityService,
@@ -312,6 +315,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
       ],
       useFactory: (
         pilotLoop: PilotLoopService,
+        pilotStore: PilotLoopStore,
         leadAccessPolicy: LeadAccessPolicy,
         nativeCrm: NativeCrmService,
         revenue: RevenueContinuityService,
@@ -327,6 +331,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         const pgMode = resolvePilotStoreMode() === 'postgres';
         return new CommercialIntelligenceAgentsService({
           pilotLoop,
+          pilotStore,
           leadAccessPolicy,
           nativeCrm,
           revenue,
@@ -338,6 +343,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           ...(pgMode ? {
             adsReporting: new PgAdsReportingStore(db),
             inboxSummaryReader: createPgInboxSummaryReader(db),
+            dataQualityReader: new PgConnectedDataQualityReader(db),
           } : {}),
           ...(permSvc
             ? {
@@ -348,6 +354,16 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           syntheticWorkspace,
         });
       },
+    },
+    {
+      provide: MultimodalVisionService,
+      inject: [PostgresService, AiModelGatewayService, SYNTHETIC_PILOT_MODE],
+      useFactory: (db: PostgresService, gateway: AiModelGatewayService, syntheticWorkspace: boolean) =>
+        new MultimodalVisionService(
+          resolvePilotStoreMode() === 'postgres' ? new PgMediaAssetStore(db) : null,
+          gateway,
+          syntheticWorkspace,
+        ),
     },
     {
       provide: DURABLE_AGENT_RUNTIME_STORE,
@@ -368,6 +384,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         WorkflowAutomationService,
         KnowledgeService,
         MODEL_PROVIDER,
+        MODEL_BUDGET_LEDGER,
         AiModelGatewayService,
         SYNTHETIC_PILOT_MODE,
         PostgresService,
@@ -381,6 +398,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         automation: WorkflowAutomationService,
         knowledge: KnowledgeService,
         modelProvider: ModelProvider,
+        budgetLedger: ModelBudgetLedger,
         gateway: AiModelGatewayService,
         syntheticWorkspace: boolean,
         db: PostgresService,
@@ -406,6 +424,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           },
           knowledge,
           modelProvider,
+          budgetLedger,
           gateway,
           syntheticWorkspace,
         }),
@@ -570,6 +589,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     DurableAgentRuntimeService,
     MarketingIntelligenceAgentService,
     CoreBrainService,
+    MultimodalVisionService,
     DURABLE_AGENT_RUNTIME_STORE,
     MODEL_PROVIDER,
     MODEL_BUDGET_LEDGER,

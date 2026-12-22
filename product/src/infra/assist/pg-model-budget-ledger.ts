@@ -25,6 +25,9 @@ interface AggregateRow {
   readonly active_reserved_micro_usd: string | number;
   readonly ambiguous_micro_usd: string | number;
   readonly active_in_flight_count: string | number;
+  readonly settled_calls_count?: string | number;
+  readonly settled_prompt_tokens?: string | number;
+  readonly settled_completion_tokens?: string | number;
 }
 
 function toUsageDate(iso: string): string {
@@ -224,7 +227,10 @@ export class PgModelBudgetLedger implements ModelBudgetLedger {
          COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(observed_micro_usd, reserved_micro_usd) ELSE 0 END), 0)::bigint AS settled_micro_usd,
          COALESCE(SUM(CASE WHEN status = 'reserved' AND lease_expires_at > $3::timestamptz THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS active_reserved_micro_usd,
          COALESCE(SUM(CASE WHEN status = 'ambiguous' THEN reserved_micro_usd ELSE 0 END), 0)::bigint AS ambiguous_micro_usd,
-         COALESCE(COUNT(*) FILTER (WHERE status = 'reserved' AND lease_expires_at > $3::timestamptz), 0)::int AS active_in_flight_count
+         COALESCE(COUNT(*) FILTER (WHERE status = 'reserved' AND lease_expires_at > $3::timestamptz), 0)::int AS active_in_flight_count,
+         COALESCE(COUNT(*) FILTER (WHERE status = 'settled'), 0)::int AS settled_calls_count,
+         COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(prompt_tokens, 0) ELSE 0 END), 0)::bigint AS settled_prompt_tokens,
+         COALESCE(SUM(CASE WHEN status = 'settled' THEN COALESCE(completion_tokens, 0) ELSE 0 END), 0)::bigint AS settled_completion_tokens
        FROM ai_model_budget_reservation
       WHERE workspace_id = $1
         AND usage_date = $2::date`,
@@ -238,6 +244,9 @@ export class PgModelBudgetLedger implements ModelBudgetLedger {
       activeReservedMicroUsd: Number(row.active_reserved_micro_usd),
       ambiguousMicroUsd: Number(row.ambiguous_micro_usd),
       activeInFlightCount: Number(row.active_in_flight_count),
+      settledCallsCount: Number(row.settled_calls_count ?? 0),
+      settledPromptTokens: Number(row.settled_prompt_tokens ?? 0),
+      settledCompletionTokens: Number(row.settled_completion_tokens ?? 0),
     });
   }
 }

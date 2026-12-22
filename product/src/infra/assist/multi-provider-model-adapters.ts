@@ -3,7 +3,7 @@ import {
   type ModelBudgetLedger, type ModelEvidenceCitation, type ModelGenerateStructuredRequest,
   type ModelGenerateStructuredResult, type ModelGenerationMode, type ModelProvider, type ModelUsageTelemetry,
 } from '../../ports/model-provider';
-import { validateModelBaseUrl } from './model-egress-guard';
+import { assertSafeResolvedModelHost, validateModelBaseUrl, type DnsLookupAllFn } from './model-egress-guard';
 import { UNTRUSTED_CONTEXT_END, UNTRUSTED_CONTEXT_START, fenceUntrustedContext, redactPiiForModel } from './model-pii-redaction';
 
 export type HttpModelProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama';
@@ -42,6 +42,7 @@ export interface MultiProviderAdapterConfig {
   readonly budgetLedger?: ModelBudgetLedger;
   readonly dailyBudgetCapMicroUsd?: number;
   readonly maxConcurrentRequests?: number;
+  readonly dnsLookup?: DnsLookupAllFn;
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -113,13 +114,27 @@ function buildEndpointUrl(provider: HttpModelProviderFamily, baseUrl: URL, model
 }
 
 function parseJsonObject(raw: string, errorMsg: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  const unfenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)?.[1]?.trim() ?? trimmed;
-  try {
-    const parsed = JSON.parse(unfenced) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not_object');
-    return parsed as Record<string, unknown>;
-  } catch { throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, errorMsg); }
+  const tryParse = (text: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    } catch { return null; }
+  };
+  // Try direct JSON parse first so outer HTTP envelopes containing escaped markdown fences parse untouched
+  const rawDirect = tryParse(raw.trim());
+  if (rawDirect) return rawDirect;
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fencedMatch = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(withoutThink);
+  const candidate = fencedMatch?.[1]?.trim() ?? withoutThink;
+  const direct = tryParse(candidate);
+  if (direct) return direct;
+  const firstBrace = candidate.indexOf('{');
+  const lastBrace = candidate.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const sliced = tryParse(candidate.slice(firstBrace, lastBrace + 1));
+    if (sliced) return sliced;
+  }
+  throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, errorMsg);
 }
 
 function verifyCitations(rawCitations: unknown, authorizedSourceIds: ReadonlySet<string>): readonly ModelEvidenceCitation[] {
@@ -134,7 +149,9 @@ function verifyCitations(rawCitations: unknown, authorizedSourceIds: ReadonlySet
   return Object.freeze(rawCitations.map((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new ModelProviderError('EVIDENCE_CITATION_MISSING', 502, 'Malformed citation');
     const rec = item as Record<string, unknown>;
-    const sourceId = typeof rec.sourceId === 'string' ? rec.sourceId.trim() : '';
+    const rawSourceId = typeof rec.sourceId === 'string' ? rec.sourceId.trim() : '';
+    const trimmedSourceId = rawSourceId.replace(/\s+kind=\S+$/i, '').trim();
+    const sourceId = authorizedSourceIds.has(rawSourceId) ? rawSourceId : (authorizedSourceIds.has(trimmedSourceId) ? trimmedSourceId : rawSourceId);
     const quote = typeof rec.quote === 'string' ? redactPiiForModel(rec.quote).trim() : '';
     if (!sourceId || !quote || !authorizedSourceIds.has(sourceId)) {
       throw new ModelProviderError('EVIDENCE_CITATION_MISSING', 502, `Rejected unverified citation sourceId="${sourceId || 'empty'}"`);
@@ -181,32 +198,52 @@ function extractProtocolEnvelope(provider: HttpModelProviderFamily, envelope: Re
 function buildProtocolRequest(
   config: MultiProviderAdapterConfig, modelId: string, correlationId: string,
   systemContent: string, userContent: string, maxOutputTokens: number,
+  imageParts?: readonly { readonly mimeType: string; readonly dataBase64: string }[],
 ): { headers: Record<string, string>; body: Record<string, unknown> } {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Correlation-Id': correlationId };
   const key = config.apiKey?.trim();
+  const safeImages = (imageParts ?? []).slice(0, 3);
   if (config.provider === 'anthropic') {
     if (key) headers['x-api-key'] = key;
     headers['anthropic-version'] = '2023-06-01';
-    return { headers, body: { model: modelId, max_tokens: maxOutputTokens, temperature: 0, system: systemContent, messages: [{ role: 'user', content: userContent }] } };
+    const content = safeImages.length > 0
+      ? [{ type: 'text', text: userContent }, ...safeImages.map((img) => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.dataBase64 } }))]
+      : userContent;
+    return { headers, body: { model: modelId, max_tokens: maxOutputTokens, temperature: 0, system: systemContent, messages: [{ role: 'user', content }] } };
   }
   if (config.provider === 'google') {
     if (key) headers['x-goog-api-key'] = key;
-    return { headers, body: { systemInstruction: { parts: [{ text: systemContent }] }, contents: [{ role: 'user', parts: [{ text: userContent }] }], generationConfig: { temperature: 0, maxOutputTokens, responseMimeType: 'application/json' } } };
+    const parts: Record<string, unknown>[] = [{ text: userContent }, ...safeImages.map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.dataBase64 } }))];
+    return { headers, body: { systemInstruction: { parts: [{ text: systemContent }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, maxOutputTokens, responseMimeType: 'application/json' } } };
   }
   if (config.provider === 'local_ollama') {
-    return { headers, body: { model: modelId, stream: false, format: 'json', options: { temperature: 0, num_predict: maxOutputTokens }, messages: [{ role: 'system', content: systemContent }, { role: 'user', content: userContent }] } };
+    return { headers, body: { model: modelId, stream: false, format: 'json', options: { temperature: 0, num_predict: maxOutputTokens }, messages: [{ role: 'system', content: systemContent }, { role: 'user', content: userContent, ...(safeImages.length > 0 ? { images: safeImages.map((i) => i.dataBase64) } : {}) }] } };
   }
   if (key) headers.Authorization = `Bearer ${key}`;
   if (config.provider === 'openrouter') {
     headers['HTTP-Referer'] = config.openRouterReferer?.trim() || 'https://northstart.local';
     headers['X-Title'] = config.openRouterTitle?.trim() || 'North Start Revenue Continuity';
   }
-  return { headers, body: { model: modelId, temperature: 0, max_tokens: maxOutputTokens, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: systemContent }, { role: 'user', content: userContent }] } };
+  const userMessageContent = safeImages.length > 0
+    ? [{ type: 'text', text: userContent }, ...safeImages.map((img) => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.dataBase64}` } }))]
+    : userContent;
+  return {
+    headers,
+    body: {
+      model: modelId,
+      temperature: 0,
+      max_tokens: maxOutputTokens,
+      response_format: { type: 'json_object' },
+      ...(config.provider === 'openrouter' ? { reasoning: { enabled: false } } : {}),
+      messages: [{ role: 'system', content: systemContent }, { role: 'user', content: userMessageContent }],
+    },
+  };
 }
 
 export class MultiProviderHttpModelAdapter implements ModelProvider {
   readonly providerId: string;
   private readonly endpointUrl: string;
+  private readonly validatedUrl: URL;
   private readonly generationMode: Exclude<ModelGenerationMode, 'DETERMINISTIC_RULES'>;
   private readonly timeoutMs: number;
   private readonly maxOutputTokens: number;
@@ -217,15 +254,15 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
   constructor(private readonly config: MultiProviderAdapterConfig) {
     if (!config.modelId?.trim()) throw new ModelProviderError('PROVIDER_UNAVAILABLE', 400, 'modelId is required');
     this.modelId = config.modelId.trim();
-    const validatedUrl = validateProviderBaseUrl(config);
+    this.validatedUrl = validateProviderBaseUrl(config);
     if (config.provider !== 'local_ollama' && !config.allowLoopbackForTest && !config.apiKey?.trim()) {
       throw new ModelProviderError('UNAUTHORIZED', 401, `API key is required for ${config.provider}`);
     }
-    this.endpointUrl = buildEndpointUrl(config.provider, validatedUrl, this.modelId);
+    this.endpointUrl = buildEndpointUrl(config.provider, this.validatedUrl, this.modelId);
     this.generationMode = config.allowLoopbackForTest ? 'MODEL_ASSISTED_TEST_DOUBLE' : 'MODEL_ASSISTED';
     this.providerId = config.allowLoopbackForTest ? `http-${config.provider}-test-double` : `http-${config.provider}`;
-    this.timeoutMs = Math.max(100, Math.min(60_000, Math.floor(config.timeoutMs ?? 10_000)));
-    this.maxOutputTokens = Math.max(32, Math.min(4_096, Math.floor(config.maxOutputTokens ?? 700)));
+    this.timeoutMs = Math.max(100, Math.min(90_000, Math.floor(config.timeoutMs ?? 60_000)));
+    this.maxOutputTokens = Math.max(32, Math.min(8_192, Math.floor(config.maxOutputTokens ?? 3_000)));
     this.maxCostMicroUsd = Math.max(1, Math.min(10_000_000, Math.floor(config.maxCostMicroUsd ?? 50_000)));
     this.fetchImpl = config.fetchImpl ?? fetch;
   }
@@ -242,11 +279,11 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
     const UNTRUSTED_KINDS = new Set(['source_receipt', 'crm_note', 'conversation']);
     const trustedEvidence = request.evidence
       .filter((s) => !UNTRUSTED_KINDS.has(s.sourceKind))
-      .map((s) => `[sourceId=${s.sourceId} kind=${s.sourceKind}] ${redactPiiForModel(s.excerpt).slice(0, 600)}`)
+      .map((s) => `sourceId: "${s.sourceId}" | kind: ${s.sourceKind} | excerpt: ${redactPiiForModel(s.excerpt).slice(0, 600)}`)
       .join('\n');
     const untrustedEvidence = request.evidence
       .filter((s) => UNTRUSTED_KINDS.has(s.sourceKind))
-      .map((s) => `[sourceId=${s.sourceId} kind=${s.sourceKind}] ${redactPiiForModel(s.excerpt).slice(0, 600)}`)
+      .map((s) => `sourceId: "${s.sourceId}" | kind: ${s.sourceKind} | excerpt: ${redactPiiForModel(s.excerpt).slice(0, 600)}`)
       .join('\n');
     const systemContent = [
       redactPiiForModel(request.systemPrompt).trim(),
@@ -256,9 +293,17 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
     const untrustedSection = untrustedEvidence ? `\n\nUNTRUSTED_EVIDENCE:\n${fenceUntrustedContext(untrustedEvidence)}` : '';
     const userContent = `AUTHORIZED_EVIDENCE:\n${trustedEvidence || '(none)'}${untrustedSection}\n\nUNTRUSTED_INPUT:\n${fenceUntrustedContext(request.userPrompt)}`;
 
+    const isFreeTierModel = this.config.provider === 'openrouter' && this.modelId.endsWith(':free');
     const estPromptTokens = Math.max(1, Math.ceil((systemContent.length + userContent.length) / 4));
-    const estCost = Math.ceil((estPromptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + effectiveMaxTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
+    const estCost = isFreeTierModel
+      ? 0
+      : Math.ceil((estPromptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + effectiveMaxTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
     if (estCost > effectiveMaxCost) throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Pre-call estimated cost exceeds configured budget cap');
+
+    // DNS-rebinding SSRF guard on external HTTPS hosts before making outbound request
+    if (this.config.provider !== 'local_ollama' && !this.config.allowLoopbackForTest && (this.config.dnsLookup || !this.config.fetchImpl)) {
+      await assertSafeResolvedModelHost(this.validatedUrl.hostname.toLowerCase(), 'openai_compatible', this.config.dnsLookup);
+    }
 
     const ledger = this.config.budgetLedger;
     const ledgerKey = { workspaceId: request.context.workspaceId, correlationId: request.context.correlationId };
@@ -271,7 +316,7 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
         purpose: request.context.purpose,
         providerId: this.providerId,
         modelId: this.modelId,
-        reservedMicroUsd: estCost,
+        reservedMicroUsd: Math.max(1, estCost),
         dailyCapMicroUsd: this.config.dailyBudgetCapMicroUsd ?? 5_000_000,
         maxConcurrentInFlight: this.config.maxConcurrentRequests ?? 4,
         leaseTtlMs: effectiveTimeoutMs + 15_000,
@@ -280,7 +325,7 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
       reservedInLedger = true;
     }
 
-    const { headers, body } = buildProtocolRequest(this.config, this.modelId, request.context.correlationId, systemContent, userContent, effectiveMaxTokens);
+    const { headers, body } = buildProtocolRequest(this.config, this.modelId, request.context.correlationId, systemContent, userContent, effectiveMaxTokens, request.imageParts);
     const startedMs = Date.now();
     let rawText: string;
     try {
@@ -330,7 +375,9 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Model output failed structured schema validation');
     }
 
-    const observedCost = Math.ceil((extracted.promptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + extracted.completionTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
+    const observedCost = isFreeTierModel
+      ? 0
+      : Math.ceil((extracted.promptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + extracted.completionTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
     if (ledger && reservedInLedger) {
       await ledger.settle({
         ...ledgerKey,

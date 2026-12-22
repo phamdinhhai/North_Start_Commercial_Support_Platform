@@ -13,6 +13,7 @@ import type {
 } from '../application/integration/recurring-sync-worker.service';
 import { WorkflowAutomationService } from '../application/automation/workflow-automation.service';
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
+import { MarketingIntelligenceAgentService } from '../application/assist/marketing-intelligence-agent.service';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
 import { PgAutomationDeadLetterStore } from '../infra/automation/pg-automation-dead-letter.store';
@@ -97,6 +98,7 @@ async function main(): Promise<void> {
     ? app.get(PostgresService, { strict: false })
     : null;
   const agentRuntime = workforceScheduleEnabled ? app.get(DurableAgentRuntimeService, { strict: false }) : null;
+  const marketingAgent = workforceScheduleEnabled ? app.get(MarketingIntelligenceAgentService, { strict: false }) : null;
   const workforceGov = workforceScheduleEnabled && db ? new PgWorkforceGovernanceStore(db) : null;
   const deadLetters = db ? new PgAutomationDeadLetterStore(db) : null;
 
@@ -212,12 +214,12 @@ async function main(): Promise<void> {
             blocked += 1;
             continue;
           }
-          await agentRuntime
-            .runAgent(
-              { workspaceId: row.workspace_id, userId: row.owner_user_id, role: row.owner_role, isDemo: false },
-              row.agent_id,
-              { idempotencyKey, triggerKind: 'scheduled_preview' },
-            )
+          const actor = { workspaceId: row.workspace_id, userId: row.owner_user_id, role: row.owner_role, isDemo: false };
+          const execPromise =
+            row.agent_id === 'AG-05_MARKETING_INTELLIGENCE' && marketingAgent
+              ? marketingAgent.runMarketingIntelligence(actor, { triggerKey: idempotencyKey })
+              : agentRuntime.runAgent(actor, row.agent_id, { idempotencyKey, triggerKind: 'scheduled_preview' });
+          await execPromise
             .then(() => { triggered += 1; })
             .catch(async (err) => {
               blocked += 1;
@@ -225,7 +227,7 @@ async function main(): Promise<void> {
               await deadLetters?.recordFailure({
                 workspaceId: row.workspace_id,
                 ruleKey: `workforce:${row.agent_id}`,
-                payloadJson: { agentId: row.agent_id, idempotencyKey, scheduleCron: row.schedule_cron },
+                payloadJson: { agentId: row.agent_id, idempotencyKey, scheduleCron: row.schedule_cron, ownerUserId: row.owner_user_id, ownerRole: row.owner_role },
                 errorCode: 'SCHEDULED_AGENT_RUN_FAILED',
                 errorMessage: errMsg,
               }).catch(() => undefined);
@@ -244,7 +246,31 @@ async function main(): Promise<void> {
         let replayed = 0;
         let failedDlq = 0;
         for (const item of dueDlq) {
-          if (item.ruleKey.startsWith('workforce:')) continue;
+          if (item.ruleKey.startsWith('workforce:')) {
+            if (!agentRuntime || !workforceGov) continue;
+            const p = (item.payloadJson ?? {}) as Record<string, unknown>;
+            const agentId = typeof p.agentId === 'string' ? p.agentId : item.ruleKey.slice('workforce:'.length);
+            const ownerUserId = typeof p.ownerUserId === 'string' ? p.ownerUserId : '';
+            const ownerRole = p.ownerRole === 'admin' || p.ownerRole === 'manager' ? p.ownerRole : null;
+            if (!ownerUserId || !ownerRole) continue;
+            try {
+              const policy = await workforceGov.enforceAgentExecutionPolicy(item.workspaceId, agentId);
+              if (!policy.allowed) continue;
+              const dlqActor = { workspaceId: item.workspaceId, userId: ownerUserId, role: ownerRole as 'admin' | 'manager', isDemo: false };
+              const replayKey = `dlq:${item.id}`;
+              if (agentId === 'AG-05_MARKETING_INTELLIGENCE' && marketingAgent) {
+                await marketingAgent.runMarketingIntelligence(dlqActor, { triggerKey: replayKey });
+              } else {
+                await agentRuntime.runAgent(dlqActor, agentId, { idempotencyKey: replayKey, triggerKind: 'scheduled_preview' });
+              }
+              await deadLetters.markReplayed(item.workspaceId, item.id);
+              replayed += 1;
+            } catch (err) {
+              failedDlq += 1;
+              await deadLetters.recordReplayFailure(item.workspaceId, item.id, err instanceof Error ? err.message : String(err)).catch(() => undefined);
+            }
+            continue;
+          }
           try {
             await workflowAutomation.runScheduledEvaluationTick([item.workspaceId], {
               workerActorId: `system:dlq-retry:${workerId}`,

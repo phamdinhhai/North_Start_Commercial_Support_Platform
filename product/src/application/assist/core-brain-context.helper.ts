@@ -4,7 +4,7 @@ import type { ConnectedDataQualityReaderPort } from '../../ports/connected-data-
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 import type { ModelEvidenceSnippet } from '../../ports/model-provider';
 import type { DurableMemoryStorePort } from '../../ports/wave-b-product-read';
-import { listSkillsForRole } from './commercial-skill-registry';
+import { selectRelevantSkillsForTask } from './commercial-skill-registry';
 import { verifyGroundedClaimsAgainstEvidence } from './core-brain-claim-grounding';
 import type { CoreBrainNumericVerification } from './core-brain.service';
 import { validateGeneratedOutput, type OutputValidationResult } from './output-claim-validator';
@@ -72,15 +72,31 @@ export function classifyToolEvidenceSourceKind(toolId: CommercialToolId): ModelE
   if (
     toolId === 'inbox.read_conversation_summary' ||
     toolId === 'crm.read_lead_context' ||
-    toolId === 'crm.read_customer_360'
+    toolId === 'crm.read_customer_360' ||
+    toolId === 'crm.search_customers'
   ) {
     return 'source_receipt';
   }
   return 'handoff_context';
 }
 
+export function extractKbEvidenceSnippets(toolId: CommercialToolId, data: unknown): readonly ModelEvidenceSnippet[] {
+  if (toolId !== 'kb.search_approved' || !data || typeof data !== 'object') return Object.freeze([]);
+  const hits = (data as { hits?: unknown; citations?: unknown }).hits ?? (data as { citations?: unknown }).citations;
+  if (!Array.isArray(hits)) return Object.freeze([]);
+  const out: ModelEvidenceSnippet[] = [];
+  for (const h of hits.slice(0, 5)) {
+    if (h && typeof h === 'object' && typeof (h as { sourceId?: unknown }).sourceId === 'string') {
+      const hit = h as { sourceId: string; title?: string; excerpt?: string };
+      out.push(Object.freeze({ sourceId: hit.sourceId, sourceKind: 'knowledge_document', excerpt: `${hit.title ?? ''} ${hit.excerpt ?? ''}`.trim().slice(0, 800) }));
+    }
+  }
+  return Object.freeze(out);
+}
+
 export async function assembleCoreBrainContext(input: {
   readonly auth: AuthContext;
+  readonly question?: string;
   readonly authorizedTools: readonly CommercialToolDescriptor[];
   readonly dataQualityReader?: ConnectedDataQualityReaderPort | null;
   readonly memoryStore?: DurableMemoryStorePort | null;
@@ -142,12 +158,17 @@ export async function assembleCoreBrainContext(input: {
   );
 
   const toolCatalogLines = Object.freeze(
-    input.authorizedTools.map((d) => `${d.toolId}: ${d.description}`),
+    input.authorizedTools.map((d) => {
+      const props = d.inputSchema && typeof d.inputSchema.properties === 'object' && d.inputSchema.properties
+        ? Object.keys(d.inputSchema.properties as Record<string, unknown>)
+        : [];
+      const argsHint = props.length > 0 ? ` (args: ${props.join(', ')})` : ' (no args)';
+      return `${d.toolId}${argsHint}: ${d.description}`;
+    }),
   );
   const skillSummaryLines = Object.freeze(
-    listSkillsForRole(input.auth.role)
-      .slice(0, 8)
-      .map((s) => `${s.skillId}@${s.version} (${s.effectClass}): ${s.displayName}`),
+    selectRelevantSkillsForTask(input.question ?? '', input.auth.role, 3)
+      .map((s) => `${s.skillId}@${s.version} (${s.effectClass}): ${s.displayName} — ${s.description.slice(0, 90)}`),
   );
 
   return Object.freeze({
@@ -169,13 +190,14 @@ export function buildPlanningSystemPrompt(
 ): string {
   const parts: string[] = [
     `Create a bounded commercial execution plan. Authorized read-only tools: ${[...authorizedToolIds].join(', ')}.`,
-    `Select the best authorized read-only tool and optional follow-up steps (max ${maxSteps}). Set needsIterativeRefinement=true if you should inspect step 1 output before deciding step 2. Never invent IDs or permissions.`,
+    `Return ONLY valid JSON with EXACT keys: {"goal":"short goal","toolId":"<one authorized toolId>","toolInput":{},"completionCriteria":["criterion"],"citations":[]}.`,
+    `Only include optional "followUpToolId" and "followUpToolInput" when a SECOND DIFFERENT tool is genuinely needed (omit them otherwise, never set to null or repeat the same tool). Max ${maxSteps} steps. Never invent IDs or permissions.`,
   ];
   if (ctx.toolCatalogLines.length > 0) {
-    parts.push(`Tool capabilities: ${ctx.toolCatalogLines.join(' | ').slice(0, 800)}`);
+    parts.push(`Tool capabilities: ${ctx.toolCatalogLines.join(' | ').slice(0, 1400)}`);
   }
   if (ctx.skillSummaryLines.length > 0) {
-    parts.push(`Reusable skills: ${ctx.skillSummaryLines.join(' | ').slice(0, 500)}`);
+    parts.push(`Task-selected skills: ${ctx.skillSummaryLines.join(' | ').slice(0, 600)}`);
   }
   if (ctx.activeEntity) {
     parts.push(`Active UI entity: ${ctx.activeEntity.entityType}=${ctx.activeEntity.entityId}.`);
@@ -210,8 +232,9 @@ export function buildPlanningUserPrompt(question: string, ctx: CoreBrainAssemble
 export function buildSynthesisSystemPrompt(ctx: CoreBrainAssembledContext): string {
   const parts: string[] = [
     'Synthesize a concise, evidence-grounded commercial answer in Vietnamese (draft-only, I-03).',
-    'Cite the supplied tool evidence. Use ONLY numbers, metrics, currencies, and facts present in tool evidence.',
-    'Do not claim autonomous mutations, auto-sending, guaranteed discounts, or approvals.',
+    'Return ONLY valid JSON with EXACT keys: {"answer":"Vietnamese grounded response","citations":[{"sourceId":"<exact sourceId string only>","quote":"short exact quote"}]}.',
+    'Copy EXACT numbers and digit counts from tool evidence (never add/remove zeros, never sum different currencies like VND and USD, never invent unverified figures).',
+    'Do not claim autonomous mutations, auto-sending, guaranteed discounts, or approvals. Do not use markdown bracket references like [1].',
   ];
   if (ctx.dataQualityStatus !== 'UNKNOWN' && ctx.dataQualityStatus !== 'SOURCE_RECONCILED') {
     parts.push(`Data quality disclosure (${ctx.dataQualityStatus}): preserve any PARTIAL_DATA, STALE_DATA, or UNKNOWN caveats honestly.`);
@@ -227,6 +250,7 @@ export function verifyCoreBrainSynthesizedAnswer(input: {
   readonly question: string;
   readonly toolPayloads: readonly unknown[];
   readonly evidenceSnippets: readonly ModelEvidenceSnippet[];
+  readonly dataQualityWarnings?: readonly string[];
 }): {
   readonly numericVerification: CoreBrainNumericVerification;
   readonly outputValidation: OutputValidationResult;
@@ -234,7 +258,12 @@ export function verifyCoreBrainSynthesizedAnswer(input: {
   readonly finalAnswer: string;
   readonly errorCode: string | null;
 } {
-  const grounded = verifyGroundedClaimsAgainstEvidence(input.answer, input.toolPayloads);
+  const groundingPayloads: unknown[] = [
+    ...input.toolPayloads,
+    ...(input.dataQualityWarnings && input.dataQualityWarnings.length > 0 ? [{ dataQualityWarnings: input.dataQualityWarnings }] : []),
+    ...(/\b360\b/.test(input.question) ? [{ productTerm: 'Customer 360' }] : []),
+  ];
+  const grounded = verifyGroundedClaimsAgainstEvidence(input.answer, groundingPayloads);
   const numericVerification: CoreBrainNumericVerification = Object.freeze({
     verified: grounded.verified,
     extractedNumbers: grounded.extractedNumbers,

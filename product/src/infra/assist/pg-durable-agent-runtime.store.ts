@@ -124,16 +124,48 @@ export class PgDurableAgentRuntimeStore implements DurableAgentRuntimeStore {
   constructor(private readonly db: PostgresService) {}
 
   async createRun(input: CreateAgentRunInput): Promise<AgentRunRecord> {
+    const rawKey = input.inputSummary && typeof input.inputSummary.idempotencyKey === 'string'
+      ? input.inputSummary.idempotencyKey.trim().slice(0, 160)
+      : null;
+    const idempotencyKey = rawKey && rawKey.length > 0 ? rawKey : null;
+    const leaseOwner = `worker:${process.pid}:${input.actorUserId.slice(0, 32)}`;
+    const timeoutMs = Math.max(100, Math.min(120_000, Math.floor(input.timeoutMs)));
+    const leaseExpiresAt = new Date(Date.now() + Math.max(30_000, timeoutMs + 15_000)).toISOString();
+
+    if (idempotencyKey) {
+      const inserted = await this.db.query<AgentRunRow>(
+        `INSERT INTO agent_run (
+           id, workspace_id, agent_id, agent_version, trigger_kind, status,
+           generation_mode, actor_user_id, actor_role, input_summary, budget_tokens_max, timeout_ms,
+           idempotency_key, lease_owner, lease_expires_at
+         ) VALUES ($1::uuid, $2, $3, $4, $5, 'running', $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14::timestamptz)
+         ON CONFLICT (workspace_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+         RETURNING *`,
+        [
+          randomUUID(), input.workspaceId, input.agentId, input.agentVersion, input.triggerKind,
+          input.generationMode, input.actorUserId, input.actorRole, JSON.stringify(input.inputSummary ?? {}),
+          Math.max(0, Math.floor(input.budgetTokensMax)), timeoutMs, idempotencyKey, leaseOwner, leaseExpiresAt,
+        ],
+      );
+      if (inserted.rows[0]) return mapRunRow(inserted.rows[0]);
+      const existing = await this.db.query<AgentRunRow>(
+        'SELECT * FROM agent_run WHERE workspace_id = $1 AND idempotency_key = $2 LIMIT 1',
+        [input.workspaceId, idempotencyKey],
+      );
+      if (existing.rows[0]) return mapRunRow(existing.rows[0]);
+    }
+
     const res = await this.db.query<AgentRunRow>(
       `INSERT INTO agent_run (
          id, workspace_id, agent_id, agent_version, trigger_kind, status,
-         generation_mode, actor_user_id, actor_role, input_summary, budget_tokens_max, timeout_ms
-       ) VALUES ($1::uuid, $2, $3, $4, $5, 'running', $6, $7, $8, $9::jsonb, $10, $11)
+         generation_mode, actor_user_id, actor_role, input_summary, budget_tokens_max, timeout_ms,
+         lease_owner, lease_expires_at
+       ) VALUES ($1::uuid, $2, $3, $4, $5, 'running', $6, $7, $8, $9::jsonb, $10, $11, $12, $13::timestamptz)
        RETURNING *`,
       [
         randomUUID(), input.workspaceId, input.agentId, input.agentVersion, input.triggerKind,
         input.generationMode, input.actorUserId, input.actorRole, JSON.stringify(input.inputSummary ?? {}),
-        Math.max(0, Math.floor(input.budgetTokensMax)), Math.max(100, Math.min(120_000, Math.floor(input.timeoutMs))),
+        Math.max(0, Math.floor(input.budgetTokensMax)), timeoutMs, leaseOwner, leaseExpiresAt,
       ],
     );
     return mapRunRow(res.rows[0]);

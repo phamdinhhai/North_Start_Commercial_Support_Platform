@@ -194,3 +194,44 @@ export const COMMERCIAL_SKILL_REGISTRY: readonly CommercialSkillDefinition[] = O
 export function listSkillsForRole(role: AuthRole): readonly CommercialSkillDefinition[] {
   return Object.freeze(COMMERCIAL_SKILL_REGISTRY.filter((s) => s.allowedRoles.includes(role)));
 }
+
+const SKILL_KEYWORDS: Readonly<Record<CommercialSkillId, readonly string[]>> = Object.freeze({
+  conversation_summarize: ['hội thoại', 'tin nhắn', 'inbox', 'chat', 'pancake', 'conversation', 'message', 'tóm tắt'],
+  commercial_extract: ['nhu cầu', 'khóa học', 'sản phẩm', 'trích xuất', 'intent', 'ngân sách', 'lịch học'],
+  intent_classify: ['ý định', 'khẩn cấp', 'khiếu nại', 'bảo lưu', 'sla', 'mua hàng', 'hỏi giá'],
+  lead_qualify: ['lead', 'đủ điều kiện', 'qualify', 'tiềm năng', 'chấm điểm', 'ứng viên'],
+  customer_context_assemble: ['khách hàng', 'customer', '360', 'hồ sơ', 'lịch sử mua', 'đơn hàng', 'báo giá'],
+  product_match: ['sản phẩm', 'khóa học', 'bảng giá', 'học phí', 'chính sách', 'tư vấn', 'product', 'price', 'tuition'],
+  knowledge_draft_reply: ['soạn', 'trả lời', 'phản hồi', 'draft', 'reply', 'mẫu tin', 'chính sách', 'hoàn tiền', 'refund', 'kb', 'tri thức'],
+  followup_plan: ['chăm sóc', 'follow', 'gọi lại', 'workitem', 'công việc', 'quá hạn', 'hẹn'],
+  deal_analyze: ['deal', 'báo giá', 'quote', 'chuyển đổi', 'pipeline', 'chốt đơn', 'rủi ro'],
+  workitem_prioritize: ['ưu tiên', 'hàng đợi', 'queue', 'hôm nay', 'sla', 'công việc', 'bàn giao'],
+  report_explain: ['báo cáo', 'doanh thu', 'revenue', 'ads', 'quảng cáo', 'chi phí', 'spend', 'roas', 'cpl', 'meta', 'tiktok', 'campaign', 'phễu'],
+  data_quality_inspect: ['chất lượng', 'đồng bộ', 'sync', 'thiếu dữ liệu', 'trùng', 'partial', 'stale', 'quality', 'kb nháp'],
+});
+
+/**
+ * Dynamic task-aware skill selector: ranks role-authorized skills by Vietnamese/English
+ * domain keyword overlap so Core Brain loads only the top relevant skill procedures.
+ */
+export function selectRelevantSkillsForTask(
+  question: string,
+  role: AuthRole,
+  maxSkills = 3,
+): readonly CommercialSkillDefinition[] {
+  const authorized = listSkillsForRole(role);
+  const normalized = question.toLowerCase();
+  const scored = authorized.map((skill) => {
+    const kws = SKILL_KEYWORDS[skill.skillId] ?? [];
+    let score = 0;
+    for (const kw of kws) {
+      if (normalized.includes(kw)) score += kw.length >= 6 ? 2 : 1;
+    }
+    return { skill, score };
+  });
+  const matched = scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
+  if (matched.length === 0) {
+    return Object.freeze(authorized.slice(0, Math.max(1, Math.min(maxSkills, 3))));
+  }
+  return Object.freeze(matched.slice(0, Math.max(1, Math.min(maxSkills, 4))).map((m) => m.skill));
+}

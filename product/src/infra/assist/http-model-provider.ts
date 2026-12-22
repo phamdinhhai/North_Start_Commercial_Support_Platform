@@ -23,6 +23,7 @@ import {
   fenceUntrustedContext,
   redactPiiForModel,
 } from './model-pii-redaction';
+import { createMultiProviderModelAdapter } from './multi-provider-model-adapters';
 
 export {
   ModelCircuitBreaker,
@@ -34,7 +35,7 @@ export {
   validateModelBaseUrl,
 };
 
-export type ModelProviderMode = 'disabled' | 'openai_compatible' | 'test_double';
+export type ModelProviderMode = 'disabled' | 'openai_compatible' | 'openrouter' | 'test_double';
 
 export const DEFAULT_MODEL_TIMEOUT_MS = 8_000;
 export const DEFAULT_MODEL_MAX_OUTPUT_TOKENS = 512;
@@ -66,7 +67,7 @@ function extractStructuredContent(message: unknown, protocol: HttpModelProviderC
 }
 
 export interface HttpModelProviderConfig {
-  readonly mode: Exclude<ModelProviderMode, 'disabled'>;
+  readonly mode: Exclude<ModelProviderMode, 'disabled' | 'openrouter'>;
   readonly structuredProtocol?: 'json_object' | 'draft_tool';
   readonly baseUrl: string;
   readonly modelId: string;
@@ -487,6 +488,26 @@ export function createConfiguredModelProvider(
   if (rawMode === '' || rawMode === 'disabled') {
     return DISABLED_MODEL_PROVIDER;
   }
+  const parseOptionalInt = (raw: string | undefined): number | undefined => {
+    if (!raw || !raw.trim()) return undefined;
+    const parsed = Number.parseInt(raw.trim(), 10);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+  if (rawMode === 'openrouter') {
+    const apiKey = (env.OPENROUTER_API_KEY || env.OPENROUTER_API || env.MODEL_PROVIDER_API_KEY)?.trim();
+    const modelId = env.MODEL_PROVIDER_MODEL_ID?.trim() || 'nvidia/nemotron-3.5-super-vl:free';
+    return createMultiProviderModelAdapter({
+      provider: 'openrouter',
+      modelId,
+      apiKey,
+      timeoutMs: parseOptionalInt(env.MODEL_PROVIDER_TIMEOUT_MS) ?? 45_000,
+      maxOutputTokens: parseOptionalInt(env.MODEL_PROVIDER_MAX_OUTPUT_TOKENS) ?? 1_500,
+      maxCostMicroUsd: parseOptionalInt(env.MODEL_PROVIDER_MAX_COST_MICRO_USD),
+      dailyBudgetCapMicroUsd: parseOptionalInt(env.MODEL_PROVIDER_DAILY_CAP_MICRO_USD),
+      maxConcurrentRequests: parseOptionalInt(env.MODEL_PROVIDER_MAX_CONCURRENT_REQUESTS),
+      budgetLedger,
+    });
+  }
   if (rawMode !== 'openai_compatible' && rawMode !== 'test_double') {
     throw new ModelProviderError('PROVIDER_UNAVAILABLE', 400, `Unsupported MODEL_PROVIDER_MODE: ${rawMode}`);
   }
@@ -497,11 +518,6 @@ export function createConfiguredModelProvider(
     .split(',')
     .map((host) => host.trim())
     .filter((host) => host.length > 0);
-  const parseOptionalInt = (raw: string | undefined): number | undefined => {
-    if (!raw || !raw.trim()) return undefined;
-    const parsed = Number.parseInt(raw.trim(), 10);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  };
 
   return new HttpModelProvider({
     mode: rawMode,

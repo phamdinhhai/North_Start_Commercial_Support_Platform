@@ -46,6 +46,11 @@ export class PgDurableMemoryStore implements DurableMemoryStorePort {
     if (filters.tier) { args.push(filters.tier); where.push(`tier = $${args.length}`); }
     if (filters.scopeKind) { args.push(filters.scopeKind); where.push(`scope_kind = $${args.length}`); }
     if (filters.scopeId) { args.push(filters.scopeId); where.push(`scope_id = $${args.length}`); }
+    if (actor.role !== 'admin' && actor.role !== 'manager') {
+      // I-09 Memory ACL: non-manager roles see only workspace-scoped memories or entries they created
+      args.push(actor.userId);
+      where.push(`(scope_kind = 'workspace' OR created_by = $${args.length})`);
+    }
     if (!filters.includeRevoked) {
       where.push("status <> 'revoked'");
       where.push('(expires_at IS NULL OR expires_at > now())');
@@ -111,13 +116,22 @@ export class PgDurableMemoryStore implements DurableMemoryStorePort {
   }
 
   async revoke(actor: AuthContext, memoryId: string): Promise<DurableMemoryEntry | null> {
-    const res = await this.db.query<Record<string, unknown>>(
-      `UPDATE ai_memory_entry
-          SET status = 'revoked', revoked_by = $3, revoked_at = now(), updated_at = now()
-        WHERE workspace_id = $1 AND id = $2::uuid
-        RETURNING *`,
-      [actor.workspaceId, memoryId, actor.userId],
-    );
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    const res = isPrivileged
+      ? await this.db.query<Record<string, unknown>>(
+          `UPDATE ai_memory_entry
+              SET status = 'revoked', revoked_by = $3, revoked_at = now(), updated_at = now()
+            WHERE workspace_id = $1 AND id = $2::uuid
+            RETURNING *`,
+          [actor.workspaceId, memoryId, actor.userId],
+        )
+      : await this.db.query<Record<string, unknown>>(
+          `UPDATE ai_memory_entry
+              SET status = 'revoked', revoked_by = $3, revoked_at = now(), updated_at = now()
+            WHERE workspace_id = $1 AND id = $2::uuid AND created_by = $3
+            RETURNING *`,
+          [actor.workspaceId, memoryId, actor.userId],
+        );
     return res.rows[0] ? mapMemoryRow(res.rows[0]) : null;
   }
 }

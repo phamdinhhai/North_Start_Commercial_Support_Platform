@@ -7,7 +7,7 @@ import {
   type AgentRunRecord, type AgentStepKind, type AgentStepRecord, type AgentTriggerKind,
   type DurableAgentId, type DurableAgentRuntimeStore,
 } from '../../ports/durable-agent-runtime';
-import type { ModelGenerationMode, ModelProvider } from '../../ports/model-provider';
+import type { ModelBudgetLedger, ModelBudgetWorkspaceSummary, ModelGenerationMode, ModelProvider } from '../../ports/model-provider';
 import type { PilotLoopStore } from '../../ports/pilot-loop.store';
 import { PilotStaleVersionError, type PilotLoopState, type WorkItem } from '../../ports/pilot-loop.types';
 import type { LeadAccessPolicy } from '../../ports/rbac';
@@ -38,6 +38,7 @@ export interface DurableAgentRuntimeDeps {
   readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
   readonly knowledge?: Pick<KnowledgeService, 'listDocuments'>;
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
+  readonly budgetLedger?: Pick<ModelBudgetLedger, 'getWorkspaceSummary'>;
   readonly isAgentPaused?: (workspaceId: string, agentId: DurableAgentId) => Promise<boolean>;
   readonly sealApprovedPayloadHash?: (workspaceId: string, proposalId: string) => Promise<unknown>;
   readonly syntheticWorkspace?: boolean; readonly clock?: () => Date;
@@ -140,30 +141,26 @@ export class DurableAgentRuntimeService {
     readonly failedRuns: number; readonly cancelledRuns: number;
     readonly proposalsByStatus: Readonly<Record<AgentProposalStatus, number>>;
     readonly approvalRate: number | null; readonly executionRate: number | null; readonly killSwitchActive: boolean;
+    readonly llmBudgetSummary?: ModelBudgetWorkspaceSummary | null;
   }> {
     const ctx = this.authorize(actor, OPERATOR_AND_SALES_ROLES);
-    const [runs, proposals] = await Promise.all([
+    const [runs, proposals, llmBudgetSummary] = await Promise.all([
       this.deps.store.listRuns(ctx.workspaceId, { limit: 100 }),
       this.deps.store.listProposals(ctx.workspaceId, { limit: 100 }),
+      this.deps.budgetLedger ? this.deps.budgetLedger.getWorkspaceSummary(ctx.workspaceId, this.clock().toISOString()).catch(() => null) : Promise.resolve(null),
     ]);
-    const counts: Record<AgentProposalStatus, number> = {
-      pending_review: 0, approved: 0, rejected: 0, executed: 0, cancelled: 0,
-    };
+    const counts: Record<AgentProposalStatus, number> = { pending_review: 0, approved: 0, rejected: 0, executed: 0, cancelled: 0 };
     for (const p of proposals) counts[p.status] = (counts[p.status] ?? 0) + 1;
     const decided = counts.approved + counts.executed + counts.rejected;
-    const approvalRate = decided > 0 ? Number(((counts.approved + counts.executed) / decided).toFixed(4)) : null;
     const approvedTotal = counts.approved + counts.executed;
+    const approvalRate = decided > 0 ? Number((approvedTotal / decided).toFixed(4)) : null;
     const executionRate = approvedTotal > 0 ? Number((counts.executed / approvedTotal).toFixed(4)) : null;
-    const killSwitchActive = Boolean(
-      this.deps.gateway?.isEmergencyDisabled(ctx.workspaceId)
-      || (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(ctx.workspaceId))),
-    );
+    const killSwitchActive = Boolean(this.deps.gateway?.isEmergencyDisabled(ctx.workspaceId) || (this.deps.automation?.isKillSwitchActive && (await this.deps.automation.isKillSwitchActive(ctx.workspaceId))));
     return Object.freeze({
-      workspaceId: ctx.workspaceId, totalRuns: runs.length,
-      completedRuns: runs.filter((r) => r.status === 'completed').length,
-      failedRuns: runs.filter((r) => r.status === 'failed').length,
-      cancelledRuns: runs.filter((r) => r.status === 'cancelled').length,
+      workspaceId: ctx.workspaceId, totalRuns: runs.length, completedRuns: runs.filter((r) => r.status === 'completed').length,
+      failedRuns: runs.filter((r) => r.status === 'failed').length, cancelledRuns: runs.filter((r) => r.status === 'cancelled').length,
       proposalsByStatus: Object.freeze(counts), approvalRate, executionRate, killSwitchActive,
+      ...(llmBudgetSummary ? { llmBudgetSummary } : {}),
     });
   }
 

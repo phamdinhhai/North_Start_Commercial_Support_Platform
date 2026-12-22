@@ -10,6 +10,7 @@ import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 export type ModelProviderFamily =
   | 'deterministic_local'
   | 'openai_compatible'
+  | 'openrouter'
   | 'anthropic_compatible'
   | 'google_gemini'
   | 'local_ollama';
@@ -71,6 +72,7 @@ export interface WorkspaceGatewayPolicy {
 const VALID_PROVIDER_FAMILIES = new Set<ModelProviderFamily>([
   'deterministic_local',
   'openai_compatible',
+  'openrouter',
   'anthropic_compatible',
   'google_gemini',
   'local_ollama',
@@ -373,6 +375,7 @@ export class AiModelGatewayService {
     const activeModelId =
       (this.env.MODEL_PROVIDER_MODEL_ID ?? this.env.MODEL_PROVIDER_MODEL ?? 'gpt-4o-mini').trim() || 'gpt-4o-mini';
     const openaiConfigured = Boolean(this.env.MODEL_PROVIDER_API_KEY || this.env.OPENAI_API_KEY);
+    const openrouterConfigured = Boolean(this.env.OPENROUTER_API_KEY || this.env.OPENROUTER_API);
     const anthropicConfigured = Boolean(this.env.ANTHROPIC_API_KEY);
     const geminiConfigured = Boolean(this.env.GEMINI_API_KEY);
     const ollamaConfigured = Boolean(this.env.OLLAMA_BASE_URL);
@@ -387,13 +390,15 @@ export class AiModelGatewayService {
 
     const activeProviderFamily: ModelProviderFamily = !providerEnabled
       ? 'deterministic_local'
-      : rawMode === 'anthropic_compatible'
-        ? 'anthropic_compatible'
-        : rawMode === 'google_gemini'
-          ? 'google_gemini'
-          : rawMode === 'local_ollama'
-            ? 'local_ollama'
-            : 'openai_compatible';
+      : rawMode === 'openrouter' || this.modelProvider.providerId.includes('openrouter')
+        ? 'openrouter'
+        : rawMode === 'anthropic_compatible'
+          ? 'anthropic_compatible'
+          : rawMode === 'google_gemini'
+            ? 'google_gemini'
+            : rawMode === 'local_ollama'
+              ? 'local_ollama'
+              : 'openai_compatible';
 
     const providers: readonly ModelProviderProfile[] = Object.freeze([
       {
@@ -419,6 +424,18 @@ export class AiModelGatewayService {
         active: activeProviderFamily === 'openai_compatible',
         circuitState: this.getCircuitState('openai_compatible'),
         estimatedCostPer1kTokensUsd: 0.0004,
+      },
+      {
+        providerFamily: 'openrouter',
+        displayName: 'OpenRouter Multi-Model Gateway (Executable)',
+        adapterStatus: 'executable',
+        defaultModel: 'nvidia/nemotron-3.5-super-vl:free',
+        capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: false, embedding: false, reranking: false },
+        dataBoundary: 'redacted_pii_only',
+        configured: openrouterConfigured,
+        active: activeProviderFamily === 'openrouter',
+        circuitState: this.getCircuitState('openrouter'),
+        estimatedCostPer1kTokensUsd: 0,
       },
       {
         providerFamily: 'anthropic_compatible',

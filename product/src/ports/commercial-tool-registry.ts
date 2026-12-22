@@ -19,10 +19,14 @@ export type CommercialToolEffectClass = 'R0_READ' | 'R1_PROPOSAL';
 export type CommercialToolId =
   | 'crm.read_lead_context'
   | 'crm.read_customer_360'
+  | 'crm.search_customers'
   | 'kb.search_approved'
   | 'ops.read_manager_exceptions'
+  | 'ops.read_data_quality'
+  | 'ops.read_work_queue'
   | 'ads.read_campaign_summary'
   | 'inbox.read_conversation_summary'
+  | 'revenue.read_intelligence'
   | 'assist.draft_qualification_proposal'
   | 'assist.draft_followup_proposal'
   | 'assist.draft_kb_steward_proposal';
@@ -54,6 +58,7 @@ export interface CommercialToolDescriptor {
   readonly allowedRoles: readonly AuthRole[];
   readonly requiredCapability?: EnterpriseCapability;
   readonly description: string;
+  readonly inputSchema?: Readonly<Record<string, unknown>>;
   readonly maxOutputBytes: number;
   readonly timeoutMs: number;
   readonly draftOnly: true;
@@ -102,6 +107,7 @@ export type InboxConversationSummaryReader = (
 
 export interface CommercialToolRegistry {
   listAuthorizedTools(actor: AuthContext | null): readonly CommercialToolDescriptor[];
+  listAuthorizedToolsAsync?(actor: AuthContext | null): Promise<readonly CommercialToolDescriptor[]>;
   executeTool<TData = unknown>(
     actor: AuthContext | null,
     toolId: CommercialToolId,

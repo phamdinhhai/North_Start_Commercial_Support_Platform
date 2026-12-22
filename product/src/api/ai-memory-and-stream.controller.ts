@@ -2,7 +2,10 @@ import { Body, Controller, Delete, Get, Header, Headers, HttpCode, HttpException
 import { RouteConfig } from '@nestjs/platform-fastify';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { CoreBrainService } from '../application/assist/core-brain.service';
+import { MultimodalVisionService } from '../application/assist/multimodal-vision.service';
 import { AUTH_CONTEXT_RESOLVER, type AuthContext, type AuthContextResolver } from '../ports/auth';
+import { DurableAgentRuntimeError } from '../ports/durable-agent-runtime';
+import { ModelProviderError } from '../ports/model-provider';
 import {
   DURABLE_MEMORY_STORE,
   type DurableMemoryFactKind,
@@ -20,6 +23,7 @@ export class AiMemoryAndStreamController {
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Optional() @Inject(DURABLE_MEMORY_STORE) private readonly memory?: DurableMemoryStorePort | null,
     @Optional() @Inject(CoreBrainService) private readonly coreBrain?: CoreBrainService,
+    @Optional() @Inject(MultimodalVisionService) private readonly vision?: MultimodalVisionService,
   ) {}
 
   private requireAuthed(headers: Record<string, string | undefined>, roles?: readonly AuthContext['role'][]): AuthContext {
@@ -120,6 +124,7 @@ export class AiMemoryAndStreamController {
         question: prompt,
         maxToolSteps: typeof obj.maxSteps === 'number' ? Math.min(Math.max(1, obj.maxSteps), 4) : 2,
         signal: abortController.signal,
+        onProgress: (ev) => emit('stage', ev),
       });
       emit('result', result);
       emit('done', {
@@ -134,6 +139,27 @@ export class AiMemoryAndStreamController {
       });
     } finally {
       if (!reply.raw.writableEnded) reply.raw.end();
+    }
+  }
+
+  @Post('vision/analyze-asset')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 8_192 })
+  async analyzeVisionAsset(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    const ctx = this.requireAuthed(headers, ['admin', 'manager', 'sales']);
+    if (!this.vision) throw new HttpException({ code: 'VISION_UNAVAILABLE' }, 503);
+    const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    try {
+      return await this.vision.analyzeAuthorizedAsset(ctx, {
+        assetId: typeof obj.assetId === 'string' ? obj.assetId.trim() : '',
+        ...(typeof obj.question === 'string' ? { question: obj.question } : {}),
+      });
+    } catch (err) {
+      if (err instanceof DurableAgentRuntimeError || err instanceof ModelProviderError) {
+        throw new HttpException({ code: err.code }, err.status);
+      }
+      throw new HttpException({ code: 'VISION_ANALYSIS_FAILED' }, 503);
     }
   }
 }

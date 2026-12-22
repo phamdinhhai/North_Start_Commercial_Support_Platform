@@ -13,8 +13,9 @@ import { verifyGroundedClaimsAgainstEvidence } from './core-brain-claim-groundin
 export const CORE_BRAIN_AGENT_ID = 'CORE_BRAIN' as unknown as DurableAgentId;
 
 export const CORE_BRAIN_ALLOWED_TOOL_IDS: ReadonlySet<CommercialToolId> = new Set<CommercialToolId>([
-  'crm.read_lead_context', 'crm.read_customer_360', 'kb.search_approved',
-  'ops.read_manager_exceptions', 'ads.read_campaign_summary', 'inbox.read_conversation_summary',
+  'crm.read_lead_context', 'crm.read_customer_360', 'crm.search_customers', 'kb.search_approved',
+  'ops.read_manager_exceptions', 'ops.read_data_quality', 'ops.read_work_queue',
+  'ads.read_campaign_summary', 'inbox.read_conversation_summary', 'revenue.read_intelligence',
 ]);
 
 export interface CoreBrainPlanOutput {
@@ -39,17 +40,20 @@ export const CORE_BRAIN_PLAN_CONTRACT: ModelStructuredOutputContract<CoreBrainPl
     if (typeof raw.goal !== 'string' || typeof raw.toolId !== 'string' || !isPlainObject(raw.toolInput) || !Array.isArray(raw.completionCriteria)) {
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan fields are invalid');
     }
+    const rawFollowUp = raw.followUpToolId === null || raw.followUpToolId === '' ? undefined : raw.followUpToolId;
+    const rawFollowUpInput = raw.followUpToolInput === null ? undefined : raw.followUpToolInput;
+    const rawAdditional = raw.additionalSteps === null ? undefined : raw.additionalSteps;
     if (!CORE_BRAIN_ALLOWED_TOOL_IDS.has(raw.toolId as CommercialToolId) || raw.completionCriteria.some((i) => typeof i !== 'string') ||
-      (raw.followUpToolId !== undefined && (typeof raw.followUpToolId !== 'string' || !CORE_BRAIN_ALLOWED_TOOL_IDS.has(raw.followUpToolId as CommercialToolId)))) {
+      (rawFollowUp !== undefined && (typeof rawFollowUp !== 'string' || !CORE_BRAIN_ALLOWED_TOOL_IDS.has(rawFollowUp as CommercialToolId)))) {
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan tool is invalid');
     }
-    if (raw.followUpToolInput !== undefined && !isPlainObject(raw.followUpToolInput)) {
+    if (rawFollowUpInput !== undefined && !isPlainObject(rawFollowUpInput)) {
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain followUpToolInput must be an object');
     }
     let additionalSteps: CoreBrainToolStepSpec[] | undefined;
-    if (raw.additionalSteps !== undefined) {
-      if (!Array.isArray(raw.additionalSteps)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'additionalSteps must be an array');
-      additionalSteps = raw.additionalSteps.slice(0, 2).map((item) => {
+    if (rawAdditional !== undefined) {
+      if (!Array.isArray(rawAdditional)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'additionalSteps must be an array');
+      additionalSteps = rawAdditional.slice(0, 2).map((item) => {
         if (!isPlainObject(item) || typeof item.toolId !== 'string' || !CORE_BRAIN_ALLOWED_TOOL_IDS.has(item.toolId as CommercialToolId) || !isPlainObject(item.toolInput)) {
           throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'additionalSteps item is invalid');
         }
@@ -59,8 +63,8 @@ export const CORE_BRAIN_PLAN_CONTRACT: ModelStructuredOutputContract<CoreBrainPl
     return Object.freeze({
       goal: raw.goal.slice(0, 600), toolId: raw.toolId as CommercialToolId, toolInput: raw.toolInput,
       completionCriteria: raw.completionCriteria.slice(0, 5) as string[],
-      ...(raw.followUpToolId ? { followUpToolId: raw.followUpToolId as CommercialToolId } : {}),
-      ...(raw.followUpToolInput ? { followUpToolInput: raw.followUpToolInput } : {}),
+      ...(rawFollowUp ? { followUpToolId: rawFollowUp as CommercialToolId } : {}),
+      ...(rawFollowUpInput ? { followUpToolInput: rawFollowUpInput } : {}),
       ...(additionalSteps && additionalSteps.length > 0 ? { additionalSteps: Object.freeze(additionalSteps) } : {}),
       ...(typeof raw.needsIterativeRefinement === 'boolean' ? { needsIterativeRefinement: raw.needsIterativeRefinement } : {}),
     });

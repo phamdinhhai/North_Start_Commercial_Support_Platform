@@ -41,9 +41,9 @@ const METRIC_SYNONYMS: ReadonlyArray<{ readonly metricId: string; readonly patte
   { metricId: 'impressions', pattern: /(?:^|[\s,.;:()\[\]])(impressions?|luot\s*hien\s*thi|lượt\s*hiển\s*thị)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(k|m|%)?/giu },
   { metricId: 'clicks', pattern: /(?:^|[\s,.;:()\[\]])(clicks?|luot\s*nhap|lượt\s*nhấp)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(k|m|%)?/giu },
   { metricId: 'ctr', pattern: /(?:^|[\s,.;:()\[\]])(ctr|ty\s*le\s*nhap|tỷ\s*lệ\s*nhấp)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d+(?:[.,]\d+)?)\s*(%)?/giu },
-  { metricId: 'revenue', pattern: /(?:^|[\s,.;:()\[\]])(revenue|doanh\s*thu(?:\s*x[aá]c\s*minh)?|verified\s*revenue)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(k|tr|trieu|triệu|m|vnd|đ|₫|usd|\$)?/giu },
-  { metricId: 'leads', pattern: /(?:^|[\s,.;:()\[\]])(leads?|khach\s*tiem\s*nang)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)/giu },
-  { metricId: 'orders', pattern: /(?:^|[\s,.;:()\[\]])(orders?|don\s*hang|đơn\s*hàng)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)/giu },
+  { metricId: 'revenue', pattern: /(?:^|[\s,.;:()\[\]])(revenue|doanh\s*thu(?:\s*(?:đ[aã]\s*)?x[aá]c\s*minh)?|verified\s*revenue)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![.,\d])(?!\s*(?:ng[aà]y|days?|th[aá]ng|months?|tu[aầ]n|weeks?|n[aă]m|years?))\s*(k|tr|trieu|triệu|m|vnd|đ|₫|usd|\$)?/giu },
+  { metricId: 'leads', pattern: /(?:^|[\s,.;:()\[\]])(leads?|khach\s*tiem\s*nang)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![.,\d])/giu },
+  { metricId: 'orders', pattern: /(?:^|[\s,.;:()\[\]])(orders?|don\s*hang|đơn\s*hàng)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![.,\d])(?!\s*\(?(?:vnd|vnđ|đ|₫|usd|\$|tri[eệ]u|tr\b))/giu },
   { metricId: 'refund', pattern: /(?:^|[\s,.;:()\[\]])(refunds?|hoan\s*tien|hoàn\s*tiền)\s*(?:la|là|is|=|:|-)?\s*(-?)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(k|tr|trieu|triệu|m|vnd|đ|₫|usd|\$)?/giu },
 ];
 
@@ -199,6 +199,10 @@ export function verifyGroundedClaimsAgainstEvidence(
         const parsed = Number(canonical);
         if (Number.isFinite(parsed)) addSigned(parsed);
       }
+      // Also capture compact duration tokens like "30d", "7d", "90d" from tool window fields
+      for (const m of node.matchAll(/\b(\d{1,3})d\b/gi)) {
+        signedEvidenceSet.add(m[1]!);
+      }
       return;
     }
     if (Array.isArray(node)) { node.forEach((x) => collectStrings(x, depth + 1)); return; }
@@ -233,7 +237,11 @@ export function verifyGroundedClaimsAgainstEvidence(
         if (claimedCurrency && f.currency && f.currency !== claimedCurrency) return false;
         return true;
       });
-      if (!exactMetricMatch) {
+      // For Vietnamese "tổng đơn hàng: 42.000.000", allow if value matches an authoritative revenue/grossOrdersMinor fact
+      const orderValueMatchesRevenue =
+        metricId === 'orders' &&
+        (factsByMetric.get('revenue') ?? []).some((f) => matchesNumericValue(f.value, scaledNum, false));
+      if (!exactMetricMatch && !orderValueMatchesRevenue) {
         const signMismatch = metricFacts.some((f) => matchesNumericValue(-f.value, scaledNum, isPercent));
         const currencyMismatch = Boolean(
           claimedCurrency && metricFacts.some((f) => matchesNumericValue(f.value, scaledNum, isPercent) && f.currency && f.currency !== claimedCurrency),
@@ -253,12 +261,13 @@ export function verifyGroundedClaimsAgainstEvidence(
     }
   }
 
-  // 3. Sign-preserving raw numeric check (keeps backward compatibility)
+  // 3. Sign-preserving raw numeric check (keeps backward compatibility; strips leading markdown list ordinals "1. ", "2. ")
+  const answerWithoutListOrdinals = answer.replace(/(^|\n)\s*\d{1,2}\.\s+(?=\p{L})/gu, '$1');
   const extracted: string[] = [];
   const supported: string[] = [];
   const unsupported: string[] = [];
   const seen = new Set<string>();
-  for (const match of answer.matchAll(SIGNED_NUMBER_RE)) {
+  for (const match of answerWithoutListOrdinals.matchAll(SIGNED_NUMBER_RE)) {
     const display = `${match[1]}${match[2]}${match[3]}`;
     if (seen.has(display)) continue;
     seen.add(display);

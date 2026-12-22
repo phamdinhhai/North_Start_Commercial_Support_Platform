@@ -20,6 +20,7 @@ import {
   buildPlanningUserPrompt,
   buildSynthesisSystemPrompt,
   classifyToolEvidenceSourceKind,
+  extractKbEvidenceSnippets,
   validateCoreBrainOptionalInputs,
   verifyCoreBrainSynthesizedAnswer,
   type CoreBrainPriorTurn,
@@ -88,6 +89,7 @@ export interface CoreBrainInput {
   readonly activeEntity?: { readonly entityType: string; readonly entityId: string } | null;
   readonly activeEntityAuthorized?: boolean;
   readonly surfaceRoute?: string | null;
+  readonly onProgress?: (ev: { readonly stage: string; readonly detail?: Readonly<Record<string, unknown>> }) => void;
 }
 export interface CoreBrainPlan {
   readonly goal: string; readonly toolId: CommercialToolId; readonly toolInput: Readonly<Record<string, unknown>>;
@@ -203,8 +205,10 @@ export class CoreBrainService {
     return Object.freeze({ recoveredRunIds: Object.freeze(recoveredRunIds) });
   }
 
-  private resolveAuthorizedTools(auth: AuthContext): { readonly ids: ReadonlySet<CommercialToolId>; readonly descriptors: readonly CommercialToolDescriptor[] } {
-    const listed = this.deps.tools.listAuthorizedTools(auth);
+  private async resolveAuthorizedTools(auth: AuthContext): Promise<{ readonly ids: ReadonlySet<CommercialToolId>; readonly descriptors: readonly CommercialToolDescriptor[] }> {
+    const listed = typeof this.deps.tools.listAuthorizedToolsAsync === 'function'
+      ? await this.deps.tools.listAuthorizedToolsAsync(auth)
+      : this.deps.tools.listAuthorizedTools(auth);
     // GR-A02 / BD-J68: Fail closed — empty authorized tool list means ZERO tools, NEVER all TOOL_IDS!
     if (!listed || listed.length === 0) return { ids: new Set<CommercialToolId>(), descriptors: Object.freeze([]) };
     const allowed = new Set<CommercialToolId>();
@@ -264,17 +268,18 @@ export class CoreBrainService {
 
     const executionMode: CoreBrainResponse['executionMode'] = provider.providerId.includes('test-double')
       ? 'MODEL_ASSISTED_TEST_DOUBLE' : 'MODEL_ASSISTED';
-    const { ids: authorizedToolIds, descriptors: authorizedToolDescriptors } = this.resolveAuthorizedTools(auth);
+    const { ids: authorizedToolIds, descriptors: authorizedToolDescriptors } = await this.resolveAuthorizedTools(auth);
     if (authorizedToolIds.size === 0) {
       throw new DurableAgentRuntimeError('FORBIDDEN', 403, 'No authorized read-only commercial tools available for actor');
     }
     const assembledCtx = await assembleCoreBrainContext({
-      auth, authorizedTools: authorizedToolDescriptors,
+      auth, question: input.question, authorizedTools: authorizedToolDescriptors,
       dataQualityReader: this.deps.dataQualityReader, memoryStore: this.deps.memoryStore,
       priorTurns: input.priorTurns, activeEntity: input.activeEntity,
       activeEntityAuthorized: Boolean(input.activeEntityAuthorized), surfaceRoute: input.surfaceRoute,
       nowMs: this.clock().getTime(),
     });
+    input.onProgress?.({ stage: 'context_assembled', detail: { authorizedTools: authorizedToolIds.size, skillsSelected: assembledCtx.skillSummaryLines.length, memoryEntries: assembledCtx.memoryEntries.length, dataQuality: assembledCtx.dataQualityStatus } });
     const toolInvocations: CoreBrainToolInvocationRecord[] = [];
     const toolResults: CommercialToolExecutionResult[] = [];
     const evidenceSnippets: ModelEvidenceSnippet[] = [];
@@ -315,7 +320,7 @@ export class CoreBrainService {
     try {
       const planStart = this.clock().getTime();
       const planResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:plan`, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:plan`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 2_500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: buildPlanningSystemPrompt(assembledCtx, authorizedToolIds, maxSteps),
         userPrompt: buildPlanningUserPrompt(input.question, assembledCtx), evidence: [], outputContract: PLAN_CONTRACT,
       });
@@ -328,6 +333,7 @@ export class CoreBrainService {
         ...(plan.additionalSteps ? { additionalSteps: plan.additionalSteps } : {}),
         ...(plan.needsIterativeRefinement !== undefined ? { needsIterativeRefinement: plan.needsIterativeRefinement } : {}),
       });
+      input.onProgress?.({ stage: 'plan_ready', detail: { goal: plan.goal, toolId: plan.toolId, followUpToolId: plan.followUpToolId ?? null } });
       await appendLiveStep('context_load', 'core_brain.plan', 'completed', {
         requestId, providerId: provider.providerId, executionMode, plan: responsePlan,
         dataQualityStatus: assembledCtx.dataQualityStatus, memoryEntriesLoaded: assembledCtx.memoryEntries.length,
@@ -343,10 +349,11 @@ export class CoreBrainService {
         let nextStep = stepQueue.shift();
         if (!nextStep && plan.needsIterativeRefinement && replanCount < 1 && toolResults.length > 0) {
           replanCount += 1;
+          input.onProgress?.({ stage: 'replanning', detail: { replanCount } });
           const replanStart = this.clock().getTime();
           const refineResult = await provider.generateStructured({
-            context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:replan:${replanCount}`, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 400, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
-            systemPrompt: `Inspect prior tool observations and select one bounded next read-only tool from: ${[...authorizedToolIds].join(', ')}. Include citations [{"sourceId":"<sourceId>","quote":"..."}] referencing prior evidence. Workspace data quality: ${assembledCtx.dataQualityStatus}.`,
+            context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:replan:${replanCount}`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 2_500, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+            systemPrompt: `Inspect prior tool observations and return ONLY JSON {"goal":"...","toolId":"<one of: ${[...authorizedToolIds].join(', ')}>","toolInput":{},"completionCriteria":["..."],"citations":[{"sourceId":"<sourceId>","quote":"..."}]}. Workspace data quality: ${assembledCtx.dataQualityStatus}.`,
             userPrompt: JSON.stringify({ question: input.question, priorResults: toolResults.map((r) => ({ toolId: r.toolId, data: r.data })) }),
             evidence: evidenceSnippets, outputContract: PLAN_CONTRACT,
           });
@@ -365,6 +372,7 @@ export class CoreBrainService {
         }
         const stepIdx = toolResults.length + 1;
         const startedMs = this.clock().getTime();
+        input.onProgress?.({ stage: 'tool_start', detail: { stepIndex: stepIdx, toolId: nextStep.toolId } });
         try {
           const result = await this.deps.tools.executeTool(auth, nextStep.toolId, nextStep.toolInput);
           const sourceId = `tool:${result.toolId}:${requestId}:step${stepIdx}`;
@@ -372,7 +380,9 @@ export class CoreBrainService {
           toolResults.push(result);
           toolInvocations.push(Object.freeze({ stepIndex: stepIdx, toolId: result.toolId, status: 'completed', durationMs, evidenceSourceId: sourceId }));
           evidenceSnippets.push(Object.freeze({ sourceId, sourceKind: classifyToolEvidenceSourceKind(result.toolId), excerpt: JSON.stringify(result.data).slice(0, 1600) }));
+          evidenceSnippets.push(...extractKbEvidenceSnippets(result.toolId, result.data));
           await appendLiveStep('tool_call', result.toolId, 'completed', { requestId, evidenceSourceId: sourceId }, durationMs);
+          input.onProgress?.({ stage: 'tool_done', detail: { stepIndex: stepIdx, toolId: result.toolId, durationMs } });
         } catch (error) {
           const errorCode = error instanceof CommercialToolError ? error.code : 'TOOL_EXECUTION_FAILED';
           const durationMs = Math.max(0, this.clock().getTime() - startedMs);
@@ -384,9 +394,10 @@ export class CoreBrainService {
       }
 
       this.checkNotCancelled(input.signal);
+      input.onProgress?.({ stage: 'synthesizing', detail: { toolCalls: toolResults.length } });
       const synthStart = this.clock().getTime();
       const answerResult = await provider.generateStructured({
-        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:synth`, purpose: 'copilot_analysis', timeoutMs: 10_000, maxOutputTokens: 700, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
+        context: { auth, workspaceId: auth.workspaceId, correlationId: `${requestId}:synth`, purpose: 'copilot_analysis', timeoutMs: 60_000, maxOutputTokens: 3_000, requireEvidenceCitations: true, draftOnly: true, ...(input.signal ? { signal: input.signal } : {}) },
         systemPrompt: buildSynthesisSystemPrompt(assembledCtx),
         userPrompt: JSON.stringify({
           question: input.question, plan: responsePlan,
@@ -400,14 +411,14 @@ export class CoreBrainService {
       if (gatewayFamily) this.deps.gateway?.recordProviderOutcome(gatewayFamily, true);
 
       const verification = verifyCoreBrainSynthesizedAnswer({
-        answer: answerResult.output.answer,
-        question: input.question,
-        toolPayloads: toolResults.map((r) => r.data),
-        evidenceSnippets,
+        answer: answerResult.output.answer, question: input.question,
+        toolPayloads: toolResults.map((r) => r.data), evidenceSnippets,
+        dataQualityWarnings: assembledCtx.dataQualityWarnings,
       });
       const numericVerification = verification.numericVerification;
       const outputValidation = verification.outputValidation;
       const finalAnswer = verification.finalAnswer;
+      input.onProgress?.({ stage: 'verified', detail: { accepted: verification.accepted, numericVerified: numericVerification.verified } });
       const citations = Object.freeze(answerResult.citations);
       const contextSummary = Object.freeze({
         dataQualityStatus: assembledCtx.dataQualityStatus,
@@ -425,13 +436,8 @@ export class CoreBrainService {
         }, Math.max(0, this.clock().getTime() - synthStart));
         await this.runtimeStore.completeRun({
           workspaceId: auth.workspaceId, runId: liveRunId, status: 'completed',
-          outputJson: {
-            requestId, providerId: provider.providerId, executionMode, answer: finalAnswer,
-            citations, numericVerification, outputValidation, contextSummary,
-            autoSendForbidden: true, commercialStateMutated: false,
-          },
-          toolsInvoked: toolInvocations.map((t) => t.toolId), stepCount: persistedSteps,
-          errorCode: verification.errorCode,
+          outputJson: { requestId, providerId: provider.providerId, executionMode, answer: finalAnswer, citations, numericVerification, outputValidation, contextSummary, autoSendForbidden: true, commercialStateMutated: false },
+          toolsInvoked: toolInvocations.map((t) => t.toolId), stepCount: persistedSteps, errorCode: verification.errorCode,
         });
         persistedReceipt = true;
       } else if (this.receiptStore) {
