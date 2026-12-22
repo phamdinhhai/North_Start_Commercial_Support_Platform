@@ -3,7 +3,7 @@
 - **Repository:** `North_Start_Commercial_Support_Platform`
 - **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
 - **Branch:** `candidate/unified-runtime-closure`
-- **Baseline Audited:** Losa247 V3 (`08d4e2de`) → Baseline Freeze Polish (`d3c088cd`) → Ultimate AI Core Priority 1 (`51efe1fe5402c5914ede5f74b9ed7e4a762ee465`)
+- **Baseline Audited:** Losa247 V3 (`08d4e2de`) → Baseline Freeze Polish (`d3c088cd`) → Ultimate AI Core Priority 1 + QA Hardening (`c352b2f4b93b9e0bec457f6720e04343de076f9d`)
 - **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible migration pairs)
 - **Owner Gates:** `17/17 HOLD` (including `O-AI HOLD` — **\$0** hosted LLM spend, zero real-customer data egress)
 - **Formal Production Release:** `NO-GO`
