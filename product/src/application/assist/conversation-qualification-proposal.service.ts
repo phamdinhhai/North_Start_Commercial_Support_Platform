@@ -89,8 +89,19 @@ export class ConversationQualificationProposalService {
 
     if (actor.role === 'sales') {
       const assignees = Array.isArray(head.assignee_user_ids) ? head.assignee_user_ids : [];
-      if (assignees.length > 0 && !assignees.includes(actor.userId)) {
-        throw new ConversationQualificationError('FORBIDDEN', 403, 'Conversation is assigned to another staff member');
+      if (!assignees.includes(actor.userId)) {
+        // I-09 fail-closed: unassigned leadless conversations require explicit active page assignment for sales
+        const pageAccess = head.page_id
+          ? await this.db.query<{ allowed: number }>(
+              `SELECT 1 AS allowed FROM workspace_resource_assignment
+                WHERE workspace_id = $1 AND user_id = $2 AND resource_kind = 'page'
+                  AND resource_id = $3 AND active = TRUE LIMIT 1`,
+              [actor.workspaceId, actor.userId, head.page_id],
+            )
+          : { rows: [] };
+        if (pageAccess.rows.length === 0) {
+          throw new ConversationQualificationError('FORBIDDEN', 403, 'Conversation is not assigned to this staff member');
+        }
       }
     }
 

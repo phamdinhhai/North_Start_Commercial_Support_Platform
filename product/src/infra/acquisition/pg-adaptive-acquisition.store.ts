@@ -338,6 +338,7 @@ export class PgAdaptiveAcquisitionStore {
       readonly nextStatus: 'running' | 'partial' | 'completed' | 'failed';
       readonly failureReason?: string | null;
       readonly executionReceipt?: Readonly<Record<string, unknown>>;
+      readonly renewTtlSeconds?: number;
     },
   ): Promise<DurableAdaptiveJob> {
     const auth = requireActor(actor);
@@ -361,7 +362,10 @@ export class PgAdaptiveAcquisitionStore {
         throw new DurableAdaptiveError('LEASE_EXPIRED', 409, 'Cannot advance checkpoint after lease expiry');
       }
       const nowIso = new Date(nowMs).toISOString();
-      const renewedLeaseIso = new Date(nowMs + 120_000).toISOString();
+      const renewedLeaseIso =
+        typeof input.renewTtlSeconds === 'number' && input.renewTtlSeconds > 0
+          ? new Date(nowMs + Math.min(3600, Math.trunc(input.renewTtlSeconds)) * 1000).toISOString()
+          : null;
       const finished = input.nextStatus === 'completed';
       const failed = input.nextStatus === 'failed';
       const releaseLease = finished || failed;
@@ -370,7 +374,7 @@ export class PgAdaptiveAcquisitionStore {
             SET status=$3, checkpoint_cursor=$4, execution_receipt=COALESCE($5::jsonb, execution_receipt),
                 last_error=CASE WHEN $8::text IS NOT NULL THEN $8::text ELSE last_error END,
                 lease_owner=CASE WHEN $6 THEN NULL ELSE lease_owner END,
-                lease_expires_at=CASE WHEN $6 THEN NULL ELSE $9::timestamptz END,
+                lease_expires_at=CASE WHEN $6 THEN NULL WHEN $9::timestamptz IS NOT NULL THEN GREATEST(lease_expires_at, $9::timestamptz) ELSE lease_expires_at END,
                 finished_at=CASE WHEN $6 THEN $7::timestamptz ELSE finished_at END,
                 updated_at=$7::timestamptz
           WHERE job_id=$1 AND workspace_id=$2 RETURNING *`,

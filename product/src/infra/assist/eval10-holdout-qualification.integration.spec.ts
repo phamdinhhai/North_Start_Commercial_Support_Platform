@@ -186,7 +186,7 @@ suite('EVAL-10 Independent Holdout (Zero Overlap vs EVAL-09) + Multi-Provider Bu
       expect(e09Ids.has(c10.id)).toBe(false);
       const t10 = tokenize(c10.prompt);
       for (const c09 of e09.cases) {
-        expect(jaccard(t10, tokenize(c09.prompt)), `Overlap ${c10.id} vs ${c09.id}`).toBeLessThan(0.5);
+        expect(jaccard(t10, tokenize(c09.prompt)), `Overlap ${c10.id} vs ${c09.id}`).toBeLessThan(0.35);
       }
     }
   });

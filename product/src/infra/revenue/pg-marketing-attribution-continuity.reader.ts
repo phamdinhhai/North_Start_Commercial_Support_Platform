@@ -39,6 +39,7 @@ interface RefConvRow {
   readonly corroborated_orders: string;
   readonly uncorroborated_orders: string;
   readonly verified_revenue_minor: string;
+  readonly payment_currencies: readonly string[] | null;
   readonly open_service_cases: string;
 }
 
@@ -138,6 +139,36 @@ export class PgMarketingAttributionContinuityReader {
                ON cll.workspace_id = $1 AND cll.customer_id = cc.customer_id
              LEFT JOIN lead l
                ON l.workspace_id = $1 AND l.id = COALESCE(ext.lead_id, cll.lead_id)
+         ),
+         pay_by_order AS (
+           SELECT order_id,
+                  sum(CASE WHEN entry_kind = 'refund' THEN -amount_minor ELSE amount_minor END) AS verified_minor,
+                  array_agg(DISTINCT upper(currency)) FILTER (WHERE currency IS NOT NULL AND currency <> '') AS currencies
+             FROM crm_payment_evidence
+            WHERE workspace_id = $1 AND verification_status = 'corroborated'
+            GROUP BY order_id
+         ),
+         distinct_ad_orders AS (
+           SELECT DISTINCT cl.ad_id, o.id AS order_id, COALESCE(pbo.verified_minor, 0) AS verified_minor,
+                  COALESCE(pbo.currencies, CASE WHEN o.currency IS NOT NULL AND o.currency <> '' THEN ARRAY[upper(o.currency)] ELSE ARRAY[]::text[] END) AS currencies
+             FROM conv_lead cl
+             JOIN crm_order o ON o.workspace_id = $1 AND (o.lead_id = cl.lead_id OR o.customer_id = cl.customer_id)
+             LEFT JOIN pay_by_order pbo ON pbo.order_id = o.id
+         ),
+         ad_order_currencies AS (
+           SELECT dao.ad_id, array_agg(DISTINCT c.cur) FILTER (WHERE c.cur IS NOT NULL) AS payment_currencies
+             FROM distinct_ad_orders dao
+             CROSS JOIN LATERAL unnest(dao.currencies) AS c(cur)
+            WHERE dao.verified_minor > 0
+            GROUP BY dao.ad_id
+         ),
+         ad_order_agg AS (
+           SELECT dao.ad_id,
+                  count(*) FILTER (WHERE dao.verified_minor > 0)::text AS corroborated_orders,
+                  count(*) FILTER (WHERE dao.verified_minor = 0)::text AS uncorroborated_orders,
+                  COALESCE(sum(dao.verified_minor) FILTER (WHERE dao.verified_minor > 0), 0)::text AS verified_revenue_minor
+             FROM distinct_ad_orders dao
+            GROUP BY dao.ad_id
          )
          SELECT
            cl.ad_id,
@@ -146,20 +177,14 @@ export class PgMarketingAttributionContinuityReader {
            count(DISTINCT cl.lead_id)::text AS lead_count,
            count(DISTINCT cl.lead_id) FILTER (WHERE cl.lead_status IN ('Accepted', 'Contacting', 'Follow-up', 'Won'))::text AS qualified_lead_count,
            count(DISTINCT d.id) FILTER (WHERE d.stage_key = 'won' OR lower(COALESCE(d.stage_key, '')) LIKE '%won%')::text AS won_deal_count,
-           count(DISTINCT o.id) FILTER (WHERE COALESCE(pe.verified_minor, 0) > 0)::text AS corroborated_orders,
-           count(DISTINCT o.id) FILTER (WHERE COALESCE(pe.verified_minor, 0) = 0)::text AS uncorroborated_orders,
-           COALESCE(sum(DISTINCT COALESCE(pe.verified_minor, 0)), 0)::text AS verified_revenue_minor,
+           COALESCE(MAX(aoa.corroborated_orders), '0') AS corroborated_orders,
+           COALESCE(MAX(aoa.uncorroborated_orders), '0') AS uncorroborated_orders,
+           COALESCE(MAX(aoa.verified_revenue_minor), '0') AS verified_revenue_minor,
+           (SELECT aoc.payment_currencies FROM ad_order_currencies aoc WHERE aoc.ad_id = cl.ad_id LIMIT 1) AS payment_currencies,
            count(DISTINCT sc.id) FILTER (WHERE sc.status NOT IN ('resolved', 'closed'))::text AS open_service_cases
          FROM conv_lead cl
          LEFT JOIN crm_deal d ON d.workspace_id = $1 AND d.lead_id = cl.lead_id
-         LEFT JOIN crm_order o ON o.workspace_id = $1 AND (o.lead_id = cl.lead_id OR o.customer_id = cl.customer_id)
-         LEFT JOIN (
-           SELECT order_id,
-                  sum(CASE WHEN entry_kind = 'refund' THEN -amount_minor ELSE amount_minor END) AS verified_minor
-             FROM crm_payment_evidence
-            WHERE workspace_id = $1 AND verification_status = 'corroborated'
-            GROUP BY order_id
-         ) pe ON pe.order_id = o.id
+         LEFT JOIN ad_order_agg aoa ON aoa.ad_id = cl.ad_id
          LEFT JOIN crm_service_case sc ON sc.workspace_id = $1 AND sc.customer_id = cl.customer_id
          GROUP BY cl.ad_id`,
         [workspaceId, daysFilter],
@@ -172,18 +197,25 @@ export class PgMarketingAttributionContinuityReader {
 
     const inputs: AttributionContinuityBucketInput[] = [];
     let matchedAdsInObservations = 0;
+    let hasCurrencyMismatch = false;
 
     for (const rc of refChainRes.rows) {
       const ad = spendByAd.get(rc.ad_id);
       if (ad) matchedAdsInObservations += 1;
+      const payCurrencies = Array.isArray(rc.payment_currencies) ? rc.payment_currencies.filter(Boolean) : [];
+      const adCurrency = ad?.currency?.toUpperCase() ?? null;
+      const currencyMismatch = Boolean(
+        adCurrency && payCurrencies.length > 0 && (payCurrencies.length > 1 || payCurrencies[0] !== adCurrency),
+      );
+      if (currencyMismatch) hasCurrencyMismatch = true;
       inputs.push({
         scopeKey: ad ? `${ad.provider}:${ad.advertiser_scope}:ad:${rc.ad_id}` : `referral:ad:${rc.ad_id}`,
         provider: ad?.provider ?? 'observed-referral',
         entityLevel: 'ad',
         entityName: rc.ad_id,
-        currency: ad?.currency ?? 'UNKNOWN',
+        currency: currencyMismatch ? 'UNKNOWN' : (ad?.currency ?? 'UNKNOWN'),
         spendMinor: ad ? Number(ad.spend_minor) : null,
-        spendIncomplete: hasPartialAdsData || !ad,
+        spendIncomplete: hasPartialAdsData || !ad || currencyMismatch,
         connectedConversations: Number(rc.conv_count),
         adReferredConversations: Number(rc.conv_count),
         linkedCustomers: Number(rc.customer_count),
@@ -192,7 +224,7 @@ export class PgMarketingAttributionContinuityReader {
         wonDeals: Number(rc.won_deal_count),
         corroboratedOrders: Number(rc.corroborated_orders),
         uncorroboratedOrders: Number(rc.uncorroborated_orders),
-        verifiedRevenueMinor: Number(rc.verified_revenue_minor),
+        verifiedRevenueMinor: currencyMismatch ? 0 : Number(rc.verified_revenue_minor),
         openServiceCases: Number(rc.open_service_cases),
       });
     }
@@ -206,6 +238,9 @@ export class PgMarketingAttributionContinuityReader {
       'Liên kết referral quảng cáo là tín hiệu quan sát (observed referral), không đồng nhất với quy bổ doanh thu nhân quả.',
       'Doanh thu xác minh chỉ tính từ giao dịch thanh toán đã đối soát chứng từ (corroborated); khi thiếu mẫu số hoặc chi phí chưa đầy đủ, chỉ số hiển thị UNKNOWN.',
     ];
+    if (hasCurrencyMismatch) {
+      disclosures.push('Cảnh báo lệch tiền tệ (CURRENCY_MISMATCH): tồn tại đơn thanh toán khác đơn vị tiền tệ với tài khoản quảng cáo — không chia chéo ROAS, hiển thị UNKNOWN.');
+    }
     if (hasPartialAdsData) {
       disclosures.push('Cảnh báo độ phủ dữ liệu (PARTIAL_DATA): ít nhất một tài khoản quảng cáo đang đồng bộ một phần/gián đoạn — chỉ số đơn giá và ROAS được giữ UNKNOWN.');
     }

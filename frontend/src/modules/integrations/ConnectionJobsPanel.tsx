@@ -298,7 +298,14 @@ export function ConnectionJobsPanel({
       if (resume) {
         payload.resumeFromCheckpoint = true;
         if (resume.continuationCursor) payload.continuationCursor = resume.continuationCursor;
-        if (resume.dateCoverage) { payload.historyMode = resume.dateCoverage.historyMode; payload.syncWindowDays = resume.dateCoverage.effectiveWindowDays; }
+        if (resume.dateCoverage) {
+          payload.historyMode = resume.dateCoverage.historyMode; payload.syncWindowDays = resume.dateCoverage.effectiveWindowDays;
+          if (resume.dateCoverage.historyMode === 'custom_range') {
+            const since = resume.dateCoverage.effectiveSince;
+            const until = resume.dateCoverage.effectiveUntil;
+            if (since && until) { payload.sinceDate = since; payload.untilDate = until; }
+          }
+        }
       }
       const response = await northStart.request<IntegrationSyncResponse>(
         `/v1/integrations/connections/${encodeURIComponent(connection.id)}/sync`,

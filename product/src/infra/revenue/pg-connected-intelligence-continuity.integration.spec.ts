@@ -151,20 +151,28 @@ suite('PG16 Connected Intelligence Continuity — Data Quality, Cursor Resume, A
        )`,
       [receiptId, ws, conn.id, `rcpt-${randomUUID().slice(0, 8)}`, envId, pageId, convId],
     );
-    // Trigger trg_source_receipt_maintain_conv_head creates the projection row automatically; enrich with customer/assignee/ad_ids
+    // Unassigned leadless conversation MUST fail closed (403 FORBIDDEN) for sales (I-09)
     await db.query(
       `UPDATE conversation_head_projection
           SET display_name = 'Trần Minh Quân',
               pancake_page_customer_id = $4,
-              assignee_user_ids = ARRAY[$5],
+              assignee_user_ids = ARRAY[]::text[],
               ad_ids = ARRAY['1883903961420818']
         WHERE workspace_id = $1 AND connection_id = $2::uuid AND conversation_id = $3`,
-      [ws, conn.id, convId, nativeCustId, salesCtx.userId],
+      [ws, conn.id, convId, nativeCustId],
     );
-
     const proposer = new ConversationQualificationProposalService(db);
+    await expect(
+      proposer.proposeFromConversation(salesCtx, { conversationId: convId, connectionId: conn.id }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
 
-    // Other sales user not assigned to conversation -> 403 FORBIDDEN (I-09)
+    // Assign conversation to salesCtx; otherSalesCtx MUST still receive 403 FORBIDDEN (I-09)
+    await db.query(
+      `UPDATE conversation_head_projection
+          SET assignee_user_ids = ARRAY[$4]
+        WHERE workspace_id = $1 AND connection_id = $2::uuid AND conversation_id = $3`,
+      [ws, conn.id, convId, salesCtx.userId],
+    );
     await expect(
       proposer.proposeFromConversation(otherSalesCtx, { conversationId: convId, connectionId: conn.id }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
@@ -234,20 +242,25 @@ suite('PG16 Connected Intelligence Continuity — Data Quality, Cursor Resume, A
       [randomUUID(), ws, adsConn.id, today, randomUUID()],
     );
 
-    // Link a corroborated order to the existing Qualified lead from test 2
+    // Link TWO distinct corroborated orders with the EXACT SAME net amount (10,000,000 VND each -> 20,000,000 VND total)
     const leadRow = (await db.query<{ id: string }>(`SELECT id::text FROM lead WHERE workspace_id = $1 LIMIT 1`, [ws])).rows[0]!;
     const custRow = (await db.query<{ id: string }>(`SELECT id::text FROM crm_customer WHERE workspace_id = $1 LIMIT 1`, [ws])).rows[0]!;
-    const orderId = randomUUID();
+    const orderId1 = randomUUID();
+    const orderId2 = randomUUID();
     await db.query(
       `INSERT INTO crm_order (id, workspace_id, customer_id, lead_id, external_order_ref, order_status, currency, gross_amount_minor, created_by)
-       VALUES ($1::uuid, $2, $3::uuid, $4::uuid, 'ORD-CI-001', 'confirmed', 'VND', 14500000, $5)`,
-      [orderId, ws, custRow.id, leadRow.id, adminCtx.userId],
+       VALUES
+         ($1::uuid, $2, $3::uuid, $4::uuid, 'ORD-CI-001', 'confirmed', 'VND', 14500000, $5),
+         ($6::uuid, $2, $3::uuid, $4::uuid, 'ORD-CI-002', 'confirmed', 'VND', 14500000, $5)`,
+      [orderId1, ws, custRow.id, leadRow.id, adminCtx.userId, orderId2],
     );
     await db.query(
       `INSERT INTO crm_payment_evidence (
          id, workspace_id, order_id, entry_kind, verification_status, amount_minor, currency, payment_method, evidence_ref, occurred_at, recorded_by, verified_by, verified_at
-       ) VALUES ($1::uuid, $2, $3::uuid, 'payment', 'corroborated', 10000000, 'VND', 'bank_transfer', 'stmt-ci-001', now(), $4, $4, now())`,
-      [randomUUID(), ws, orderId, adminCtx.userId],
+       ) VALUES
+         ($1::uuid, $2, $3::uuid, 'payment', 'corroborated', 10000000, 'VND', 'bank_transfer', 'stmt-ci-001', now(), $4, $4, now()),
+         ($5::uuid, $2, $6::uuid, 'payment', 'corroborated', 10000000, 'VND', 'bank_transfer', 'stmt-ci-002', now(), $4, $4, now())`,
+      [randomUUID(), ws, orderId1, adminCtx.userId, randomUUID(), orderId2],
     );
 
     const reader = new PgMarketingAttributionContinuityReader(db);
@@ -258,10 +271,11 @@ suite('PG16 Connected Intelligence Continuity — Data Quality, Cursor Resume, A
     expect(bucket).toBeDefined();
     expect(bucket!.observedReferral.connectedConversations).toBe(1);
     expect(bucket!.observedReferral.qualifiedLeads).toBe(1);
-    expect(bucket!.verifiedOutcome.verifiedRevenueMinor).toBe(10_000_000);
+    expect(bucket!.verifiedOutcome.corroboratedOrders).toBe(2);
+    expect(bucket!.verifiedOutcome.verifiedRevenueMinor).toBe(20_000_000);
     expect(bucket!.verifiedOutcome.verifiedRevenueStatus).toBe('CORROBORATED');
     expect(bucket!.unitEconomics.costPerConnectedConversationMinor.value).toBe(2_500_000);
-    expect(bucket!.unitEconomics.verifiedRoas.value).toBe(4);
+    expect(bucket!.unitEconomics.verifiedRoas.value).toBe(8);
     expect(bucket!.unitEconomics.causalAttributionClaimed).toBe(false);
 
     // When latest ads sync job is RETRY_SCHEDULED (PARTIAL_DATA), unit economics MUST downgrade to UNKNOWN

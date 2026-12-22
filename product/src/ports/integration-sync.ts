@@ -133,6 +133,7 @@ export interface IntegrationSyncResponse {
   readonly syncOutcome?: ConnectorSyncOutcome;
   readonly cursorWatermark?: string | null;
   readonly continuationCursor?: string | null;
+  readonly truncationReason?: string | null;
   readonly dateCoverage?: IntegrationSyncDateCoverage;
 }
 
@@ -400,21 +401,17 @@ export class InMemoryIntegrationSyncJobStore implements IntegrationSyncJobStoreP
   async completeJob(workspaceId: string, jobId: string, leaseToken: string, outcome: CompleteIntegrationSyncJobInput): Promise<IntegrationSyncJobRecord> {
     const entry = this.requireActiveLease(workspaceId, jobId, leaseToken);
     const nowIso = this.now().toISOString();
-    entry.leaseOwner = null;
-    entry.leaseToken = null;
-    entry.leaseUntilMs = null;
+    entry.leaseOwner = null; entry.leaseToken = null; entry.leaseUntilMs = null;
     entry.record = freezeJob({
-      ...entry.record,
-      state: outcome.state,
+      ...entry.record, state: outcome.state,
       connectorId: outcome.connectorId ?? entry.record.connectorId,
       credentialVersion: outcome.credentialVersion !== undefined ? outcome.credentialVersion : entry.record.credentialVersion,
-      counts: freezeCounts(outcome.counts),
-      completeness: outcome.completeness ?? 'UNKNOWN',
-      errorCode: outcome.errorCode ?? null,
-      nextAction: outcome.nextAction,
-      finishedAt: nowIso,
-      nextRetryAt: null,
-      updatedAt: nowIso,
+      counts: freezeCounts(outcome.counts), completeness: outcome.completeness ?? 'UNKNOWN',
+      errorCode: outcome.errorCode ?? null, nextAction: outcome.nextAction,
+      continuationCursor: outcome.continuationCursor !== undefined ? outcome.continuationCursor : entry.record.continuationCursor,
+      truncationReason: outcome.truncationReason !== undefined ? outcome.truncationReason : entry.record.truncationReason,
+      dateCoverage: outcome.dateCoverage !== undefined ? outcome.dateCoverage : entry.record.dateCoverage,
+      finishedAt: nowIso, nextRetryAt: null, updatedAt: nowIso,
     });
     return entry.record;
   }

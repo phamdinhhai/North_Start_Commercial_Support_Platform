@@ -246,6 +246,7 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       if (doc.workspaceId !== workspaceId) continue;
       if (doc.status !== 'active') continue;
       if (doc.approvalStatus !== 'approved') continue;
+      if (doc.excludeFromAiRetrieval) continue;
       if (options.isSynthetic !== undefined && doc.isSynthetic !== options.isSynthetic) continue;
       if (doc.retention.expiresAt && !(Date.parse(doc.retention.expiresAt) > asOfMs)) continue;
       if (doc.effectiveFrom && !(Date.parse(doc.effectiveFrom) <= asOfMs)) continue;

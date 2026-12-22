@@ -73,36 +73,22 @@ function normalizeDispatchCounts(outcome: ConnectorSyncDispatchOutcome): Integra
 function jobRecordToResponse(
   job: IntegrationSyncJobRecord,
   idempotentReplay: boolean,
-  extras?: {
-    readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome'];
-    readonly cursorWatermark?: string | null;
-    readonly continuationCursor?: string | null;
-    readonly dateCoverage?: IntegrationSyncDateCoverage;
-  },
+  extras?: { readonly syncOutcome?: ConnectorSyncDispatchOutcome['syncOutcome']; readonly cursorWatermark?: string | null; readonly continuationCursor?: string | null; readonly truncationReason?: string | null; readonly dateCoverage?: IntegrationSyncDateCoverage },
 ): IntegrationSyncResponse {
+  const continuationCursor = extras?.continuationCursor !== undefined ? extras.continuationCursor : job.continuationCursor;
+  const truncationReason = extras?.truncationReason !== undefined ? extras.truncationReason : job.truncationReason;
+  const dateCoverage = extras?.dateCoverage ?? job.dateCoverage ?? undefined;
   return {
-    syncJobId: job.syncJobId,
-    connectionId: job.connectionId,
-    workspaceId: job.workspaceId,
-    provider: job.provider,
+    syncJobId: job.syncJobId, connectionId: job.connectionId, workspaceId: job.workspaceId, provider: job.provider,
     ...(job.connectorId ? { connectorId: job.connectorId } : {}),
-    mode: job.mode,
-    state: job.state,
-    executionMode: job.executionMode,
-    completeness: job.completeness,
-    recordsAcquired: job.counts.recordsAcquired,
-    idempotentReplay,
-    requestedAt: job.requestedAt,
-    nextAction: job.nextAction,
-    counts: job.counts,
-    attemptCount: job.attemptCount,
-    startedAt: job.startedAt,
-    finishedAt: job.finishedAt,
-    errorCode: job.errorCode,
+    mode: job.mode, state: job.state, executionMode: job.executionMode, completeness: job.completeness,
+    recordsAcquired: job.counts.recordsAcquired, idempotentReplay, requestedAt: job.requestedAt, nextAction: job.nextAction,
+    counts: job.counts, attemptCount: job.attemptCount, startedAt: job.startedAt, finishedAt: job.finishedAt, errorCode: job.errorCode,
     ...(extras?.syncOutcome !== undefined ? { syncOutcome: extras.syncOutcome } : {}),
     ...(extras?.cursorWatermark !== undefined ? { cursorWatermark: extras.cursorWatermark } : {}),
-    ...(extras?.continuationCursor !== undefined ? { continuationCursor: extras.continuationCursor } : {}),
-    ...(extras?.dateCoverage !== undefined ? { dateCoverage: extras.dateCoverage } : {}),
+    ...(continuationCursor !== undefined ? { continuationCursor } : {}),
+    ...(truncationReason !== undefined ? { truncationReason } : {}),
+    ...(dateCoverage !== undefined ? { dateCoverage } : {}),
   };
 }
 
@@ -336,9 +322,9 @@ export class IntegrationSyncService {
           continuationCursor: dispatched.continuationCursor ?? null, truncationReason: dispatched.truncationReason ?? (effectiveState === 'PARTIAL' ? 'ACQUISITION_CAP' : 'NONE'), dateCoverage: dispatched.dateCoverage ?? resolvedHistory.dateCoverage,
         });
         return jobRecordToResponse(finished, false, {
-          syncOutcome: dispatched.syncOutcome,
-          cursorWatermark: dispatched.cursorWatermark ?? dispatched.continuationCursor,
-          ...(dispatched.continuationCursor !== undefined ? { continuationCursor: dispatched.continuationCursor } : {}),
+          syncOutcome: dispatched.syncOutcome, cursorWatermark: dispatched.cursorWatermark ?? dispatched.continuationCursor,
+          continuationCursor: dispatched.continuationCursor ?? finished.continuationCursor ?? null,
+          truncationReason: dispatched.truncationReason ?? finished.truncationReason ?? (effectiveState === 'PARTIAL' ? 'ACQUISITION_CAP' : 'NONE'),
           dateCoverage: dispatched.dateCoverage ?? resolvedHistory.dateCoverage,
         });
       }

@@ -200,4 +200,56 @@ describe('IntegrationSyncController', () => {
       response: expect.objectContaining({ code: 'CONNECTION_NOT_FOUND' }),
     });
   });
+
+  it('accepts resumeFromCheckpoint with continuationCursor & custom_range and returns truncationReason on trigger and replay', async () => {
+    const dispatchMock = vi.fn().mockResolvedValue({
+      connectorId: 'pancake-page-token-api',
+      state: 'PARTIAL',
+      recordsAcquired: 150,
+      completeness: 'PARTIAL',
+      truncated: true,
+      truncationReason: 'ACQUISITION_CAP',
+      continuationCursor: 'cursor-page-3',
+      nextAction: 'Tiếp tục đồng bộ lịch sử từ cursor-page-3.',
+    });
+    const store = new InMemoryIntegrationSyncJobStore();
+    const service = makeService('synthetic', activeConnection, { dispatch: dispatchMock }, store);
+    const auth: AuthContextResolver = {
+      resolve: () => ({ workspaceId: 'ws-prod', userId: 'u-a', role: 'admin', isDemo: false }),
+    };
+    const controller = new IntegrationSyncController(auth, service);
+
+    await expect(controller.trigger({}, CONNECTION_ID, { resumeFromCheckpoint: 'yes' })).rejects.toMatchObject({ status: 400 });
+
+    const res = await controller.trigger({}, CONNECTION_ID, {
+      idempotencyKey: 'resume-1',
+      mode: 'manual',
+      resumeFromCheckpoint: true,
+      continuationCursor: 'cursor-page-2',
+      historyMode: 'custom_range',
+      sinceDate: '2026-11-01',
+      untilDate: '2026-12-20',
+    });
+    expect(dispatchMock).toHaveBeenCalledWith(
+      expect.anything(),
+      activeConnection,
+      expect.objectContaining({ resumeFromCheckpoint: true, continuationCursor: 'cursor-page-2', sinceDate: '2026-11-01', untilDate: '2026-12-20' }),
+    );
+    expect(res.state).toBe('PARTIAL');
+    expect(res.continuationCursor).toBe('cursor-page-3');
+    expect(res.truncationReason).toBe('ACQUISITION_CAP');
+
+    const replay = await controller.trigger({}, CONNECTION_ID, {
+      idempotencyKey: 'resume-1',
+      mode: 'manual',
+      resumeFromCheckpoint: true,
+      continuationCursor: 'cursor-page-2',
+      historyMode: 'custom_range',
+      sinceDate: '2026-11-01',
+      untilDate: '2026-12-20',
+    });
+    expect(replay.idempotentReplay).toBe(true);
+    expect(replay.continuationCursor).toBe('cursor-page-3');
+    expect(replay.truncationReason).toBe('ACQUISITION_CAP');
+  });
 });

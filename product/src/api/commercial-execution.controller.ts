@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
 import { RouteConfig } from '@nestjs/platform-fastify';
 import { CommercialExecutionService } from '../application/operations/commercial-execution.service';
 import {
@@ -21,7 +21,7 @@ export class CommercialExecutionController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(CommercialExecutionService) private readonly service: CommercialExecutionService,
-    @Inject(ConversationQualificationProposalService) private readonly qualificationProposer?: ConversationQualificationProposalService,
+    @Optional() @Inject(ConversationQualificationProposalService) private readonly qualificationProposer?: ConversationQualificationProposalService,
   ) {}
 
   private async run<T>(headers: H, action: (ctx: AuthContext | null) => Promise<T>): Promise<T> {

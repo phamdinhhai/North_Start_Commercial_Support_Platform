@@ -14,7 +14,7 @@ import {
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 
 const ALLOWED_KEYS = new Set([
-  'idempotencyKey', 'mode', 'syncWindowDays', 'historyMode', 'sinceDate', 'untilDate', 'selectedDatasets', 'continuationCursor',
+  'idempotencyKey', 'mode', 'syncWindowDays', 'historyMode', 'sinceDate', 'untilDate', 'selectedDatasets', 'continuationCursor', 'resumeFromCheckpoint',
 ]);
 
 @Controller('integrations')
@@ -134,6 +134,9 @@ export class IntegrationSyncController {
     if (record.continuationCursor !== undefined && record.continuationCursor !== null && typeof record.continuationCursor !== 'string') {
       throw new IntegrationSyncError('INPUT_INVALID', 400, 'continuationCursor must be a string');
     }
+    if (record.resumeFromCheckpoint !== undefined && typeof record.resumeFromCheckpoint !== 'boolean') {
+      throw new IntegrationSyncError('INPUT_INVALID', 400, 'resumeFromCheckpoint must be a boolean');
+    }
     return {
       ...(record.idempotencyKey !== undefined ? { idempotencyKey: record.idempotencyKey } : {}),
       ...(record.mode !== undefined ? { mode: record.mode } : {}),
@@ -143,6 +146,7 @@ export class IntegrationSyncController {
       ...(record.untilDate !== undefined ? { untilDate: record.untilDate } : {}),
       ...(record.selectedDatasets !== undefined ? { selectedDatasets: record.selectedDatasets as readonly string[] } : {}),
       ...(record.continuationCursor !== undefined ? { continuationCursor: record.continuationCursor } : {}),
+      ...(record.resumeFromCheckpoint !== undefined ? { resumeFromCheckpoint: record.resumeFromCheckpoint } : {}),
     };
   }
 
