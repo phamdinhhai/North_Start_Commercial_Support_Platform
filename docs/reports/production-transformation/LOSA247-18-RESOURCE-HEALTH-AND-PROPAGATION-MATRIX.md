@@ -1,11 +1,11 @@
 # Losa247 18-Resource Connection Health, Ads Parity & Pancake Propagation Matrix
 
 - **Workspace:** `cong-ty-co-phan-losa247` (`Công ty cổ phần Losa247`)
-- **Executable SHA / Image:** `343bd51588656aab1459122f863d84050d04c3ac` / `north-start-api:losa247-v2` (`sha256:cc983630e4591f06f91d80d668f91f6f870473ad73e2998dca40709a6d155853`)
+- **Executable SHA / Image:** `08d4e2ded579e3e847ba566d5e523e0e4d879618` / `north-start-api:losa247-v3` (`sha256:77071f0a2f24dc3e9ca00fc287e85366ff63e745a8d27c173d8548107fab3778`)
 - **Snapshot Date:** `2026-12-22` (Read-Only Diagnostic — zero unauthorized live external calls executed)
 - **Connected Active Resources:** `18` (`7` Meta Ads + `8` TikTok Ads + `3` Pancake Pages)
 - **Active Recurring Schedules:** `0` (all 18 resources currently manual-only; zero autonomous background polling)
-- **Incident Scope Honesty Note (Sec 2):** All 18 historical jobs in `north_start_qual` executed `2026-12-22T05:59Z–06:18Z` **before** the Wave J lease-heartbeat patch and the `343bd515` cursor-continuation fix (`pancake-token-normalize.ts` `defaultLimit = 150` cap for `windowDays >= 90` + `integration_sync_job` `continuation_cursor` / `truncation_reason` / `date_coverage_json` persistence + UI Resume cursor forwarding). Deterministic PG16 lease-heartbeat, stale-worker fencing, and cursor-resumption regression tests are **PASS**, and `north-start-api:losa247-v2` is deployed non-destructively. **Post-patch live sync incident closure remains PENDING Owner-initiated execution.**
+- **Incident Scope Honesty Note (Sec 2):** All 18 historical jobs in `north_start_qual` executed `2026-12-22T05:59Z–06:18Z` **before** the Wave J lease-heartbeat patch and the `343bd515`/`08d4e2de` cursor-continuation fix (`pancake-token-normalize.ts` `defaultLimit = 150` cap for `windowDays >= 90` + `integration_sync_job` `continuation_cursor` / `truncation_reason` / `date_coverage_json` persistence + controller `resumeFromCheckpoint` & UI Resume cursor/custom-range forwarding). Deterministic PG16 lease-heartbeat, stale-worker fencing, and cursor-resumption regression tests are **PASS**, and `north-start-api:losa247-v3` is deployed non-destructively. **Post-patch live sync incident closure remains PENDING Owner-initiated execution.**
 
 ---
 

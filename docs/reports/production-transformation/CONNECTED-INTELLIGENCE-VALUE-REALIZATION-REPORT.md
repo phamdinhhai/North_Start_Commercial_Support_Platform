@@ -2,10 +2,10 @@
 
 - **Program:** `NORTH_START_PRODUCTION_TRANSFORMATION_MASTER_EXECUTION_ORDER` — Connected Intelligence & Operational Value Realization Phase
 - **Workspace / Branch:** `D:/AI-for-Enterprise/ns-unified-runtime-closure` (`candidate/unified-runtime-closure`)
-- **Executable Source SHA:** `343bd51588656aab1459122f863d84050d04c3ac`
-- **Immutable Container Image:** `north-start-api:losa247-v2`
-- **Exact Image Digest:** `sha256:cc983630e4591f06f91d80d668f91f6f870473ad73e2998dca40709a6d155853`
-- **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible migration pairs; strictly additive upgrade)
+- **Executable Source SHA:** `08d4e2ded579e3e847ba566d5e523e0e4d879618` (core implementation `343bd51588656aab1459122f863d84050d04c3ac` + QA P0/P1/P2/P3 remediation `08d4e2de`)
+- **Immutable Container Image:** `north-start-api:losa247-v3`
+- **Exact Image Digest:** `sha256:77071f0a2f24dc3e9ca00fc287e85366ff63e745a8d27c173d8548107fab3778`
+- **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible migration pairs; strictly additive upgrade; note rollback precondition: clear/archive any `agent_action_proposal` rows with `qualification_candidate` / `conversation` target types before running `105.down.sql`)
 - **Protected Losa247 Runtime:** `https://app.qual.localhost:3595/v1/app/` (`cong-ty-co-phan-losa247`, DB `north_start_qual`, zero destructive resets, zero synthetic seeding, zero PII in reports)
 - **Owner Gates:** **`17 / 17 HOLD`** (`O-CRED`, `O-PAN`, `O-META`, `O-TIK`, `O-MEDIA`, `O-SYNC`, `O-AI`, `O-ACTIONS`, `O-PILOT`, `O-PROMOTE`, etc.)
 - **Formal Production Release Verdict:** **`NO-GO`** (until Owner-authorized live resync reconciliation, blinded SME AI grading, 6-persona Human UAT, and production cutover gates close)
@@ -15,7 +15,7 @@
 ## 1. Protected Losa247 Operational Upgrade & Zero-Loss Continuity (Sec 1)
 
 - **Pre-Migration Backup Snapshot:** `ns-prod-qual-pg:/backups/losa247-app-pre105-20261222-205325.dump` (`13.7 MiB`), complementing prior app & Keycloak backups (`losa247-app-20261222-182957.dump`, `losa247-kc-20261222-182957.dump`).
-- **Non-Destructive Rollout:** Applied Migration `105` via `qual-migrate --rm --no-deps`, then recreated **only** `ns-prod-qual-api` and `ns-prod-qual-worker` (`--no-deps --force-recreate`) onto `north-start-api:losa247-v2`. `ns-prod-qual-pg`, `ns-prod-qual-kc`, `ns-prod-qual-caddy`, and `ns-prod-qual-mailpit` remained untouched (`Up 20 hours`).
+- **Non-Destructive Rollout:** Applied Migration `105` via `qual-migrate --rm --no-deps`, then recreated **only** `ns-prod-qual-api` and `ns-prod-qual-worker` (`--no-deps --force-recreate`) onto `north-start-api:losa247-v3` (`sha256:77071f0a2f24dc3e9ca00fc287e85366ff63e745a8d27c173d8548107fab3778`). `ns-prod-qual-pg`, `ns-prod-qual-kc`, `ns-prod-qual-caddy`, and `ns-prod-qual-mailpit` remained untouched (`Up 20 hours`).
 - **Preserved Losa247 Record Totals (100% Intact):** `4` workspaces (`cong-ty-co-phan-losa247` + existing qual/system workspaces), `18` active `source_connection` rows (`7` Meta + `8` TikTok + `3` Pancake), `26,442` `ads_reporting_observation`, `10,145` `source_receipt`, `450` `conversation_head_projection`, `441` `crm_customer`, `672` `reference_only` `media_asset_record`, `0` fabricated `lead` rows.
 - **Evidence Classification Discipline:** `PRODUCTION_CAPABILITY_ACTIVATION_MATRIX.json` (v6) explicitly distinguishes current `343bd515` executable evidence from valid inherited `100d31fa` / `4fa73883` evidence, evidence-only governance commits, and Owner-gated live checks.
 
@@ -92,6 +92,7 @@
 | CI Integration Suite Registration | `product/scripts/ci-integration.mjs --check-registration` | **PASS** (`124` registered suites) |
 | PG16 Integration Suites (Local) | `migration-lifecycle`, `pg-connected-intelligence-continuity`, `eval10-holdout`, `eval09`, `knowledge-pg`, `durable-rag`, `media` | **PASS** |
 | Frontend Typecheck, Tests & Build | `frontend/` (`154/154` tests) | **PASS** |
-| Protected Losa247 Runtime Upgrade | `north-start-api:losa247-v2` (`343bd515`), Migration `105` | **PASS** (`healthy`, `0` rows lost) |
+| Protected Losa247 Runtime Upgrade | `north-start-api:losa247-v3` (`08d4e2de`), Migration `105` | **PASS** (`healthy`, `0` rows lost) |
+| QA Remediation Closure (`08d4e2de`) | Closed 1 P0 (`I-09` unassigned sales fail-closed), 2 P1 (`resumeFromCheckpoint` + distinct-order revenue & currency parity), 3 P2 (`EVAL-10` `<0.35` Jaccard, `InMemoryKnowledgeStore`, `@Optional()`), 2 P3 + `pg-adaptive-acquisition` TTL guard | **PASS** |
 | Hosted CI & Independent QA | Branch `candidate/unified-runtime-closure` | Verified via CI run & Read-Only QA sign-off |
 | Owner Gates (`17/17`) & Production Release | Live resync, native CSV parity, `O-MEDIA`, `O-AI`, `O-PILOT`, `O-PROMOTE` | **`HOLD` / `NO-GO`** |
