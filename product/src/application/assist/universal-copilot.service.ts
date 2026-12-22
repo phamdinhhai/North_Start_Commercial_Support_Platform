@@ -32,25 +32,15 @@ import {
   type EvidenceSufficiencyStatus,
 } from './evidence-sufficiency-gate';
 import type { OutputValidationResult } from './output-claim-validator';
+import { deriveSafeThreadTitle, revalidateHistoricalTurn } from './copilot-thread-continuity.helper';
+import type { GovernedRagRetriever } from './governed-rag-retriever';
+import type { GovernedRagSource } from '../../ports/governed-rag';
 
 const ALLOWED_KEYS = new Set(['question', 'route', 'entityType', 'entityId', 'profileKey', 'threadId']);
 const ALLOWED_ENTITY_TYPES = new Set(['lead', 'customer', 'conversation', 'workspace']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_THREADS_PER_WORKSPACE = 200;
 const MAX_TURNS_PER_THREAD = 20;
-
-function protectHistoricalTurn(turn: CopilotThreadTurn): CopilotThreadTurn {
-  return {
-    turnId: turn.turnId, turnNumber: turn.turnNumber, createdAt: turn.createdAt,
-    intent: turn.intent, sufficiencyStatus: turn.sufficiencyStatus,
-    skillsUsed: turn.skillsUsed, routeProvider: turn.routeProvider,
-    traceId: null,
-    question: 'Câu hỏi được bảo vệ',
-    answer: 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
-    citations: [],
-    suggestedActions: [],
-  };
-}
 
 export interface UniversalCopilotDeps {
   readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load'>;
@@ -61,7 +51,9 @@ export interface UniversalCopilotDeps {
   readonly consentService?: CustomerConsentAndScopeService;
   readonly adsReporting?: import('../../ports/ads-reporting').AdsReportingPageStore;
   readonly leadAccessPolicy: LeadAccessPolicy;
-  readonly knowledge: Pick<KnowledgeService, 'search'>;
+  readonly knowledge: Pick<KnowledgeService, 'search'> & Partial<Pick<KnowledgeService, 'getDocument'>>;
+  readonly governedRagRetriever?: Pick<GovernedRagRetriever, 'retrieve'>;
+  readonly governedRagSource?: Pick<GovernedRagSource, 'getDocumentAuthorization'>;
   readonly agents: CommercialIntelligenceAgentsService;
   readonly automation?: Pick<WorkflowAutomationService, 'getRules' | 'listActions'>;
   readonly gateway: AiModelGatewayService;
@@ -104,6 +96,7 @@ export class UniversalCopilotService {
     this.skillRunner = deps.skillRunner ?? new CommercialSkillRunnerService({
       semanticLayer: this.semanticLayer,
       knowledge: deps.knowledge,
+      ...(deps.governedRagRetriever ? { governedRagRetriever: deps.governedRagRetriever } : {}),
       agents: deps.agents,
       syntheticWorkspace: this.syntheticWorkspace,
       clock: this.clock,
@@ -177,23 +170,23 @@ export class UniversalCopilotService {
       throw new DurableAgentRuntimeError('NOT_FOUND', 404, 'Copilot thread context not found');
     }
     const turnNumber = (thread.turns.at(-1)?.turnNumber ?? 0) + 1;
-    // Persistent replay must not disclose a historical snapshot of a revoked source.
-    const replayable = !this.threads.durable || response.intent === 'abstained_emergency_pause' ||
-      response.intent === 'abstained_policy_violation';
     const range = response.intent === 'ads_marketing_summary' ? response.artifact?.dateRange as { from?: string; to?: string } | undefined : undefined;
     const entityRef = response.artifact?.resolvedEntityRef as { entityType: 'customer' | 'lead'; entityId: string } | undefined;
+    if (turnNumber === 1 && thread.title === 'Cuộc trò chuyện') {
+      thread = { ...thread, title: deriveSafeThreadTitle(question, response.intent) };
+    }
     const turn: CopilotThreadTurn = {
       ...(range?.from && range?.to ? { adsDateRange: { from: range.from, to: range.to } } : {}),
       ...(entityRef?.entityType && entityRef?.entityId ? { resolvedEntityRef: entityRef } : {}),
-      turnId: randomUUID(), turnNumber, question: !this.threads.durable ? question : 'Câu hỏi được bảo vệ',
-      answer: replayable ? response.answer : 'Nội dung được bảo vệ. Hãy hỏi lại để kiểm tra quyền truy cập hiện tại.',
+      turnId: randomUUID(), turnNumber, question,
+      answer: response.answer,
       intent: response.intent, sufficiencyStatus: response.sufficiencyStatus,
       skillsUsed: response.skillsUsed, traceId: response.trace?.traceId ?? null,
-      ...(response.trace && !this.threads.durable ? { trace: response.trace } : {}),
+      ...(response.trace ? { trace: response.trace } : {}),
       routeProvider: response.routeProvider,
-      citations: replayable ? response.citations : [],
-      suggestedActions: replayable ? response.suggestedActions : [],
-      ...(replayable && response.artifact ? { artifact: response.artifact } : {}),
+      citations: response.citations,
+      suggestedActions: response.suggestedActions,
+      ...(response.artifact ? { artifact: response.artifact } : {}),
       createdAt: this.clock().toISOString(),
     };
     if (!await this.threads.append(actor, grantId, thread, turn)) {
@@ -220,7 +213,18 @@ export class UniversalCopilotService {
     const auth = this.authorizeActor(actor);
     await this.requireActiveMembershipGrant(auth);
     const thread = await this.resolveOwnedThread(auth, threadId);
-    return { ...this.toSummary(thread), turns: this.threads.durable ? thread.turns.map(protectHistoricalTurn) : thread.turns };
+    const revalidationDeps = {
+      pilotStore: this.deps.pilotStore,
+      leadAccessPolicy: this.deps.leadAccessPolicy,
+      nativeCrm: this.deps.nativeCrm,
+      knowledge: this.deps.knowledge,
+      governedRagSource: this.deps.governedRagSource,
+      nowMs: this.clock().getTime(),
+    };
+    const turns = this.threads.durable
+      ? await Promise.all(thread.turns.map(turn => revalidateHistoricalTurn(revalidationDeps, auth, turn)))
+      : thread.turns;
+    return { ...this.toSummary(thread), turns };
   }
 
   async archiveThread(actor: AuthContext | null, threadId: string, archived: boolean): Promise<{ archived: boolean }> {
@@ -399,6 +403,7 @@ export class UniversalCopilotService {
         commercialDepth: this.deps.commercialDepth,
         consentService: this.deps.consentService,
         knowledge: this.deps.knowledge,
+        ...(this.deps.governedRagRetriever ? { governedRagRetriever: this.deps.governedRagRetriever } : {}),
         syntheticWorkspace: this.syntheticWorkspace,
       },
       auth,
@@ -494,8 +499,30 @@ export class UniversalCopilotService {
       });
     }
 
-    // 5. Knowledge-grounded Q&A via Executable Skill Runner + Evidence Gate + Output Validator.
+    // 5. Knowledge-grounded Q&A via Executable Skill Runner + Governed RAG + Evidence Gate + Output Validator.
     if (auth.role === 'viewer') {
+      if (this.deps.governedRagRetriever) {
+        const rag = await this.deps.governedRagRetriever.retrieve(auth, { query: question, limit: 3 }).catch(() => null);
+        if (rag && rag.status === 'GROUNDED' && rag.citations.length > 0) {
+          return this.recordTurn(auth, grantId, thread, question, {
+            status: responseStatus,
+            answer: `Thông tin tra cứu chỉ-đọc từ Kho tri thức đã phê duyệt (${rag.citations[0].title}): ${rag.citations[0].excerpt.slice(0, 320)}`,
+            intent: 'knowledge_policy',
+            sufficiencyStatus: 'SUFFICIENT_APPROVED',
+            skillsUsed: Object.freeze([]),
+            artifact: Object.freeze({ retrievalMode: rag.retrievalMode, rerankerUsed: rag.rerankerUsed }),
+            citations: Object.freeze(rag.citations.slice(0, 2).map((c) => ({
+              sourceId: c.documentId, title: c.title, excerpt: c.excerpt.slice(0, 220), href: '/knowledge',
+            }))),
+            suggestedActions: Object.freeze([{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' as const }]),
+            routeProvider: 'deterministic_local',
+            blockedByEmergencyStop: false,
+            blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+            autoSendForbidden: true as const,
+            commercialStateMutated: false as const,
+          });
+        }
+      }
       const kbHits = await this.deps.knowledge.search(auth, { query: question, limit: 3, isSynthetic: this.syntheticWorkspace }).catch(() => ({ hits: [] }));
       const hasHits = kbHits.hits.length > 0;
       return this.recordTurn(auth, grantId, thread, question, {

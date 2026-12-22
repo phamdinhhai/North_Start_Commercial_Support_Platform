@@ -15,6 +15,7 @@ import { WorkflowAutomationService } from '../application/automation/workflow-au
 import { DurableAgentRuntimeService } from '../application/assist/durable-agent-runtime.service';
 import { PostgresService, resolvePilotStoreMode } from '../infra/postgres/postgres.service';
 import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
+import { PgAutomationDeadLetterStore } from '../infra/automation/pg-automation-dead-letter.store';
 
 const DEFAULT_POLL_MS = 30_000;
 const MIN_POLL_MS = 1_000;
@@ -92,9 +93,12 @@ async function main(): Promise<void> {
     : null;
   const workforceScheduleEnabled =
     process.env.WORKFORCE_SCHEDULE_WORKER_ENABLED === 'true' && resolvePilotStoreMode() === 'postgres';
-  const db = workforceScheduleEnabled ? app.get(PostgresService, { strict: false }) : null;
+  const db = (workforceScheduleEnabled || automationEnabled) && resolvePilotStoreMode() === 'postgres'
+    ? app.get(PostgresService, { strict: false })
+    : null;
   const agentRuntime = workforceScheduleEnabled ? app.get(DurableAgentRuntimeService, { strict: false }) : null;
-  const workforceGov = db ? new PgWorkforceGovernanceStore(db) : null;
+  const workforceGov = workforceScheduleEnabled && db ? new PgWorkforceGovernanceStore(db) : null;
+  const deadLetters = db ? new PgAutomationDeadLetterStore(db) : null;
 
   let stopping = false;
   let timer: NodeJS.Timeout | null = null;
@@ -164,22 +168,45 @@ async function main(): Promise<void> {
         );
         const matchesCronField = (expr: string, value: number): boolean => {
           if (expr === '*') return true;
-          if (expr.startsWith('*/')) {
-            const step = Number.parseInt(expr.slice(2), 10);
-            return Number.isInteger(step) && step > 0 && value % step === 0;
-          }
-          return expr.split(',').some((p) => Number.parseInt(p.trim(), 10) === value);
+          return expr.split(',').some((part) => {
+            const p = part.trim();
+            if (p.startsWith('*/')) {
+              const step = Number.parseInt(p.slice(2), 10);
+              return Number.isInteger(step) && step > 0 && value % step === 0;
+            }
+            if (p.includes('-')) {
+              const [lo, hi] = p.split('-').map((x) => Number.parseInt(x, 10));
+              return Number.isInteger(lo) && Number.isInteger(hi) && value >= lo && value <= hi;
+            }
+            return Number.parseInt(p, 10) === value;
+          });
         };
         const isCronDueNow = (cron: string): boolean => {
           const parts = cron.trim().split(/\s+/);
           if (parts.length !== 5) return false;
-          return matchesCronField(parts[1]!, now.getUTCHours()) && matchesCronField(parts[4]!, now.getUTCDay());
+          return (
+            matchesCronField(parts[0]!, now.getUTCMinutes()) &&
+            matchesCronField(parts[1]!, now.getUTCHours()) &&
+            matchesCronField(parts[2]!, now.getUTCDate()) &&
+            matchesCronField(parts[3]!, now.getUTCMonth() + 1) &&
+            matchesCronField(parts[4]!, now.getUTCDay())
+          );
         };
         let triggered = 0;
+        let skippedIdempotent = 0;
         let blocked = 0;
-        const bucket = now.toISOString().slice(0, 13);
+        const minuteBucket = now.toISOString().slice(0, 16);
         for (const row of dueRes.rows) {
           if (!isCronDueNow(row.schedule_cron)) continue;
+          const idempotencyKey = `sched:${row.workspace_id}:${row.agent_id}:${minuteBucket}`;
+          const alreadyRan = await db.query<{ hit: number }>(
+            `SELECT 1 AS hit FROM agent_run WHERE workspace_id = $1 AND agent_id = $2 AND input_summary->>'idempotencyKey' = $3 LIMIT 1`,
+            [row.workspace_id, row.agent_id, idempotencyKey],
+          ).then((r) => r.rows.length > 0).catch(() => false);
+          if (alreadyRan) {
+            skippedIdempotent += 1;
+            continue;
+          }
           const policy = await workforceGov.enforceAgentExecutionPolicy(row.workspace_id, row.agent_id).catch(() => ({ allowed: false }));
           if (!policy.allowed) {
             blocked += 1;
@@ -189,15 +216,53 @@ async function main(): Promise<void> {
             .runAgent(
               { workspaceId: row.workspace_id, userId: row.owner_user_id, role: row.owner_role, isDemo: false },
               row.agent_id,
-              { idempotencyKey: `sched:${row.workspace_id}:${row.agent_id}:${bucket}` },
+              { idempotencyKey, triggerKind: 'scheduled_preview' },
             )
             .then(() => { triggered += 1; })
-            .catch(() => { blocked += 1; });
+            .catch(async (err) => {
+              blocked += 1;
+              const errMsg = err instanceof Error ? err.message : String(err);
+              await deadLetters?.recordFailure({
+                workspaceId: row.workspace_id,
+                ruleKey: `workforce:${row.agent_id}`,
+                payloadJson: { agentId: row.agent_id, idempotencyKey, scheduleCron: row.schedule_cron },
+                errorCode: 'SCHEDULED_AGENT_RUN_FAILED',
+                errorMessage: errMsg,
+              }).catch(() => undefined);
+            });
         }
-        console.log(`[sync-worker] workforce-schedules active=${dueRes.rows.length} triggered=${triggered} blocked=${blocked}`);
+        console.log(`[sync-worker] workforce-schedules active=${dueRes.rows.length} triggered=${triggered} skippedIdempotent=${skippedIdempotent} blocked=${blocked}`);
       } catch (error) {
         const message = error instanceof Error ? error.name : 'UnknownError';
         console.error(`[sync-worker] workforce-schedules tick failed (${message})`);
+      }
+    }
+
+    if (workflowAutomation && deadLetters) {
+      try {
+        const dueDlq = await deadLetters.listDueRetries(10);
+        let replayed = 0;
+        let failedDlq = 0;
+        for (const item of dueDlq) {
+          if (item.ruleKey.startsWith('workforce:')) continue;
+          try {
+            await workflowAutomation.runScheduledEvaluationTick([item.workspaceId], {
+              workerActorId: `system:dlq-retry:${workerId}`,
+              idempotencyWindowMs: 1_000,
+            });
+            await deadLetters.markReplayed(item.workspaceId, item.id);
+            replayed += 1;
+          } catch (err) {
+            failedDlq += 1;
+            await deadLetters.recordReplayFailure(item.workspaceId, item.id, err instanceof Error ? err.message : String(err)).catch(() => undefined);
+          }
+        }
+        if (dueDlq.length > 0) {
+          console.log(`[sync-worker] automation-dlq-drain due=${dueDlq.length} replayed=${replayed} failed=${failedDlq}`);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.name : 'UnknownError';
+        console.error(`[sync-worker] automation-dlq-drain failed (${message})`);
       }
     }
   };

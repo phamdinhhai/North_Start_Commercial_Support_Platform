@@ -48,6 +48,19 @@ export interface BrowserSessionRecord {
   readonly accessToken: string;
   readonly csrfToken: string;
   readonly expiresAt: number;
+  readonly userId?: string;
+  readonly userAgent?: string;
+}
+
+export interface BrowserSessionSummary {
+  readonly sessionDigest: string;
+  readonly workspaceId: string;
+  readonly userId: string | null;
+  readonly userAgent: string | null;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly expiresAt: string;
+  readonly current: boolean;
 }
 
 export interface BrowserLoginTransactionRecord {
@@ -82,6 +95,9 @@ export interface BrowserSessionStore {
   savePreMembershipSession?(session: BrowserPreMembershipSessionRecord, nowMs: number, maxActive: number): Promise<void>;
   getPreMembershipSession?(idDigest: string, nowMs: number): Promise<BrowserPreMembershipSessionRecord | undefined>;
   revokePreMembershipSession?(idDigest: string, nowMs: number): Promise<void>;
+  listSessionsForUser?(workspaceId: string, userId: string, nowMs: number, currentDigest?: string): Promise<readonly BrowserSessionSummary[]>;
+  revokeSessionForUser?(workspaceId: string, userId: string, sessionDigest: string, nowMs: number): Promise<boolean>;
+  revokeAllSessionsForUser?(workspaceId: string, userId: string, nowMs: number): Promise<number>;
 }
 
 export interface BrowserSessionPort {
@@ -109,6 +125,8 @@ export interface BrowserSessionPort {
     headers: BrowserHeaders,
     workspaceId: string,
   ): Promise<{ readonly cookies: readonly string[]; readonly workspaceId: string; readonly role: string; readonly csrfToken: string; readonly expiresAt: string } | null>;
+  listUserSessions?(headers: BrowserHeaders, workspaceId: string, userId: string): Promise<readonly BrowserSessionSummary[]>;
+  revokeUserSession?(workspaceId: string, userId: string, sessionDigest: string): Promise<boolean>;
 }
 export const BROWSER_SESSION = Symbol('BROWSER_SESSION');
 export const BROWSER_SESSION_IDENTITY_RESOLVER = Symbol('BROWSER_SESSION_IDENTITY_RESOLVER');

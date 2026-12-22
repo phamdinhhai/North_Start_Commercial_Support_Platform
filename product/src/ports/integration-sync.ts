@@ -234,6 +234,7 @@ export interface FailIntegrationSyncJobInput {
 export interface IntegrationSyncJobStorePort {
   createOrReplayJob(input: CreateIntegrationSyncJobInput): Promise<CreateOrReplaySyncJobResult>;
   claimLease(workspaceId: string, jobId: string, workerOwner: string, ttlMs: number): Promise<ClaimedSyncJobLease | null>;
+  renewLease?(workspaceId: string, jobId: string, leaseToken: string, ttlMs: number): Promise<string | null>;
   completeJob(workspaceId: string, jobId: string, leaseToken: string, outcome: CompleteIntegrationSyncJobInput): Promise<IntegrationSyncJobRecord>;
   failJob(workspaceId: string, jobId: string, leaseToken: string, failure: FailIntegrationSyncJobInput): Promise<IntegrationSyncJobRecord>;
   recoverExpiredLeases(now?: Date): Promise<readonly IntegrationSyncJobRecord[]>;
@@ -372,6 +373,19 @@ export class InMemoryIntegrationSyncJobStore implements IntegrationSyncJobStoreP
       updatedAt: nowIso,
     });
     return { job: entry.record, leaseToken, leaseOwner: workerOwner, leaseUntil };
+  }
+
+  async renewLease(workspaceId: string, jobId: string, leaseToken: string, ttlMs: number): Promise<string | null> {
+    const entry = this.rows.get(jobId);
+    if (!entry || entry.record.workspaceId !== workspaceId || entry.record.state !== 'RUNNING' || entry.leaseToken !== leaseToken) {
+      return null;
+    }
+    if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0) return null;
+    const nowMs = this.now().getTime();
+    entry.leaseUntilMs = nowMs + ttlMs;
+    const leaseUntil = new Date(entry.leaseUntilMs).toISOString();
+    entry.record = freezeJob({ ...entry.record, updatedAt: new Date(nowMs).toISOString() });
+    return leaseUntil;
   }
 
   async completeJob(workspaceId: string, jobId: string, leaseToken: string, outcome: CompleteIntegrationSyncJobInput): Promise<IntegrationSyncJobRecord> {

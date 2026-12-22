@@ -141,14 +141,32 @@ suite('Copilot history in PostgreSQL', () => {
         leadAccessPolicy: { canAccessLead: () => leadVisible },
         knowledge: {}, agents: {}, gateway: {},
       } as unknown as UniversalCopilotDeps);
-      expect((await copilot.getThread(manager, leadThread.threadId)).turns.map(entry => entry.turnNumber)).toEqual([1]);
+      // Authorized owner can read their real Lead conversation across process restart (Wave J Sec 6)
+      const leadReplay = await copilot.getThread(manager, leadThread.threadId);
+      expect(leadReplay.turns.map(entry => entry.turnNumber)).toEqual([1]);
+      // Retired / unverifiable KB citation MUST still be redacted fail-closed (I-09)
       const replay = await copilot.getThread(manager, kbThread.threadId);
       expect(replay.turns[0]).toMatchObject({ citations: [], suggestedActions: [] });
       expect(JSON.stringify(replay)).not.toContain(secret);
       expect(JSON.stringify(replay)).not.toContain('retired-knowledge-revision');
+      // Authorized live turn with verified non-KB citation stays readable across restart
+      const okThread = { ...thread(), ownerRole: manager.role };
+      const okTurn: CopilotThreadTurn = {
+        ...turn(1),
+        question: 'Tình hình doanh thu đối soát hôm nay?',
+        answer: 'Doanh thu đã xác minh: 8.500.000 VND.',
+        citations: [{ sourceId: `workspace:${actor.workspaceId}:revenue-reconciliation`, title: 'Sổ đối soát', excerpt: '8.500.000 VND', href: '/intelligence' }],
+      };
+      expect(await repository.append(manager, grant, okThread, okTurn)).toBe(true);
+      const okReplay = await copilot.getThread(manager, okThread.threadId);
+      expect(okReplay.turns[0]?.question).toBe('Tình hình doanh thu đối soát hôm nay?');
+      expect(okReplay.turns[0]?.answer).toBe('Doanh thu đã xác minh: 8.500.000 VND.');
       leadVisible = false;
       await expect(copilot.getThread(manager, leadThread.threadId)).rejects.toMatchObject({ status: 404 });
-      expect((await copilot.listThreads(manager)).map(entry => entry.threadId)).toEqual([kbThread.threadId]);
+      const visibleIds = (await copilot.listThreads(manager)).map(entry => entry.threadId);
+      expect(visibleIds).not.toContain(leadThread.threadId);
+      expect(visibleIds).toEqual(expect.arrayContaining([kbThread.threadId, okThread.threadId]));
+      expect(visibleIds).toHaveLength(2);
       await db.query("UPDATE memberships SET status='revoked', revoked_at=now() WHERE id=$1", [grant]);
       await expect(copilot.getThread(manager, kbThread.threadId)).rejects.toMatchObject({ status: 403 });
     } finally {

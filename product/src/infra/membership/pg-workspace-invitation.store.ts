@@ -100,6 +100,32 @@ export class PgWorkspaceInvitationStore implements WorkspaceInvitationStorePort 
     if (!SHA256_HEX.test(input.tokenHash)) {
       throw new WorkspaceInvitationError('INPUT_INVALID', 400, 'Invalid token hash');
     }
+    // Wave J Sec 2: Enforce enterprise registration_policy (`domain_allowlist`) when configured.
+    try {
+      const policyRes = await this.db.query<{ registration_policy: string; allowed_email_domains: unknown }>(
+        `SELECT registration_policy, allowed_email_domains
+           FROM workspace_onboarding_checklist
+          WHERE workspace_id = $1 LIMIT 1`,
+        [input.workspaceId],
+      );
+      const policy = policyRes.rows[0];
+      if (policy && policy.registration_policy === 'domain_allowlist' && Array.isArray(policy.allowed_email_domains)) {
+        const allowedDomains = policy.allowed_email_domains
+          .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+          .map((d) => d.trim().toLowerCase());
+        if (allowedDomains.length > 0) {
+          const emailDomain = input.inviteeEmail.trim().toLowerCase().split('@')[1] ?? '';
+          if (!allowedDomains.includes(emailDomain)) {
+            throw new WorkspaceInvitationError('FORBIDDEN', 403, `Email domain "${emailDomain}" is not permitted by workspace registration policy`);
+          }
+        }
+      }
+    } catch (policyErr) {
+      if (policyErr instanceof WorkspaceInvitationError) throw policyErr;
+      if (!(policyErr && typeof policyErr === 'object' && (policyErr as { code?: string }).code === '42P01')) {
+        throw policyErr;
+      }
+    }
     try {
       return await this.runInTx(async (tx) => {
         await tx.query(

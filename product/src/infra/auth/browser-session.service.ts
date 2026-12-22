@@ -201,9 +201,11 @@ export class BrowserSessionService implements BrowserSessionPort {
 
     if (expires <= afterNow) throw new BrowserSessionError('LOGIN_EXPIRED', 401);
     if (this.store) {
+      const ua = typeof headers['user-agent'] === 'string' ? headers['user-agent'] : undefined;
       await this.store.saveSession({
         idDigest: digestOpaque(id), workspaceId: decision.context.workspaceId,
         accessToken: tokens.accessToken, csrfToken: csrf, expiresAt: expires,
+        userId: decision.context.userId, ...(ua ? { userAgent: ua } : {}),
       }, afterNow, MAX_ACTIVE_SESSIONS);
       await this.retirePrevious(previousId, afterNow);
     } else {
@@ -317,8 +319,9 @@ export class BrowserSessionService implements BrowserSessionPort {
     if (pre.expires <= afterNow) { await this.revokePreMembershipRecord(preKey, afterNow); return null; }
 
     const newId = opaque(), newCsrf = opaque();
+    const ua = typeof headers['user-agent'] === 'string' ? headers['user-agent'] : undefined;
     if (this.store) {
-      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: pre.token, csrfToken: newCsrf, expiresAt: pre.expires }, afterNow, MAX_ACTIVE_SESSIONS);
+      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: pre.token, csrfToken: newCsrf, expiresAt: pre.expires, userId: decision.context.userId, ...(ua ? { userAgent: ua } : {}) }, afterNow, MAX_ACTIVE_SESSIONS);
     } else {
       if (this.sessions.size >= MAX_ACTIVE_SESSIONS) throw new BrowserSessionError('LOGIN_BUSY', 429);
       this.sessions.set(digestOpaque(newId), { token: pre.token, csrf: newCsrf, expires: pre.expires, workspace: workspaceId });
@@ -348,8 +351,9 @@ export class BrowserSessionService implements BrowserSessionPort {
       throw new BrowserSessionError('WORKSPACE_MEMBERSHIP_REQUIRED', 403);
     }
     const newId = opaque(), newCsrf = opaque();
+    const ua = typeof headers['user-agent'] === 'string' ? headers['user-agent'] : undefined;
     if (this.store) {
-      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: token, csrfToken: newCsrf, expiresAt: expires }, nowMs, MAX_ACTIVE_SESSIONS);
+      await this.store.saveSession({ idDigest: digestOpaque(newId), workspaceId, accessToken: token, csrfToken: newCsrf, expiresAt: expires, userId: decision.context.userId, ...(ua ? { userAgent: ua } : {}) }, nowMs, MAX_ACTIVE_SESSIONS);
       await this.store.revokeSession(oldDigest, nowMs);
     } else {
       this.sessions.set(digestOpaque(newId), { token, csrf: newCsrf, expires, workspace: workspaceId });
@@ -362,6 +366,17 @@ export class BrowserSessionService implements BrowserSessionPort {
       csrfToken: newCsrf,
       expiresAt: new Date(expires).toISOString(),
     };
+  }
+
+  async listUserSessions(headers: BrowserHeaders, workspaceId: string, userId: string) {
+    if (!this.store?.listSessionsForUser) return [];
+    const id = cookieValue(headers, this.sessionCookieName);
+    return this.store.listSessionsForUser(workspaceId, userId, this.now(), id ? digestOpaque(id) : undefined);
+  }
+
+  async revokeUserSession(workspaceId: string, userId: string, sessionDigest: string): Promise<boolean> {
+    if (!this.store?.revokeSessionForUser) return false;
+    return this.store.revokeSessionForUser(workspaceId, userId, sessionDigest, this.now());
   }
 
   private async savePreMembershipRecord(id: string, pre: PreMembershipSession, nowMs: number): Promise<void> {

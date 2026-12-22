@@ -113,6 +113,7 @@ services:
       CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING:?Set CREDENTIAL_CUSTODY_KEYRING}
       CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON:?Set CONTENT_DIGEST_KEYS_JSON}
       CONTENT_DIGEST_MASTER_KEY_BASE64: ${CONTENT_DIGEST_MASTER_KEY_BASE64:?Set CONTENT_DIGEST_MASTER_KEY_BASE64}
+      CONTENT_DIGEST_MASTER_KEYS_JSON: ${CONTENT_DIGEST_MASTER_KEYS_JSON:-}
       BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY:?Set BROWSER_SESSION_ENCRYPTION_KEY}
       NORTH_START_CONTACT_HMAC_KEY: ${NORTH_START_CONTACT_HMAC_KEY:?Set NORTH_START_CONTACT_HMAC_KEY}
       AI_MODEL_CREDENTIAL_ENCRYPTION_KEY: ${AI_MODEL_CREDENTIAL_ENCRYPTION_KEY:?Set AI_MODEL_CREDENTIAL_ENCRYPTION_KEY}
@@ -179,6 +180,7 @@ services:
       CREDENTIAL_CUSTODY_KEYRING: ${CREDENTIAL_CUSTODY_KEYRING:?Set CREDENTIAL_CUSTODY_KEYRING}
       CONTENT_DIGEST_KEYS_JSON: ${CONTENT_DIGEST_KEYS_JSON:?Set CONTENT_DIGEST_KEYS_JSON}
       CONTENT_DIGEST_MASTER_KEY_BASE64: ${CONTENT_DIGEST_MASTER_KEY_BASE64:?Set CONTENT_DIGEST_MASTER_KEY_BASE64}
+      CONTENT_DIGEST_MASTER_KEYS_JSON: ${CONTENT_DIGEST_MASTER_KEYS_JSON:-}
       BROWSER_SESSION_ENCRYPTION_KEY: ${BROWSER_SESSION_ENCRYPTION_KEY:?Set BROWSER_SESSION_ENCRYPTION_KEY}
       NORTH_START_CONTACT_HMAC_KEY: ${NORTH_START_CONTACT_HMAC_KEY:?Set NORTH_START_CONTACT_HMAC_KEY}
       AI_MODEL_CREDENTIAL_ENCRYPTION_KEY: ${AI_MODEL_CREDENTIAL_ENCRYPTION_KEY:?Set AI_MODEL_CREDENTIAL_ENCRYPTION_KEY}
@@ -296,6 +298,38 @@ services:
       timeout: 5s
       retries: 10
       start_period: 45s
+    networks:
+      - internal
+
+  semantic-sidecar:
+    image: ${NORTH_START_SEMANTIC_IMAGE:-north-start-semantic-sidecar:offline}
+    container_name: north-star-semantic-sidecar
+    profiles: ["semantic"]
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    expose:
+      - "8099"
+    environment:
+      SEMANTIC_HOST: "0.0.0.0"
+      SEMANTIC_PORT: "8099"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HOME: "/models/hf"
+      TORCH_HOME: "/models/torch"
+    volumes:
+      - ${SEMANTIC_MODEL_CACHE_DIR:-./models-cache}:/models:ro
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8099/health', timeout=3)\" || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - internal
 

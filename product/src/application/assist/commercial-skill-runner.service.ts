@@ -302,15 +302,45 @@ export class CommercialSkillRunnerService {
           citations: [],
         };
       }
-      const ragCitations: CommercialSkillCitation[] = rag.citations.map((c) => ({
-        sourceId: `kb:${c.documentId}:r${c.version}`, title: c.title,
-        excerpt: safeEvidenceExcerpt(c.title, c.excerpt, query) || c.excerpt.slice(0, 240), href: '/knowledge',
-      }));
+      const ragCitations: CommercialSkillCitation[] = rag.citations
+        .map((c) => ({
+          sourceId: `kb:${c.documentId}:r${c.version}`,
+          title: c.title,
+          excerpt: safeEvidenceExcerpt(c.title, c.excerpt, query),
+          href: '/knowledge',
+        }))
+        .filter((c) => Boolean(c.excerpt));
+      if (ragCitations.length === 0) {
+        return {
+          status: 'abstained' as const,
+          sufficiencyStatus: 'INSUFFICIENT_EVIDENCE' as const,
+          summary: 'Không tìm thấy đoạn trích an toàn đủ căn cứ để trả lời câu hỏi này.',
+          artifact: { matchedDocumentsCount: 0, retrievalMode: rag.retrievalMode, rerankerUsed: rag.rerankerUsed },
+          citations: [],
+        };
+      }
       const answer = `Căn cứ tài liệu đã phê duyệt trong Kho tri thức:\n` + ragCitations.map((c, i) => `[${i + 1}] ${c.title}: ${c.excerpt}`).join('\n');
+      const validation = validateGeneratedOutput({ outputText: answer, sources: ragCitations, userQuery: query });
+      if (!validation.passed) {
+        const policyBlock = validation.reasonCodes.includes('FORBIDDEN_TERM_ECHO') || validation.reasonCodes.includes('UNAUTHORIZED_COMMERCIAL_COMMITMENT');
+        return {
+          status: 'abstained' as const,
+          sufficiencyStatus: policyBlock ? 'POLICY_VIOLATION' as const : 'INSUFFICIENT_EVIDENCE' as const,
+          summary: 'Nội dung tổng hợp không vượt qua kiểm định căn cứ đầu ra (§12) nên Trợ lý AI từ chối xuất bản để bảo vệ tính chính xác thương mại.',
+          artifact: { outputValidation: validation, retrievalMode: rag.retrievalMode, rerankerUsed: rag.rerankerUsed },
+          citations: [],
+        };
+      }
       return {
         status: 'executed' as const, sufficiencyStatus: 'SUFFICIENT_APPROVED' as const,
         summary: answer,
-        artifact: { matchedDocumentsCount: ragCitations.length, retrievalMode: rag.retrievalMode, draftOnly: true },
+        artifact: {
+          matchedDocumentsCount: ragCitations.length,
+          retrievalMode: rag.retrievalMode,
+          rerankerUsed: rag.rerankerUsed,
+          outputValidation: validation,
+          draftOnly: true,
+        },
         citations: ragCitations,
       };
     }
@@ -396,15 +426,23 @@ export class CommercialSkillRunnerService {
     const topic = foldVietnameseText(readBoundedText(input.topic ?? input.question, 300));
     const surfaceRoute = readBoundedText(input.surfaceRoute, 128);
     if (surfaceRoute === '/ads' || isAdsReportTopic(topic)) {
+      const relativeWeek = /\b(tuan\s+vua\s+roi|tuan\s+truoc|tuan\s+nay|last\s+week)\b/.test(topic);
       const dayWindow = /\b(hom nay|today)\b/.test(topic)
         ? '1'
-        : /\b(tuan\s+vua\s+roi|tuan\s+truoc|tuan\s+nay|last\s+week)\b/.test(topic)
+        : relativeWeek
           ? '7'
           : topic.match(/\b(7|30|90)\s*(?:ngay|days?)\b/)?.[1];
       const reportingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(this.clock());
       const start = new Date(Date.parse(reportingDay) - (Number(dayWindow ?? 1) - 1) * 86_400_000);
       const range = dayWindow ? { from: start.toISOString().slice(0, 10), to: reportingDay } : {};
-      const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', { ...input, ...range });
+      const periodInterpretation = relativeWeek
+        ? 'áp dụng cửa sổ 7 ngày gần nhất theo múi giờ Asia/Ho_Chi_Minh; nếu cần đối chiếu theo tuần lịch Thứ 2–Chủ nhật trước đó, vui lòng nêu rõ khoảng ngày'
+        : undefined;
+      const ads = await this.deps.semanticLayer.query(actor, 'ads_performance_summary', {
+        ...input,
+        ...range,
+        ...(periodInterpretation ? { periodInterpretation } : {}),
+      });
       const observed = typeof ads.data.rowCount === 'number' && ads.data.rowCount > 0;
       return {
         status: observed ? 'executed' as const : 'abstained' as const,

@@ -56,6 +56,15 @@ export class PgAutomationDeadLetterStore implements AutomationDeadLetterStore {
     return this.map(res.rows[0]!);
   }
 
+  async findById(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null> {
+    if (!UUID_RE.test(id)) return null;
+    const res = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM automation_dead_letter WHERE workspace_id = $1 AND id = $2::uuid LIMIT 1`,
+      [workspaceId, id],
+    );
+    return res.rows[0] ? this.map(res.rows[0]) : null;
+  }
+
   async list(workspaceId: string, status?: string, limit = 30): Promise<readonly AutomationDeadLetterRecord[]> {
     const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
     const res = await this.db.query<Record<string, unknown>>(
@@ -63,6 +72,17 @@ export class PgAutomationDeadLetterStore implements AutomationDeadLetterStore {
         WHERE workspace_id = $1 AND ($2::text IS NULL OR status = $2)
         ORDER BY created_at DESC LIMIT $3`,
       [workspaceId, status ?? null, safeLimit],
+    );
+    return Object.freeze(res.rows.map((r) => this.map(r)));
+  }
+
+  async listDueRetries(limit = 20): Promise<readonly AutomationDeadLetterRecord[]> {
+    const safeLimit = Math.max(1, Math.min(50, Math.trunc(limit)));
+    const res = await this.db.query<Record<string, unknown>>(
+      `SELECT * FROM automation_dead_letter
+        WHERE status = 'pending_retry' AND next_retry_at IS NOT NULL AND next_retry_at <= now()
+        ORDER BY next_retry_at ASC LIMIT $1`,
+      [safeLimit],
     );
     return Object.freeze(res.rows.map((r) => this.map(r)));
   }

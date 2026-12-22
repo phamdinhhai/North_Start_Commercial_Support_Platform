@@ -59,3 +59,12 @@ Giữ nguyên ranh giới I-09 cho sales; tách rõ quyền rủi ro cao (creden
 ## Revisit trigger
 
 Kết quả kiểm định role với tester bên ngoài (Gate L3/L4); khi có entity Team; khi thêm role mới (cần ADR mới).
+
+## Phụ lục Wave J — Tùy chỉnh quyền theo nhân sự (`user_capability_override`, Migration 104)
+
+- **Không thêm canonical base role mới**: 4 vai trò chuẩn `admin`, `manager`, `sales`, `viewer` và bảng trần `BASE_ROLE_CEILINGS` vẫn bất biến.
+- **Tùy chỉnh cá nhân trong trần vai trò**: bảng `user_capability_override(workspace_id, user_id, capability, effect IN ('grant','deny'), status)` cho phép quản trị viên doanh nghiệp bật/tắt từng năng lực chức năng cụ thể cho một nhân sự.
+- **Bất biến bắt buộc**:
+  1. `grant` cá nhân luôn được giao với `BASE_ROLE_CEILINGS[baseRole]` — tuyệt đối không thể nâng quyền vượt trần vai trò chuẩn.
+  2. `deny` tường minh luôn thắng mọi gói quyền, ủy quyền và trần vai trò.
+  3. Mọi thay đổi đều chỉ do `admin` thực hiện, giới hạn theo `workspace_id` từ `AuthContext` phía server và lưu vết thu hồi (`revoked_by`, `revoked_at`) không xóa vật lý.

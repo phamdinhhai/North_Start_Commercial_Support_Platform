@@ -1,14 +1,18 @@
 /**
- * P04/P05 Enterprise Effective Permissions, Permission Bundles, Delegations,
- * Approval Policies, Unified Work Hub, Manager Unit Workload, RACI & Governance Audit.
+ * P04/P05 Enterprise Effective Permissions, Permission Bundles, Per-User Capability Overrides,
+ * Delegations, Approval Policies, Unified Work Hub (my/team/department/workspace),
+ * Manager Unit Workload, RACI & SLA Escalation Governance Audit.
  */
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { EnterpriseSqlDb } from '../../ports/enterprise-governance';
 import {
+  ALL_ENTERPRISE_CAPABILITIES,
   getPermissionBundleSpec,
+  isEnterpriseCapability,
   PERMISSION_BUNDLE_CATALOG,
   resolveEffectivePermissions,
   type EffectivePermissionEvaluation,
+  type EnterpriseCapability,
 } from '../../domain/governance/enterprise-permission-bundles';
 import {
   cleanRequiredStr,
@@ -22,22 +26,36 @@ const APPROVAL_KINDS = new Set([
   'discount_exception', 'identity_merge_split', 'outcome_correction',
   'lead_reclaim_transfer', 'workflow_step', 'agent_proposal',
 ]);
+export type WorkHubScope = 'my' | 'team' | 'department' | 'workspace';
 
 export class EnterprisePermissionsAndWorkhubService {
   constructor(private readonly db: EnterpriseSqlDb) {}
 
   async getEffectivePermissionsForUser(workspaceId: string, userId: string, baseRole: AuthRole): Promise<EffectivePermissionEvaluation> {
     if (!UUID_RE.test(userId)) return resolveEffectivePermissions({ baseRole, activeBundles: [], delegatedBundles: [] });
-    const [directRes, delRes, histRes] = await Promise.all([
+    const [directRes, delRes, histRes, ovRes] = await Promise.all([
       this.db.query<{ bundle_key: string }>(`SELECT bundle_key FROM user_permission_bundle WHERE workspace_id=$1 AND user_id=$2 AND status='active'`, [workspaceId, userId]),
       this.db.query<{ bundle_keys: string[] }>(`SELECT bundle_keys FROM authority_delegation WHERE workspace_id=$1 AND delegate_user_id=$2 AND status='active' AND starts_at <= now() AND ends_at >= now()`, [workspaceId, userId]),
       this.db.query<{ hit: boolean }>(`SELECT EXISTS(SELECT 1 FROM user_permission_bundle WHERE workspace_id=$1 AND user_id=$2) AS hit`, [workspaceId, userId]),
+      this.db.query<{ capability: string; effect: string }>(`SELECT capability, effect FROM user_capability_override WHERE workspace_id=$1 AND user_id=$2 AND status='active'`, [workspaceId, userId]).catch((err) => {
+        if (err && typeof err === 'object' && (err as { code?: string }).code === '42P01') return { rows: [] };
+        throw err;
+      }),
     ]);
+    const capabilityGrants: EnterpriseCapability[] = [];
+    const capabilityDenies: EnterpriseCapability[] = [];
+    for (const r of ovRes.rows) {
+      if (!isEnterpriseCapability(r.capability)) continue;
+      if (r.effect === 'grant') capabilityGrants.push(r.capability);
+      else if (r.effect === 'deny') capabilityDenies.push(r.capability);
+    }
     return resolveEffectivePermissions({
       baseRole,
       activeBundles: directRes.rows.map((r) => r.bundle_key),
       delegatedBundles: delRes.rows.flatMap((r) => (Array.isArray(r.bundle_keys) ? r.bundle_keys : [])),
       hadHistoricalBundle: Boolean(histRes.rows[0]?.hit),
+      capabilityGrants,
+      capabilityDenies,
     });
   }
 
@@ -53,8 +71,23 @@ export class EnterprisePermissionsAndWorkhubService {
       if (m.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404);
       targetRole = m.rows[0].base_role;
     }
-    const evaluation = await this.getEffectivePermissionsForUser(actor.workspaceId, effectiveTarget, targetRole);
-    return Object.freeze({ userId: effectiveTarget, evaluation, catalog: PERMISSION_BUNDLE_CATALOG });
+    const [evaluation, bundleRows, overrideRows] = await Promise.all([
+      this.getEffectivePermissionsForUser(actor.workspaceId, effectiveTarget, targetRole),
+      UUID_RE.test(effectiveTarget)
+        ? this.db.query<Record<string, unknown>>(`SELECT id, bundle_key, reason, granted_by, granted_at FROM user_permission_bundle WHERE workspace_id=$1 AND user_id=$2 AND status='active' ORDER BY granted_at DESC`, [actor.workspaceId, effectiveTarget])
+        : Promise.resolve({ rows: [] }),
+      UUID_RE.test(effectiveTarget)
+        ? this.db.query<Record<string, unknown>>(`SELECT id, capability, effect, reason, granted_by, granted_at FROM user_capability_override WHERE workspace_id=$1 AND user_id=$2 AND status='active' ORDER BY granted_at DESC`, [actor.workspaceId, effectiveTarget]).catch(() => ({ rows: [] }))
+        : Promise.resolve({ rows: [] }),
+    ]);
+    return Object.freeze({
+      userId: effectiveTarget,
+      evaluation,
+      activeBundleAssignments: bundleRows.rows,
+      activeOverrides: overrideRows.rows,
+      allCapabilities: ALL_ENTERPRISE_CAPABILITIES,
+      catalog: PERMISSION_BUNDLE_CATALOG,
+    });
   }
 
   async assignPermissionBundle(ctx: AuthContext | null, body: unknown) {
@@ -90,6 +123,71 @@ export class EnterprisePermissionsAndWorkhubService {
     return Object.freeze({ revoked: true, id: assignmentId });
   }
 
+  async upsertCapabilityOverride(ctx: AuthContext | null, body: unknown) {
+    const actor = requireEnterpriseAuth(ctx, ['admin']);
+    if (!isPlainObj(body)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
+    const userId = cleanRequiredStr(body.userId, 'userId', 1, 64);
+    const capability = cleanRequiredStr(body.capability, 'capability', 1, 64);
+    const effect = cleanRequiredStr(body.effect, 'effect', 1, 16);
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+    if (!UUID_RE.test(userId)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'userId');
+    if (!isEnterpriseCapability(capability)) throw new EnterpriseGovernanceError('UNKNOWN_CAPABILITY', 400, `Unknown capability: ${capability}`);
+    if (effect !== 'grant' && effect !== 'deny') throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'effect must be grant or deny');
+    const mem = await this.db.query<{ base_role: AuthRole }>(`SELECT base_role FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [actor.workspaceId, userId]);
+    if (mem.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404);
+
+    const res = await this.db.query<Record<string, unknown>>(
+      `INSERT INTO user_capability_override (workspace_id, user_id, capability, effect, reason, granted_by)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (workspace_id, user_id, capability) WHERE status = 'active'
+       DO UPDATE SET effect = EXCLUDED.effect, reason = EXCLUDED.reason, granted_by = EXCLUDED.granted_by, granted_at = now()
+       RETURNING *`,
+      [actor.workspaceId, userId, capability, effect, reason, actor.userId],
+    );
+    const evaluation = await this.getEffectivePermissionsForUser(actor.workspaceId, userId, mem.rows[0].base_role);
+    return Object.freeze({ override: res.rows[0], evaluation });
+  }
+
+  async revokeCapabilityOverride(ctx: AuthContext | null, overrideId: string) {
+    const actor = requireEnterpriseAuth(ctx, ['admin']);
+    if (!UUID_RE.test(overrideId)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
+    const res = await this.db.query<{ id: string }>(
+      `UPDATE user_capability_override SET status='revoked', revoked_by=$3, revoked_at=now() WHERE id=$1 AND workspace_id=$2 AND status='active' RETURNING id`,
+      [overrideId, actor.workspaceId, actor.userId],
+    );
+    if (res.rows.length === 0) throw new EnterpriseGovernanceError('NOT_FOUND', 404);
+    return Object.freeze({ revoked: true, id: overrideId });
+  }
+
+  async listDelegations(ctx: AuthContext | null) {
+    const actor = requireEnterpriseAuth(ctx, ['admin', 'manager']);
+    const res = await this.db.query<Record<string, unknown>>(
+      `SELECT d.*,
+              COALESCE(ep1.display_name, d.delegator_user_id::text) AS delegator_name,
+              COALESCE(ep2.display_name, d.delegate_user_id::text) AS delegate_name
+         FROM authority_delegation d
+         LEFT JOIN employee_profile ep1 ON ep1.workspace_id = d.workspace_id AND ep1.user_id = d.delegator_user_id
+         LEFT JOIN employee_profile ep2 ON ep2.workspace_id = d.workspace_id AND ep2.user_id = d.delegate_user_id
+        WHERE d.workspace_id = $1
+        ORDER BY d.created_at DESC LIMIT 50`,
+      [actor.workspaceId],
+    );
+    return Object.freeze({ items: res.rows });
+  }
+
+  async revokeDelegation(ctx: AuthContext | null, delegationId: string) {
+    const actor = requireEnterpriseAuth(ctx, ['admin', 'manager']);
+    if (!UUID_RE.test(delegationId)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
+    const res = await this.db.query<{ id: string }>(
+      `UPDATE authority_delegation SET status='revoked', revoked_by=$3, revoked_at=now()
+        WHERE id=$1 AND workspace_id=$2 AND status='active' AND ($4::boolean OR delegator_user_id::text = $3)
+       RETURNING id`,
+      [delegationId, actor.workspaceId, actor.userId, actor.role === 'admin'],
+    );
+    if (res.rows.length === 0) throw new EnterpriseGovernanceError('NOT_FOUND', 404);
+    return Object.freeze({ revoked: true, id: delegationId });
+  }
+
   async createDelegation(ctx: AuthContext | null, body: unknown) {
     const actor = requireEnterpriseAuth(ctx, ['admin', 'manager']);
     if (!isPlainObj(body)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
@@ -100,15 +198,13 @@ export class EnterprisePermissionsAndWorkhubService {
     const bundleKeys = Array.isArray(body.bundleKeys) ? body.bundleKeys.filter((k): k is string => typeof k === 'string' && Boolean(getPermissionBundleSpec(k))) : [];
     if (bundleKeys.length === 0) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'At least one valid bundleKey required');
 
-    // P0-3: Verify delegate is an active workspace member AND delegator actually possesses every delegated capability.
     const [delegateMem, delegatorMem] = await Promise.all([
       this.db.query<{ base_role: AuthRole }>(`SELECT base_role FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [actor.workspaceId, delegateUserId]),
       this.db.query<{ base_role: AuthRole }>(`SELECT base_role FROM memberships WHERE workspace_id=$1 AND user_id=$2 AND status='active' LIMIT 1`, [actor.workspaceId, delegatorUserId]),
     ]);
     if (delegateMem.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404, 'Delegate must be an active member of this workspace');
     if (delegatorMem.rows.length === 0) throw new EnterpriseGovernanceError('MEMBER_NOT_FOUND', 404, 'Delegator must be an active member of this workspace');
-    const delegatorRole: AuthRole = delegatorMem.rows[0]!.base_role;
-    const delegatorEval = await this.getEffectivePermissionsForUser(actor.workspaceId, delegatorUserId, delegatorRole);
+    const delegatorEval = await this.getEffectivePermissionsForUser(actor.workspaceId, delegatorUserId, delegatorMem.rows[0]!.base_role);
     const delegatorCaps = new Set(delegatorEval.effectiveCapabilities);
     for (const key of bundleKeys) {
       const spec = getPermissionBundleSpec(key)!;
@@ -165,44 +261,85 @@ export class EnterprisePermissionsAndWorkhubService {
     return Object.freeze({ items: res.rows });
   }
 
-  async getCommandCenterWorkHub(ctx: AuthContext | null, scope: 'my' | 'workspace' = 'my') {
+  private async resolveScopedUserIds(actor: AuthContext, scope: WorkHubScope, unitId?: string): Promise<string[] | null> {
+    if (scope === 'workspace') return null;
+    if (scope === 'my') return [actor.userId];
+    if (scope === 'team') {
+      const res = await this.db.query<{ uid: string }>(
+        `SELECT DISTINCT ep.user_id::text AS uid
+           FROM employee_profile ep
+          WHERE ep.workspace_id = $1 AND ep.employment_status <> 'offboarded'
+            AND (ep.user_id::text = $2 OR ep.reports_to_user_id::text = $2 OR ep.primary_unit_id IN (
+              SELECT primary_unit_id FROM employee_profile WHERE workspace_id = $1 AND user_id::text = $2 AND primary_unit_id IS NOT NULL
+            ))`,
+        [actor.workspaceId, actor.userId],
+      );
+      return [...new Set([actor.userId, ...res.rows.map((r) => r.uid)])];
+    }
+    // scope === 'department'
+    let rootUnitId = unitId && UUID_RE.test(unitId) ? unitId : null;
+    if (!rootUnitId) {
+      const own = await this.db.query<{ primary_unit_id: string | null }>(
+        `SELECT primary_unit_id::text FROM employee_profile WHERE workspace_id = $1 AND user_id::text = $2 LIMIT 1`,
+        [actor.workspaceId, actor.userId],
+      );
+      rootUnitId = own.rows[0]?.primary_unit_id ?? null;
+    }
+    if (!rootUnitId) return [actor.userId];
+    const res = await this.db.query<{ uid: string }>(
+      `WITH RECURSIVE tree AS (
+         SELECT id FROM org_unit WHERE workspace_id = $1 AND id = $2::uuid
+         UNION ALL
+         SELECT u.id FROM org_unit u JOIN tree t ON u.parent_unit_id = t.id WHERE u.workspace_id = $1
+       )
+       SELECT DISTINCT ep.user_id::text AS uid
+         FROM employee_profile ep
+        WHERE ep.workspace_id = $1 AND ep.primary_unit_id IN (SELECT id FROM tree) AND ep.employment_status <> 'offboarded'`,
+      [actor.workspaceId, rootUnitId],
+    );
+    return [...new Set([actor.userId, ...res.rows.map((r) => r.uid)])];
+  }
+
+  async getCommandCenterWorkHub(ctx: AuthContext | null, scope: WorkHubScope = 'my', unitId?: string) {
     const actor = requireEnterpriseAuth(ctx, ['admin', 'manager', 'sales', 'viewer']);
-    const effectiveScope = (actor.role === 'admin' || actor.role === 'manager') && scope === 'workspace' ? 'workspace' : 'my';
-    const userFilter = effectiveScope === 'my' ? actor.userId : null;
-    const [workItems, slaBreaches, serviceCases, approvals, aiProposals] = await Promise.all([
-      this.db.query<Record<string, unknown>>(`SELECT id, lead_id, action, status, due_at, actor AS assignee_user_id, origin FROM pilot_work_item WHERE workspace_id = $1 AND status IN ('proposed','accepted','open','awaiting-external') AND ($2::text IS NULL OR actor = $2) ORDER BY due_at ASC NULLS LAST LIMIT 50`, [actor.workspaceId, userFilter]),
+    const canBroadScope = actor.role === 'admin' || actor.role === 'manager';
+    const effectiveScope: WorkHubScope = canBroadScope && (scope === 'workspace' || scope === 'department' || scope === 'team') ? scope : 'my';
+    const scopedUsers = await this.resolveScopedUserIds(actor, effectiveScope, unitId);
+    const [workItems, slaBreaches, serviceCases, approvals, aiProposals, escalations] = await Promise.all([
+      this.db.query<Record<string, unknown>>(`SELECT id, lead_id, action, status, due_at, actor AS assignee_user_id, origin FROM pilot_work_item WHERE workspace_id = $1 AND status IN ('proposed','accepted','open','awaiting-external') AND ($2::text[] IS NULL OR actor = ANY($2::text[])) ORDER BY due_at ASC NULLS LAST LIMIT 50`, [actor.workspaceId, scopedUsers]),
       this.db.query<Record<string, unknown>>(
         `SELECT ao.id, ao.conversation_id, ao.obligation_kind, ao.lifecycle_state, ao.due_at
            FROM attention_obligation ao
           WHERE ao.workspace_id = $1
             AND ao.lifecycle_state IN ('OPEN_UNSCHEDULED','OPEN_SCHEDULED','BREACHING')
-            AND ($2::text IS NULL OR EXISTS (
-              SELECT 1 FROM lead l
-              WHERE l.workspace_id = ao.workspace_id AND l.id = ao.effective_lead_id AND l.owner_user_id = $2
+            AND ($2::text[] IS NULL OR EXISTS (
+              SELECT 1 FROM lead l WHERE l.workspace_id = ao.workspace_id AND l.id = ao.effective_lead_id AND l.owner_user_id = ANY($2::text[])
             ))
           ORDER BY ao.due_at ASC NULLS LAST LIMIT 30`,
-        [actor.workspaceId, userFilter],
+        [actor.workspaceId, scopedUsers],
       ),
-      this.db.query<Record<string, unknown>>(`SELECT id, title, severity, status, owner_user_id, resolution_sla_due_at FROM crm_service_case WHERE workspace_id = $1 AND status NOT IN ('resolved','closed') AND ($2::text IS NULL OR owner_user_id = $2) ORDER BY resolution_sla_due_at ASC NULLS LAST LIMIT 30`, [actor.workspaceId, userFilter]),
-      this.db.query<Record<string, unknown>>(`SELECT id, approval_kind, target_entity_type, target_entity_id, requester_user_id, status, created_at, expires_at FROM business_approval_request WHERE workspace_id = $1 AND status = 'pending' AND ($2::text IS NULL OR requester_user_id = $2) ORDER BY created_at DESC LIMIT 30`, [actor.workspaceId, effectiveScope === 'my' && (actor.role === 'sales' || actor.role === 'viewer') ? actor.userId : null]),
+      this.db.query<Record<string, unknown>>(`SELECT id, title, severity, status, owner_user_id, resolution_sla_due_at FROM crm_service_case WHERE workspace_id = $1 AND status NOT IN ('resolved','closed') AND ($2::text[] IS NULL OR owner_user_id = ANY($2::text[])) ORDER BY resolution_sla_due_at ASC NULLS LAST LIMIT 30`, [actor.workspaceId, scopedUsers]),
+      this.db.query<Record<string, unknown>>(`SELECT id, approval_kind, target_entity_type, target_entity_id, requester_user_id, status, created_at, expires_at FROM business_approval_request WHERE workspace_id = $1 AND status = 'pending' AND ($2::text[] IS NULL OR requester_user_id = ANY($2::text[])) ORDER BY created_at DESC LIMIT 30`, [actor.workspaceId, !canBroadScope ? scopedUsers : null]),
       this.db.query<Record<string, unknown>>(
         `SELECT ap.id, ap.agent_id, ap.template_id, ap.status, ap.target_entity_type, ap.target_entity_id, ap.created_by, ap.created_at
            FROM agent_action_proposal ap
           WHERE ap.workspace_id = $1
             AND ap.status = 'pending_review'
-            AND ($2::text IS NULL OR ap.created_by = $2 OR (
+            AND ($2::text[] IS NULL OR ap.created_by = ANY($2::text[]) OR (
               ap.target_entity_type = 'lead' AND EXISTS (
-                SELECT 1 FROM lead l WHERE l.workspace_id = ap.workspace_id AND l.id::text = ap.target_entity_id AND l.owner_user_id = $2
+                SELECT 1 FROM lead l WHERE l.workspace_id = ap.workspace_id AND l.id::text = ap.target_entity_id AND l.owner_user_id = ANY($2::text[])
               )
             ))
           ORDER BY ap.created_at DESC LIMIT 20`,
-        [actor.workspaceId, userFilter],
+        [actor.workspaceId, scopedUsers],
       ),
+      this.db.query<Record<string, unknown>>(`SELECT id, source_kind, source_id, escalation_level, escalated_to_user_id, reason, created_at FROM sla_escalation_event WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT 20`, [actor.workspaceId]).catch(() => ({ rows: [] })),
     ]);
     return Object.freeze({
       scope: effectiveScope,
-      summary: { openWorkItems: workItems.rows.length, activeSlaObligations: slaBreaches.rows.length, openServiceCases: serviceCases.rows.length, pendingBusinessApprovals: approvals.rows.length, pendingAiProposals: aiProposals.rows.length },
-      humanObligations: { workItems: workItems.rows, slaObligations: slaBreaches.rows, serviceCases: serviceCases.rows, businessApprovals: approvals.rows },
+      ...(unitId && UUID_RE.test(unitId) ? { unitId } : {}),
+      summary: { openWorkItems: workItems.rows.length, activeSlaObligations: slaBreaches.rows.length, openServiceCases: serviceCases.rows.length, pendingBusinessApprovals: approvals.rows.length, pendingAiProposals: aiProposals.rows.length, slaEscalations: escalations.rows.length },
+      humanObligations: { workItems: workItems.rows, slaObligations: slaBreaches.rows, serviceCases: serviceCases.rows, businessApprovals: approvals.rows, slaEscalations: escalations.rows },
       aiDraftProposals: aiProposals.rows,
     });
   }
@@ -253,17 +390,38 @@ export class EnterprisePermissionsAndWorkhubService {
     const informedBundles = Array.isArray(body.informedBundles) ? body.informedBundles.filter((x) => typeof x === 'string') : [];
     const aiAgentId = typeof body.aiAgentId === 'string' && body.aiAgentId.trim() ? body.aiAgentId.trim().slice(0, 64) : null;
     const slaMinutes = typeof body.slaMinutes === 'number' && Number.isInteger(body.slaMinutes) && body.slaMinutes >= 5 && body.slaMinutes <= 43200 ? body.slaMinutes : 120;
+    const escalationChain = Array.isArray(body.escalationChain) ? body.escalationChain.slice(0, 5) : [];
     const res = await this.db.query<Record<string, unknown>>(
-      `INSERT INTO responsibility_raci_template (workspace_id, process_key, stage_key, responsible_bundle, accountable_bundle, consulted_bundles, informed_bundles, ai_agent_id, sla_minutes, updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10)
+      `INSERT INTO responsibility_raci_template (workspace_id, process_key, stage_key, responsible_bundle, accountable_bundle, consulted_bundles, informed_bundles, ai_agent_id, sla_minutes, escalation_chain_json, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb,$11)
        ON CONFLICT (workspace_id, process_key, stage_key) DO UPDATE SET
          responsible_bundle=EXCLUDED.responsible_bundle, accountable_bundle=EXCLUDED.accountable_bundle,
          consulted_bundles=EXCLUDED.consulted_bundles, informed_bundles=EXCLUDED.informed_bundles,
-         ai_agent_id=EXCLUDED.ai_agent_id, sla_minutes=EXCLUDED.sla_minutes, updated_by=EXCLUDED.updated_by, updated_at=now()
+         ai_agent_id=EXCLUDED.ai_agent_id, sla_minutes=EXCLUDED.sla_minutes, escalation_chain_json=EXCLUDED.escalation_chain_json,
+         updated_by=EXCLUDED.updated_by, updated_at=now()
        RETURNING *`,
-      [actor.workspaceId, processKey, stageKey, responsibleBundle, accountableBundle, JSON.stringify(consultedBundles), JSON.stringify(informedBundles), aiAgentId, slaMinutes, actor.userId],
+      [actor.workspaceId, processKey, stageKey, responsibleBundle, accountableBundle, JSON.stringify(consultedBundles), JSON.stringify(informedBundles), aiAgentId, slaMinutes, JSON.stringify(escalationChain), actor.userId],
     );
     return Object.freeze({ template: res.rows[0] });
+  }
+
+  async recordSlaEscalation(ctx: AuthContext | null, body: unknown) {
+    const actor = requireEnterpriseAuth(ctx, ['admin', 'manager']);
+    if (!isPlainObj(body)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400);
+    const sourceKind = cleanRequiredStr(body.sourceKind ?? body.entityType, 'sourceKind', 1, 64);
+    const allowedKinds = new Set(['attention_obligation', 'pilot_work_item', 'service_case', 'business_approval', 'agent_proposal']);
+    if (!allowedKinds.has(sourceKind)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'Invalid sourceKind');
+    const sourceId = cleanRequiredStr(body.sourceId ?? body.entityId, 'sourceId', 1, 128);
+    const reason = cleanRequiredStr(body.reason, 'reason', 3, 400);
+    const escalationLevel = typeof body.escalationLevel === 'number' && Number.isInteger(body.escalationLevel) && body.escalationLevel >= 1 && body.escalationLevel <= 4 ? body.escalationLevel : 1;
+    const escalatedToUserId = typeof body.escalatedToUserId === 'string' && UUID_RE.test(body.escalatedToUserId.trim()) ? body.escalatedToUserId.trim() : null;
+    const escalatedToUnitId = typeof body.escalatedToUnitId === 'string' && UUID_RE.test(body.escalatedToUnitId.trim()) ? body.escalatedToUnitId.trim() : null;
+    const res = await this.db.query<Record<string, unknown>>(
+      `INSERT INTO sla_escalation_event (workspace_id, source_kind, source_id, escalation_level, escalated_to_user_id, escalated_to_unit_id, reason, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [actor.workspaceId, sourceKind, sourceId, escalationLevel, escalatedToUserId, escalatedToUnitId, reason, actor.userId],
+    );
+    return Object.freeze({ escalation: res.rows[0] });
   }
 
   async listWorkspaceGovernanceAudit(ctx: AuthContext | null, limit = 50) {

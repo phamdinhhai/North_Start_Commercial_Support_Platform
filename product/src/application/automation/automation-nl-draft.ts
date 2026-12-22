@@ -45,6 +45,7 @@ export function formatAutomationDraftPreviewVi(
   if (draft.resolutionStatus === 'NEEDS_CLARIFICATION') {
     lines.push(`Cần làm rõ thêm trước khi lưu bản nháp: ${draft.displayName}.`);
     lines.push(...draft.clarificationQuestions.map((q) => `- ${q}`));
+    lines.push('Trạng thái: Chưa lưu/chưa kích hoạt — không tự động gửi tin nhắn ra ngoài cho khách hàng (I-03).');
     return lines.join('\n');
   }
   lines.push(`Bản nháp quy tắc tự động (chưa kích hoạt — cần phê duyệt): ${draft.displayName}`);

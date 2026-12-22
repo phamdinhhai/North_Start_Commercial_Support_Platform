@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, ShieldAlert, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Check, Clock, ShieldAlert, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ErrorNotice } from '@/app/shared';
 import { StatusChip } from '@/design-system/components';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
+import { APPROVAL_LABELS, CAPABILITY_DOMAINS } from './permission-matrix-catalog';
 
 export interface GovernanceEmployeeOption {
   readonly user_id: string;
@@ -22,10 +23,35 @@ interface BundleSpec {
   readonly denied: readonly string[];
 }
 
+interface BundleAssignmentRow {
+  readonly id: string;
+  readonly bundle_key: string;
+  readonly reason?: string;
+}
+
+interface CapabilityOverrideRow {
+  readonly id: string;
+  readonly capability: string;
+  readonly effect: 'grant' | 'deny';
+  readonly reason?: string;
+}
+
+interface DelegationRow {
+  readonly id: string;
+  readonly delegator_name: string;
+  readonly delegate_name: string;
+  readonly bundle_keys: readonly string[];
+  readonly ends_at: string;
+  readonly status: string;
+  readonly reason: string;
+}
+
 interface EffectiveEval {
   readonly baseRole: string;
   readonly activeBundles: readonly string[];
   readonly delegatedBundles?: readonly string[];
+  readonly capabilityGrants?: readonly string[];
+  readonly capabilityDenies?: readonly string[];
   readonly effectiveCapabilities: readonly string[];
   readonly deniedCapabilities?: readonly string[];
   readonly ceilingRestricted?: boolean;
@@ -42,70 +68,14 @@ interface ApprovalPolicyRow {
   readonly require_sod: boolean;
 }
 
-const CAPABILITY_DOMAINS: readonly {
-  readonly domain: string;
-  readonly items: readonly { readonly cap: string; readonly label: string }[];
-}[] = [
-  {
-    domain: 'Tổ chức & Bảo mật',
-    items: [
-      { cap: 'workspace:admin', label: 'Quản trị không gian' },
-      { cap: 'membership:manage', label: 'Quản lý thành viên & mời' },
-      { cap: 'org:manage', label: 'Cơ cấu tổ chức & ủy quyền' },
-      { cap: 'kill_switch:manage', label: 'Nút dừng khẩn cấp' },
-      { cap: 'data:export_delete', label: 'Xuất & xóa dữ liệu' },
-    ],
-  },
-  {
-    domain: 'Khách hàng & Kinh doanh',
-    items: [
-      { cap: 'crm:lead_read_workspace', label: 'Xem Lead toàn công ty' },
-      { cap: 'crm:lead_write', label: 'Tạo & cập nhật Lead' },
-      { cap: 'crm:lead_reclaim', label: 'Thu hồi Lead quá hạn' },
-      { cap: 'sales:quote_order_write', label: 'Tạo báo giá & đơn hàng' },
-      { cap: 'sales:discount_approve', label: 'Duyệt vượt trần chiết khấu' },
-    ],
-  },
-  {
-    domain: 'Doanh thu & Kế toán',
-    items: [
-      { cap: 'revenue:read', label: 'Xem sổ doanh thu' },
-      { cap: 'revenue:payment_record', label: 'Ghi nhận thanh toán' },
-      { cap: 'revenue:payment_corroborate', label: 'Đối soát sao kê thực thu' },
-      { cap: 'pricing:policy_write', label: 'Cấu hình bảng giá' },
-    ],
-  },
-  {
-    domain: 'Marketing, CSKH & AI',
-    items: [
-      { cap: 'ads:read', label: 'Xem hiệu suất quảng cáo' },
-      { cap: 'ads:optimization_manage', label: 'Tối ưu chiến dịch Ads' },
-      { cap: 'inbox:manage_sla', label: 'Điều phối hội thoại & SLA' },
-      { cap: 'service:case_write', label: 'Xử lý phiếu CSKH' },
-      { cap: 'service:consent_manage', label: 'Quản lý đồng ý nhận tin' },
-      { cap: 'ai:copilot_use', label: 'Dùng Trợ lý AI (nháp)' },
-      { cap: 'ai:proposal_review', label: 'Duyệt đề xuất AI' },
-      { cap: 'automation:activate', label: 'Kích hoạt tự động hóa' },
-    ],
-  },
-];
-
-const APPROVAL_LABELS: Record<string, string> = {
-  discount_exception: 'Ngoại lệ chiết khấu vượt trần',
-  identity_merge_split: 'Gộp / tách danh tính khách hàng',
-  outcome_correction: 'Hiệu chỉnh kết quả chốt đơn',
-  lead_reclaim_transfer: 'Thu hồi & chuyển giao Lead',
-  workflow_step: 'Bước duyệt tự động hóa',
-  agent_proposal: 'Đề xuất hành động từ AI',
-};
-
 interface Props {
   readonly employees: readonly GovernanceEmployeeOption[];
   readonly onChanged?: () => void;
 }
 
 /**
- * Interactive Enterprise Permission Matrix, Impact Preview, Delegation & Approval Policy Panel (Wave I / Sec 4).
+ * Interactive Enterprise Permission Matrix, Per-User Capability Overrides,
+ * Active Bundle & Delegation Revocation, and Approval Policies (Wave J Sec 3).
  */
 export function PermissionMatrixCard({ employees, onChanged }: Props) {
   const { session } = useSession();
@@ -115,6 +85,9 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
 
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [evaluation, setEvaluation] = useState<EffectiveEval | null>(null);
+  const [bundleAssignments, setBundleAssignments] = useState<readonly BundleAssignmentRow[]>([]);
+  const [activeOverrides, setActiveOverrides] = useState<readonly CapabilityOverrideRow[]>([]);
+  const [delegations, setDelegations] = useState<readonly DelegationRow[]>([]);
   const [catalog, setCatalog] = useState<readonly BundleSpec[]>([]);
   const [policies, setPolicies] = useState<readonly ApprovalPolicyRow[]>([]);
   const [selectedBundle, setSelectedBundle] = useState<string>('sales_rep');
@@ -132,19 +105,24 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
     setError('');
     try {
       const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
-      const [permRes, polRes] = await Promise.all([
-        northStart.request<{ evaluation: EffectiveEval; catalog: readonly BundleSpec[] }>(
-          `/v1/enterprise/permissions/effective${qs}`,
-          { redirectOnForbidden: false },
-        ),
-        northStart.request<{ items: readonly ApprovalPolicyRow[] }>(
-          '/v1/enterprise/approval-policies',
-          { redirectOnForbidden: false },
-        ).catch(() => ({ items: [] })),
+      const [permRes, polRes, delRes] = await Promise.all([
+        northStart.request<{
+          evaluation: EffectiveEval;
+          activeBundleAssignments?: readonly BundleAssignmentRow[];
+          activeOverrides?: readonly CapabilityOverrideRow[];
+          catalog: readonly BundleSpec[];
+        }>(`/v1/enterprise/permissions/effective${qs}`, { redirectOnForbidden: false }),
+        northStart.request<{ items: readonly ApprovalPolicyRow[] }>('/v1/enterprise/approval-policies', { redirectOnForbidden: false }).catch(() => ({ items: [] })),
+        canManage
+          ? northStart.request<{ items: readonly DelegationRow[] }>('/v1/enterprise/delegations', { redirectOnForbidden: false }).catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
       ]);
       setEvaluation(permRes.evaluation);
+      setBundleAssignments(permRes.activeBundleAssignments ?? []);
+      setActiveOverrides(permRes.activeOverrides ?? []);
       setCatalog(permRes.catalog ?? []);
       setPolicies(polRes.items ?? []);
+      setDelegations((delRes.items ?? []).filter((d) => d.status === 'active'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Chưa thể tải ma trận phân quyền.');
     }
@@ -157,6 +135,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
   const previewSpec = useMemo(() => catalog.find((b) => b.key === selectedBundle) ?? null, [catalog, selectedBundle]);
   const effectiveSet = useMemo(() => new Set(evaluation?.effectiveCapabilities ?? []), [evaluation]);
   const deniedSet = useMemo(() => new Set(evaluation?.deniedCapabilities ?? []), [evaluation]);
+  const overrideMap = useMemo(() => new Map(activeOverrides.map((o) => [o.capability, o])), [activeOverrides]);
 
   const previewDelta = useMemo(() => {
     if (!previewSpec || !evaluation) return null;
@@ -165,7 +144,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
     return { newlyAdded: newlyAdded.length, newlyDenied: newlyDenied.length };
   }, [previewSpec, evaluation, effectiveSet]);
 
-  async function handleAssignBundle(e: React.FormEvent) {
+  async function handleAssignBundle(e: FormEvent) {
     e.preventDefault();
     if (!selectedUserId || !selectedBundle || submitting) return;
     setSubmitting(true);
@@ -187,7 +166,66 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
     }
   }
 
-  async function handleCreateDelegation(e: React.FormEvent) {
+  async function handleRevokeBundle(assignmentId: string) {
+    if (submitting) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      await northStart.request(`/v1/enterprise/permissions/bundles/${encodeURIComponent(assignmentId)}/revoke`, {
+        method: 'POST',
+        redirectOnForbidden: false,
+      });
+      setNotice('Đã thu hồi gói quyền chức năng.');
+      await loadEffective(selectedUserId || undefined);
+      onChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể thu hồi gói quyền.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSetOverride(capability: string, effect: 'grant' | 'deny') {
+    if (!selectedUserId || submitting) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      await northStart.request('/v1/enterprise/permissions/overrides', {
+        method: 'POST',
+        body: JSON.stringify({ userId: selectedUserId, capability, effect, reason: `Điều chỉnh trực tiếp tại Ma trận quyền (${effect})` }),
+        redirectOnForbidden: false,
+      });
+      setNotice(effect === 'grant' ? `Đã cấp bổ sung quyền ${capability} trong trần vai trò.` : `Đã từ chối tường minh quyền ${capability}.`);
+      await loadEffective(selectedUserId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể điều chỉnh quyền cá nhân.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRevokeOverride(overrideId: string) {
+    if (submitting) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      await northStart.request(`/v1/enterprise/permissions/overrides/${encodeURIComponent(overrideId)}/revoke`, {
+        method: 'POST',
+        redirectOnForbidden: false,
+      });
+      setNotice('Đã gỡ bỏ tùy chỉnh quyền cá nhân.');
+      await loadEffective(selectedUserId || undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể gỡ bỏ tùy chỉnh quyền.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleCreateDelegation(e: FormEvent) {
     e.preventDefault();
     if (!delegateUserId || !delegateReason.trim() || submitting) return;
     setSubmitting(true);
@@ -199,13 +237,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
       const endsAt = new Date(Date.now() + hours * 3600_000).toISOString();
       await northStart.request('/v1/enterprise/delegations', {
         method: 'POST',
-        body: JSON.stringify({
-          delegateUserId,
-          bundleKeys: [delegateBundle],
-          startsAt,
-          endsAt,
-          reason: delegateReason.trim(),
-        }),
+        body: JSON.stringify({ delegateUserId, bundleKeys: [delegateBundle], startsAt, endsAt, reason: delegateReason.trim() }),
         redirectOnForbidden: false,
       });
       setDelegateReason('');
@@ -218,7 +250,26 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
     }
   }
 
-  async function handleSaveDiscountPolicy(e: React.FormEvent) {
+  async function handleRevokeDelegation(delegationId: string) {
+    if (submitting) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      await northStart.request(`/v1/enterprise/delegations/${encodeURIComponent(delegationId)}/revoke`, {
+        method: 'POST',
+        redirectOnForbidden: false,
+      });
+      setNotice('Đã thu hồi ủy quyền tạm thời.');
+      await loadEffective(selectedUserId || undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể thu hồi ủy quyền.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSaveDiscountPolicy(e: FormEvent) {
     e.preventDefault();
     if (submitting) return;
     setSubmitting(true);
@@ -257,20 +308,12 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
         <div className="space-y-1">
           <label htmlFor="matrix-user-select" className="text-xs font-medium text-muted-foreground">
-            Kiểm tra quyền hiệu lực theo nhân sự
+            Kiểm tra &amp; tùy chỉnh quyền theo nhân sự
           </label>
-          <select
-            id="matrix-user-select"
-            value={selectedUserId}
-            onChange={(e) => setSelectedUserId(e.target.value)}
-            className="block h-9 min-w-[260px] rounded-md border border-input bg-background px-2.5 text-sm"
-            data-testid="matrix-employee-select"
-          >
+          <select id="matrix-user-select" value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} className="block h-9 min-w-[260px] rounded-md border border-input bg-background px-2.5 text-sm" data-testid="matrix-employee-select">
             <option value="">Tài khoản hiện tại của bạn</option>
             {activeEmployees.map((emp) => (
-              <option key={emp.user_id} value={emp.user_id}>
-                {emp.display_name}{emp.work_email ? ` (${emp.work_email})` : ''}
-              </option>
+              <option key={emp.user_id} value={emp.user_id}>{emp.display_name}{emp.work_email ? ` (${emp.work_email})` : ''}</option>
             ))}
           </select>
         </div>
@@ -285,37 +328,57 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
       </div>
 
       {evaluation && (
-        <p className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
-          {evaluation.explanationVi}
-        </p>
+        <div className="space-y-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-xs">
+          <p className="leading-5 text-muted-foreground">{evaluation.explanationVi}</p>
+          {bundleAssignments.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="font-medium text-foreground">Gói quyền đang áp dụng:</span>
+              {bundleAssignments.map((ba) => (
+                <span key={ba.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px]">
+                  {ba.bundle_key}
+                  {canAdmin && (
+                    <button type="button" onClick={() => void handleRevokeBundle(ba.id)} disabled={submitting} className="text-rose-600 hover:text-rose-800" aria-label={`Thu hồi gói ${ba.bundle_key}`}>
+                      <Trash2 className="size-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="grid gap-4 md:grid-cols-2" data-testid="capability-matrix-grid">
         {CAPABILITY_DOMAINS.map((group) => (
           <div key={group.domain} className="rounded-lg border border-border">
-            <div className="border-b border-border bg-muted/30 px-3.5 py-2 text-xs font-semibold text-foreground">
-              {group.domain}
-            </div>
+            <div className="border-b border-border bg-muted/30 px-3.5 py-2 text-xs font-semibold text-foreground">{group.domain}</div>
             <ul className="divide-y divide-border text-xs">
               {group.items.map((item) => {
                 const allowed = effectiveSet.has(item.cap);
                 const denied = deniedSet.has(item.cap);
+                const ov = overrideMap.get(item.cap);
                 return (
                   <li key={item.cap} className="flex items-center justify-between gap-2 px-3.5 py-2">
                     <span className="text-foreground">{item.label}</span>
-                    {allowed ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                        <Check className="size-3.5" aria-hidden="true" /> Được phép
-                      </span>
-                    ) : denied ? (
-                      <span className="inline-flex items-center gap-1 font-medium text-rose-700">
-                        <ShieldAlert className="size-3.5" aria-hidden="true" /> Từ chối tường minh
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-muted-foreground">
-                        <X className="size-3.5" aria-hidden="true" /> Không cấp
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {allowed ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700"><Check className="size-3.5" aria-hidden="true" /> Được phép</span>
+                      ) : denied ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-rose-700"><ShieldAlert className="size-3.5" aria-hidden="true" /> Từ chối</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-muted-foreground"><X className="size-3.5" aria-hidden="true" /> Không cấp</span>
+                      )}
+                      {canAdmin && selectedUserId && (
+                        ov ? (
+                          <button type="button" onClick={() => void handleRevokeOverride(ov.id)} disabled={submitting} className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted">Gỡ</button>
+                        ) : (
+                          <>
+                            {!allowed && <button type="button" onClick={() => void handleSetOverride(item.cap, 'grant')} disabled={submitting} className="rounded border border-emerald-300 px-1.5 py-0.5 text-[10px] text-emerald-700 hover:bg-emerald-50">+Cấp</button>}
+                            {allowed && <button type="button" onClick={() => void handleSetOverride(item.cap, 'deny')} disabled={submitting} className="rounded border border-rose-300 px-1.5 py-0.5 text-[10px] text-rose-700 hover:bg-rose-50">Chặn</button>}
+                          </>
+                        )
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -327,94 +390,52 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
       {canAdmin && activeEmployees.length > 0 && (
         <form onSubmit={(e) => void handleAssignBundle(e)} className="space-y-3 rounded-lg border border-border bg-muted/10 p-4" data-testid="matrix-assign-bundle-form">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <UserCheck className="size-4 text-[#2457D6]" aria-hidden="true" />
-              Gán gói quyền chức năng &amp; Xem trước tác động
-            </div>
-            {previewDelta && selectedUserId && (
-              <span className="text-xs text-muted-foreground">
-                Dự kiến: +{previewDelta.newlyAdded} quyền mới · −{previewDelta.newlyDenied} quyền bị thu hẹp
-              </span>
-            )}
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground"><UserCheck className="size-4 text-[#2457D6]" aria-hidden="true" />Gán gói quyền chức năng &amp; Xem trước tác động</div>
+            {previewDelta && selectedUserId && <span className="text-xs text-muted-foreground">Dự kiến: +{previewDelta.newlyAdded} quyền mới · −{previewDelta.newlyDenied} quyền bị thu hẹp</span>}
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
-            <select
-              aria-label="Gói quyền chức năng"
-              value={selectedBundle}
-              onChange={(e) => setSelectedBundle(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs sm:col-span-2"
-              data-testid="matrix-bundle-select"
-            >
-              {catalog.map((b) => (
-                <option key={b.key} value={b.key}>
-                  {b.labelVi} (trần: {b.baseRoleCeiling})
-                </option>
-              ))}
+            <select aria-label="Gói quyền chức năng" value={selectedBundle} onChange={(e) => setSelectedBundle(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2.5 text-xs sm:col-span-2" data-testid="matrix-bundle-select">
+              {catalog.map((b) => (<option key={b.key} value={b.key}>{b.labelVi} (trần: {b.baseRoleCeiling})</option>))}
             </select>
-            <Button type="submit" size="sm" disabled={submitting || !selectedUserId} className="h-9" data-testid="matrix-assign-submit-btn">
-              Áp dụng gói quyền
-            </Button>
+            <Button type="submit" size="sm" disabled={submitting || !selectedUserId} className="h-9" data-testid="matrix-assign-submit-btn">Áp dụng gói quyền</Button>
           </div>
         </form>
       )}
 
       {canManage && activeEmployees.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={(e) => void handleCreateDelegation(e)} className="space-y-2.5 rounded-lg border border-border p-4" data-testid="delegation-form">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Clock className="size-4 text-[#2457D6]" aria-hidden="true" />
-              Ủy quyền tạm thời có thời hạn
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <select
-                aria-label="Người được ủy quyền"
-                value={delegateUserId}
-                onChange={(e) => setDelegateUserId(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-              >
-                <option value="">-- Chọn nhân sự --</option>
-                {activeEmployees.map((emp) => (
-                  <option key={emp.user_id} value={emp.user_id}>{emp.display_name}</option>
+          <div className="space-y-3 rounded-lg border border-border p-4">
+            <form onSubmit={(e) => void handleCreateDelegation(e)} className="space-y-2.5" data-testid="delegation-form">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground"><Clock className="size-4 text-[#2457D6]" aria-hidden="true" />Ủy quyền tạm thời có thời hạn</div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <select aria-label="Người được ủy quyền" value={delegateUserId} onChange={(e) => setDelegateUserId(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                  <option value="">-- Chọn nhân sự --</option>
+                  {activeEmployees.map((emp) => (<option key={emp.user_id} value={emp.user_id}>{emp.display_name}</option>))}
+                </select>
+                <select aria-label="Gói quyền ủy quyền" value={delegateBundle} onChange={(e) => setDelegateBundle(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                  {catalog.map((b) => (<option key={b.key} value={b.key}>{b.labelVi}</option>))}
+                </select>
+                <Input type="number" min={1} max={720} value={delegateHours} onChange={(e) => setDelegateHours(e.target.value)} placeholder="Số giờ" className="h-9 text-xs" />
+              </div>
+              <div className="flex gap-2">
+                <Input placeholder="Lý do ủy quyền (VD: Quản lý đi công tác 2 ngày)" value={delegateReason} onChange={(e) => setDelegateReason(e.target.value)} className="h-9 text-xs" />
+                <Button type="submit" size="sm" disabled={submitting || !delegateUserId || delegateReason.trim().length < 3} className="h-9 shrink-0">Ủy quyền</Button>
+              </div>
+            </form>
+            {delegations.length > 0 && (
+              <ul className="divide-y divide-border rounded-md border border-border text-xs">
+                {delegations.map((d) => (
+                  <li key={d.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <span className="truncate">{d.delegator_name} → <strong>{d.delegate_name}</strong> ({d.bundle_keys.join(', ')})</span>
+                    <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={submitting} onClick={() => void handleRevokeDelegation(d.id)}>Thu hồi</Button>
+                  </li>
                 ))}
-              </select>
-              <select
-                aria-label="Gói quyền ủy quyền"
-                value={delegateBundle}
-                onChange={(e) => setDelegateBundle(e.target.value)}
-                className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-              >
-                {catalog.map((b) => (
-                  <option key={b.key} value={b.key}>{b.labelVi}</option>
-                ))}
-              </select>
-              <Input
-                type="number"
-                min={1}
-                max={720}
-                value={delegateHours}
-                onChange={(e) => setDelegateHours(e.target.value)}
-                placeholder="Số giờ"
-                className="h-9 text-xs"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Lý do ủy quyền (VD: Quản lý đi công tác 2 ngày)"
-                value={delegateReason}
-                onChange={(e) => setDelegateReason(e.target.value)}
-                className="h-9 text-xs"
-              />
-              <Button type="submit" size="sm" disabled={submitting || !delegateUserId || delegateReason.trim().length < 3} className="h-9 shrink-0">
-                Ủy quyền
-              </Button>
-            </div>
-          </form>
+              </ul>
+            )}
+          </div>
 
           <div className="space-y-2.5 rounded-lg border border-border p-4" data-testid="approval-policies-card">
-            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <ShieldCheck className="size-4 text-[#2457D6]" aria-hidden="true" />
-              Chính sách phê duyệt &amp; Phân tách trách nhiệm (SoD)
-            </div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground"><ShieldCheck className="size-4 text-[#2457D6]" aria-hidden="true" />Chính sách phê duyệt &amp; Phân tách trách nhiệm (SoD)</div>
             {policies.length === 0 ? (
               <p className="text-xs text-muted-foreground">Chưa cấu hình hạn mức phê duyệt tùy chỉnh.</p>
             ) : (
@@ -422,9 +443,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
                 {policies.map((p) => (
                   <li key={`${p.approval_kind}-${p.currency}`} className="flex items-center justify-between gap-2 px-3 py-2">
                     <span>{APPROVAL_LABELS[p.approval_kind] ?? p.approval_kind}</span>
-                    <span className="tabular-nums text-muted-foreground">
-                      {p.max_discount_pct !== null ? `Tối đa ${p.max_discount_pct}% · ` : ''}SLA {p.sla_minutes} phút · SoD bật
-                    </span>
+                    <span className="tabular-nums text-muted-foreground">{p.max_discount_pct !== null ? `Tối đa ${p.max_discount_pct}% · ` : ''}SLA {p.sla_minutes} phút · SoD bật</span>
                   </li>
                 ))}
               </ul>
@@ -433,9 +452,7 @@ export function PermissionMatrixCard({ employees, onChanged }: Props) {
               <form onSubmit={(e) => void handleSaveDiscountPolicy(e)} className="grid grid-cols-3 gap-2 pt-1">
                 <Input type="number" min={0} max={50} value={discountCapPct} onChange={(e) => setDiscountCapPct(e.target.value)} placeholder="Trần %" className="h-8 text-xs" />
                 <Input type="number" min={15} max={43200} value={policySlaMin} onChange={(e) => setPolicySlaMin(e.target.value)} placeholder="SLA phút" className="h-8 text-xs" />
-                <Button type="submit" size="sm" variant="outline" disabled={submitting} className="h-8 text-xs">
-                  Lưu trần duyệt
-                </Button>
+                <Button type="submit" size="sm" variant="outline" disabled={submitting} className="h-8 text-xs">Lưu trần duyệt</Button>
               </form>
             )}
           </div>

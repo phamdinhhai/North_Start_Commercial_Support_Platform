@@ -122,6 +122,7 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
           AND kc.revision_id = kd.current_revision_id
          LEFT JOIN knowledge_chunk_index kci
            ON kci.chunk_id = kc.id AND kci.workspace_id = kc.workspace_id
+          AND (kci.model_id IS NULL OR kci.model_id = 'intfloat/multilingual-e5-small')
         WHERE kd.workspace_id = $1
           AND kd.status = 'active'
           AND kd.approval_status = 'approved'
@@ -209,11 +210,17 @@ export class PgDurableRagIndexStore implements GovernedRagSource {
     for (const entry of entries) {
       if (!UUID_RE.test(entry.chunkId) || !Array.isArray(entry.embedding) || entry.embedding.length === 0) continue;
       await this.db.query(
-        `UPDATE knowledge_chunk_index
-            SET model_id = $3,
-                embedding = $4::double precision[],
-                updated_at = now()
-          WHERE workspace_id = $1 AND chunk_id = $2::uuid`,
+        `INSERT INTO knowledge_chunk_index (workspace_id, chunk_id, document_id, revision_id, model_id, embedding, search_tsv, updated_at)
+         SELECT kc.workspace_id, kc.id, kc.document_id, kc.revision_id, $3, $4::double precision[],
+                to_tsvector('simple', COALESCE(kr.title, '') || ' ' || kc.content), now()
+           FROM knowledge_chunk kc
+           JOIN knowledge_revision kr ON kr.id = kc.revision_id
+          WHERE kc.workspace_id = $1 AND kc.id = $2::uuid
+         ON CONFLICT (chunk_id) DO UPDATE SET
+           model_id = EXCLUDED.model_id,
+           embedding = EXCLUDED.embedding,
+           search_tsv = EXCLUDED.search_tsv,
+           updated_at = now()`,
         [workspaceId, entry.chunkId, entry.modelId.slice(0, 128), entry.embedding],
       );
     }

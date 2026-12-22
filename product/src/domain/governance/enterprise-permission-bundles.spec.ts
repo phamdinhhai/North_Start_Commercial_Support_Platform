@@ -66,4 +66,20 @@ describe('P04 ADR-006 Functional Permission Bundles', () => {
       'finance_reviewer', 'sales_rep', 'cskh_agent', 'executive_viewer',
     ]));
   });
+
+  it('Wave J: applies per-user capabilityGrants strictly within ADR-006 ceiling and explicit capabilityDenies always win', () => {
+    // Sales rep granted service:case_write (within sales ceiling) + workspace:admin (above ceiling -> blocked)
+    // and explicitly denied sales:quote_order_write (overrides bundle allowance!)
+    const evalRes = resolveEffectivePermissions({
+      baseRole: 'sales',
+      activeBundles: ['sales_rep'],
+      capabilityGrants: ['service:case_write', 'workspace:admin'],
+      capabilityDenies: ['sales:quote_order_write'],
+    });
+    expect(evalRes.ceilingRestricted).toBe(true);
+    expect(hasEffectiveCapability(evalRes, 'service:case_write')).toBe(true);
+    expect(hasEffectiveCapability(evalRes, 'workspace:admin')).toBe(false);
+    expect(hasEffectiveCapability(evalRes, 'sales:quote_order_write')).toBe(false);
+    expect(evalRes.deniedCapabilities).toContain('sales:quote_order_write');
+  });
 });

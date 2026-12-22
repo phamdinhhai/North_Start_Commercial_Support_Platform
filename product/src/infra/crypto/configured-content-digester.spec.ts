@@ -98,6 +98,49 @@ describe('R4 server-held digest configuration', () => {
     expect(process2.matches('ws-live', 'receipt', 'live-receipt-payload-v1', { ...historicalReceipt, kid: 'k0-retired' })).toBe('UNKNOWN');
     expect(process2.matches('ws-other', 'receipt', 'live-receipt-payload-v1', historicalReceipt)).toBe('UNKNOWN');
   });
+
+  it('Wave J: rotates HKDF master keys without invalidating historical hkdf-v1 digests and preserves explicit workspace keys', () => {
+    const masterV1 = randomBytes(32).toString('base64');
+    const masterV2 = randomBytes(32).toString('base64');
+    const explicitSecret = randomBytes(32).toString('base64');
+
+    const beforeRotation = configuredContentDigester({
+      DEPLOYMENT_MODE: 'production',
+      CONTENT_DIGEST_MASTER_KEY_BASE64: masterV1,
+    });
+    const historicalDigest = beforeRotation.digest('ws-losa247', 'receipt', 'pancake-msg-001');
+    expect(historicalDigest.kid).toBe('hkdf-v1');
+
+    const afterRotation = configuredContentDigester({
+      DEPLOYMENT_MODE: 'production',
+      CONTENT_DIGEST_MASTER_KEYS_JSON: JSON.stringify({
+        activeKid: 'hkdf-v2',
+        keys: [
+          { kid: 'hkdf-v1', secretBase64: masterV1 },
+          { kid: 'hkdf-v2', secretBase64: masterV2 },
+        ],
+      }),
+      CONTENT_DIGEST_KEYS_JSON: JSON.stringify([
+        { workspaceId: 'ws-explicit', activeKid: 'hkdf-v1', keys: [{ kid: 'hkdf-v1', secretBase64: explicitSecret }] },
+      ]),
+    });
+
+    const newDigest = afterRotation.digest('ws-losa247', 'receipt', 'pancake-msg-002');
+    expect(newDigest.kid).toBe('hkdf-v2');
+    expect(afterRotation.matches('ws-losa247', 'receipt', 'pancake-msg-001', historicalDigest)).toBe(true);
+    expect(afterRotation.matches('ws-losa247', 'receipt', 'tampered', historicalDigest)).toBe(false);
+    expect(afterRotation.matches('ws-losa247', 'receipt', 'pancake-msg-002', newDigest)).toBe(true);
+
+    // Explicit per-workspace key named 'hkdf-v1' must NEVER be shadowed by HKDF derivation
+    const explicitOnly = configuredContentDigester({
+      DEPLOYMENT_MODE: 'production',
+      CONTENT_DIGEST_KEYS_JSON: JSON.stringify([
+        { workspaceId: 'ws-explicit', activeKid: 'hkdf-v1', keys: [{ kid: 'hkdf-v1', secretBase64: explicitSecret }] },
+      ]),
+    });
+    const explicitDigest = explicitOnly.digest('ws-explicit', 'receipt', 'explicit-payload');
+    expect(afterRotation.matches('ws-explicit', 'receipt', 'explicit-payload', explicitDigest)).toBe(true);
+  });
 });
 
 describe('R4 customer-content digests and immutable compatibility', () => {

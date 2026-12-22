@@ -285,6 +285,13 @@ export class RecurringSyncWorkerService {
     lease: ClaimedSyncJobLease, executionMode: 'synthetic' | 'live', credentialVersion?: number,
   ): Promise<'completed' | 'failed' | 'pausedForReauth' | 'skipped'> {
     const { leaseToken, job: { syncJobId: jobId } } = lease;
+    const heartbeatIntervalMs = Math.max(5_000, Math.floor(this.leaseTtlMs / 3));
+    const leaseHeartbeat = typeof this.jobStore.renewLease === 'function'
+      ? setInterval(() => {
+          void this.jobStore.renewLease?.(schedule.workspaceId, jobId, leaseToken, this.leaseTtlMs).catch(() => undefined);
+        }, heartbeatIntervalMs)
+      : null;
+    leaseHeartbeat?.unref?.();
     try {
       const current = await this.scheduleStore.getSchedule(schedule.workspaceId, schedule.connectionId);
       const metadata = await this.credentialInspector?.inspect(dispatchCtx, connection.id) ?? null;
@@ -353,6 +360,8 @@ export class RecurringSyncWorkerService {
         jobId, succeeded: false, reauthRequired: reauth, pauseReason: reauth ? REAUTH_PAUSE_REASON : null, now: this.now(),
       });
       return reauth ? 'pausedForReauth' : 'failed';
+    } finally {
+      if (leaseHeartbeat) clearInterval(leaseHeartbeat);
     }
   }
 

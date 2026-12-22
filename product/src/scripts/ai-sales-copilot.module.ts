@@ -347,6 +347,10 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               .catch(() => ({ allowed: false }));
             return !res.allowed;
           },
+          sealApprovedPayloadHash: async (ws, proposalId) => {
+            if (resolvePilotStoreMode() !== 'postgres') return;
+            await new PgWorkforceGovernanceStore(db).sealApprovedPayloadHash(ws, proposalId);
+          },
           knowledge,
           modelProvider,
           gateway,
@@ -432,6 +436,8 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         RevenueContinuityService,
         CommercialDepthService,
         CustomerConsentAndScopeService,
+        GovernedRagRetriever,
+        GOVERNED_RAG_SOURCE,
       ],
       useFactory: (
         pilotStore: PilotLoopStore,
@@ -450,6 +456,8 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         revenue: RevenueContinuityService,
         commercialDepth: CommercialDepthService,
         consentService: CustomerConsentAndScopeService | null,
+        governedRagRetriever: GovernedRagRetriever,
+        governedRagSource: GovernedRagSource,
       ) =>
         new UniversalCopilotService({
           pilotStore,
@@ -460,6 +468,8 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           ...(consentService ? { consentService } : {}),
           leadAccessPolicy,
           knowledge,
+          governedRagRetriever,
+          governedRagSource,
           agents,
           automation,
           gateway,

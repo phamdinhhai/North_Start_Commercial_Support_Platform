@@ -27,7 +27,7 @@ import {
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9:._-]{1,128}$/;
 const DEFAULT_WORKER_OWNER = `sync-api:${process.pid}`;
-const DEFAULT_LEASE_TTL_MS = 60_000;
+const DEFAULT_LEASE_TTL_MS = 180_000;
 const DEFAULT_RETRY_BACKOFF_MS = 60_000;
 
 export interface IntegrationSyncConnectionReader {
@@ -275,6 +275,16 @@ export class IntegrationSyncService {
       return jobRecordToResponse(latest ?? created.job, true);
     }
 
+    // Wave J P0: Keep active lease alive during long paginated Pancake/TikTok Ads syncs
+    // so the background worker never prematurely kills healthy in-flight jobs with LEASE_EXPIRED.
+    const heartbeatIntervalMs = Math.max(5_000, Math.floor(this.leaseTtlMs / 3));
+    const leaseHeartbeat = typeof this.jobStore.renewLease === 'function'
+      ? setInterval(() => {
+          void this.jobStore.renewLease?.(actor.workspaceId, lease.job.syncJobId, lease.leaseToken, this.leaseTtlMs).catch(() => undefined);
+        }, heartbeatIntervalMs)
+      : null;
+    leaseHeartbeat?.unref?.();
+
     try {
       const dispatched = await this.dispatcher.dispatch(actor, connection, {
         mode,
@@ -366,6 +376,8 @@ export class IntegrationSyncService {
         nextAction: 'Đồng bộ thất bại do lỗi tạm thời; vui lòng thử lại sau.',
       });
       throw new IntegrationSyncError('SYNC_UNAVAILABLE', 503);
+    } finally {
+      if (leaseHeartbeat) clearInterval(leaseHeartbeat);
     }
   }
 

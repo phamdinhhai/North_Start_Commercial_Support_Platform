@@ -243,7 +243,9 @@ export interface AutomationDeadLetterRecorder {
 }
 
 export interface AutomationDeadLetterStore extends AutomationDeadLetterRecorder {
+  findById?(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null>;
   list(workspaceId: string, status?: string, limit?: number): Promise<readonly AutomationDeadLetterRecord[]>;
+  listDueRetries?(limit?: number): Promise<readonly AutomationDeadLetterRecord[]>;
   markReplayed(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null>;
   recordReplayFailure(workspaceId: string, id: string, errorMessage: string): Promise<AutomationDeadLetterRecord | null>;
   dismiss(workspaceId: string, id: string): Promise<AutomationDeadLetterRecord | null>;

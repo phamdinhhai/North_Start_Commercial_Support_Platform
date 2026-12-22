@@ -159,6 +159,36 @@ export function parseAutomationNlIntent(rawPrompt: string): ParsedAutomationNlIn
   }
 
   if (matched.length === 0) {
+    const isUnderspecifiedOperationalWorkflow =
+      /(quy\s+trinh|nhac\s+lich|quen\s+lich|lich\s+hen|cham\s+soc|theo\s+doi|canh\s+bao|nhac\s+viec)/i.test(folded);
+    if (isUnderspecifiedOperationalWorkflow) {
+      return Object.freeze({
+        resolutionStatus: 'NEEDS_CLARIFICATION',
+        matchedRuleKey: null,
+        candidateRuleKeys: Object.freeze(['OVERDUE_WORKITEM_ESCALATION'] as const),
+        displayName: 'Cần làm rõ điều kiện kích hoạt & ranh giới nội bộ trước khi tạo bản nháp quy tắc',
+        suggestedThresholdMinutes: 30,
+        suggestedSeverity: 'warning',
+        triggerSummary: 'Yêu cầu nhắc lịch/chăm sóc khách hàng còn thiếu mốc kích hoạt, người phụ trách và xác nhận phạm vi nhắc việc nội bộ (I-03).',
+        impactPreview: 'Chưa lưu và chưa kích hoạt; hệ thống không tự động gửi tin nhắn ra ngoài cho khách hàng (I-03).',
+        clarificationQuestions: [
+          'Sự kiện & mốc kích hoạt: bạn muốn tạo nhắc việc nội bộ trước/sau mốc hẹn bao nhiêu phút hay khi công việc chăm sóc bị quá hạn?',
+          'Phạm vi tuân thủ I-03: hệ thống chỉ hỗ trợ cảnh báo/nhắc việc nội bộ để nhân sự chủ động liên hệ (không tự gửi tin ra ngoài cho khách) — bạn có muốn tạo bản nháp nhắc việc nội bộ không?',
+          'Người nhận & điều kiện dừng: ai phụ trách nhận nhắc việc (Sales phụ trách hay Quản lý) và quy tắc dừng khi khách đã xác nhận lịch, hoàn tất công việc hay từ chối nhận tin (Opt-out)?',
+        ],
+        unsupportedReason: null,
+        structuredSpec: Object.freeze({
+          trigger: null,
+          conditions: ['clarification_required'],
+          actions: ['internal_alert_only_permitted'],
+          actors: ['sales', 'manager'],
+          schedule: null,
+          stopConditions: ['kill_switch_active', 'customer_opted_out', 'work_item_completed'],
+          requiredApprovals: ['admin_or_manager'],
+          scope: 'workspace',
+        }),
+      });
+    }
     return Object.freeze({
       resolutionStatus: 'UNSUPPORTED',
       matchedRuleKey: null,

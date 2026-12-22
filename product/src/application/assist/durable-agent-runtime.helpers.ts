@@ -151,3 +151,20 @@ export function requireExpectedVersion(raw: unknown): number {
   }
   return raw;
 }
+
+export function parseAgentRunMeta(
+  parsed: Readonly<Record<string, unknown>>,
+): { readonly triggerKind: AgentTriggerKind; readonly idempotencyKey?: string } {
+  let triggerKind: AgentTriggerKind = 'manual';
+  if (parsed.triggerKind !== undefined) {
+    if (!VALID_TRIGGERS.has(parsed.triggerKind as AgentTriggerKind)) {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid triggerKind');
+    }
+    triggerKind = parsed.triggerKind as AgentTriggerKind;
+  }
+  if (parsed.idempotencyKey === undefined) return { triggerKind };
+  if (typeof parsed.idempotencyKey !== 'string' || !parsed.idempotencyKey.trim() || parsed.idempotencyKey.trim().length > 128) {
+    throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid idempotencyKey');
+  }
+  return { triggerKind, idempotencyKey: parsed.idempotencyKey.trim() };
+}

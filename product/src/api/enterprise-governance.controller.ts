@@ -61,6 +61,18 @@ export class EnterpriseGovernanceController {
     return this.run(headers, (ctx) => this.svc!.updateOrgUnit(ctx, id, body));
   }
 
+  @Get('enterprise/positions')
+  @Header('Cache-Control', 'no-store')
+  listPositions(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.svc!.listJobPositions(ctx));
+  }
+
+  @Put('enterprise/positions')
+  @Header('Cache-Control', 'no-store')
+  upsertPosition(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.svc!.upsertJobPosition(ctx, body));
+  }
+
   @Get('enterprise/employees')
   @Header('Cache-Control', 'no-store')
   listEmployees(@Headers() headers: Record<string, string | undefined>) {
@@ -72,6 +84,20 @@ export class EnterpriseGovernanceController {
   @Header('Cache-Control', 'no-store')
   upsertEmployee(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
     return this.run(headers, (ctx) => this.svc!.upsertEmployeeProfile(ctx, body));
+  }
+
+  @Post('enterprise/employees/:userId/suspend')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  suspendEmployee(@Headers() headers: Record<string, string | undefined>, @Param('userId') userId: string, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.svc!.suspendEmployee(ctx, userId, body));
+  }
+
+  @Post('enterprise/employees/:userId/reactivate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  reactivateEmployee(@Headers() headers: Record<string, string | undefined>, @Param('userId') userId: string, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.svc!.reactivateEmployee(ctx, userId, body));
   }
 
   @Post('enterprise/availability')
@@ -112,11 +138,38 @@ export class EnterpriseGovernanceController {
     return this.run(headers, (ctx) => this.svc!.revokePermissionBundle(ctx, id));
   }
 
+  @Post('enterprise/permissions/overrides')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  upsertOverride(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.svc!.upsertCapabilityOverride(ctx, body));
+  }
+
+  @Post('enterprise/permissions/overrides/:id/revoke')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  revokeOverride(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string) {
+    return this.run(headers, (ctx) => this.svc!.revokeCapabilityOverride(ctx, id));
+  }
+
+  @Get('enterprise/delegations')
+  @Header('Cache-Control', 'no-store')
+  listDelegations(@Headers() headers: Record<string, string | undefined>) {
+    return this.run(headers, (ctx) => this.svc!.listDelegations(ctx));
+  }
+
   @Post('enterprise/delegations')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
   createDelegation(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
     return this.run(headers, (ctx) => this.svc!.createDelegation(ctx, body));
+  }
+
+  @Post('enterprise/delegations/:id/revoke')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  revokeDelegation(@Headers() headers: Record<string, string | undefined>, @Param('id') id: string) {
+    return this.run(headers, (ctx) => this.svc!.revokeDelegation(ctx, id));
   }
 
   @Get('enterprise/approval-policies')
@@ -131,11 +184,23 @@ export class EnterpriseGovernanceController {
     return this.run(headers, (ctx) => this.svc!.upsertApprovalPolicy(ctx, body));
   }
 
-  // --- P05 Unified Work Hub, Workload, RACI & Audit ---
+  // --- P05 Unified Work Hub, Workload, RACI, SLA Escalation & Audit ---
   @Get('command-center/work-hub')
   @Header('Cache-Control', 'no-store')
-  workHub(@Headers() headers: Record<string, string | undefined>, @Query('scope') scope?: string) {
-    return this.run(headers, (ctx) => this.svc!.getCommandCenterWorkHub(ctx, scope === 'workspace' ? 'workspace' : 'my'));
+  workHub(
+    @Headers() headers: Record<string, string | undefined>,
+    @Query('scope') scope?: string,
+    @Query('unitId') unitId?: string,
+  ) {
+    const parsedScope = scope === 'workspace' || scope === 'department' || scope === 'team' ? scope : 'my';
+    return this.run(headers, (ctx) => this.svc!.getCommandCenterWorkHub(ctx, parsedScope, unitId));
+  }
+
+  @Post('command-center/escalations')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store')
+  recordEscalation(@Headers() headers: Record<string, string | undefined>, @Body() body: unknown) {
+    return this.run(headers, (ctx) => this.svc!.recordSlaEscalation(ctx, body));
   }
 
   @Get('command-center/workload')

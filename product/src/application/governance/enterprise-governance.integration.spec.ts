@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { PostgresService } from '../../infra/postgres/postgres.service';
 import { loadMigrations, Migrator } from '../../infra/postgres/migrator';
+import { PgMembershipStore } from '../../infra/membership/pg-membership.store';
+import { PgWorkspaceInvitationStore } from '../../infra/membership/pg-workspace-invitation.store';
 import { EnterpriseGovernanceService, EnterpriseGovernanceError } from './enterprise-governance.service';
 import type { AuthContext } from '../../ports/auth';
 
@@ -242,5 +244,72 @@ describePg('Wave G (P02/P03/P04/P05) Enterprise Governance PG16 Integration', ()
     const hub = await svc.getCommandCenterWorkHub(admin, 'workspace');
     expect(hub.scope).toBe('workspace');
     expect(hub.summary).toBeDefined();
+  });
+
+  it('Wave J (Migration 104): enforces job positions, reporting cycle guard, per-user capability overrides, employee suspension, domain allowlist & team/dept WorkHub', async () => {
+    const admin = ctxOf(wsA, adminUserId, 'admin');
+    const manager = ctxOf(wsA, managerUserId, 'manager');
+    const membershipStore = new PgMembershipStore(db);
+    const invStore = new PgWorkspaceInvitationStore(db);
+
+    // 1. Job position CRUD & employee assignment
+    const { position } = await svc.upsertJobPosition(admin, {
+      code: 'TP-KD', name: 'Trưởng phòng Kinh doanh', defaultBundleKey: 'sales_manager',
+    });
+    expect(position.code).toBe('TP-KD');
+    const posList = await svc.listJobPositions(admin);
+    expect(posList.items.some((p) => p.code === 'TP-KD')).toBe(true);
+
+    // 2. Reporting-line cycle guard (salesB reports to manager; making manager report to salesB must fail 409)
+    await expect(
+      svc.upsertEmployeeProfile(admin, {
+        userId: managerUserId, displayName: 'Quản lý Kinh doanh', positionId: String(position.id), reportsToUserId: salesBUserId,
+      }),
+    ).rejects.toMatchObject({ code: 'REPORTING_CYCLE_FORBIDDEN', statusCode: 409 });
+
+    // 3. Per-user capability overrides (grant within ceiling + explicit deny wins)
+    const { override: ovDeny } = await svc.upsertCapabilityOverride(admin, {
+      userId: managerUserId, capability: 'ads:optimization_manage', effect: 'deny', reason: 'Temporarily freeze Ads edit',
+    });
+    const afterDeny = await svc.getEffectivePermissionsView(admin, managerUserId);
+    expect(afterDeny.evaluation.effectiveCapabilities).not.toContain('ads:optimization_manage');
+    expect(afterDeny.activeOverrides.length).toBeGreaterThanOrEqual(1);
+    await svc.revokeCapabilityOverride(admin, String(ovDeny.id));
+
+    // 4. Domain allowlist policy enforced in PgWorkspaceInvitationStore (wsA allows only enterprise.vn)
+    await expect(
+      invStore.create({
+        workspaceId: wsA, inviteeEmail: 'intruder@gmail.com', displayName: 'External', targetRole: 'sales',
+        tokenHash: 'a'.repeat(64), invitedBy: adminUserId, expiresAt: new Date(Date.now() + 3600_000), now: new Date(),
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+
+    // 5. Employee suspension immediately hides membership from PgMembershipStore.listActive & revokes browser_session
+    const sessDigest = 'b'.repeat(64);
+    await db.query(
+      `INSERT INTO browser_session (id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, user_id)
+       VALUES ($1, $2, $3, $4, now() + interval '1 hour', $5::uuid)`,
+      [sessDigest, wsA, 'c'.repeat(64), Buffer.alloc(48, 7), salesBUserId],
+    );
+    expect((await membershipStore.listActive(salesBUserId)).length).toBe(1);
+    const sus = await svc.suspendEmployee(admin, salesBUserId, { reason: 'Tạm đình chỉ kiểm tra' });
+    expect(sus.employmentStatus).toBe('suspended');
+    expect(sus.revokedSessionsCount).toBe(1);
+    expect((await membershipStore.listActive(salesBUserId)).length).toBe(0);
+
+    // Reactivate restores active membership immediately
+    const react = await svc.reactivateEmployee(admin, salesBUserId, { reason: 'Hoàn tất kiểm tra' });
+    expect(react.employmentStatus).toBe('active');
+    expect((await membershipStore.listActive(salesBUserId)).length).toBe(1);
+
+    // 6. WorkHub team & department scopes + SLA escalation recording
+    const teamHub = await svc.getCommandCenterWorkHub(manager, 'team');
+    expect(teamHub.scope).toBe('team');
+    const deptHub = await svc.getCommandCenterWorkHub(admin, 'department');
+    expect(deptHub.scope).toBe('department');
+    const esc = await svc.recordSlaEscalation(manager, {
+      entityType: 'attention_obligation', entityId: randomUUID(), escalationLevel: 1, escalatedToUserId: adminUserId, reason: 'SLA quá hạn 30 phút',
+    });
+    expect(esc.escalation.escalation_level).toBe(1);
   });
 });

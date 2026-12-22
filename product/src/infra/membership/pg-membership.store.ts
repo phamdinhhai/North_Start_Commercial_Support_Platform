@@ -79,18 +79,38 @@ export class PgMembershipStore implements MembershipStore {
 
   async listActive(userId: string): Promise<WorkspaceMembership[]> {
     if (!UUID_PATTERN.test(userId)) return [];
-    const result = await this.db.query<MembershipRow>(
-      `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
-         FROM memberships m
-         JOIN platform_user u ON u.id = m.user_id
-        WHERE m.user_id = $1
-          AND m.status = 'active'
-          AND m.revoked_at IS NULL
-          AND u.status = 'active'
-        ORDER BY m.workspace_id`,
-      [userId],
-    );
-    return result.rows.map(toMembership).filter((m): m is WorkspaceMembership => m !== null);
+    try {
+      const result = await this.db.query<MembershipRow>(
+        `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
+           FROM memberships m
+           JOIN platform_user u ON u.id = m.user_id
+           LEFT JOIN employee_profile ep ON ep.workspace_id = m.workspace_id AND ep.user_id = m.user_id
+          WHERE m.user_id = $1
+            AND m.status = 'active'
+            AND m.revoked_at IS NULL
+            AND u.status = 'active'
+            AND COALESCE(ep.employment_status, 'active') NOT IN ('suspended', 'offboarded')
+          ORDER BY m.workspace_id`,
+        [userId],
+      );
+      return result.rows.map(toMembership).filter((m): m is WorkspaceMembership => m !== null);
+    } catch (error) {
+      if (error && typeof error === 'object' && (error as { code?: string }).code === '42P01') {
+        const fallback = await this.db.query<MembershipRow>(
+          `SELECT m.id, m.workspace_id, m.user_id, m.base_role, m.status, m.created_at, m.revoked_at
+             FROM memberships m
+             JOIN platform_user u ON u.id = m.user_id
+            WHERE m.user_id = $1
+              AND m.status = 'active'
+              AND m.revoked_at IS NULL
+              AND u.status = 'active'
+            ORDER BY m.workspace_id`,
+          [userId],
+        );
+        return fallback.rows.map(toMembership).filter((m): m is WorkspaceMembership => m !== null);
+      }
+      throw error;
+    }
   }
 
   async grant(input: MembershipGrantInput, actor: MembershipActor = null): Promise<WorkspaceMembership> {

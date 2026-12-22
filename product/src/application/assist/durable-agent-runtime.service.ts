@@ -23,9 +23,9 @@ import type {
 import {
   ACTIVE_WORK_STATUSES, AGENT_CATALOG_SPECS, ALL_AUTH_ROLES, clampQueryLimit, CONTROL_CHAR_RE,
   deriveProposalWorkItemId, ISO_TS_RE, MANAGER_ROLES, MAX_PROPOSAL_EMIT, MAX_STALE_RETRIES,
-  OPERATOR_AND_SALES_ROLES, parsePlainObject, PROPOSAL_EXECUTION_SUPPORT, requireExpectedVersion,
+  OPERATOR_AND_SALES_ROLES, parseAgentRunMeta, parsePlainObject, PROPOSAL_EXECUTION_SUPPORT, requireExpectedVersion,
   sanitizeText, UUID_RE, VALID_AGENT_IDS, VALID_PROPOSAL_STATUSES, VALID_REVIEW_DECISIONS,
-  VALID_TRIGGERS, withExecutionSupport,
+  withExecutionSupport,
 } from './durable-agent-runtime.helpers';
 
 export { PROPOSAL_EXECUTION_SUPPORT };
@@ -41,6 +41,7 @@ export interface DurableAgentRuntimeDeps {
   readonly knowledge?: Pick<KnowledgeService, 'listDocuments'>;
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
   readonly isAgentPaused?: (workspaceId: string, agentId: DurableAgentId) => Promise<boolean>;
+  readonly sealApprovedPayloadHash?: (workspaceId: string, proposalId: string) => Promise<unknown>;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;
 }
@@ -185,18 +186,16 @@ export class DurableAgentRuntimeService {
     if (await this.deps.isAgentPaused?.(ctx.workspaceId, 'AG-06_SALES_FOLLOWUP_AGENT')) {
       throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'AGENT_PAUSED: AG-06_SALES_FOLLOWUP_AGENT is paused');
     }
-    const parsed = parsePlainObject(body, new Set(['limit', 'triggerKind']));
+    const parsed = parsePlainObject(body, new Set(['limit', 'triggerKind', 'idempotencyKey']));
     const limit = Math.min(MAX_PROPOSAL_EMIT, clampQueryLimit(parsed.limit, MAX_PROPOSAL_EMIT));
-    if (parsed.triggerKind !== undefined && !VALID_TRIGGERS.has(parsed.triggerKind as AgentTriggerKind)) {
-      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid triggerKind');
-    }
+    const { triggerKind, idempotencyKey } = parseAgentRunMeta(parsed);
     const nowIso = this.clock().toISOString();
     const dateBucket = nowIso.slice(0, 10);
     const toolsInvoked = ['pilot.list_authorized_leads@1.0', 'assist.draft_followup_proposal@1.0', 'agent_runtime.upsert_proposal@1.0'];
     const run = await this.deps.store.createRun({
       workspaceId: ctx.workspaceId, agentId: 'AG-06_SALES_FOLLOWUP_AGENT', agentVersion: '1.0',
-      triggerKind: (parsed.triggerKind as AgentTriggerKind | undefined) ?? 'manual', generationMode: 'DETERMINISTIC_RULES',
-      actorUserId: ctx.userId, actorRole: ctx.role, inputSummary: { limit, dateBucket }, budgetTokensMax: 0, timeoutMs: 15_000,
+      triggerKind, generationMode: 'DETERMINISTIC_RULES',
+      actorUserId: ctx.userId, actorRole: ctx.role, inputSummary: { limit, dateBucket, ...(idempotencyKey ? { idempotencyKey } : {}) }, budgetTokensMax: 0, timeoutMs: 15_000,
     });
     const steps: AgentStepRecord[] = [];
 
@@ -275,17 +274,16 @@ export class DurableAgentRuntimeService {
     if (await this.deps.isAgentPaused?.(ctx.workspaceId, typedAgentId)) {
       throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, `AGENT_PAUSED: ${typedAgentId} is paused`);
     }
-    let inputSummary: Record<string, unknown> = {};
+    const parsed = parsePlainObject(body, typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE' ? new Set(['customerId', 'idempotencyKey', 'triggerKind']) : new Set(['idempotencyKey', 'triggerKind']));
+    const { triggerKind, idempotencyKey } = parseAgentRunMeta(parsed);
+    let inputSummary: Record<string, unknown> = idempotencyKey ? { idempotencyKey } : {};
     if (typedAgentId === 'AG-04_CUSTOMER_INTELLIGENCE') {
-      const parsed = parsePlainObject(body, new Set(['customerId']));
       if (typeof parsed.customerId !== 'string' || !UUID_RE.test(parsed.customerId)) throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'customerId must be a valid UUID');
-      inputSummary = { customerId: parsed.customerId };
-    } else {
-      parsePlainObject(body, new Set([]));
+      inputSummary = { ...inputSummary, customerId: parsed.customerId };
     }
 
     const run = await this.deps.store.createRun({
-      workspaceId: ctx.workspaceId, agentId: typedAgentId, agentVersion: '1.0', triggerKind: 'manual',
+      workspaceId: ctx.workspaceId, agentId: typedAgentId, agentVersion: '1.0', triggerKind,
       generationMode: 'DETERMINISTIC_RULES', actorUserId: ctx.userId, actorRole: ctx.role, inputSummary, budgetTokensMax: 0, timeoutMs: 15_000,
     });
     const steps: AgentStepRecord[] = [];
@@ -432,6 +430,9 @@ export class DurableAgentRuntimeService {
       workspaceId: ctx.workspaceId, proposalId, expectedVersion,
       nextStatus: decision as 'approved' | 'rejected' | 'cancelled', actorUserId: ctx.userId, reviewNote,
     }));
+    if (decision === 'approved' && this.deps.sealApprovedPayloadHash) {
+      await this.deps.sealApprovedPayloadHash(ctx.workspaceId, proposal.id);
+    }
     return Object.freeze({ proposal, autoSendForbidden: true as const, commercialStateMutated: false as const });
   }
 

@@ -206,6 +206,23 @@ export class PgIntegrationSyncJobStore implements IntegrationSyncJobStorePort {
     return { job: rowToRecord(updated.rows[0]), leaseToken, leaseOwner: workerOwner, leaseUntil };
   }
 
+  async renewLease(workspaceId: string, jobId: string, leaseToken: string, ttlMs: number): Promise<string | null> {
+    if (!UUID_RE.test(jobId) || !UUID_RE.test(leaseToken) || !Number.isSafeInteger(ttlMs) || ttlMs <= 0) {
+      return null;
+    }
+    const nowMs = this.now().getTime();
+    const nowIso = new Date(nowMs).toISOString();
+    const leaseUntil = new Date(nowMs + ttlMs).toISOString();
+    const updated = await this.db.query<{ lease_until: Date | string }>(
+      `UPDATE integration_sync_job
+          SET lease_until = $4::timestamptz, updated_at = $5::timestamptz
+        WHERE workspace_id = $1 AND id = $2::uuid AND state = 'RUNNING' AND lease_token = $3::uuid
+        RETURNING lease_until`,
+      [workspaceId, jobId, leaseToken, leaseUntil, nowIso],
+    );
+    return updated.rows[0] ? toIso(updated.rows[0].lease_until) : null;
+  }
+
   async completeJob(workspaceId: string, jobId: string, leaseToken: string, outcome: CompleteIntegrationSyncJobInput): Promise<IntegrationSyncJobRecord> {
     if (!UUID_RE.test(jobId) || !UUID_RE.test(leaseToken)) {
       throw new IntegrationSyncError('SYNC_LEASE_CONFLICT', 409, 'Sync job lease is no longer valid');

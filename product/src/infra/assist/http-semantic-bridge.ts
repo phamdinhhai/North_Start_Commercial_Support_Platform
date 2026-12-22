@@ -38,7 +38,7 @@ export class HttpSemanticInferenceBridge implements RagEmbeddingProvider, RagCro
       throw new Error('SEMANTIC_SIDECAR_URL_FORBIDDEN: only loopback or internal semantic-sidecar hostnames allowed');
     }
     this.baseUrl = trimmed;
-    this.timeoutMs = Math.max(500, Math.min(30_000, Math.floor(options.timeoutMs ?? 6_000)));
+    this.timeoutMs = Math.max(500, Math.min(30_000, Math.floor(options.timeoutMs ?? 15_000)));
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 

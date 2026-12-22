@@ -248,9 +248,14 @@ export class WorkflowAutomationController {
       if (!ctx || ctx.isDemo) throw new WorkflowAutomationError('UNAUTHORIZED', 401);
       if (ctx.role !== 'admin' && ctx.role !== 'manager') throw new WorkflowAutomationError('FORBIDDEN', 403);
       if (!this.deadLetters) throw new WorkflowAutomationError('DURABLE_STORAGE_REQUIRED', 503);
-      // P2-2: Verify target dead-letter exists in workspace BEFORE executing evaluate(), and record replay failures
-      const existing = (await this.deadLetters.list(ctx.workspaceId, undefined, 100)).find((r) => r.id === id);
+      // Wave J Sec 9: Direct workspace-scoped lookup & terminal-status guard BEFORE executing evaluate()
+      const existing = this.deadLetters.findById
+        ? await this.deadLetters.findById(ctx.workspaceId, id)
+        : (await this.deadLetters.list(ctx.workspaceId, undefined, 100)).find((r) => r.id === id);
       if (!existing) throw new WorkflowAutomationError('ACTION_NOT_FOUND', 404);
+      if (existing.status === 'replayed' || existing.status === 'dismissed') {
+        throw new WorkflowAutomationError('ACTION_ALREADY_TERMINAL', 409, `Dead-letter item is already ${existing.status}`);
+      }
       try {
         await this.service.evaluate(ctx, { dryRun: false });
       } catch (err) {

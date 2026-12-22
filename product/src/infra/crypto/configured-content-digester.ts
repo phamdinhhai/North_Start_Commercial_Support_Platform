@@ -11,34 +11,53 @@ class EphemeralKeyring extends InMemoryWorkspaceKeyring {
   }
 }
 
+interface VersionedMasterKeyConfig {
+  readonly activeKid: string;
+  readonly keys: ReadonlyMap<string, Buffer>;
+}
+
 /**
- * H3-OPS-01 (§47): Deterministic HKDF per-workspace fallback keyring.
- * Preserves every explicitly configured workspace key in `CONTENT_DIGEST_KEYS_JSON` untouched,
- * and derives a deterministic per-workspace `hkdf-v1` key ONLY for newly provisioned workspaces
- * when `CONTENT_DIGEST_MASTER_KEY_BASE64` (>= 32 bytes) is explicitly configured.
+ * H3-OPS-01 (§47) + Wave J Sec 2: Versioned HKDF per-workspace fallback keyring.
+ * - Preserves every explicitly configured workspace key in `CONTENT_DIGEST_KEYS_JSON` untouched
+ *   (checked FIRST on both `activeKey` and `key` lookups so explicit keys are never shadowed).
+ * - Supports versioned master-key rotation via `CONTENT_DIGEST_MASTER_KEYS_JSON` while keeping
+ *   100% backward compatibility with single-key `CONTENT_DIGEST_MASTER_KEY_BASE64` (`hkdf-v1`).
+ * - Rotating `activeKid` signs new content digests with the new master kid while retaining
+ *   retired master kids in `keys` so historical content digests continue to verify without loss.
  */
 class HkdfFallbackWorkspaceKeyring extends InMemoryWorkspaceKeyring {
-  constructor(private readonly masterKey: Buffer) {
+  constructor(private readonly masterConfig: VersionedMasterKeyConfig) {
     super();
   }
-  private deriveWorkspaceKey(workspaceId: string): WorkspaceDigestKey {
+
+  private deriveWorkspaceKey(workspaceId: string, kid: string): WorkspaceDigestKey | null {
+    const masterSecret = this.masterConfig.keys.get(kid);
+    if (!masterSecret) return null;
+    const info = kid === 'hkdf-v1'
+      ? 'north-start:content-digest:v1'
+      : `north-start:content-digest:${kid}`;
     const derived = Buffer.from(
-      hkdfSync('sha256', this.masterKey, Buffer.from(workspaceId, 'utf8'), Buffer.from('north-start:content-digest:v1', 'utf8'), 32),
+      hkdfSync('sha256', masterSecret, Buffer.from(workspaceId, 'utf8'), Buffer.from(info, 'utf8'), 32),
     );
-    return { kid: 'hkdf-v1', secret: derived };
+    return { kid, secret: derived };
   }
+
   override activeKey(workspaceId: string): WorkspaceDigestKey {
     try { return super.activeKey(workspaceId); } catch {
-      return this.deriveWorkspaceKey(workspaceId);
+      const derived = this.deriveWorkspaceKey(workspaceId, this.masterConfig.activeKid);
+      if (!derived) throw new Error('invalid_content_digest_key_configuration');
+      return derived;
     }
   }
+
   override key(workspaceId: string, kid: string): WorkspaceDigestKey | null {
-    if (kid === 'hkdf-v1') return this.deriveWorkspaceKey(workspaceId);
-    return super.key(workspaceId, kid);
+    const explicit = super.key(workspaceId, kid);
+    if (explicit) return explicit;
+    return this.deriveWorkspaceKey(workspaceId, kid);
   }
 }
 
-function parseMasterKey(raw: string | undefined): Buffer | null {
+function parseMasterKeyBytes(raw: string | undefined): Buffer | null {
   if (!raw?.trim()) return null;
   const trimmed = raw.trim();
   const bytes = Buffer.from(trimmed, 'base64');
@@ -46,6 +65,45 @@ function parseMasterKey(raw: string | undefined): Buffer | null {
     throw new Error('invalid_content_digest_key_configuration');
   }
   return bytes;
+}
+
+function parseMasterKeyConfig(env: NodeJS.ProcessEnv): VersionedMasterKeyConfig | null {
+  const versionedRaw = env.CONTENT_DIGEST_MASTER_KEYS_JSON?.trim();
+  const legacyRaw = env.CONTENT_DIGEST_MASTER_KEY_BASE64?.trim();
+  if (!versionedRaw && !legacyRaw) return null;
+
+  const keys = new Map<string, Buffer>();
+  let activeKid = 'hkdf-v1';
+
+  if (legacyRaw) {
+    const bytes = parseMasterKeyBytes(legacyRaw);
+    if (bytes) keys.set('hkdf-v1', bytes);
+  }
+
+  if (versionedRaw) {
+    try {
+      const parsed: unknown = JSON.parse(versionedRaw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+      const obj = parsed as { activeKid?: unknown; keys?: unknown };
+      if (typeof obj.activeKid !== 'string' || !obj.activeKid.trim() || !Array.isArray(obj.keys) || obj.keys.length === 0) {
+        throw new Error();
+      }
+      activeKid = obj.activeKid.trim();
+      for (const item of obj.keys) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error();
+        const k = item as { kid?: unknown; secretBase64?: unknown };
+        if (typeof k.kid !== 'string' || !k.kid.trim() || typeof k.secretBase64 !== 'string') throw new Error();
+        const bytes = parseMasterKeyBytes(k.secretBase64);
+        if (!bytes) throw new Error();
+        keys.set(k.kid.trim(), bytes);
+      }
+      if (!keys.has(activeKid)) throw new Error();
+    } catch {
+      throw new Error('invalid_content_digest_key_configuration');
+    }
+  }
+
+  return { activeKid, keys };
 }
 
 /** Keys arrive only from server configuration; error messages never include configuration values. */
@@ -56,11 +114,11 @@ export function configuredContentDigester(env: NodeJS.ProcessEnv): ContentDigest
   if (env.CONTENT_DIGEST_EPHEMERAL === 'true' && (providerMode === 'live' || isProtectedDeployment || env.NODE_ENV === 'production')) {
     throw new Error('content_digest_keys_required');
   }
-  const masterKey = parseMasterKey(env.CONTENT_DIGEST_MASTER_KEY_BASE64);
+  const masterConfig = parseMasterKeyConfig(env);
   const encoded = env.CONTENT_DIGEST_KEYS_JSON;
   if (!encoded) {
-    if (masterKey) {
-      return createHmacContentDigester(new HkdfFallbackWorkspaceKeyring(masterKey));
+    if (masterConfig) {
+      return createHmacContentDigester(new HkdfFallbackWorkspaceKeyring(masterConfig));
     }
     if (providerMode === 'live' || isProtectedDeployment) {
       throw new Error('content_digest_keys_required');
@@ -74,7 +132,7 @@ export function configuredContentDigester(env: NodeJS.ProcessEnv): ContentDigest
   try {
     const config: unknown = JSON.parse(encoded);
     if (!Array.isArray(config) || config.length === 0) throw new Error();
-    const keyring = masterKey ? new HkdfFallbackWorkspaceKeyring(masterKey) : new InMemoryWorkspaceKeyring();
+    const keyring = masterConfig ? new HkdfFallbackWorkspaceKeyring(masterConfig) : new InMemoryWorkspaceKeyring();
     const workspaces = new Set<string>();
     for (const entry of config) {
       if (!entry || typeof entry !== 'object' || Object.keys(entry).sort().join() !== 'activeKid,keys,workspaceId' ||

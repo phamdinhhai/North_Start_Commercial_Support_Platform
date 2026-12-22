@@ -172,10 +172,18 @@ export function getPermissionBundleSpec(key: string): PermissionBundleSpec | nul
   return BUNDLE_MAP.get(key) ?? null;
 }
 
+export const ALL_ENTERPRISE_CAPABILITIES: readonly EnterpriseCapability[] = BASE_ROLE_CEILINGS.admin;
+const ENTERPRISE_CAPABILITY_SET = new Set<string>(ALL_ENTERPRISE_CAPABILITIES);
+export function isEnterpriseCapability(value: string): value is EnterpriseCapability {
+  return ENTERPRISE_CAPABILITY_SET.has(value);
+}
+
 export interface EffectivePermissionEvaluation {
   readonly baseRole: CanonicalBaseRole;
   readonly activeBundles: readonly string[];
   readonly delegatedBundles: readonly string[];
+  readonly capabilityGrants: readonly EnterpriseCapability[];
+  readonly capabilityDenies: readonly EnterpriseCapability[];
   readonly effectiveCapabilities: readonly EnterpriseCapability[];
   readonly deniedCapabilities: readonly EnterpriseCapability[];
   readonly ceilingRestricted: boolean;
@@ -185,75 +193,91 @@ export interface EffectivePermissionEvaluation {
 /**
  * Evaluates effective server-side capabilities strictly obeying ADR-006:
  * 1. Base role ceiling (`admin`, `manager`, `sales`, `viewer`) is absolute.
- * 2. If zero bundles are assigned, falls back cleanly to baseRole ceiling (backward-compatible).
- * 3. If one or more bundles are assigned (direct or active time-bounded delegation),
- *    effective capabilities = (union of bundle.allowed ∩ baseRoleCeiling) \ (union of bundle.denied).
- *    Explicit deny always wins over allow.
+ * 2. If zero bundles are assigned (and no historical bundle revoked), starts from baseRole ceiling;
+ *    otherwise starts from union of assigned/delegated bundle allowances intersected with baseRole ceiling.
+ * 3. Per-user `capabilityGrants` may re-enable capabilities strictly within baseRole ceiling;
+ *    per-user `capabilityDenies` and bundle denials ALWAYS win (explicit deny wins).
  */
 export function resolveEffectivePermissions(input: {
   readonly baseRole: CanonicalBaseRole;
   readonly activeBundles: readonly string[];
   readonly delegatedBundles?: readonly string[];
   readonly hadHistoricalBundle?: boolean;
+  readonly capabilityGrants?: readonly EnterpriseCapability[];
+  readonly capabilityDenies?: readonly EnterpriseCapability[];
 }): EffectivePermissionEvaluation {
   const ceiling = new Set<EnterpriseCapability>(BASE_ROLE_CEILINGS[input.baseRole]);
   const direct = [...new Set(input.activeBundles.filter((k) => BUNDLE_MAP.has(k)))];
   const delegated = [...new Set((input.delegatedBundles ?? []).filter((k) => BUNDLE_MAP.has(k)))];
   const allBundleKeys = [...new Set([...direct, ...delegated])];
-
-  if (allBundleKeys.length === 0) {
-    // P1-1: Never escalate a user back to unrestricted baseRole ceiling after revoking their last bundle
-    if (input.hadHistoricalBundle) {
-      return Object.freeze({
-        baseRole: input.baseRole,
-        activeBundles: Object.freeze([]),
-        delegatedBundles: Object.freeze([]),
-        effectiveCapabilities: Object.freeze([]),
-        deniedCapabilities: Object.freeze([...ceiling]),
-        ceilingRestricted: true,
-        explanationVi: `Tất cả gói quyền chức năng đã bị thu hồi; quyền hiệu lực bị khóa về rỗng để ngăn tự động nâng quyền về trần vai trò (${input.baseRole}).`,
-      });
-    }
-    return Object.freeze({
-      baseRole: input.baseRole,
-      activeBundles: Object.freeze([]),
-      delegatedBundles: Object.freeze([]),
-      effectiveCapabilities: Object.freeze([...ceiling]),
-      deniedCapabilities: Object.freeze([]),
-      ceilingRestricted: false,
-      explanationVi: `Quyền hiệu lực theo trần vai trò chuẩn (${input.baseRole}); chưa gắn gói chức năng thu hẹp.`,
-    });
-  }
+  const rawGrants = [...new Set((input.capabilityGrants ?? []).filter((c) => ENTERPRISE_CAPABILITY_SET.has(c)))];
+  const rawDenies = [...new Set((input.capabilityDenies ?? []).filter((c) => ENTERPRISE_CAPABILITY_SET.has(c)))];
 
   const allowedUnion = new Set<EnterpriseCapability>();
   const deniedUnion = new Set<EnterpriseCapability>();
   let ceilingRestricted = false;
 
-  for (const key of allBundleKeys) {
-    const spec = BUNDLE_MAP.get(key)!;
-    for (const cap of spec.allowed) {
-      if (ceiling.has(cap)) allowedUnion.add(cap);
-      else ceilingRestricted = true;
+  if (allBundleKeys.length === 0) {
+    if (input.hadHistoricalBundle) {
+      ceilingRestricted = true;
+      for (const cap of ceiling) deniedUnion.add(cap);
+    } else {
+      for (const cap of ceiling) allowedUnion.add(cap);
     }
-    for (const cap of spec.denied) {
-      deniedUnion.add(cap);
+  } else {
+    for (const key of allBundleKeys) {
+      const spec = BUNDLE_MAP.get(key)!;
+      for (const cap of spec.allowed) {
+        if (ceiling.has(cap)) allowedUnion.add(cap);
+        else ceilingRestricted = true;
+      }
+      for (const cap of spec.denied) {
+        deniedUnion.add(cap);
+      }
     }
   }
 
-  // Explicit deny always wins
+  // Apply per-user capability grants strictly within base role ceiling (never escalates ADR-006 ceiling)
+  for (const cap of rawGrants) {
+    if (ceiling.has(cap)) {
+      allowedUnion.add(cap);
+      deniedUnion.delete(cap);
+    } else {
+      ceilingRestricted = true;
+    }
+  }
+
+  // Per-user explicit denies ALWAYS win over everything (bundles, ceiling, grants)
+  for (const cap of rawDenies) {
+    deniedUnion.add(cap);
+  }
   for (const cap of deniedUnion) {
     allowedUnion.delete(cap);
   }
 
-  const labels = allBundleKeys.map((k) => BUNDLE_MAP.get(k)!.labelVi).join(', ');
-  const explanationVi = ceilingRestricted
-    ? `Áp dụng gói quyền [${labels}] và tự động giới hạn theo trần vai trò chuẩn (${input.baseRole}); từ chối tường minh luôn ưu tiên.`
-    : `Áp dụng gói quyền [${labels}] trong trần vai trò chuẩn (${input.baseRole}); từ chối tường minh luôn ưu tiên.`;
+  let explanationVi: string;
+  if (allBundleKeys.length === 0 && input.hadHistoricalBundle && rawGrants.length === 0) {
+    explanationVi = `Tất cả gói quyền chức năng đã bị thu hồi; quyền hiệu lực bị khóa về rỗng để ngăn tự động nâng quyền về trần vai trò (${input.baseRole}).`;
+  } else if (allBundleKeys.length === 0) {
+    explanationVi = rawDenies.length > 0
+      ? `Quyền hiệu lực theo trần vai trò chuẩn (${input.baseRole}), trừ ${rawDenies.length} quyền bị từ chối tường minh.`
+      : `Quyền hiệu lực theo trần vai trò chuẩn (${input.baseRole}); chưa gắn gói chức năng thu hẹp.`;
+  } else {
+    const labels = allBundleKeys.map((k) => BUNDLE_MAP.get(k)!.labelVi).join(', ');
+    const overrideNote = rawGrants.length > 0 || rawDenies.length > 0
+      ? ` (bổ sung +${rawGrants.length} / chặn -${rawDenies.length} quyền cá nhân)`
+      : '';
+    explanationVi = ceilingRestricted
+      ? `Áp dụng gói quyền [${labels}]${overrideNote} và tự động giới hạn theo trần vai trò chuẩn (${input.baseRole}); từ chối tường minh luôn ưu tiên.`
+      : `Áp dụng gói quyền [${labels}]${overrideNote} trong trần vai trò chuẩn (${input.baseRole}); từ chối tường minh luôn ưu tiên.`;
+  }
 
   return Object.freeze({
     baseRole: input.baseRole,
     activeBundles: Object.freeze(direct),
     delegatedBundles: Object.freeze(delegated),
+    capabilityGrants: Object.freeze(rawGrants),
+    capabilityDenies: Object.freeze(rawDenies),
     effectiveCapabilities: Object.freeze([...allowedUnion]),
     deniedCapabilities: Object.freeze([...deniedUnion]),
     ceilingRestricted,

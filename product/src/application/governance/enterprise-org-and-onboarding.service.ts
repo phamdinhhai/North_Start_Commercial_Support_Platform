@@ -4,6 +4,13 @@
  */
 import type { AuthContext, AuthRole } from '../../ports/auth';
 import type { EnterpriseSqlDb } from '../../ports/enterprise-governance';
+import {
+  assertNoReportingCycle,
+  listJobPositions as listJobPositionsHelper,
+  reactivateEmployee as reactivateEmployeeHelper,
+  suspendEmployee as suspendEmployeeHelper,
+  upsertJobPosition as upsertJobPositionHelper,
+} from './enterprise-employee-lifecycle.helper';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNIT_KINDS = new Set(['branch', 'department', 'team']);
@@ -347,27 +354,39 @@ export class EnterpriseOrgAndOnboardingService {
     const employeeCode = typeof body.employeeCode === 'string' && body.employeeCode.trim() ? body.employeeCode.trim().slice(0, 64) : null;
     const workEmail = typeof body.workEmail === 'string' && body.workEmail.trim() ? body.workEmail.trim().slice(0, 200) : null;
     const primaryUnitId = typeof body.primaryUnitId === 'string' && body.primaryUnitId.trim() ? body.primaryUnitId.trim() : null;
+    const positionId = typeof body.positionId === 'string' && body.positionId.trim() ? body.positionId.trim() : null;
     const reportsToUserId = typeof body.reportsToUserId === 'string' && body.reportsToUserId.trim() ? body.reportsToUserId.trim() : null;
     const employmentStatus = typeof body.employmentStatus === 'string' && EMPLOYMENT_STATUSES.has(body.employmentStatus) ? body.employmentStatus : 'active';
     if (primaryUnitId) {
       const u = await this.db.query<{ id: string }>(`SELECT id FROM org_unit WHERE id=$1 AND workspace_id=$2`, [primaryUnitId, actor.workspaceId]);
       if (u.rows.length === 0) throw new EnterpriseGovernanceError('ORG_UNIT_NOT_FOUND', 404);
     }
-    if (reportsToUserId && (!UUID_RE.test(reportsToUserId) || reportsToUserId === userId)) {
-      throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'Invalid reportsToUserId');
+    if (positionId) {
+      if (!UUID_RE.test(positionId)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'positionId');
+      const pos = await this.db.query<{ id: string }>(`SELECT id FROM job_position WHERE id=$1 AND workspace_id=$2`, [positionId, actor.workspaceId]);
+      if (pos.rows.length === 0) throw new EnterpriseGovernanceError('JOB_POSITION_NOT_FOUND', 404);
+    }
+    if (reportsToUserId) {
+      if (!UUID_RE.test(reportsToUserId)) throw new EnterpriseGovernanceError('INPUT_INVALID', 400, 'Invalid reportsToUserId');
+      await assertNoReportingCycle(this.db, actor.workspaceId, userId, reportsToUserId);
     }
     const res = await this.db.query<Record<string, unknown>>(
-      `INSERT INTO employee_profile (workspace_id, user_id, employee_code, display_name, work_email, primary_unit_id, reports_to_user_id, employment_status, updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO employee_profile (workspace_id, user_id, employee_code, display_name, work_email, primary_unit_id, position_id, reports_to_user_id, employment_status, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        ON CONFLICT (workspace_id, user_id) DO UPDATE SET
          employee_code=EXCLUDED.employee_code, display_name=EXCLUDED.display_name, work_email=EXCLUDED.work_email,
-         primary_unit_id=EXCLUDED.primary_unit_id, reports_to_user_id=EXCLUDED.reports_to_user_id,
+         primary_unit_id=EXCLUDED.primary_unit_id, position_id=EXCLUDED.position_id, reports_to_user_id=EXCLUDED.reports_to_user_id,
          employment_status=EXCLUDED.employment_status, updated_by=EXCLUDED.updated_by, updated_at=now()
        RETURNING *`,
-      [actor.workspaceId, userId, employeeCode, displayName, workEmail, primaryUnitId, reportsToUserId, employmentStatus, actor.userId],
+      [actor.workspaceId, userId, employeeCode, displayName, workEmail, primaryUnitId, positionId, reportsToUserId, employmentStatus, actor.userId],
     );
     return Object.freeze({ employee: res.rows[0] });
   }
+
+  listJobPositions(ctx: AuthContext | null) { return listJobPositionsHelper(this.db, ctx); }
+  upsertJobPosition(ctx: AuthContext | null, body: unknown) { return upsertJobPositionHelper(this.db, ctx, body); }
+  suspendEmployee(ctx: AuthContext | null, userId: string, body: unknown) { return suspendEmployeeHelper(this.db, ctx, userId, body); }
+  reactivateEmployee(ctx: AuthContext | null, userId: string, body: unknown) { return reactivateEmployeeHelper(this.db, ctx, userId, body); }
 
   async createAvailabilityWindow(ctx: AuthContext | null, body: unknown) {
     const actor = requireEnterpriseAuth(ctx, ['admin', 'manager']);

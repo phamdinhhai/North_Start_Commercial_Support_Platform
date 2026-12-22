@@ -5,6 +5,7 @@ import {
   type BrowserPreMembershipSessionRecord,
   type BrowserSessionRecord,
   type BrowserSessionStore,
+  type BrowserSessionSummary,
 } from '../../ports/browser-session';
 import type { PostgresService } from '../postgres/postgres.service';
 import { digestOpaque, equalOpaque } from './browser-session-protocol';
@@ -178,19 +179,38 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
       if (Number(countResult.rows[0]?.count ?? 0) >= maxActive) {
         throw new BrowserSessionError('LOGIN_BUSY', 429);
       }
-      await client.query(
-        `INSERT INTO browser_session
-          (id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, created_at)
-         VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz)`,
-        [
-          session.idDigest,
-          session.workspaceId,
-          csrfDigest,
-          encryptedPayload,
-          expiresIso,
-          nowIso,
-        ],
-      );
+      const safeUserId = session.userId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session.userId)
+        ? session.userId
+        : null;
+      const safeUserAgent = session.userAgent ? session.userAgent.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 240) : null;
+      try {
+        await client.query(
+          `INSERT INTO browser_session
+            (id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, created_at, user_id, user_agent, last_seen_at)
+           VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $7::uuid, $8, $6::timestamptz)`,
+          [
+            session.idDigest,
+            session.workspaceId,
+            csrfDigest,
+            encryptedPayload,
+            expiresIso,
+            nowIso,
+            safeUserId,
+            safeUserAgent,
+          ],
+        );
+      } catch (err) {
+        if (err && typeof err === 'object' && (err as { code?: string }).code === '42703') {
+          await client.query(
+            `INSERT INTO browser_session
+              (id_digest, workspace_id, csrf_digest, encrypted_access_token, expires_at, created_at)
+             VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz)`,
+            [session.idDigest, session.workspaceId, csrfDigest, encryptedPayload, expiresIso, nowIso],
+          );
+        } else {
+          throw err;
+        }
+      }
     });
   }
 
@@ -231,6 +251,62 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
       'UPDATE browser_session SET revoked_at = $2::timestamptz WHERE id_digest = $1 AND revoked_at IS NULL',
       [idDigest, new Date(nowMs).toISOString()],
     );
+  }
+
+  async listSessionsForUser(
+    workspaceId: string,
+    userId: string,
+    nowMs: number,
+    currentDigest?: string,
+  ): Promise<readonly BrowserSessionSummary[]> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return [];
+    const { rows } = await this.db.query<{
+      id_digest: string;
+      workspace_id: string;
+      user_id: string | null;
+      user_agent: string | null;
+      created_at: Date;
+      last_seen_at: Date;
+      expires_at: Date;
+    }>(
+      `SELECT id_digest, workspace_id, user_id::text, user_agent, created_at, last_seen_at, expires_at
+         FROM browser_session
+        WHERE workspace_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL AND expires_at > $3::timestamptz
+        ORDER BY created_at DESC LIMIT 50`,
+      [workspaceId, userId, new Date(nowMs).toISOString()],
+    );
+    return Object.freeze(rows.map((r) => Object.freeze({
+      sessionDigest: r.id_digest,
+      workspaceId: r.workspace_id,
+      userId: r.user_id,
+      userAgent: r.user_agent,
+      createdAt: r.created_at.toISOString(),
+      lastSeenAt: r.last_seen_at.toISOString(),
+      expiresAt: r.expires_at.toISOString(),
+      current: Boolean(currentDigest && equalOpaque(r.id_digest, currentDigest)),
+    })));
+  }
+
+  async revokeSessionForUser(workspaceId: string, userId: string, sessionDigest: string, nowMs: number): Promise<boolean> {
+    if (!HEX_64.test(sessionDigest) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      return false;
+    }
+    const res = await this.db.query(
+      `UPDATE browser_session SET revoked_at = $4::timestamptz
+        WHERE workspace_id = $1 AND user_id = $2::uuid AND id_digest = $3 AND revoked_at IS NULL`,
+      [workspaceId, userId, sessionDigest, new Date(nowMs).toISOString()],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async revokeAllSessionsForUser(workspaceId: string, userId: string, nowMs: number): Promise<number> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return 0;
+    const res = await this.db.query(
+      `UPDATE browser_session SET revoked_at = $3::timestamptz
+        WHERE workspace_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL`,
+      [workspaceId, userId, new Date(nowMs).toISOString()],
+    );
+    return res.rowCount ?? 0;
   }
 
   async savePreMembershipSession(

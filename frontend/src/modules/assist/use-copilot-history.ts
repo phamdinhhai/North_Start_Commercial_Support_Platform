@@ -119,7 +119,11 @@ export function useCopilotHistory(enabled: boolean) {
       if (ticket !== version.current) return;
       setThreads(previous => action === 'delete' ? previous.filter(thread => thread.id !== id) :
         previous.map(thread => thread.id === id ? { ...thread, archived: action === 'archive' } : thread));
-      clear();
+      if (action === 'delete') {
+        clear();
+      } else {
+        setActive(prev => (prev && prev.id === id ? { ...prev, archived: action === 'archive' } : prev));
+      }
     } catch {
       if (ticket === version.current) {
         clear();

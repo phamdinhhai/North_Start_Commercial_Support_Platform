@@ -67,6 +67,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
   let adsReporting!: PgAdsReportingStore;
   let rbac!: RbacService;
   let knowledge!: KnowledgeService;
+  let ragRetriever!: GovernedRagRetriever;
   let agents!: CommercialIntelligenceAgentsService;
   let automation!: WorkflowAutomationService;
   let automationStore!: InMemoryWorkflowAutomationStore;
@@ -88,6 +89,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       adsReporting,
       leadAccessPolicy: rbac,
       knowledge,
+      governedRagRetriever: ragRetriever,
       agents,
       automation,
       gateway,
@@ -134,7 +136,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       createHmacContentDigester(keyring),
       { enabled: true, syntheticOnly: false, allowRealDocuments: true },
     );
-    const retriever = new GovernedRagRetriever({ source: new PgDurableRagIndexStore(db) });
+    ragRetriever = new GovernedRagRetriever({ source: new PgDurableRagIndexStore(db) });
     threads = new PgCopilotThreadStore(db);
     agents = new CommercialIntelligenceAgentsService({
       pilotLoop,
@@ -143,7 +145,7 @@ suite('EVAL-09 — Blinded Model Evaluation Harness (30 unseen cases, Track A of
       revenue,
       automation,
       knowledge,
-      governedRagRetriever: retriever,
+      governedRagRetriever: ragRetriever,
       syntheticWorkspace: false,
     });
     gateway = new AiModelGatewayService({
