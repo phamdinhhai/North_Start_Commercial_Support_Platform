@@ -271,11 +271,11 @@ export async function resolveCommercialCopilotQuestion(
       if (deps.consentService && leadCustomerId) {
         try {
           const decision = await deps.consentService.evaluateCommunicationPolicy(auth.workspaceId, leadCustomerId, 'all', 'marketing');
-          consentStatus = decision.status;
+          consentStatus = decision.status ?? (decision.allowed === false ? 'opted_out' : 'unknown');
           citations.push({
             sourceId: `consent:${leadCustomerId}:marketing`,
             title: 'Sổ trạng thái đồng ý nhận tin (Consent Ledger)',
-            excerpt: `Mục đích tiếp thị (marketing): ${decision.status}${decision.blockedReason ? ` — ${decision.blockedReason}` : ''}.`,
+            excerpt: `Mục đích tiếp thị (marketing): ${consentStatus}${decision.blockedReason ? ` — ${decision.blockedReason}` : ''}.`,
             href: '/customers',
           });
         } catch { consentStatus = null; }
