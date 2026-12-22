@@ -1,5 +1,24 @@
 import type { IntegrationSyncCompleteness, IntegrationSyncDateCoverage } from './integration-sync';
 
+export const CONNECTED_DATA_QUALITY_READER = Symbol('CONNECTED_DATA_QUALITY_READER');
+
+export interface WorkspaceConnectedDataQualitySnapshot {
+  readonly workspaceId: string;
+  readonly generatedAt: string;
+  readonly overall: ConnectedDataQualitySummary;
+  readonly ads: ConnectedDataQualitySummary;
+  readonly messaging: ConnectedDataQualitySummary;
+  readonly totals: {
+    readonly activeConnections: number;
+    readonly partialConnections: number;
+    readonly reauthRequiredConnections: number;
+  };
+}
+
+export interface ConnectedDataQualityReaderPort {
+  queryWorkspace(workspaceId: string): Promise<WorkspaceConnectedDataQualitySnapshot>;
+}
+
 export type ConnectedDataQualityStatus =
   | 'NO_ACTIVITY_CONFIRMED'
   | 'NO_RETURNED_ROWS'

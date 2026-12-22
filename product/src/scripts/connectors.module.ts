@@ -20,19 +20,16 @@ import { contentDigester } from '../ports/content-digester-runtime';
 import { IntegrationCatalogController } from '../api/integration-catalog.controller';
 import { IntegrationCatalogService } from '../application/integration/integration-catalog.service';
 import { IntegrationEligibilityController } from '../api/integration-eligibility.controller';
-import {
-  INTEGRATION_ELIGIBILITY_SERVICE,
-  IntegrationEligibilityService,
-} from '../application/integration/integration-eligibility.service';
+import { INTEGRATION_ELIGIBILITY_SERVICE, IntegrationEligibilityService } from '../application/integration/integration-eligibility.service';
 import { INTEGRATION_CATALOG_SERVICE } from '../ports/integration-catalog';
+import { CONNECTED_DATA_QUALITY_READER } from '../ports/connected-data-quality';
+import { PgConnectedDataQualityReader } from '../infra/integration/pg-connected-data-quality.reader';
 import { IntegrationSyncController } from '../api/integration-sync.controller';
 import { IntegrationSyncService } from '../application/integration/integration-sync.service';
 import { IntegrationSyncScheduleController } from '../api/integration-sync-schedule.controller';
 import { RecurringSyncWorkerService } from '../application/integration/recurring-sync-worker.service';
 import { createIntegrationSyncScheduleStore } from '../infra/sync/pg-integration-sync-schedule.store';
-import {
-  INTEGRATION_SYNC_SCHEDULE_STORE,
-  RECURRING_SYNC_WORKER_SERVICE,
+import { INTEGRATION_SYNC_SCHEDULE_STORE, RECURRING_SYNC_WORKER_SERVICE,
   type IntegrationSyncScheduleStorePort,
 } from '../ports/integration-sync-schedule';
 import {
@@ -191,6 +188,7 @@ function liveAdsRecorder(liveAds: PgLiveAdsAuthority) {
     },
     { provide: CREDENTIAL_BROKER, inject: [PostgresService], useFactory: (db: PostgresService): CredentialBrokerPort => createCredentialBroker(db, process.env) },
     { provide: LIVE_ADS_AUTHORITY, inject: [PostgresService], useFactory: (db: PostgresService) => new PgLiveAdsAuthority(db) },
+    { provide: CONNECTED_DATA_QUALITY_READER, inject: [PostgresService], useFactory: (db: PostgresService) => resolvePilotStoreMode() === 'postgres' ? new PgConnectedDataQualityReader(db) : null },
     {
       provide: OAUTH_AUTHORIZATION_FLOW_SERVICE,
       inject: [SourceIntegrationService, CREDENTIAL_BROKER, WORKSPACE_OAUTH_CONFIG_STORE, EXCHANGED_OAUTH_GRANT_STORE, LIVE_ADS_AUTHORITY, UNIVERSAL_REMOTE_MCP_SERVICE],

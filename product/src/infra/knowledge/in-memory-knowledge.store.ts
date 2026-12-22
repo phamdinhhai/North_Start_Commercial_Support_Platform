@@ -232,6 +232,7 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
     options: {
       readonly sourceKind?: KnowledgeSourceKind;
       readonly isSynthetic?: boolean;
+      readonly actorRole?: string;
       readonly queryTerms?: readonly string[];
       readonly asOfIso: string;
     },
@@ -247,6 +248,7 @@ export class InMemoryKnowledgeStore implements KnowledgeStore {
       if (doc.status !== 'active') continue;
       if (doc.approvalStatus !== 'approved') continue;
       if (doc.excludeFromAiRetrieval) continue;
+      if (options.actorRole && doc.allowedRoles && doc.allowedRoles.length > 0 && !doc.allowedRoles.includes(options.actorRole)) continue;
       if (options.isSynthetic !== undefined && doc.isSynthetic !== options.isSynthetic) continue;
       if (doc.retention.expiresAt && !(Date.parse(doc.retention.expiresAt) > asOfMs)) continue;
       if (doc.effectiveFrom && !(Date.parse(doc.effectiveFrom) <= asOfMs)) continue;

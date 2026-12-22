@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Header, Headers, HttpException, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, Inject, Optional, Param, Post, Query } from '@nestjs/common';
 import { AUTH_CONTEXT_RESOLVER, type AuthContextResolver } from '../ports/auth';
+import { CONNECTED_DATA_QUALITY_READER, type ConnectedDataQualityReaderPort } from '../ports/connected-data-quality';
 import {
   INTEGRATION_SYNC_SERVICE,
   IntegrationSyncError,
@@ -22,7 +23,24 @@ export class IntegrationSyncController {
   constructor(
     @Inject(AUTH_CONTEXT_RESOLVER) private readonly auth: AuthContextResolver,
     @Inject(INTEGRATION_SYNC_SERVICE) private readonly sync: IntegrationSyncService,
+    @Optional() @Inject(CONNECTED_DATA_QUALITY_READER) private readonly dataQuality?: ConnectedDataQualityReaderPort | null,
   ) {}
+
+  @Get('data-quality')
+  @Header('Cache-Control', 'no-store')
+  async getDataQuality(@Headers() headers: Record<string, string | undefined>) {
+    try {
+      const ctx = this.auth.resolve({ headers });
+      if (!ctx || !ctx.workspaceId || !ctx.userId) throw new IntegrationSyncError('UNAUTHORIZED', 401);
+      if (ctx.isDemo) throw new IntegrationSyncError('FORBIDDEN', 403);
+      if (!this.dataQuality) {
+        return { workspaceId: ctx.workspaceId, generatedAt: new Date().toISOString(), overall: { status: 'UNKNOWN', warnings: [] }, ads: { status: 'UNKNOWN', warnings: [] }, messaging: { status: 'UNKNOWN', warnings: [] }, totals: { activeConnections: 0, partialConnections: 0, reauthRequiredConnections: 0 } };
+      }
+      return await this.dataQuality.queryWorkspace(ctx.workspaceId);
+    } catch (error) {
+      this.rethrow(error);
+    }
+  }
 
   @Post('connections/:connectionId/sync')
   @Header('Cache-Control', 'no-store')

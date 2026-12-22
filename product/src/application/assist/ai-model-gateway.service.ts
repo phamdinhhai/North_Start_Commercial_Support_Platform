@@ -1,5 +1,10 @@
 import type { AuthContext } from '../../ports/auth';
-import type { ModelGenerationMode, ModelProvider } from '../../ports/model-provider';
+import type {
+  ModelGenerationMode,
+  ModelGenerateStructuredRequest,
+  ModelGenerateStructuredResult,
+  ModelProvider,
+} from '../../ports/model-provider';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 
 export type ModelProviderFamily =
@@ -127,10 +132,63 @@ export class AiModelGatewayService {
   constructor(
     private readonly modelProvider: Pick<ModelProvider, 'providerId' | 'isEnabled'> & {
       readonly getMode?: () => ModelGenerationMode;
+      readonly generateStructured?: ModelProvider['generateStructured'];
     },
     private readonly env: NodeJS.ProcessEnv = process.env,
     private readonly clock: () => Date = () => new Date(),
+    private readonly extras?: {
+      readonly resolveProvider?: (actor: AuthContext, taskClass: AiTaskClass) => Promise<ModelProvider | null>;
+      readonly readEmergencyDisabled?: (workspaceId: string) => Promise<boolean>;
+    },
   ) {}
+
+  async executeStructured<TOutput>(input: {
+    readonly actor: AuthContext;
+    readonly taskClass: AiTaskClass;
+    readonly dataClassification: 'synthetic' | 'real';
+    readonly request: ModelGenerateStructuredRequest<TOutput>;
+  }): Promise<{
+    readonly ok: boolean;
+    readonly selectedProvider: ModelProviderFamily;
+    readonly result?: ModelGenerateStructuredResult<TOutput>;
+    readonly reason?: string;
+  }> {
+    if (this.extras?.readEmergencyDisabled) {
+      const dbDisabled = await this.extras.readEmergencyDisabled(input.actor.workspaceId).catch(() => false);
+      if (dbDisabled) {
+        return { ok: false, selectedProvider: 'deterministic_local', reason: 'EMERGENCY_STOP_PERSISTED' };
+      }
+    }
+    const route = this.resolveRouteForTask({
+      workspaceId: input.actor.workspaceId,
+      taskClass: input.taskClass,
+      dataClassification: input.dataClassification,
+    });
+    if (route.blockedByEmergencyStop) return { ok: false, selectedProvider: 'deterministic_local', reason: 'EMERGENCY_STOP' };
+    if (route.blockedByDataPolicy) return { ok: false, selectedProvider: 'deterministic_local', reason: 'DATA_POLICY_BLOCKED' };
+    if (route.blockedByCircuitBreaker) return { ok: false, selectedProvider: 'deterministic_local', reason: 'CIRCUIT_OPEN' };
+    if (route.selectedProvider === 'deterministic_local') {
+      return { ok: false, selectedProvider: 'deterministic_local', reason: 'DETERMINISTIC_ROUTE_SELECTED' };
+    }
+    let provider: Pick<ModelProvider, 'providerId' | 'isEnabled' | 'generateStructured'> | null = null;
+    if (this.extras?.resolveProvider) {
+      provider = await this.extras.resolveProvider(input.actor, input.taskClass).catch(() => null);
+    }
+    if (!provider && this.modelProvider.isEnabled() && typeof this.modelProvider.generateStructured === 'function') {
+      provider = this.modelProvider as Pick<ModelProvider, 'providerId' | 'isEnabled' | 'generateStructured'>;
+    }
+    if (!provider || !provider.isEnabled()) {
+      return { ok: false, selectedProvider: 'deterministic_local', reason: 'NO_EXECUTABLE_PROVIDER' };
+    }
+    try {
+      const result = await provider.generateStructured(input.request);
+      this.recordProviderOutcome(route.selectedProvider, true);
+      return { ok: true, selectedProvider: route.selectedProvider, result };
+    } catch {
+      this.recordProviderOutcome(route.selectedProvider, false);
+      return { ok: false, selectedProvider: 'deterministic_local', reason: 'PROVIDER_EXECUTION_FAILED' };
+    }
+  }
 
   isEmergencyDisabled(workspaceId: string): boolean {
     return this.emergencyDisabledByWorkspace.get(workspaceId) === true;

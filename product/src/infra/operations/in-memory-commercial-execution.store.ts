@@ -39,9 +39,9 @@ export class InMemoryCommercialExecutionStore implements CommercialExecutionStor
     return c && c.workspaceId === workspaceId ? c : null;
   }
 
-  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; limit: number }) {
+  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; sourceRef?: string; limit: number }) {
     return [...this.candidates.values()]
-      .filter((c) => c.workspaceId === workspaceId && (!f.status || c.status === f.status) && (!f.assignedTo || c.assignedTo === f.assignedTo))
+      .filter((c) => c.workspaceId === workspaceId && (!f.status || c.status === f.status) && (!f.assignedTo || c.assignedTo === f.assignedTo) && (!f.sourceRef || c.sourceRef === f.sourceRef))
       .slice(0, f.limit);
   }
 
@@ -53,6 +53,8 @@ export class InMemoryCommercialExecutionStore implements CommercialExecutionStor
     const now = new Date().toISOString();
     const next: QualificationCandidateRecord = Object.freeze({
       ...cur, status: i.status, dispositionReason: i.dispositionReason, revisitAt: i.revisitAt,
+      intentClass: i.intentClass ?? cur.intentClass,
+      productCode: i.productCode !== undefined ? i.productCode : cur.productCode,
       promotedLeadId: i.promotedLeadId ?? cur.promotedLeadId, decidedBy: ctx.userId, decidedAt: now, updatedAt: now,
     });
     this.candidates.set(next.id, next);

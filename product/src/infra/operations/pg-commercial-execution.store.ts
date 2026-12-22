@@ -35,6 +35,12 @@ const mapCand = (r: Row): QualificationCandidateRecord => Object.freeze({
   revisitAt: iso(r.revisit_at),
   promotedLeadId: r.promoted_lead_id === null ? null : String(r.promoted_lead_id),
   assignedTo: r.assigned_to === null ? null : String(r.assigned_to),
+  confidence: r.confidence === null || r.confidence === undefined ? null : Number(r.confidence),
+  proposalId: r.proposal_id === null || r.proposal_id === undefined ? null : String(r.proposal_id),
+  sourceConnectionId: r.source_connection_id === null || r.source_connection_id === undefined ? null : String(r.source_connection_id),
+  sourcePageId: r.source_page_id === null || r.source_page_id === undefined ? null : String(r.source_page_id),
+  sourceObservedAt: iso(r.source_observed_at),
+  extractedFields: (r.extracted_fields && typeof r.extracted_fields === 'object' ? r.extracted_fields : {}) as Record<string, unknown>,
   decidedBy: r.decided_by === null ? null : String(r.decided_by),
   decidedAt: iso(r.decided_at), createdAt: iso(r.created_at)!, updatedAt: iso(r.updated_at)!,
 });
@@ -115,14 +121,15 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
     return r.rows[0] ? mapCand(r.rows[0]) : null;
   }
 
-  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; limit: number }) {
+  async listCandidates(workspaceId: string, f: { status?: CandidateStatus; assignedTo?: string; sourceRef?: string; limit: number }) {
     const r = await this.db.query<Row>(
       `SELECT * FROM commercial_qualification_candidate
         WHERE workspace_id=$1
           AND ($2::text IS NULL OR status=$2)
           AND ($3::text IS NULL OR assigned_to=$3)
-        ORDER BY created_at DESC, id DESC LIMIT $4`,
-      [workspaceId, f.status ?? null, f.assignedTo ?? null, f.limit],
+          AND ($4::text IS NULL OR source_ref=$4)
+        ORDER BY created_at DESC, id DESC LIMIT $5`,
+      [workspaceId, f.status ?? null, f.assignedTo ?? null, f.sourceRef ?? null, f.limit],
     );
     return r.rows.map(mapCand);
   }
@@ -132,6 +139,7 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
       const r = await tx.query<Row>(
         `UPDATE commercial_qualification_candidate
             SET status=$3, disposition_reason=$4, revisit_at=$5, promoted_lead_id=COALESCE($6::uuid, promoted_lead_id),
+                intent_class=COALESCE($8, intent_class), product_code=COALESCE($9, product_code),
                 decided_by=$7, decided_at=now(), updated_at=now()
           WHERE workspace_id=$1 AND id=$2::uuid
             AND (
@@ -139,7 +147,7 @@ export class PgCommercialExecutionStore implements CommercialExecutionStore {
               OR ($3 = 'confirmed_new_lead' AND status = 'confirmed_new_lead' AND promoted_lead_id IS NULL)
             )
           RETURNING *`,
-        [ctx.workspaceId, i.candidateId, i.status, i.dispositionReason, i.revisitAt, i.promotedLeadId, ctx.userId],
+        [ctx.workspaceId, i.candidateId, i.status, i.dispositionReason, i.revisitAt, i.promotedLeadId, ctx.userId, i.intentClass ?? null, i.productCode ?? null],
       );
       if (!r.rows[0]) return null;
       const rec = mapCand(r.rows[0]);

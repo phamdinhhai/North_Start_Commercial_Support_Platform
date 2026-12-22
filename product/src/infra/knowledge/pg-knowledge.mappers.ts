@@ -336,6 +336,7 @@ export function buildKnowledgeCandidatesQuery(
   options: {
     readonly sourceKind?: KnowledgeSourceKind;
     readonly isSynthetic?: boolean;
+    readonly actorRole?: string;
     readonly queryTerms?: readonly string[];
     readonly asOfIso: string;
   },
@@ -350,6 +351,10 @@ export function buildKnowledgeCandidatesQuery(
     '(d.effective_from IS NULL OR d.effective_from <= $2::timestamptz)',
     '(d.effective_until IS NULL OR d.effective_until > $2::timestamptz)',
   ];
+  if (options.actorRole) {
+    values.push(options.actorRole);
+    filters.push(`(d.allowed_roles IS NULL OR array_length(d.allowed_roles, 1) IS NULL OR $${values.length}::text = ANY(d.allowed_roles))`);
+  }
   if (options.isSynthetic !== undefined) {
     values.push(options.isSynthetic);
     filters.push(`d.is_synthetic = $${values.length}`);

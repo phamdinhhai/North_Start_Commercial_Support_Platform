@@ -364,7 +364,10 @@ export class GovernedRagRetriever {
         authCache.set(item.chunk.documentId, await this.deps.source.getDocumentAuthorization(auth.workspaceId, item.chunk.documentId));
       }
       const fresh = authCache.get(item.chunk.documentId);
-      if (!fresh || !isAuthorizedState(fresh, auth, nowMs)) { recheckedDroppedCount += 1; continue; }
+      if (!fresh || !isAuthorizedState(fresh, auth, nowMs) || fresh.version !== item.chunk.version) {
+        recheckedDroppedCount += 1;
+        continue;
+      }
       rechecked.push(item);
     }
 

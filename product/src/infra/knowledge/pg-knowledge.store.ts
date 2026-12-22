@@ -208,6 +208,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
     options: {
       readonly sourceKind?: KnowledgeSourceKind;
       readonly isSynthetic?: boolean;
+      readonly actorRole?: string;
       readonly queryTerms?: readonly string[];
       readonly asOfIso: string;
     },

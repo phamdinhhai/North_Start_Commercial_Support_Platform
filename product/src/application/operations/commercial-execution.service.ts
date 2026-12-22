@@ -122,13 +122,15 @@ export class CommercialExecutionService {
     return Object.freeze({ candidate });
   }
 
-  async listCandidates(ctx: AuthContext | null, query: { status?: string; limit?: number }) {
+  async listCandidates(ctx: AuthContext | null, query: { status?: string; sourceRef?: string; limit?: number }) {
     const a = this.authed(ctx, ['admin', 'manager', 'sales']);
     const status = query.status === undefined
       ? undefined
       : oneOf(query.status, ['pending_review', ...TARGET_DECISIONS] as const, 'status');
+    const sourceRef = typeof query.sourceRef === 'string' && query.sourceRef.trim() ? query.sourceRef.trim().slice(0, 256) : undefined;
     const items = await this.deps.store.listCandidates(a.workspaceId, {
       ...(status ? { status } : {}),
+      ...(sourceRef ? { sourceRef } : {}),
       ...(a.role === 'sales' ? { assignedTo: a.userId } : {}),
       limit: Math.min(Math.max(Math.trunc(query.limit ?? 50), 1), 200),
     });
@@ -174,27 +176,33 @@ export class CommercialExecutionService {
       this.promotingCandidates.add(lockKey);
     }
     try {
+      const amendedIntent = body.intentClass !== undefined ? oneOf(body.intentClass, INTENTS, 'intentClass') : undefined;
+      const amendedProduct = body.productCode === undefined ? undefined : (body.productCode === null || body.productCode === '' ? null : str(body.productCode, 'productCode', 1, 80));
       const updated = await this.deps.store.updateCandidateDecision(a, {
         candidateId, status, dispositionReason: reason, revisitAt, promotedLeadId: linkedLeadId,
+        ...(amendedIntent !== undefined ? { intentClass: amendedIntent } : {}),
+        ...(amendedProduct !== undefined ? { productCode: amendedProduct } : {}),
       });
       if (!updated) throw new CommercialExecutionError('CANDIDATE_ALREADY_DECIDED', 409);
 
       let promotedLeadId = linkedLeadId;
       let finalCandidate = updated;
       if (status === 'confirmed_new_lead') {
+        const effIntent = updated.intentClass;
+        const effProduct = updated.productCode;
         const displayName = typeof body.displayName === 'string' && body.displayName.trim()
           ? body.displayName.trim().slice(0, 120)
           : `Qualified ${existing.sourceRef}`.slice(0, 120);
         const utterance = typeof body.utterance === 'string' && body.utterance.trim()
           ? body.utterance.trim().slice(0, 1000)
-          : `Promoted qualification candidate (${existing.intentClass}${existing.productCode ? `, product:${existing.productCode}` : ''}): ${reason}`;
+          : `Promoted qualification candidate (${effIntent}${effProduct ? `, product:${effProduct}` : ''}): ${reason}`;
         const promoted = await this.deps.promoter.promoteToCanonicalLead(a, {
           candidateId: existing.id,
           sourceKind: existing.sourceKind,
           sourceRef: existing.sourceRef,
           customerId: existing.customerId,
-          intentClass: existing.intentClass,
-          productCode: existing.productCode,
+          intentClass: effIntent,
+          productCode: effProduct,
           evidenceRefs: existing.evidenceRefs,
           displayName,
           utterance,

@@ -95,6 +95,16 @@ import { PilotLoopModule } from './pilot-loop.module';
                   evidenceRefs: input.evidenceRefs,
                 });
               }
+              // Complete operator journey: create initial governed Sales handoff + follow-up WorkItem + 4h SLA timer
+              await pilotLoop.handoffToSales(state.lead.id, {
+                context: `Lead tạo từ ứng viên sơ loại (${input.sourceKind}:${input.sourceRef})`,
+                proposedAction: input.productCode ? `Liên hệ tư vấn ${input.productCode} và xác minh nhu cầu` : 'Liên hệ tư vấn và hoàn thiện thông tin Lead',
+                responsibleParty: 'internal',
+                origin: 'policy-sla',
+                dueAt: new Date(Date.now() + 4 * 3600_000).toISOString(),
+                actor: ctx.userId,
+                recipientUserId: ctx.userId,
+              }).catch(() => undefined);
               return { leadId: state.lead.id };
             },
           },

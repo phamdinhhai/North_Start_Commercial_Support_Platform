@@ -5,6 +5,7 @@ import { buildConnectedDataQualitySummary } from '../../ports/connected-data-qua
 import { parseNativeAdsExportCsv } from '../../application/integration/native-export-reconciler';
 import { ConversationQualificationProposalService } from '../../application/assist/conversation-qualification-proposal.service';
 import { PgMarketingAttributionContinuityReader } from './pg-marketing-attribution-continuity.reader';
+import { PgConnectedDataQualityReader } from '../integration/pg-connected-data-quality.reader';
 import { PgIntegrationSyncJobStore } from '../sync/pg-integration-sync-job.store';
 import { PgSourceIntegrationStore } from '../source-integration/pg-source-integration.store';
 import { PgMembershipStore } from '../membership/pg-membership.store';
@@ -290,5 +291,24 @@ suite('PG16 Connected Intelligence Continuity — Data Quality, Cursor Resume, A
     const partialBucket = partialReport.buckets.find((b) => b.entityName === '1883903961420818');
     expect(partialBucket!.unitEconomics.costPerConnectedConversationMinor.status).toBe('UNKNOWN');
     expect(partialBucket!.unitEconomics.verifiedRoas.status).toBe('UNKNOWN');
+
+    // Multi-touch deduplication check: link same conversation to a 2nd ad -> deduplicatedPortfolio MUST NOT double-count!
+    await db.query(
+      `UPDATE conversation_head_projection SET ad_ids = ARRAY['1883903961420818', '1883903961429999'] WHERE workspace_id = $1`,
+      [ws],
+    );
+    const multiTouchReport = await reader.query(ws, 'all');
+    expect(multiTouchReport.buckets.length).toBe(2);
+    expect(multiTouchReport.deduplicatedPortfolio.distinctCorroboratedOrders).toBe(2);
+    expect(multiTouchReport.deduplicatedPortfolio.multiTouchOrderCount).toBe(2);
+    expect(multiTouchReport.deduplicatedPortfolio.isAdditiveAcrossBuckets).toBe(false);
+    expect(multiTouchReport.deduplicatedPortfolio.verifiedRevenueByCurrency.VND).toBe(20_000_000);
+    expect(multiTouchReport.disclosures.some((d) => d.includes('đa điểm chạm'))).toBe(true);
+
+    // ConnectedDataQualityReader reflects PARTIAL_DATA honestly across ads & overall
+    const dqReader = new PgConnectedDataQualityReader(db);
+    const dq = await dqReader.queryWorkspace(ws);
+    expect(dq.ads.status).toBe('PARTIAL_DATA');
+    expect(dq.totals.partialConnections).toBeGreaterThanOrEqual(1);
   });
 });

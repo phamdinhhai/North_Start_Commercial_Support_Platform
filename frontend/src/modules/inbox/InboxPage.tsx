@@ -7,6 +7,7 @@ import { SearchableLeadPicker } from '@/design-system/EntityPicker';
 import { northStart, useSession, workspaceClassification } from '@/providers/north-start';
 import { type AccessibleLead, type SourceEvidence } from './inbox-model';
 import { NativeConversationPanel } from './NativeConversationPanel';
+import { ConnectedDataQualityStrip } from '@/design-system/ConnectedDataQualityStrip';
 import { AttentionReadPanel } from './AttentionReadPanel';
 
 const emptyEvidence = 'Chưa có bằng chứng nguồn trên trang này. Chưa thể xác định đầy đủ lịch sử.';
@@ -83,6 +84,8 @@ export function InboxPage() {
           </Badge>
         )}
       </div>
+
+      {!mobileThreadOpen && <ConnectedDataQualityStrip scope="messaging" />}
 
       {mode === 'native' ? (
         session.sourceIntegration === false && !session.scopedPancakeInbox ? (

@@ -129,6 +129,7 @@ const requiredSuites = [
   'src/infra/assist/p09-workforce-and-dlq.integration.spec.ts',
   'src/infra/assist/pg-workforce-automation-ops.integration.spec.ts',
   'src/infra/assist/eval10-holdout-qualification.integration.spec.ts',
+  'src/infra/assist/eval11-generative-comparison.integration.spec.ts',
   'src/infra/auth/effective-permission-enforcement.integration.spec.ts',
   'src/infra/revenue/pg-connected-intelligence-continuity.integration.spec.ts',
   'src/infra/sync/pg-integration-sync-lease-fencing.integration.spec.ts',

@@ -28,6 +28,7 @@ export interface ConversationQualificationProposalResult {
   readonly pageId: string;
   readonly customerId: string | null;
   readonly intentClass: 'sales_inquiry' | 'support' | 'order_follow_up' | 'repeat_inquiry' | 'spam' | 'unknown';
+  readonly proposedStage: 'Qualified' | 'Inquiry' | 'Support' | 'Needs Clarification';
   readonly productInterest: string | null;
   readonly confidence: number;
   readonly confidenceBand: 'high' | 'medium' | 'low';
@@ -247,6 +248,15 @@ export class ConversationQualificationProposalService {
       );
       const effectiveProposalId = propRes.rows[0]!.id;
 
+      const proposedStage: ConversationQualificationProposalResult['proposedStage'] =
+        intentClass === 'support'
+          ? 'Support'
+          : intentClass === 'sales_inquiry' && missingRequiredFields.length === 0
+            ? 'Qualified'
+            : intentClass === 'sales_inquiry' || intentClass === 'repeat_inquiry' || intentClass === 'order_follow_up'
+              ? 'Inquiry'
+              : 'Needs Clarification';
+
       const existingCand = await tx.query<{ id: string }>(
         `SELECT id::text FROM commercial_qualification_candidate
           WHERE workspace_id = $1 AND source_kind = 'conversation' AND source_ref = $2
@@ -275,7 +285,10 @@ export class ConversationQualificationProposalService {
             candidateId, actor.workspaceId, conversationId, customerId, intentClass, productInterest,
             JSON.stringify(missingRequiredFields), JSON.stringify(evidenceRefs.map((e) => e.receiptId)),
             confidence, effectiveProposalId, head.connection_id, head.page_id, sourceObservedAt,
-            JSON.stringify({ purchaseIntentSignals, serviceComplaintSignals, unresolvedQuestions, duplicateLeadIds, adIds: head.ad_ids ?? [] }),
+            JSON.stringify({
+              proposedStage, purchaseIntentSignals, serviceComplaintSignals, unresolvedQuestions,
+              duplicateLeadIds, adIds: head.ad_ids ?? [], evidenceExcerpts: evidenceRefs,
+            }),
             actor.userId,
           ],
         );
@@ -293,6 +306,7 @@ export class ConversationQualificationProposalService {
         pageId: head.page_id,
         customerId,
         intentClass,
+        proposedStage,
         productInterest,
         confidence,
         confidenceBand,

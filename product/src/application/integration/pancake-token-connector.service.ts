@@ -375,9 +375,12 @@ export class PancakeTokenConnectorService {
       resourceScope: conversationId ? `${connection.pageId}:${conversationId}` : connection.pageId,
     };
     let effectiveCursor = input.continuationCursor ?? null;
+    if (effectiveCursor && /^(?:completed|partial):/i.test(effectiveCursor)) {
+      effectiveCursor = null;
+    }
     if (!effectiveCursor && input.resumeFromCheckpoint === true && this.checkpointStore) {
       const priorCp = await this.checkpointStore.getCheckpoint(checkpointKey).catch(() => null);
-      if (priorCp && !priorCp.cursorWatermark.startsWith('completed:')) {
+      if (priorCp && !/^(?:completed|partial):/i.test(priorCp.cursorWatermark)) {
         effectiveCursor = priorCp.cursorWatermark;
       }
     }

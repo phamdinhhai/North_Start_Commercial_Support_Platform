@@ -209,8 +209,29 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     },
     {
       provide: AiModelGatewayService,
-      inject: [MODEL_PROVIDER],
-      useFactory: (modelProvider: ModelProvider) => new AiModelGatewayService(modelProvider, process.env),
+      inject: [MODEL_PROVIDER, ModelManagementService, PgWorkforceGovernanceStore],
+      useFactory: (
+        modelProvider: ModelProvider,
+        modelMgmt: ModelManagementService,
+        workforceGov: PgWorkforceGovernanceStore,
+      ) =>
+        new AiModelGatewayService(modelProvider, process.env, () => new Date(), {
+          resolveProvider: async (actor, taskClass) => {
+            try {
+              return await modelMgmt.resolveProvider(actor, taskClass, 'structured_output');
+            } catch {
+              return null;
+            }
+          },
+          readEmergencyDisabled: async (workspaceId) => {
+            try {
+              const pol = await workforceGov.getAiWorkspaceRuntimePolicy(workspaceId);
+              return Boolean(pol?.emergencyDisabled);
+            } catch {
+              return false;
+            }
+          },
+        }),
     },
     {
       provide: AiSalesCopilotService,

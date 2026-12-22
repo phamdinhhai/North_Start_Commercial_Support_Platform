@@ -213,8 +213,11 @@ export class CommercialIntelligenceAgentsService {
           execute: async (actor) => {
             try {
               const docs = await deps.knowledge.listDocuments(actor, { limit: 100, includeExpired: true });
+              const visible = docs.items.filter((d) =>
+                actor.role === 'admin' || (!d.excludeFromAiRetrieval && (!d.allowedRoles || d.allowedRoles.length === 0 || d.allowedRoles.includes(actor.role))),
+              );
               return {
-                data: { enabled: true, items: docs.items },
+                data: { enabled: true, items: visible },
                 provenance: { sourceService: 'KnowledgeService', dataClassification: synthetic ? 'synthetic' : 'real', authoritative: true, completeness: 'UNKNOWN' },
               };
             } catch (err) {

@@ -45,7 +45,7 @@ export interface TurnRevalidationDeps {
 
 function extractKbDocId(sourceId: string): string | null {
   if (UUID_RE.test(sourceId)) return sourceId;
-  const m = sourceId.match(/^kb:([0-9a-f-]{36})(?::|$)/i);
+  const m = sourceId.match(/^(?:kb|tool:kb\.search_approved):([0-9a-f-]{36})(?::|$)/i);
   return m?.[1] ?? null;
 }
 
@@ -61,6 +61,7 @@ async function isKbCitationStillAuthorized(
     if (!doc || doc.isRemoved || doc.excludeFromAiRetrieval) return false;
     if (doc.documentStatus !== 'active' || doc.approvalStatus !== 'approved') return false;
     if (doc.allowedRoles && doc.allowedRoles.length > 0 && !doc.allowedRoles.includes(auth.role)) return false;
+    if (doc.effectiveFrom && Date.parse(doc.effectiveFrom) > deps.nowMs) return false;
     if (doc.effectiveUntil && Date.parse(doc.effectiveUntil) <= deps.nowMs) return false;
     return true;
   }
@@ -69,6 +70,7 @@ async function isKbCitationStillAuthorized(
     if (!doc || doc.status !== 'active' || doc.approvalStatus !== 'approved') return false;
     if (doc.excludeFromAiRetrieval) return false;
     if (doc.allowedRoles && doc.allowedRoles.length > 0 && !doc.allowedRoles.includes(auth.role)) return false;
+    if (doc.effectiveFrom && Date.parse(doc.effectiveFrom) > deps.nowMs) return false;
     if (doc.effectiveUntil && Date.parse(doc.effectiveUntil) <= deps.nowMs) return false;
     return true;
   }
@@ -110,7 +112,7 @@ export async function revalidateHistoricalTurn(
     }
   }
   for (const cite of turn.citations ?? []) {
-    if (cite.href === '/knowledge' || cite.sourceId.startsWith('kb:') || UUID_RE.test(cite.sourceId)) {
+    if (cite.href === '/knowledge' || cite.sourceId.startsWith('kb:') || cite.sourceId.startsWith('tool:kb.search_approved:') || UUID_RE.test(cite.sourceId)) {
       const ok = await isKbCitationStillAuthorized(deps, auth, cite.sourceId);
       if (!ok) return protectHistoricalTurn(turn);
     }

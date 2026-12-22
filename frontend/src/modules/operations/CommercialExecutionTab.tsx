@@ -167,7 +167,11 @@ export function CommercialExecutionTab() {
                         {c.productCode && <Badge variant="secondary">{c.productCode}</Badge>}
                         {c.promotedLeadId && <Badge variant="outline" className="border-emerald-300 text-emerald-800">Lead: {formatShortCode(c.promotedLeadId)}</Badge>}
                       </div>
-                      <p className="text-muted-foreground">{labelStatus(c.status)}{c.dispositionReason ? ` · ${c.dispositionReason}` : ''}</p>
+                      <p className="text-muted-foreground">
+                        {labelStatus(c.status)}{c.dispositionReason ? ` · ${c.dispositionReason}` : ''}
+                        {(c.missingRequiredFields?.length ?? 0) > 0 ? ` · Thiếu: ${c.missingRequiredFields!.join(', ')}` : ''}
+                        {c.evidenceRefs.length > 0 ? ` · ${c.evidenceRefs.length} bằng chứng` : ''}
+                      </p>
                     </div>
                     {(c.status === 'pending_review' || c.status === 'returned_for_info' || c.status === 'deferred_revisit') && (
                       <div className="flex flex-wrap gap-1.5">
@@ -178,9 +182,20 @@ export function CommercialExecutionTab() {
                               method: 'POST', redirectOnForbidden: false,
                               body: JSON.stringify({ status: 'confirmed_new_lead', dispositionReason: 'Đủ điều kiện tư vấn thương mại', displayName: c.productCode ? `Khách quan tâm ${c.productCode}` : 'Khách tiềm năng từ hội thoại' }),
                             });
-                          }, 'Đã nâng hạng ứng viên thành Lead chuẩn.')}
+                          }, 'Đã nâng hạng ứng viên thành Lead chuẩn kèm WorkItem/SLA.')}
                         >
                           <CheckCircle2 className="mr-1 size-3.5" aria-hidden="true" /> Xác nhận thành Lead
+                        </Button>
+                        <Button
+                          type="button" size="sm" variant="outline" disabled={busyId === c.id} data-testid={`cand-defer-${c.id}`}
+                          onClick={() => void runAction(c.id, async () => {
+                            await northStart.request(`/v1/execution/candidates/${encodeURIComponent(c.id)}/decision`, {
+                              method: 'POST', redirectOnForbidden: false,
+                              body: JSON.stringify({ status: 'deferred_revisit', dispositionReason: 'Hoãn xem lại sau khi bổ sung thông tin' }),
+                            });
+                          }, 'Đã hoãn ứng viên để theo dõi lại.')}
+                        >
+                          Hoãn
                         </Button>
                         <Button
                           type="button" size="sm" variant="outline" disabled={busyId === c.id} data-testid={`cand-reject-${c.id}`}

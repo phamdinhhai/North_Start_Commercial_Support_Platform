@@ -59,8 +59,8 @@ export class CommercialExecutionController {
   }
 
   @Get('candidates') @Header('Cache-Control', 'no-store')
-  listCandidates(@Headers() h: H, @Query('status') status?: string, @Query('limit') limit?: string) {
-    return this.run(h, (ctx) => this.service.listCandidates(ctx, { ...(status ? { status } : {}), limit: this.limit(limit) }));
+  listCandidates(@Headers() h: H, @Query('status') status?: string, @Query('sourceRef') sourceRef?: string, @Query('limit') limit?: string) {
+    return this.run(h, (ctx) => this.service.listCandidates(ctx, { ...(status ? { status } : {}), ...(sourceRef ? { sourceRef } : {}), limit: this.limit(limit) }));
   }
 
   @Post('candidates/:id/decision') @HttpCode(200) @Header('Cache-Control', 'no-store') @RouteConfig({ bodyLimit: 4096 })

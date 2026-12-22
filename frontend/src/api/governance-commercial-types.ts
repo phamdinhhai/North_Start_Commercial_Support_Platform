@@ -62,7 +62,12 @@ export interface QualificationCandidateItem {
   readonly customerId: string | null;
   readonly intentClass: 'sales_inquiry' | 'support' | 'order_follow_up' | 'repeat_inquiry' | 'spam' | 'unknown';
   readonly productCode: string | null;
+  readonly missingRequiredFields?: readonly string[];
   readonly evidenceRefs: readonly string[];
+  readonly confidence?: number | null;
+  readonly proposalId?: string | null;
+  readonly revisitAt?: string | null;
+  readonly extractedFields?: Readonly<Record<string, unknown>>;
   readonly status:
     | 'pending_review'
     | 'confirmed_new_lead'

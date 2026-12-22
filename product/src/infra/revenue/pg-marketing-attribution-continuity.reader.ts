@@ -17,6 +17,13 @@ export interface MarketingAttributionContinuityReport {
     readonly unmatchedReferredAdIds: number;
     readonly hasPartialAdsData: boolean;
   };
+  readonly deduplicatedPortfolio: {
+    readonly distinctCorroboratedOrders: number;
+    readonly distinctUncorroboratedOrders: number;
+    readonly multiTouchOrderCount: number;
+    readonly verifiedRevenueByCurrency: Readonly<Record<string, number>>;
+    readonly isAdditiveAcrossBuckets: boolean;
+  };
   readonly buckets: readonly AttributionContinuityBucket[];
   readonly disclosures: readonly string[];
 }
@@ -63,7 +70,7 @@ export class PgMarketingAttributionContinuityReader {
     window: '7d' | '30d' | 'all' = 'all',
   ): Promise<MarketingAttributionContinuityReport> {
     const daysFilter = window === '7d' ? 7 : window === '30d' ? 30 : null;
-    const [totalsRes, partialAdsRes, adSpendRes, refChainRes] = await Promise.all([
+    const [totalsRes, partialAdsRes, adSpendRes, refChainRes, dedupPortfolioRes] = await Promise.all([
       this.db.query<{ total_convs: string; with_ad_ref: string; distinct_ref_ads: string }>(
         `SELECT
            count(*)::text AS total_convs,
@@ -189,6 +196,58 @@ export class PgMarketingAttributionContinuityReader {
          GROUP BY cl.ad_id`,
         [workspaceId, daysFilter],
       ),
+      this.db.query<{
+        currency: string;
+        corroborated_orders: string;
+        uncorroborated_orders: string;
+        multi_touch_orders: string;
+        verified_revenue_minor: string;
+      }>(
+        `WITH ref_convs AS (
+           SELECT ch.connection_id, ch.page_id, ch.conversation_id, ch.pancake_page_customer_id, unnest(ch.ad_ids) AS ad_id
+             FROM conversation_head_projection ch
+            WHERE ch.workspace_id = $1
+              AND ch.ad_ids IS NOT NULL AND array_length(ch.ad_ids, 1) > 0
+              AND ($2::int IS NULL OR ch.last_activity_at >= now() - ($2::int || ' days')::interval)
+         ),
+         conv_lead AS (
+           SELECT rc.ad_id, c.id AS customer_id, l.id AS lead_id
+             FROM ref_convs rc
+             LEFT JOIN crm_customer c
+               ON c.workspace_id = $1
+              AND c.custom_fields->>'pancakePageId' = rc.page_id
+              AND c.custom_fields->>'pancakePageCustomerId' = rc.pancake_page_customer_id
+             LEFT JOIN crm_lead_extension ext ON ext.workspace_id = $1 AND ext.conversation_id = rc.conversation_id
+             LEFT JOIN crm_customer_lead_link cll ON cll.workspace_id = $1 AND cll.customer_id = c.id
+             LEFT JOIN lead l ON l.workspace_id = $1 AND l.id = COALESCE(ext.lead_id, cll.lead_id)
+         ),
+         pay_by_order AS (
+           SELECT order_id,
+                  COALESCE(upper(MAX(currency)), 'UNKNOWN') AS currency,
+                  sum(CASE WHEN entry_kind = 'refund' THEN -amount_minor ELSE amount_minor END) AS verified_minor
+             FROM crm_payment_evidence
+            WHERE workspace_id = $1 AND verification_status = 'corroborated'
+            GROUP BY order_id
+         ),
+         order_touches AS (
+           SELECT o.id AS order_id,
+                  COALESCE(pbo.currency, upper(NULLIF(o.currency, '')), 'UNKNOWN') AS currency,
+                  COALESCE(pbo.verified_minor, 0) AS verified_minor,
+                  count(DISTINCT cl.ad_id) AS ad_touch_count
+             FROM conv_lead cl
+             JOIN crm_order o ON o.workspace_id = $1 AND (o.lead_id = cl.lead_id OR o.customer_id = cl.customer_id)
+             LEFT JOIN pay_by_order pbo ON pbo.order_id = o.id
+            GROUP BY o.id, pbo.currency, o.currency, pbo.verified_minor
+         )
+         SELECT currency,
+                count(*) FILTER (WHERE verified_minor > 0)::text AS corroborated_orders,
+                count(*) FILTER (WHERE verified_minor = 0)::text AS uncorroborated_orders,
+                count(*) FILTER (WHERE verified_minor > 0 AND ad_touch_count > 1)::text AS multi_touch_orders,
+                COALESCE(sum(verified_minor) FILTER (WHERE verified_minor > 0), 0)::text AS verified_revenue_minor
+           FROM order_touches
+          GROUP BY currency`,
+        [workspaceId, daysFilter],
+      ),
     ]);
 
     const hasPartialAdsData = Number(partialAdsRes.rows[0]?.partial_count ?? 0) > 0;
@@ -245,6 +304,22 @@ export class PgMarketingAttributionContinuityReader {
       disclosures.push('Cảnh báo độ phủ dữ liệu (PARTIAL_DATA): ít nhất một tài khoản quảng cáo đang đồng bộ một phần/gián đoạn — chỉ số đơn giá và ROAS được giữ UNKNOWN.');
     }
 
+    let distinctCorroboratedOrders = 0;
+    let distinctUncorroboratedOrders = 0;
+    let multiTouchOrderCount = 0;
+    const verifiedRevenueByCurrency: Record<string, number> = {};
+    for (const row of dedupPortfolioRes.rows) {
+      distinctCorroboratedOrders += Number(row.corroborated_orders ?? 0);
+      distinctUncorroboratedOrders += Number(row.uncorroborated_orders ?? 0);
+      multiTouchOrderCount += Number(row.multi_touch_orders ?? 0);
+      const rev = Number(row.verified_revenue_minor ?? 0);
+      if (rev > 0) verifiedRevenueByCurrency[row.currency] = (verifiedRevenueByCurrency[row.currency] ?? 0) + rev;
+    }
+
+    if (multiTouchOrderCount > 0) {
+      disclosures.push(`Phát hiện ${multiTouchOrderCount} đơn hàng đa điểm chạm (multi-touch) liên kết với từ 2 quảng cáo trở lên: không cộng gộp doanh thu trực tiếp giữa các dòng quảng cáo; luôn đối chiếu tổng danh mục đã khử trùng lặp.`);
+    }
+
     const buckets = computeMarketingAttributionContinuity(
       inputs.sort((a, b) => b.connectedConversations - a.connectedConversations).slice(0, 100),
     );
@@ -260,6 +335,13 @@ export class PgMarketingAttributionContinuityReader {
         matchedAdsInObservations,
         unmatchedReferredAdIds,
         hasPartialAdsData,
+      }),
+      deduplicatedPortfolio: Object.freeze({
+        distinctCorroboratedOrders,
+        distinctUncorroboratedOrders,
+        multiTouchOrderCount,
+        verifiedRevenueByCurrency: Object.freeze(verifiedRevenueByCurrency),
+        isAdditiveAcrossBuckets: multiTouchOrderCount === 0,
       }),
       buckets,
       disclosures: Object.freeze(disclosures),

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { PageHeader, StatusChip } from '@/design-system/components';
+import { ConnectedDataQualityStrip } from '@/design-system/ConnectedDataQualityStrip';
 import { ErrorNotice, useRemote } from '@/app/shared';
 import { northStart, NorthStartPermissionProvider, useSession } from '@/providers/north-start';
 import type { IntegrationSyncResponse } from '@/api/types';
@@ -242,6 +243,8 @@ export function IntegrationsPage() {
           </Button>
         )}
       />
+
+      <ConnectedDataQualityStrip scope="overall" compact={false} />
 
       <nav role="tablist" aria-label="Phân mục Kết nối" data-testid="epx-integration-tabs" className="flex gap-6 border-b border-border">
         {tabs.map((item) => {

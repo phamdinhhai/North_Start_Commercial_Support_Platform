@@ -33,6 +33,7 @@ import {
 } from './evidence-sufficiency-gate';
 import type { OutputValidationResult } from './output-claim-validator';
 import { deriveSafeThreadTitle, revalidateHistoricalTurn } from './copilot-thread-continuity.helper';
+import { synthesizeGroundedCopilotAnswer } from './copilot-generative-synthesizer';
 import type { GovernedRagRetriever } from './governed-rag-retriever';
 import type { GovernedRagSource } from '../../ports/governed-rag';
 
@@ -411,18 +412,26 @@ export class UniversalCopilotService {
       priorEntity,
     );
     if (commercialResolved.handled && commercialResolved.answer) {
+      const cites = Object.freeze([...(commercialResolved.citations ?? [])]);
+      const baseArtifact = commercialResolved.resolvedEntity
+        ? { resolvedEntityRef: { entityType: commercialResolved.resolvedEntity.entityType, entityId: commercialResolved.resolvedEntity.entityId } }
+        : undefined;
+      const synth = await synthesizeGroundedCopilotAnswer({
+        gateway: this.deps.gateway, auth, dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
+        question, deterministicAnswer: commercialResolved.answer, citations: cites, artifact: baseArtifact,
+        sufficiencyStatus: commercialResolved.sufficiencyStatus ?? 'SUFFICIENT_APPROVED', blockedByEmergencyStop: false,
+      });
       return this.recordTurn(auth, grantId, thread, question, {
         status: responseStatus,
-        answer: commercialResolved.answer,
+        answer: synth.answer,
         intent: commercialResolved.intent ?? 'knowledge_policy',
         sufficiencyStatus: commercialResolved.sufficiencyStatus ?? 'SUFFICIENT_APPROVED',
         skillsUsed: Object.freeze(['knowledge_draft_reply']),
-        ...(commercialResolved.resolvedEntity
-          ? { artifact: Object.freeze({ resolvedEntityRef: { entityType: commercialResolved.resolvedEntity.entityType, entityId: commercialResolved.resolvedEntity.entityId } }) }
-          : {}),
-        citations: Object.freeze([...(commercialResolved.citations ?? [])]),
+        ...(baseArtifact ? { artifact: Object.freeze({ ...baseArtifact, ...(synth.modelId ? { modelSynthesis: { modelId: synth.modelId, latencyMs: synth.latencyMs } } : {}) }) } : {}),
+        citations: cites,
         suggestedActions: Object.freeze([...(commercialResolved.suggestedActions ?? [])]),
-        routeProvider: 'deterministic_local',
+        routeProvider: synth.routeProvider,
+        ...(synth.outputValidation ? { outputValidation: synth.outputValidation } : {}),
         blockedByEmergencyStop: false,
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
         autoSendForbidden: true as const,
@@ -504,16 +513,40 @@ export class UniversalCopilotService {
       if (this.deps.governedRagRetriever) {
         const rag = await this.deps.governedRagRetriever.retrieve(auth, { query: question, limit: 3 }).catch(() => null);
         if (rag && rag.status === 'GROUNDED' && rag.citations.length > 0) {
+          const baseAns = `Thông tin tra cứu chỉ-đọc từ Kho tri thức đã phê duyệt (${rag.citations[0].title}): ${rag.citations[0].excerpt.slice(0, 320)}`;
+          const cites = Object.freeze(rag.citations.slice(0, 2).map((c) => ({
+            sourceId: c.documentId, title: c.title, excerpt: c.excerpt.slice(0, 220), href: '/knowledge',
+          })));
+          const synth = await synthesizeGroundedCopilotAnswer({
+            gateway: this.deps.gateway, auth, dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
+            question, deterministicAnswer: baseAns, citations: cites,
+            sufficiencyStatus: 'SUFFICIENT_APPROVED', blockedByEmergencyStop: false,
+          });
           return this.recordTurn(auth, grantId, thread, question, {
             status: responseStatus,
-            answer: `Thông tin tra cứu chỉ-đọc từ Kho tri thức đã phê duyệt (${rag.citations[0].title}): ${rag.citations[0].excerpt.slice(0, 320)}`,
+            answer: synth.answer,
             intent: 'knowledge_policy',
             sufficiencyStatus: 'SUFFICIENT_APPROVED',
             skillsUsed: Object.freeze([]),
             artifact: Object.freeze({ retrievalMode: rag.retrievalMode, rerankerUsed: rag.rerankerUsed }),
-            citations: Object.freeze(rag.citations.slice(0, 2).map((c) => ({
-              sourceId: c.documentId, title: c.title, excerpt: c.excerpt.slice(0, 220), href: '/knowledge',
-            }))),
+            citations: cites,
+            suggestedActions: Object.freeze([{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' as const }]),
+            routeProvider: synth.routeProvider,
+            ...(synth.outputValidation ? { outputValidation: synth.outputValidation } : {}),
+            blockedByEmergencyStop: false,
+            blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+            autoSendForbidden: true as const,
+            commercialStateMutated: false as const,
+          });
+        }
+        if (rag && rag.abstentionReason === 'CONFLICTING_VERSIONS_UNRESOLVED') {
+          return this.recordTurn(auth, grantId, thread, question, {
+            status: responseStatus,
+            answer: 'Phát hiện tài liệu xung đột chưa được phê duyệt nhất quán — tạm dừng trả lời để tránh thông tin sai lệch (UNKNOWN).',
+            intent: 'abstained_insufficient_evidence',
+            sufficiencyStatus: 'INSUFFICIENT_EVIDENCE',
+            skillsUsed: Object.freeze([]),
+            citations: Object.freeze([]),
             suggestedActions: Object.freeze([{ label: 'Mở Kho tri thức', route: '/knowledge', actionType: 'navigate' as const }]),
             routeProvider: 'deterministic_local',
             blockedByEmergencyStop: false,
@@ -559,7 +592,7 @@ export class UniversalCopilotService {
     });
   }
 
-  private fromSkill(
+  private async fromSkill(
     auth: AuthContext,
     grantId: string,
     thread: CopilotThreadRecord,
@@ -573,9 +606,14 @@ export class UniversalCopilotService {
       readonly outputValidation?: OutputValidationResult;
     },
   ): Promise<UniversalCopilotResponse> {
+    const synth = await synthesizeGroundedCopilotAnswer({
+      gateway: this.deps.gateway, auth, dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
+      question, deterministicAnswer: skillRes.summary, citations: skillRes.citations, artifact: skillRes.artifact,
+      sufficiencyStatus: skillRes.sufficiencyStatus, blockedByEmergencyStop: false,
+    });
     return this.recordTurn(auth, grantId, thread, question, {
       status: opts.status,
-      answer: skillRes.summary,
+      answer: synth.answer,
       intent: opts.intent,
       sufficiencyStatus: skillRes.sufficiencyStatus,
       skillsUsed: Object.freeze([skillRes.trace.skillId]),
@@ -583,10 +621,10 @@ export class UniversalCopilotService {
       artifact: skillRes.artifact,
       citations: skillRes.citations,
       suggestedActions: Object.freeze([...opts.suggestedActions]),
-      routeProvider: 'deterministic_local',
+      routeProvider: synth.routeProvider,
       blockedByEmergencyStop: false,
       blockedByDataPolicy: opts.blockedByDataPolicy,
-      ...(opts.outputValidation ? { outputValidation: opts.outputValidation } : {}),
+      ...(synth.outputValidation ?? opts.outputValidation ? { outputValidation: synth.outputValidation ?? opts.outputValidation } : {}),
       autoSendForbidden: true as const,
       commercialStateMutated: false as const,
     });

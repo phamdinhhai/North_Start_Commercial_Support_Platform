@@ -67,6 +67,7 @@ function mapDocStatus(status: string, expiresAt: string | null, nowMs: number): 
   if (status === 'tombstoned') return 'tombstoned';
   if (status === 'revoked') return 'revoked';
   if (status === 'archived') return 'archived';
+  if (status !== 'active') return 'archived';
   if (expiresAt !== null && Date.parse(expiresAt) <= nowMs) return 'archived';
   return 'active';
 }

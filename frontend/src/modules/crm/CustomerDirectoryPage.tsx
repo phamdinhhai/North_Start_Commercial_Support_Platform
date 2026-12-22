@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, ErrorNotice, useRemote } from '@/app/shared';
 import { DisclosureSection, PageHeader, PermissionRecoveryNotice, StatusChip } from '@/design-system/components';
+import { ConnectedDataQualityStrip } from '@/design-system/ConnectedDataQualityStrip';
 import { formatLeadStatus, formatShortCode, formatStageLabel, formatUnavailableState } from '@/design-system/terminology';
 import { CustomerAvatar } from '../inbox/InboxCustomerAvatar';
 import { northStart, useSession, workspaceClassification, type LeadRecord } from '@/providers/north-start';
@@ -195,6 +196,7 @@ export function CustomerDirectoryPage() {
         />
       ) : (
         <>
+          <ConnectedDataQualityStrip scope="messaging" />
           <section className="overflow-hidden rounded-[10px] border border-border bg-card shadow-[0_1px_2px_rgb(15_36_67/0.04)]">
             <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E8EDF3] px-4 py-3">
               <div className="relative w-full sm:w-96">

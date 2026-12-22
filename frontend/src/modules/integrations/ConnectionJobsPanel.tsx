@@ -275,7 +275,7 @@ export function ConnectionJobsPanel({
   const destination = destinationForProvider(connection.provider);
   const isInitial = !jobs.loading && items.length === 0;
   const canRetryLatest = latestJob !== null && RETRYABLE_STATES.has(latestJob.state);
-  const canResumeLatest = latestJob !== null && (latestJob.state === 'PARTIAL' || latestJob.state === 'PAUSED');
+  const canResumeLatest = latestJob !== null && (latestJob.state === 'PARTIAL' || latestJob.state === 'PAUSED' || latestJob.state === 'RETRY_SCHEDULED');
   const origin = resolveConnectionDataOrigin(connection);
   const displayName = resolveConnectionDisplayName(connection);
 
@@ -305,6 +305,10 @@ export function ConnectionJobsPanel({
             const until = resume.dateCoverage.effectiveUntil;
             if (since && until) { payload.sinceDate = since; payload.untilDate = until; }
           }
+        } else {
+          // Legacy pre-Migration-105 job without persisted dateCoverage: use explicit bounded 90d recovery path
+          payload.historyMode = 'preset_90d';
+          payload.syncWindowDays = 90;
         }
       }
       const response = await northStart.request<IntegrationSyncResponse>(
@@ -376,7 +380,7 @@ export function ConnectionJobsPanel({
           </Button>
         )}
         {connection.status === 'active' && canResumeLatest && (
-          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual', undefined, { continuationCursor: latestJob.continuationCursor ?? lastTriggered?.continuationCursor ?? null, dateCoverage: latestJob.dateCoverage ?? lastTriggered?.dateCoverage })} data-testid="resume-sync-btn">
+          <Button type="button" variant="default" size="sm" disabled={pendingMode !== null} onClick={() => void runSync('manual', undefined, { continuationCursor: latestJob.continuationCursor ?? latestJob.checkpointCursor ?? lastTriggered?.continuationCursor ?? null, dateCoverage: latestJob.dateCoverage ?? lastTriggered?.dateCoverage })} data-testid="resume-sync-btn">
             <Play className="mr-1.5 size-3.5" aria-hidden="true" />
             Tiếp tục (Resume)
           </Button>

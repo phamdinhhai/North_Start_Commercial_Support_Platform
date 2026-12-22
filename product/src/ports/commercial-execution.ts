@@ -38,6 +38,12 @@ export interface QualificationCandidateRecord {
   readonly revisitAt: string | null;
   readonly promotedLeadId: string | null;
   readonly assignedTo: string | null;
+  readonly confidence?: number | null;
+  readonly proposalId?: string | null;
+  readonly sourceConnectionId?: string | null;
+  readonly sourcePageId?: string | null;
+  readonly sourceObservedAt?: string | null;
+  readonly extractedFields?: Readonly<Record<string, unknown>>;
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
   readonly createdAt: string;
@@ -140,13 +146,15 @@ export interface CommercialExecutionStore {
     readonly assignedTo: string | null;
   }): Promise<QualificationCandidateRecord>;
   getCandidate(workspaceId: string, id: string): Promise<QualificationCandidateRecord | null>;
-  listCandidates(workspaceId: string, filter: { readonly status?: CandidateStatus; readonly assignedTo?: string; readonly limit: number }): Promise<readonly QualificationCandidateRecord[]>;
+  listCandidates(workspaceId: string, filter: { readonly status?: CandidateStatus; readonly assignedTo?: string; readonly sourceRef?: string; readonly limit: number }): Promise<readonly QualificationCandidateRecord[]>;
   updateCandidateDecision(ctx: AuthContext, input: {
     readonly candidateId: string;
     readonly status: CandidateStatus;
     readonly dispositionReason: string;
     readonly revisitAt: string | null;
     readonly promotedLeadId: string | null;
+    readonly intentClass?: CandidateIntentClass;
+    readonly productCode?: string | null;
   }): Promise<QualificationCandidateRecord | null>;
   attachCandidatePromotedLead(ctx: AuthContext, input: {
     readonly candidateId: string;

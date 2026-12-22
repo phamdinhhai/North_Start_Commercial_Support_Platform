@@ -140,7 +140,7 @@ export function ProviderResourcePortfolio({
       key: 'auto-sync',
       label: 'Đồng bộ tự động',
       value: hasActiveAutoSync ? 'Đang chạy' : 'Tạm dừng',
-      hint: hasActiveAutoSync ? 'Theo lịch đã phê duyệt' : 'Chờ quyền vận hành (O-SYNC)',
+      hint: hasActiveAutoSync ? 'Theo lịch đã phê duyệt' : 'Chờ cấp quyền đồng bộ định kỳ',
       tone: hasActiveAutoSync ? 'success' : 'warning',
     },
   ];

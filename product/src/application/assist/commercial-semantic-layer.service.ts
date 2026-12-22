@@ -312,14 +312,17 @@ export class CommercialSemanticLayerService {
     if ((ctx.role === 'admin' || ctx.role === 'manager') && this.deps.knowledge?.listDocuments) {
       try {
         const docs = await this.deps.knowledge.listDocuments(ctx, { limit: 100, includeExpired: true });
+        const visible = docs.items.filter((d) =>
+          ctx.role === 'admin' || (!d.excludeFromAiRetrieval && (!d.allowedRoles || d.allowedRoles.length === 0 || d.allowedRoles.includes(ctx.role))),
+        );
         const nowMs = this.clock().getTime();
-        const approved = docs.items.filter((d) => d.status === 'active' && d.approvalStatus === 'approved' && (!d.effectiveUntil || Date.parse(d.effectiveUntil) > nowMs)).length;
-        const draft = docs.items.filter((d) => d.status === 'active' && d.approvalStatus === 'draft').length;
-        const expired = docs.items.filter((d) => d.status === 'active' && d.effectiveUntil && Date.parse(d.effectiveUntil) <= nowMs).length;
+        const approved = visible.filter((d) => d.status === 'active' && d.approvalStatus === 'approved' && (!d.effectiveUntil || Date.parse(d.effectiveUntil) > nowMs)).length;
+        const draft = visible.filter((d) => d.status === 'active' && d.approvalStatus === 'draft').length;
+        const expired = visible.filter((d) => d.status === 'active' && d.effectiveUntil && Date.parse(d.effectiveUntil) <= nowMs).length;
         const summary = `Kho tri thức có ${approved} tài liệu đã phê duyệt hiệu lực, ${draft} bản nháp chờ duyệt và ${expired} tài liệu hết hạn.`;
         return this.wrap(
           'knowledge_coverage_summary', ctx.workspaceId, dateRange, ['KnowledgeService'], true, summary,
-          { enabled: true, totalDocuments: docs.items.length, approvedActive: approved, draftPendingApproval: draft, expired },
+          { enabled: true, totalDocuments: visible.length, approvedActive: approved, draftPendingApproval: draft, expired },
           [{ sourceId: `kb:coverage:${ctx.workspaceId}`, title: 'Độ phủ Kho tri thức', excerpt: summary, href: '/knowledge' }],
         );
       } catch (err) {

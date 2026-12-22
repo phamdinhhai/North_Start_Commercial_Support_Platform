@@ -10,6 +10,7 @@ import { buildProtectedConversationContextPath, formatProtectedConversationConte
 import { InboxConversationQueue, type QueueFilter, type QueuePageOption, type ThreadTypeFilter } from './InboxConversationQueue';
 import { fetchOlderConversationMessages, syncActivePancakeConnections } from './conversation-history-loader';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
+import { InboxAiQualificationPanel } from './InboxAiQualificationPanel';
 import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
 import { InboxCustomer360Pane } from './InboxCustomer360Pane';
 import { InboxMessageThreadView } from './InboxMessageThreadView';
@@ -460,11 +461,12 @@ export function NativeConversationPanel({
                 <div className={`${mobileShowNote ? 'block' : 'hidden lg:block'} shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5`}>
                   <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
                   {contextItem && (
+                    <InboxAiQualificationPanel connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} defaultDisplayName={activeConv ? resolveConversationDisplayTitle(activeConv) : null} onLeadChanged={() => void openProtectedContext(contextItem)} />
+                  )}
+                  {contextItem && (
                     <details className="rounded-lg border border-border/80 bg-[#F4F7FB]/60 px-2.5 py-1.5 text-xs">
                       <summary className="cursor-pointer select-none font-semibold text-[#146760]">Gợi ý AI cho hội thoại này</summary>
-                      <div className="mt-2">
-                        <AiCopilotPanel mode="conversation" connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} pageId={contextItem.pageId} provider={contextItem.provider} />
-                      </div>
+                      <div className="mt-2"><AiCopilotPanel mode="conversation" connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} pageId={contextItem.pageId} provider={contextItem.provider} /></div>
                     </details>
                   )}
                   <details className="text-[11px] text-[#52657A]">

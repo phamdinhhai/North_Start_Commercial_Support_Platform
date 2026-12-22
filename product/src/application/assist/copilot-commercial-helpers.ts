@@ -198,6 +198,7 @@ export async function searchApprovedKb(
           rerankerUsed: rag.rerankerUsed,
         }));
       }
+      if (rag && rag.abstentionReason === 'CONFLICTING_VERSIONS_UNRESOLVED') return [];
     }
   }
   for (const q of tries) {

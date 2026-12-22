@@ -65,7 +65,7 @@ function useAuthenticatedMediaSrc(rawUrl: string | null, disabled: boolean): {
             throw new Error('Liên kết tệp phương tiện đã hết hạn');
           }
           if (res.status === 404) {
-            throw new Error('Chế độ chỉ tham chiếu (O-MEDIA HOLD — chưa tải tệp nhị phân)');
+            throw new Error('Chế độ chỉ tham chiếu — tính năng tải tệp nhị phân chưa được bật');
           }
           throw new Error('Tệp phương tiện hiện không khả dụng');
         }
@@ -209,7 +209,7 @@ function AttachmentItem({
 
   const isUnavailable = blockedByState || !src || Boolean(errorReason) || renderFailed;
   const degradedReason = errorReason
-    || (referenceOnlyHold ? 'Chế độ chỉ tham chiếu (O-MEDIA HOLD — chưa tải tệp nhị phân)' : localizeMediaReason(state, att.unavailableReason));
+    || (referenceOnlyHold ? 'Chế độ chỉ tham chiếu — tính năng tải tệp nhị phân chưa được bật' : localizeMediaReason(state, att.unavailableReason));
 
   if (kind === 'image' || kind === 'sticker') {
     if (isUnavailable || !src) {

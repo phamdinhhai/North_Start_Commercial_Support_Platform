@@ -406,6 +406,7 @@ export class KnowledgeService {
     const loaded = await this.store.loadActiveLexicalCandidates(actor.workspaceId, {
       ...(query.sourceKind ? { sourceKind: query.sourceKind } : {}),
       ...(query.isSynthetic !== undefined ? { isSynthetic: query.isSynthetic } : {}),
+      actorRole: actor.role,
       queryTerms: terms,
       asOfIso,
     });

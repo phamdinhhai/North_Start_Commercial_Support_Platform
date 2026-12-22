@@ -1,12 +1,14 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { BarChart3, Film, RotateCcw, Search, Sparkles } from 'lucide-react';
+import { BarChart3, Film, GitBranch, RotateCcw, Search, Sparkles } from 'lucide-react';
 import { PlatformLogo } from '@/components/PlatformLogo';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ConnectedDataQualityStrip } from '@/design-system/ConnectedDataQualityStrip';
 import { computeDatePresetRange } from './ads-reporting-helpers';
 import { AdsOptimizationQueuePanel } from './AdsOptimizationQueuePanel';
 import { CreativeIntelligenceTab } from './CreativeIntelligenceTab';
+import { MarketingAttributionContinuityPanel } from './MarketingAttributionContinuityPanel';
 import { MarketingIntelligenceAgentCard } from './MarketingIntelligenceAgentCard';
 import {
   MarketingInitiativesExperimentsPanel,
@@ -20,7 +22,7 @@ import {
   type ReportingProvider,
 } from './DurableAdsReporting';
 
-type AdsWorkspaceTab = 'performance' | 'creatives' | 'optimization';
+type AdsWorkspaceTab = 'performance' | 'attribution' | 'creatives' | 'optimization';
 
 const fieldClass = 'h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -32,6 +34,7 @@ const DATE_PRESETS = [
 
 const WORKSPACE_TABS: readonly { readonly id: AdsWorkspaceTab; readonly label: string; readonly icon: typeof BarChart3; readonly testId: string }[] = [
   { id: 'performance', label: 'Hiệu suất Quảng cáo', icon: BarChart3, testId: 'ads-tab-performance' },
+  { id: 'attribution', label: 'Hành trình Doanh thu', icon: GitBranch, testId: 'ads-tab-attribution' },
   { id: 'creatives', label: 'Nội dung quảng cáo', icon: Film, testId: 'ads-tab-creatives' },
   { id: 'optimization', label: 'Tối ưu & Thí nghiệm', icon: Sparkles, testId: 'ads-tab-optimization' },
 ];
@@ -290,7 +293,8 @@ export function AdsPage() {
           )}
         </form>
 
-        <TabsContent value="performance" className="mt-0">
+        <TabsContent value="performance" className="mt-0 space-y-3">
+          <ConnectedDataQualityStrip scope="ads" />
           <DurableAdsReporting
             filters={filters}
             accountFilter={advertiserScope}
@@ -300,11 +304,16 @@ export function AdsPage() {
           />
         </TabsContent>
 
+        <TabsContent value="attribution" className="mt-0">
+          <MarketingAttributionContinuityPanel defaultWindow="all" />
+        </TabsContent>
+
         <TabsContent value="creatives" className="mt-0">
           <CreativeIntelligenceTab provider={appliedProvider ?? ''} accountFilter={advertiserScope} />
         </TabsContent>
 
         <TabsContent value="optimization" className="mt-0 space-y-3">
+          <ConnectedDataQualityStrip scope="ads" />
           <AdsOptimizationQueuePanel
             filters={filters}
             accountFilter={advertiserScope}

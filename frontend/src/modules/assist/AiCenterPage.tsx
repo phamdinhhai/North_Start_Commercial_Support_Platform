@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EmptyState, ErrorNotice } from '@/app/shared';
 import { PageHeader } from '@/design-system/components';
+import { ConnectedDataQualityStrip } from '@/design-system/ConnectedDataQualityStrip';
 import { NorthStartPermissionProvider, isCommercialStable, northStart, roleLabel, useSession } from '@/providers/north-start';
 import { formatDateTimeVi, type CopilotGenerationMode } from '@/api/w4-types';
 import type {
@@ -277,6 +278,7 @@ export function AiCenterPage() {
       </div>
 
       <ErrorNotice message={error} />
+      <ConnectedDataQualityStrip scope="overall" />
       {runNotice && (
         <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-950">
           {runNotice}

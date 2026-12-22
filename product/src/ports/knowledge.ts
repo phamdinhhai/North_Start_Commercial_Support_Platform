@@ -162,6 +162,7 @@ export interface KnowledgeStore {
     options: {
       readonly sourceKind?: KnowledgeSourceKind;
       readonly isSynthetic?: boolean;
+      readonly actorRole?: string;
       readonly queryTerms?: readonly string[];
       readonly asOfIso: string;
     },
