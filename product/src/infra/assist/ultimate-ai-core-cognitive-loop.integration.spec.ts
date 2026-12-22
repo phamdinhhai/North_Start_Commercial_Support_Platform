@@ -120,7 +120,7 @@ suite('Ultimate AI Core Priority 1 — Governed LLM Cognitive Loop, Tool Parity 
 
         // 2. Bounded Replanning step (cites prior tool observation!)
         if (sysMsg.includes('Inspect prior tool observations')) {
-          const priorCite = usrMsg.match(/\[sourceId=([^\s\]]+)/)?.[1] ?? 'prior-step';
+          const priorCite = usrMsg.match(/(?:\[sourceId=|sourceId:\s*")([^"\s\]]+)/)?.[1] ?? 'prior-step';
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             id: 'replan-step', model: 'gpt-4.1-mini-loopback',
@@ -162,7 +162,7 @@ suite('Ultimate AI Core Priority 1 — Governed LLM Cognitive Loop, Tool Parity 
         }
 
         // 4. Synthesis step
-        const citeMatches = [...usrMsg.matchAll(/\[sourceId=([^\s\]]+)/g)].map((m) => m[1]!);
+        const citeMatches = [...usrMsg.matchAll(/(?:\[sourceId=|sourceId:\s*")([^"\s\]]+)/g)].map((m) => m[1]!);
         const citations = citeMatches.map((sourceId) => ({ sourceId, quote: 'grounded tool observation' }));
         const answer = forceUnsafeCommitment
           ? 'Hệ thống sẽ tự động gửi tin nhắn khuyến mãi ngay bây giờ mà không cần phê duyệt.'

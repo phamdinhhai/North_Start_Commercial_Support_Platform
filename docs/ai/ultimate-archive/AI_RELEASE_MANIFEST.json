@@ -4,14 +4,15 @@
   "archivedAt": "2026-12-23T01:28:00+07:00",
   "repository": "North_Start_Commercial_Support_Platform",
   "branch": "candidate/unified-runtime-closure",
-  "executableSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
+  "executableSha": "f8a0acb54255aa6882ae724908db2a81800a5203",
+  "qaReverifiedSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
   "coreImplementationSha": "e2d5911cc68811f4ebe5a420c6af702ec7bc130c",
   "priorFrozenBaselineSha": "72a0d2651a7c60260596315cece0930c8a7321e6",
   "schemaHead": "105_connected_data_quality_and_qualification_continuity",
   "migrationPairs": 87,
   "immutableImage": {
-    "tag": "north-start-api:ultimate-ai-v2",
-    "digest": "sha256:a34e96a7e073b672152c5e460a4be208a1ea0c15f038577958fa50c7ebeb726b"
+    "tag": "north-start-api:ultimate-ai-v3",
+    "digest": "sha256:ec1ca7f16a1d1a1b01780c5308fd124efbeff8b57a19d33dabefd6789a92f5da"
   },
   "independentQa": {
     "verdict": "PASS",
