@@ -202,7 +202,10 @@ async function main(): Promise<void> {
           if (!isCronDueNow(row.schedule_cron)) continue;
           const idempotencyKey = `sched:${row.workspace_id}:${row.agent_id}:${minuteBucket}`;
           const alreadyRan = await db.query<{ hit: number }>(
-            `SELECT 1 AS hit FROM agent_run WHERE workspace_id = $1 AND agent_id = $2 AND input_summary->>'idempotencyKey' = $3 LIMIT 1`,
+            `SELECT 1 AS hit FROM agent_run
+              WHERE workspace_id = $1 AND agent_id = $2
+                AND (idempotency_key = $3 OR input_summary->>'idempotencyKey' = $3 OR input_summary->>'triggerKey' = $3)
+              LIMIT 1`,
             [row.workspace_id, row.agent_id, idempotencyKey],
           ).then((r) => r.rows.length > 0).catch(() => false);
           if (alreadyRan) {
@@ -240,23 +243,33 @@ async function main(): Promise<void> {
       }
     }
 
-    if (workflowAutomation && deadLetters) {
+    if (deadLetters && (workflowAutomation || (workforceGov && agentRuntime && db))) {
       try {
         const dueDlq = await deadLetters.listDueRetries(10);
         let replayed = 0;
         let failedDlq = 0;
         for (const item of dueDlq) {
           if (item.ruleKey.startsWith('workforce:')) {
-            if (!agentRuntime || !workforceGov) continue;
+            if (!agentRuntime || !workforceGov || !db) continue;
             const p = (item.payloadJson ?? {}) as Record<string, unknown>;
             const agentId = typeof p.agentId === 'string' ? p.agentId : item.ruleKey.slice('workforce:'.length);
             const ownerUserId = typeof p.ownerUserId === 'string' ? p.ownerUserId : '';
-            const ownerRole = p.ownerRole === 'admin' || p.ownerRole === 'manager' ? p.ownerRole : null;
-            if (!ownerUserId || !ownerRole) continue;
+            if (!ownerUserId) continue;
             try {
+              // P1-3: Re-verify active membership & current role from DB (never trust cached payloadJson role)
+              const memberRes = await db.query<{ base_role: 'admin' | 'manager' }>(
+                `SELECT m.base_role FROM memberships m JOIN platform_user u ON u.id = m.user_id
+                  WHERE m.workspace_id = $1 AND m.user_id::text = $2
+                    AND m.status = 'active' AND u.status = 'active'
+                    AND m.base_role IN ('admin', 'manager')
+                  LIMIT 1`,
+                [item.workspaceId, ownerUserId],
+              );
+              const liveRole = memberRes.rows[0]?.base_role;
+              if (!liveRole) continue;
               const policy = await workforceGov.enforceAgentExecutionPolicy(item.workspaceId, agentId);
               if (!policy.allowed) continue;
-              const dlqActor = { workspaceId: item.workspaceId, userId: ownerUserId, role: ownerRole as 'admin' | 'manager', isDemo: false };
+              const dlqActor = { workspaceId: item.workspaceId, userId: ownerUserId, role: liveRole, isDemo: false };
               const replayKey = `dlq:${item.id}`;
               if (agentId === 'AG-05_MARKETING_INTELLIGENCE' && marketingAgent) {
                 await marketingAgent.runMarketingIntelligence(dlqActor, { triggerKey: replayKey });
@@ -271,6 +284,7 @@ async function main(): Promise<void> {
             }
             continue;
           }
+          if (!workflowAutomation) continue;
           try {
             await workflowAutomation.runScheduledEvaluationTick([item.workspaceId], {
               workerActorId: `system:dlq-retry:${workerId}`,

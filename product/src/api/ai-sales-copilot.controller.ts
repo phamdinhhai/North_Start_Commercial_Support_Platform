@@ -126,7 +126,7 @@ export class AiSalesCopilotController {
   listTools(@Headers() headers: Record<string, string | undefined>) {
     return this.run(headers, async (ctx) => {
       if (!this.agents) throw new HttpException({ code: 'COPILOT_UNAVAILABLE' }, 503);
-      return { items: this.agents.listAuthorizedTools(ctx) };
+      return { items: await this.agents.listAuthorizedToolsAsync(ctx) };
     });
   }
 

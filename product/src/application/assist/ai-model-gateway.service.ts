@@ -190,6 +190,14 @@ export class AiModelGatewayService {
     if (!provider || !provider.isEnabled()) {
       return { ok: false, selectedProvider: 'deterministic_local', reason: 'NO_EXECUTABLE_PROVIDER' };
     }
+    // P1-2: Verify resolved provider identity matches local-only policy when dataClassification === 'real'
+    const isLocalProvider = provider.providerId.includes('ollama') || provider.providerId.includes('deterministic');
+    if (input.dataClassification === 'real' && !isLocalProvider) {
+      const route = this.getWorkspacePolicyInternal(input.actor.workspaceId).taskRoutes.find((r) => r.taskClass === input.taskClass);
+      if (!route?.allowExternalProviderForRealData) {
+        return { ok: false, selectedProvider: 'deterministic_local', reason: 'DATA_POLICY_BLOCKED' };
+      }
+    }
     try {
       const result = await provider.generateStructured(input.request);
       this.recordProviderOutcome(policy.selectedProvider, true);
@@ -402,76 +410,46 @@ export class AiModelGatewayService {
 
     const providers: readonly ModelProviderProfile[] = Object.freeze([
       {
-        providerFamily: 'deterministic_local',
-        displayName: 'North Start Deterministic Engine (Zero-Egress)',
-        adapterStatus: 'executable',
-        defaultModel: 'north-start-rules-v2',
+        providerFamily: 'deterministic_local', displayName: 'North Start Deterministic Engine (Zero-Egress)',
+        adapterStatus: 'executable', defaultModel: 'north-start-rules-v2',
         capabilities: { chat: false, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'local_only',
-        configured: true,
-        active: activeProviderFamily === 'deterministic_local',
-        circuitState: 'closed',
-        estimatedCostPer1kTokensUsd: 0,
+        dataBoundary: 'local_only', configured: true, active: activeProviderFamily === 'deterministic_local',
+        circuitState: 'closed', estimatedCostPer1kTokensUsd: 0,
       },
       {
-        providerFamily: 'openai_compatible',
-        displayName: 'OpenAI-Compatible Gateway',
-        adapterStatus: 'executable',
-        defaultModel: activeModelId,
+        providerFamily: 'openai_compatible', displayName: 'OpenAI-Compatible Gateway',
+        adapterStatus: 'executable', defaultModel: activeModelId,
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'redacted_pii_only',
-        configured: openaiConfigured,
-        active: activeProviderFamily === 'openai_compatible',
-        circuitState: this.getCircuitState('openai_compatible'),
-        estimatedCostPer1kTokensUsd: 0.0004,
+        dataBoundary: 'redacted_pii_only', configured: openaiConfigured, active: activeProviderFamily === 'openai_compatible',
+        circuitState: this.getCircuitState('openai_compatible'), estimatedCostPer1kTokensUsd: 0.0004,
       },
       {
-        providerFamily: 'openrouter',
-        displayName: 'OpenRouter Multi-Model Gateway (Executable)',
-        adapterStatus: 'executable',
-        defaultModel: 'nvidia/nemotron-3.5-super-vl:free',
+        providerFamily: 'openrouter', displayName: 'OpenRouter Multi-Model Gateway (Executable)',
+        adapterStatus: 'executable', defaultModel: 'nvidia/nemotron-3.5-super-vl:free',
         capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'redacted_pii_only',
-        configured: openrouterConfigured,
-        active: activeProviderFamily === 'openrouter',
-        circuitState: this.getCircuitState('openrouter'),
-        estimatedCostPer1kTokensUsd: 0,
+        dataBoundary: 'redacted_pii_only', configured: openrouterConfigured, active: activeProviderFamily === 'openrouter',
+        circuitState: this.getCircuitState('openrouter'), estimatedCostPer1kTokensUsd: 0,
       },
       {
-        providerFamily: 'anthropic_compatible',
-        displayName: 'Anthropic Claude Adapter (Executable)',
-        adapterStatus: 'executable',
-        defaultModel: 'claude-sonnet-4-20250514',
+        providerFamily: 'anthropic_compatible', displayName: 'Anthropic Claude Adapter (Executable)',
+        adapterStatus: 'executable', defaultModel: 'claude-sonnet-4-20250514',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'redacted_pii_only',
-        configured: anthropicConfigured,
-        active: activeProviderFamily === 'anthropic_compatible',
-        circuitState: this.getCircuitState('anthropic_compatible'),
-        estimatedCostPer1kTokensUsd: 0.003,
+        dataBoundary: 'redacted_pii_only', configured: anthropicConfigured, active: activeProviderFamily === 'anthropic_compatible',
+        circuitState: this.getCircuitState('anthropic_compatible'), estimatedCostPer1kTokensUsd: 0.003,
       },
       {
-        providerFamily: 'google_gemini',
-        displayName: 'Google Gemini Adapter (Executable)',
-        adapterStatus: 'executable',
-        defaultModel: 'gemini-2.5-flash',
+        providerFamily: 'google_gemini', displayName: 'Google Gemini Adapter (Executable)',
+        adapterStatus: 'executable', defaultModel: 'gemini-2.5-flash',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'redacted_pii_only',
-        configured: geminiConfigured,
-        active: activeProviderFamily === 'google_gemini',
-        circuitState: this.getCircuitState('google_gemini'),
-        estimatedCostPer1kTokensUsd: 0.0003,
+        dataBoundary: 'redacted_pii_only', configured: geminiConfigured, active: activeProviderFamily === 'google_gemini',
+        circuitState: this.getCircuitState('google_gemini'), estimatedCostPer1kTokensUsd: 0.0003,
       },
       {
-        providerFamily: 'local_ollama',
-        displayName: 'Local Private Model Runtime (Executable)',
-        adapterStatus: 'executable',
-        defaultModel: 'qwen2.5:7b-instruct',
+        providerFamily: 'local_ollama', displayName: 'Local Private Model Runtime (Executable)',
+        adapterStatus: 'executable', defaultModel: 'qwen2.5:7b-instruct',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
-        dataBoundary: 'local_only',
-        configured: ollamaConfigured,
-        active: activeProviderFamily === 'local_ollama',
-        circuitState: this.getCircuitState('local_ollama'),
-        estimatedCostPer1kTokensUsd: 0,
+        dataBoundary: 'local_only', configured: ollamaConfigured, active: activeProviderFamily === 'local_ollama',
+        circuitState: this.getCircuitState('local_ollama'), estimatedCostPer1kTokensUsd: 0,
       },
     ]);
 

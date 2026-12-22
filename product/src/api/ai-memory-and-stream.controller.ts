@@ -66,8 +66,8 @@ export class AiMemoryAndStreamController {
     if (!VALID_TIERS.has(tier) || !VALID_FACT_KINDS.has(factKind) || !memoryKey || !content) {
       throw new HttpException({ code: 'INPUT_INVALID' }, 400);
     }
-    // Sales cannot write workspace-wide verified_fact directly without provenance
-    if (ctx.role === 'sales' && factKind === 'verified_fact' && scopeKind === 'workspace') {
+    // I-09: Only admin/manager may write workspace-wide memory entries
+    if (ctx.role !== 'admin' && ctx.role !== 'manager' && scopeKind === 'workspace') {
       throw new HttpException({ code: 'FORBIDDEN' }, 403);
     }
     return this.memory.upsert(ctx, {
@@ -101,7 +101,7 @@ export class AiMemoryAndStreamController {
     if (!this.coreBrain) throw new HttpException({ code: 'CORE_BRAIN_UNAVAILABLE' }, 503);
     const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const prompt = typeof obj.prompt === 'string' ? obj.prompt.trim() : '';
-    if (!prompt || prompt.length > 4000) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
+    if (prompt.length < 2 || prompt.length > 600) throw new HttpException({ code: 'INPUT_INVALID' }, 400);
 
     const abortController = new AbortController();
     req.raw.once('close', () => {
@@ -133,10 +133,12 @@ export class AiMemoryAndStreamController {
         verified: result.numericVerification.verified,
       });
     } catch (err: unknown) {
-      emit('error', {
-        code: abortController.signal.aborted ? 'CANCELLED' : 'CORE_BRAIN_ERROR',
-        message: err instanceof Error ? err.message : 'Streaming failed',
-      });
+      const code = abortController.signal.aborted
+        ? 'CANCELLED'
+        : err instanceof DurableAgentRuntimeError || err instanceof ModelProviderError
+          ? err.code
+          : 'CORE_BRAIN_ERROR';
+      emit('error', { code });
     } finally {
       if (!reply.raw.writableEnded) reply.raw.end();
     }
@@ -158,6 +160,9 @@ export class AiMemoryAndStreamController {
     } catch (err) {
       if (err instanceof DurableAgentRuntimeError || err instanceof ModelProviderError) {
         throw new HttpException({ code: err.code }, err.status);
+      }
+      if (err && typeof err === 'object' && typeof (err as { status?: unknown }).status === 'number' && typeof (err as { code?: unknown }).code === 'string') {
+        throw new HttpException({ code: String((err as { code: string }).code) }, Number((err as { status: number }).status));
       }
       throw new HttpException({ code: 'VISION_ANALYSIS_FAILED' }, 503);
     }

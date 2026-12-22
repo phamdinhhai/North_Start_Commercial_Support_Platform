@@ -127,7 +127,7 @@ export class MarketingIntelligenceAgentService {
     const ctx = requireManager(actor);
     await this.assertNotKillSwitched(ctx.workspaceId);
     const limit = Math.max(1, Math.min(5000, Math.floor(options?.limit ?? 500)));
-    const triggerKey = typeof options?.triggerKey === 'string' ? options.triggerKey.trim().slice(0, 80) : '';
+    const triggerKey = typeof options?.triggerKey === 'string' ? options.triggerKey.trim().slice(0, 160) : '';
     const providerRaw = typeof options?.provider === 'string' ? options.provider.trim().toLowerCase() : '';
     const providerFilter = ['meta-ads', 'tiktok-ads', 'google-ads'].includes(providerRaw) ? providerRaw : undefined;
 
@@ -139,7 +139,7 @@ export class MarketingIntelligenceAgentService {
       generationMode: 'DETERMINISTIC_RULES',
       actorUserId: ctx.userId,
       actorRole: ctx.role,
-      inputSummary: { limit, ...(triggerKey ? { triggerKey } : {}), ...(providerFilter ? { provider: providerFilter } : {}) },
+      inputSummary: { limit, ...(triggerKey ? { triggerKey, idempotencyKey: triggerKey } : {}), ...(providerFilter ? { provider: providerFilter } : {}) },
       budgetTokensMax: 0,
       timeoutMs: 15_000,
     });

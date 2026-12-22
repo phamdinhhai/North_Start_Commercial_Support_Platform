@@ -148,11 +148,8 @@ export class PgDurableAgentRuntimeStore implements DurableAgentRuntimeStore {
         ],
       );
       if (inserted.rows[0]) return mapRunRow(inserted.rows[0]);
-      const existing = await this.db.query<AgentRunRow>(
-        'SELECT * FROM agent_run WHERE workspace_id = $1 AND idempotency_key = $2 LIMIT 1',
-        [input.workspaceId, idempotencyKey],
-      );
-      if (existing.rows[0]) return mapRunRow(existing.rows[0]);
+      // P1-4: Fail closed on duplicate idempotency_key so callers cannot collide on step_index=1 or overwrite completed runs (I-05)
+      throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 409, 'Duplicate agent run idempotency_key');
     }
 
     const res = await this.db.query<AgentRunRow>(

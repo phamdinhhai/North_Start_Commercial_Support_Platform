@@ -253,6 +253,12 @@ export class CommercialIntelligenceAgentsService {
     return this.toolRegistry.listAuthorizedTools(actor);
   }
 
+  listAuthorizedToolsAsync(actor: AuthContext | null): Promise<readonly CommercialToolDescriptor[]> {
+    return typeof this.toolRegistry.listAuthorizedToolsAsync === 'function'
+      ? this.toolRegistry.listAuthorizedToolsAsync(actor)
+      : Promise.resolve(this.toolRegistry.listAuthorizedTools(actor));
+  }
+
   async generateManagerOpsBrief(actor: AuthContext | null): Promise<ManagerOpsBriefResult> {
     const opsResult = await this.toolRegistry.executeTool<{
       rules: Awaited<ReturnType<WorkflowAutomationService['getRules']>>;

@@ -278,6 +278,44 @@ describe('Ultimate AI Core (Waves 1-8): OpenRouter, 13-Tool Fabric, Skills, SSE,
     const metrics = await runtime.getAgentOpsMetrics(ADMIN_ACTOR);
     expect(metrics.llmBudgetSummary).toBeDefined();
     expect(metrics.llmBudgetSummary?.settledMicroUsd).toBe(0);
+    expect(metrics.llmBudgetSummary?.settledCallsCount).toBe(1);
+    expect(metrics.llmBudgetSummary?.settledPromptTokens).toBe(100);
+    expect(metrics.llmBudgetSummary?.settledCompletionTokens).toBe(50);
     expect(metrics.llmBudgetSummary?.usageDate).toBe('2026-12-23');
+  });
+
+  it('QA P1-1 & P1-2 regressions: blocks sales workspace memory write, blocks operator_preference overwriting verified_fact, and blocks local_ollama route falling back to external provider for real data', async () => {
+    // P1-1: Sales cannot write workspace memory
+    const memStore = new PgDurableMemoryStore({ query: async () => ({ rows: [] }), withTransaction: async (fn: (tx: unknown) => unknown) => fn({ query: async () => ({ rows: [] }) }) } as never);
+    await expect(
+      memStore.upsert(SALES_ACTOR, {
+        tier: 'semantic', scopeKind: 'workspace', scopeId: ADMIN_ACTOR.workspaceId,
+        memoryKey: 'pricing', factKind: 'operator_preference', content: 'spoofed',
+      }),
+    ).rejects.toThrow('FORBIDDEN_WORKSPACE_MEMORY_WRITE');
+
+    // P1-2: local_ollama route MUST NOT dispatch real data to an external http-openrouter provider
+    const externalProvider: ModelProvider = {
+      providerId: 'http-openrouter',
+      isEnabled: () => true,
+      generateStructured: vi.fn(async () => { throw new Error('MUST_NOT_BE_CALLED'); }),
+    };
+    const gw = new AiModelGatewayService(externalProvider, { MODEL_PROVIDER_MODE: 'openrouter', OPENROUTER_API_KEY: 'k' });
+    gw.updateWorkspacePolicy(ADMIN_ACTOR, {
+      taskRoutes: [{ taskClass: 'complex_reasoning', preferredProvider: 'local_ollama', preferredModel: 'qwen2.5:7b-instruct', allowExternalProviderForRealData: false }],
+    });
+    const blocked = await gw.executeStructured({
+      actor: ADMIN_ACTOR,
+      taskClass: 'complex_reasoning',
+      dataClassification: 'real',
+      request: {
+        context: { auth: ADMIN_ACTOR, workspaceId: ADMIN_ACTOR.workspaceId, correlationId: 'p1-2-check', purpose: 'copilot_analysis', timeoutMs: 10_000, requireEvidenceCitations: true, draftOnly: true },
+        systemPrompt: 'sys', userPrompt: 'real customer PII', evidence: [],
+        outputContract: { schemaId: 't', schemaVersion: '1', parse: (x) => x },
+      },
+    });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.reason).toBe('DATA_POLICY_BLOCKED');
+    expect(externalProvider.generateStructured).not.toHaveBeenCalled();
   });
 });

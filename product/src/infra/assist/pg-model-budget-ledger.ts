@@ -258,6 +258,8 @@ interface MemReservation {
   status: ModelBudgetReservationStatus;
   readonly reservedMicroUsd: number;
   observedMicroUsd: number | null;
+  promptTokens: number;
+  completionTokens: number;
   readonly usageDate: string;
   readonly leaseExpiresAt: string;
 }
@@ -307,6 +309,8 @@ export class InMemoryModelBudgetLedger implements ModelBudgetLedger {
       status: 'reserved',
       reservedMicroUsd: input.reservedMicroUsd,
       observedMicroUsd: null,
+      promptTokens: 0,
+      completionTokens: 0,
       usageDate,
       leaseExpiresAt,
     };
@@ -326,6 +330,8 @@ export class InMemoryModelBudgetLedger implements ModelBudgetLedger {
     if (entry && (entry.status === 'reserved' || entry.status === 'ambiguous')) {
       entry.status = 'settled';
       entry.observedMicroUsd = Math.max(0, Math.floor(input.observedMicroUsd));
+      entry.promptTokens = Math.max(0, Math.floor(input.promptTokens));
+      entry.completionTokens = Math.max(0, Math.floor(input.completionTokens));
     }
   }
 
@@ -360,11 +366,17 @@ export class InMemoryModelBudgetLedger implements ModelBudgetLedger {
     let activeReservedMicroUsd = 0;
     let ambiguousMicroUsd = 0;
     let activeInFlightCount = 0;
+    let settledCallsCount = 0;
+    let settledPromptTokens = 0;
+    let settledCompletionTokens = 0;
 
     for (const rec of this.records.values()) {
       if (rec.workspaceId !== workspaceId || rec.usageDate !== usageDate) continue;
       if (rec.status === 'settled') {
         settledMicroUsd += rec.observedMicroUsd ?? rec.reservedMicroUsd;
+        settledCallsCount += 1;
+        settledPromptTokens += rec.promptTokens;
+        settledCompletionTokens += rec.completionTokens;
       } else if (rec.status === 'ambiguous') {
         ambiguousMicroUsd += rec.reservedMicroUsd;
       } else if (rec.status === 'reserved' && Date.parse(rec.leaseExpiresAt) > nowMs) {
@@ -380,6 +392,9 @@ export class InMemoryModelBudgetLedger implements ModelBudgetLedger {
       activeReservedMicroUsd,
       ambiguousMicroUsd,
       activeInFlightCount,
+      settledCallsCount,
+      settledPromptTokens,
+      settledCompletionTokens,
     });
   }
 }

@@ -265,6 +265,10 @@ export class CoreBrainService {
       ? (await this.deps.providerResolver.resolveProvider(auth, 'complex_reasoning')) ?? this.deps.fallbackProvider
       : this.deps.fallbackProvider;
     if (!provider.isEnabled()) throw new ModelProviderError('MODEL_DISABLED', 503, 'No qualified Core Brain provider is enabled');
+    // P1-2: Fail CLOSED if route assumed local_ollama for real data but resolved provider is external
+    if (!this.deps.syntheticWorkspace && gatewayFamily === 'local_ollama' && !provider.providerId.includes('ollama') && !provider.providerId.includes('deterministic')) {
+      throw new ModelProviderError('MODEL_DISABLED', 503, 'Core Brain gateway blocked execution: DATA_POLICY_BLOCKED');
+    }
 
     const executionMode: CoreBrainResponse['executionMode'] = provider.providerId.includes('test-double')
       ? 'MODEL_ASSISTED_TEST_DOUBLE' : 'MODEL_ASSISTED';

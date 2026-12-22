@@ -75,20 +75,32 @@ export class PgDurableMemoryStore implements DurableMemoryStorePort {
       readonly expiresAt?: string | null;
     },
   ): Promise<{ readonly entry: DurableMemoryEntry; readonly conflictDetected: boolean }> {
+    const isPrivileged = actor.role === 'admin' || actor.role === 'manager';
+    if (!isPrivileged && input.scopeKind === 'workspace') {
+      throw new Error('FORBIDDEN_WORKSPACE_MEMORY_WRITE');
+    }
     return this.db.withTransaction(async (tx) => {
-      const existing = await tx.query<Record<string, unknown>>(
-        `SELECT id, content, fact_kind FROM ai_memory_entry
-          WHERE workspace_id = $1 AND tier = $2 AND scope_kind = $3 AND scope_id = $4
-            AND memory_key = $5 AND status = 'active'
-          ORDER BY updated_at DESC LIMIT 1`,
-        [actor.workspaceId, input.tier, input.scopeKind, input.scopeId, input.memoryKey],
-      );
+      const existing = isPrivileged
+        ? await tx.query<Record<string, unknown>>(
+            `SELECT id, content, fact_kind, created_by FROM ai_memory_entry
+              WHERE workspace_id = $1 AND tier = $2 AND scope_kind = $3 AND scope_id = $4
+                AND memory_key = $5 AND status = 'active'
+              ORDER BY updated_at DESC LIMIT 1`,
+            [actor.workspaceId, input.tier, input.scopeKind, input.scopeId, input.memoryKey],
+          )
+        : await tx.query<Record<string, unknown>>(
+            `SELECT id, content, fact_kind, created_by FROM ai_memory_entry
+              WHERE workspace_id = $1 AND tier = $2 AND scope_kind = $3 AND scope_id = $4
+                AND memory_key = $5 AND status = 'active' AND created_by = $6
+              ORDER BY updated_at DESC LIMIT 1`,
+            [actor.workspaceId, input.tier, input.scopeKind, input.scopeId, input.memoryKey, actor.userId],
+          );
       let conflictDetected = false;
       let status: DurableMemoryStatus = 'active';
       const prev = existing.rows[0];
       if (prev && String(prev.content).trim() !== input.content.trim()) {
-        // Model hypothesis NEVER silently overwrites an existing verified_fact!
-        if (prev.fact_kind === 'verified_fact' && input.factKind === 'model_hypothesis') {
+        // Non-verified_fact (model_hypothesis OR operator_preference) NEVER silently stales a verified_fact!
+        if (prev.fact_kind === 'verified_fact' && input.factKind !== 'verified_fact') {
           conflictDetected = true;
           status = 'conflicting';
         } else {
