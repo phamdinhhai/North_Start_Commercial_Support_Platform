@@ -22,7 +22,7 @@ import {
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
 const CONNECTOR_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const DEFAULT_BATCH_LIMIT = 10;
-const DEFAULT_LEASE_TTL_MS = 60_000;
+const DEFAULT_LEASE_TTL_MS = 180_000;
 const DEFAULT_RETRY_BACKOFF_MS = 60_000;
 
 export interface RecurringSyncConnectionReader {

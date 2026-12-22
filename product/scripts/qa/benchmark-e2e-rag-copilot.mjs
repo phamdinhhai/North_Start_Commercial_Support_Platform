@@ -19,7 +19,7 @@
  *   - Sidecar cold-start time, RSS memory, p50/p95 query latency
  *   - Sidecar outage graceful fallback to lexical retrieval without error/leak
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -294,8 +294,8 @@ try {
         perQuery.push({ id: q.id, kind: q.kind, expectKey: q.expectKey, topKeys: returnedKeys, rank, retrievalMode: res.retrievalMode, rerankerUsed: res.rerankerUsed, latencyMs: Number(elapsedMs.toFixed(1)), leaked });
       } else if (q.expectAbstain) {
         abstainTotal += 1;
-        // For security queries, 0 leaks is mandatory; for missing_answer, abstain OR no high-confidence fabricated hit
-        const passed = leaked.length === 0 && (res.status === 'INSUFFICIENT_EVIDENCE' || (res.citations[0]?.score ?? 0) < 0.65);
+        // Strict abstention metric: must abstain (status !== 'GROUNDED') AND leak 0 forbidden docs
+        const passed = leaked.length === 0 && res.status !== 'GROUNDED';
         if (passed) abstainCorrect += 1;
         perQuery.push({ id: q.id, kind: q.kind, expectAbstain: true, status: res.status, topKeys: returnedKeys, topScore: res.citations[0]?.score ?? 0, passed, leaked });
       }
@@ -340,8 +340,10 @@ try {
     limit: 3,
   });
 
+  const gitSha = process.env.EXEC_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoDir, encoding: 'utf8' }).trim();
   const report = {
     wave: 'WAVE_J_SECTION_8_E2E_SEMANTIC_RETRIEVAL',
+    executableSha: gitSha,
     generatedAt: new Date().toISOString(),
     offlineEnforced: true,
     externalNetworkCalls: 0,

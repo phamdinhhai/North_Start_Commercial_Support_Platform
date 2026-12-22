@@ -231,10 +231,33 @@ export class PgMembershipStore implements MembershipStore {
     const target = await tx.query<{ base_role: string; status: string }>(
       'SELECT base_role, status FROM memberships WHERE id = $1 AND workspace_id = $2', [membershipId, workspaceId]);
     if (target.rows[0]?.status === 'active' && target.rows[0].base_role === 'admin' && nextRole !== 'admin') {
-      const others = await tx.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM memberships
-          WHERE workspace_id = $1 AND status = 'active' AND base_role = 'admin' AND id <> $2`, [workspaceId, membershipId]);
-      if ((others.rows[0]?.n ?? 0) < 1) throw new MembershipError('LAST_ADMIN', 409);
+      let otherAdminsCount = 0;
+      await tx.query('SAVEPOINT last_admin_check');
+      try {
+        const others = await tx.query<{ n: number }>(
+          `SELECT count(*)::int AS n
+             FROM memberships m
+             LEFT JOIN employee_profile ep ON ep.workspace_id = m.workspace_id AND ep.user_id = m.user_id
+            WHERE m.workspace_id = $1 AND m.status = 'active' AND m.base_role = 'admin' AND m.id <> $2
+              AND COALESCE(ep.employment_status, 'active') NOT IN ('suspended', 'offboarded')`,
+          [workspaceId, membershipId],
+        );
+        await tx.query('RELEASE SAVEPOINT last_admin_check');
+        otherAdminsCount = others.rows[0]?.n ?? 0;
+      } catch (err) {
+        if (err && typeof err === 'object' && (err as { code?: string }).code === '42P01') {
+          await tx.query('ROLLBACK TO SAVEPOINT last_admin_check');
+          const fallback = await tx.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM memberships
+              WHERE workspace_id = $1 AND status = 'active' AND base_role = 'admin' AND id <> $2`,
+            [workspaceId, membershipId],
+          );
+          otherAdminsCount = fallback.rows[0]?.n ?? 0;
+        } else {
+          throw err;
+        }
+      }
+      if (otherAdminsCount < 1) throw new MembershipError('LAST_ADMIN', 409);
     }
     const result = await tx.query<MembershipRow>(
       `UPDATE memberships SET status = 'revoked', revoked_at = now()

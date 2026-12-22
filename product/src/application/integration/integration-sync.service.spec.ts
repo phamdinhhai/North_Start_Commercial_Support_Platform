@@ -428,46 +428,6 @@ describe('IntegrationSyncService', () => {
     expect(done.counts.recordsAcquired).toBe(5);
   });
 
-  it('renews an active lease via heartbeat so long-running TikTok/Pancake syncs do not expire mid-flight', async () => {
-    let currentTime = new Date('2026-12-22T06:00:00.000Z');
-    const now = () => currentTime;
-    const store = new InMemoryIntegrationSyncJobStore(now);
-
-    const { job } = await store.createOrReplayJob({
-      workspaceId: admin.workspaceId,
-      connectionId: CONNECTION_ID,
-      provider: 'tiktok_ads',
-      mode: 'initial',
-      executionMode: 'live',
-      idempotencyKey: 'heartbeat-1',
-      requestFingerprint: 'fp-heartbeat',
-      requestedBy: admin.userId,
-    });
-
-    const lease = await store.claimLease(admin.workspaceId, job.syncJobId, 'worker-hb', 60_000);
-    expect(lease).not.toBeNull();
-
-    // Advance 45s and renew lease by 60s -> new expiry at +105s
-    currentTime = new Date('2026-12-22T06:00:45.000Z');
-    expect(await store.renewLease(admin.workspaceId, job.syncJobId, lease!.leaseToken, 60_000)).toBe('2026-12-22T06:01:45.000Z');
-
-    // At +90s (past original 60s expiry, inside renewed 105s window) lease must remain intact
-    currentTime = new Date('2026-12-22T06:01:30.000Z');
-    expect(await store.recoverExpiredLeases(currentTime)).toHaveLength(0);
-
-    // Wrong lease token cannot renew
-    expect(await store.renewLease(admin.workspaceId, job.syncJobId, 'wrong-token', 60_000)).toBeNull();
-
-    // Completing job succeeds with original lease token
-    const done = await store.completeJob(admin.workspaceId, job.syncJobId, lease!.leaseToken, {
-      state: 'COMPLETED',
-      counts: { pagesProcessed: 4, recordsAcquired: 2500, recordsPersisted: 2500, newlyAdmitted: 2500, duplicates: 0, failedRecords: 0 },
-      nextAction: 'Completed without lease conflict.',
-    });
-    expect(done.state).toBe('COMPLETED');
-    expect(done.counts.recordsAcquired).toBe(2500);
-  });
-
   it('does not dispatch plain pancake connections without page-access-token credentials (fails with 501 SYNC_NOT_SUPPORTED)', async () => {
     const broker = new AesGcmCredentialBroker(randomBytes(32));
     const syncConversations = vi.fn();

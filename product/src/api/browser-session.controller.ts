@@ -23,6 +23,7 @@ import {
   EnterpriseGovernanceError,
   EnterpriseGovernanceService,
 } from '../application/governance/enterprise-governance.service';
+import { hasEffectiveCapability } from '../domain/governance/enterprise-permission-bundles';
 
 interface SessionReply { header(name: string, value: string | readonly string[]): SessionReply; code(status: number): SessionReply; send(body?: unknown): unknown }
 
@@ -320,8 +321,8 @@ export class BrowserSessionController {
     const context = this.auth.resolve({ headers });
     if (!context || context.isDemo) throw new HttpException({ code: 'UNAUTHENTICATED', message: 'Authentication required.' }, 401);
     const effectiveUserId = targetUserId?.trim() || context.userId;
-    if (effectiveUserId !== context.userId && context.role !== 'admin') {
-      throw new HttpException({ code: 'FORBIDDEN', message: 'Only workspace admins can inspect another user sessions.' }, 403);
+    if (effectiveUserId !== context.userId) {
+      await this.requireMembershipManageForCrossUserSession(context);
     }
     const items = this.sessions.listUserSessions
       ? await this.sessions.listUserSessions(headers, context.workspaceId, effectiveUserId)
@@ -339,14 +340,26 @@ export class BrowserSessionController {
     const context = this.auth.resolve({ headers });
     if (!context || context.isDemo) throw new HttpException({ code: 'UNAUTHENTICATED', message: 'Authentication required.' }, 401);
     const effectiveUserId = targetUserId?.trim() || context.userId;
-    if (effectiveUserId !== context.userId && context.role !== 'admin') {
-      throw new HttpException({ code: 'FORBIDDEN', message: 'Only workspace admins can revoke another user sessions.' }, 403);
+    if (effectiveUserId !== context.userId) {
+      await this.requireMembershipManageForCrossUserSession(context);
     }
     const revoked = this.sessions.revokeUserSession
       ? await this.sessions.revokeUserSession(context.workspaceId, effectiveUserId, sessionDigest)
       : false;
     if (!revoked) throw new HttpException({ code: 'SESSION_NOT_FOUND', message: 'Active session not found.' }, 404);
     return reply.header('Cache-Control', 'no-store').code(200).send({ revoked: true, sessionDigest });
+  }
+
+  private async requireMembershipManageForCrossUserSession(context: NonNullable<ReturnType<AuthContextResolver['resolve']>>) {
+    if (context.role !== 'admin') {
+      throw new HttpException({ code: 'FORBIDDEN', message: 'Only workspace admins with membership:manage may access another user sessions.' }, 403);
+    }
+    if (this.enterprise) {
+      const evaluation = await this.enterprise.getEffectivePermissionsForUser(context.workspaceId, context.userId, context.role);
+      if (!hasEffectiveCapability(evaluation, 'membership:manage')) {
+        throw new HttpException({ code: 'FORBIDDEN', message: 'Effective capability membership:manage required.' }, 403);
+      }
+    }
   }
   private async sanitizeAndEnrichSessionView(view: Awaited<ReturnType<BrowserSessionPort['view']>>) {
     if (!view.authenticated || !view.context) return view;

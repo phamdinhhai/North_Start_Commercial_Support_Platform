@@ -31,10 +31,8 @@ import {
 export { PROPOSAL_EXECUTION_SUPPORT };
 
 export interface DurableAgentRuntimeDeps {
-  readonly store: DurableAgentRuntimeStore;
-  readonly agents: CommercialIntelligenceAgentsService;
-  readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load' | 'save'>;
-  readonly pilotLoop?: Pick<PilotLoopService, 'get' | 'queue'>;
+  readonly store: DurableAgentRuntimeStore; readonly agents: CommercialIntelligenceAgentsService;
+  readonly pilotStore: Pick<PilotLoopStore, 'leads' | 'load' | 'save'>; readonly pilotLoop?: Pick<PilotLoopService, 'get' | 'queue'>;
   readonly leadAccessPolicy: LeadAccessPolicy;
   readonly automation?: Pick<WorkflowAutomationService, 'listActions'> & { readonly isKillSwitchActive?: (workspaceId: string) => Promise<boolean> };
   readonly gateway?: { readonly isEmergencyDisabled: (workspaceId: string) => boolean };
@@ -42,8 +40,7 @@ export interface DurableAgentRuntimeDeps {
   readonly modelProvider?: Pick<ModelProvider, 'providerId' | 'isEnabled'> & { readonly getMode?: () => ModelGenerationMode };
   readonly isAgentPaused?: (workspaceId: string, agentId: DurableAgentId) => Promise<boolean>;
   readonly sealApprovedPayloadHash?: (workspaceId: string, proposalId: string) => Promise<unknown>;
-  readonly syntheticWorkspace?: boolean;
-  readonly clock?: () => Date;
+  readonly syntheticWorkspace?: boolean; readonly clock?: () => Date;
 }
 
 export interface SalesDailyBriefRunResult {

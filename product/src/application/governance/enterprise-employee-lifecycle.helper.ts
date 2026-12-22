@@ -125,16 +125,26 @@ export async function suspendEmployee(
          employment_status = 'suspended', updated_by = $3, updated_at = now()`,
       [actor.workspaceId, targetUserId, actor.userId],
     );
-    const revokedSessions = await tx.query<{ id_digest: string }>(
-      `UPDATE browser_session SET revoked_at = now()
-        WHERE workspace_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
-       RETURNING id_digest`,
-      [actor.workspaceId, targetUserId],
-    ).catch(() => ({ rows: [] }));
+    let revokedSessionsCount = 0;
+    await tx.query('SAVEPOINT wavej_revoke_sessions');
+    try {
+      const revokedSessions = await tx.query<{ id_digest: string }>(
+        `UPDATE browser_session SET revoked_at = now()
+          WHERE workspace_id = $1 AND user_id = $2::uuid AND revoked_at IS NULL
+         RETURNING id_digest`,
+        [actor.workspaceId, targetUserId],
+      );
+      await tx.query('RELEASE SAVEPOINT wavej_revoke_sessions');
+      revokedSessionsCount = revokedSessions.rows.length;
+    } catch (err) {
+      await tx.query('ROLLBACK TO SAVEPOINT wavej_revoke_sessions');
+      const code = err && typeof err === 'object' ? (err as { code?: string }).code : undefined;
+      if (code !== '42P01' && code !== '42703') throw err;
+    }
     return Object.freeze({
       userId: targetUserId,
       employmentStatus: 'suspended' as const,
-      revokedSessionsCount: revokedSessions.rows.length,
+      revokedSessionsCount,
       reason,
     });
   });

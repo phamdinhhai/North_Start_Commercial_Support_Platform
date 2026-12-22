@@ -109,15 +109,15 @@ export class PgWorkspaceInvitationStore implements WorkspaceInvitationStorePort 
         [input.workspaceId],
       );
       const policy = policyRes.rows[0];
-      if (policy && policy.registration_policy === 'domain_allowlist' && Array.isArray(policy.allowed_email_domains)) {
-        const allowedDomains = policy.allowed_email_domains
-          .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
-          .map((d) => d.trim().toLowerCase());
-        if (allowedDomains.length > 0) {
-          const emailDomain = input.inviteeEmail.trim().toLowerCase().split('@')[1] ?? '';
-          if (!allowedDomains.includes(emailDomain)) {
-            throw new WorkspaceInvitationError('FORBIDDEN', 403, `Email domain "${emailDomain}" is not permitted by workspace registration policy`);
-          }
+      if (policy && policy.registration_policy === 'domain_allowlist') {
+        const allowedDomains = Array.isArray(policy.allowed_email_domains)
+          ? policy.allowed_email_domains
+              .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+              .map((d) => d.trim().toLowerCase())
+          : [];
+        const emailDomain = input.inviteeEmail.trim().toLowerCase().split('@')[1] ?? '';
+        if (allowedDomains.length === 0 || !allowedDomains.includes(emailDomain)) {
+          throw new WorkspaceInvitationError('FORBIDDEN', 403, `Email domain "${emailDomain}" is not permitted by workspace registration policy`);
         }
       }
     } catch (policyErr) {

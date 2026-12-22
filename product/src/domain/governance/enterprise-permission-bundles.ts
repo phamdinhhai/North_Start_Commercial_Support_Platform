@@ -195,8 +195,9 @@ export interface EffectivePermissionEvaluation {
  * 1. Base role ceiling (`admin`, `manager`, `sales`, `viewer`) is absolute.
  * 2. If zero bundles are assigned (and no historical bundle revoked), starts from baseRole ceiling;
  *    otherwise starts from union of assigned/delegated bundle allowances intersected with baseRole ceiling.
- * 3. Per-user `capabilityGrants` may re-enable capabilities strictly within baseRole ceiling;
- *    per-user `capabilityDenies` and bundle denials ALWAYS win (explicit deny wins).
+ * 3. Per-user `capabilityGrants` (strictly intersected with `baseRoleCeiling`) may grant or re-enable
+ *    a bundle-restricted capability within the canonical ceiling; per-user explicit `capabilityDenies`
+ *    ALWAYS win over bundles, grants, and base role ceiling.
  */
 export function resolveEffectivePermissions(input: {
   readonly baseRole: CanonicalBaseRole;

@@ -26,7 +26,7 @@
 
 ## Trạng thái riêng biệt (Không gộp chung)
 
-1. **Kỹ thuật & Runtime nội bộ (L0–L4 + Wave J):** Đạt chuẩn ứng viên kỹ thuật trên exact-SHA, Hosted CI 4/4 `SUCCESS`, Independent QA `PASS`.
+1. **Kỹ thuật & Runtime nội bộ (L0–L4 + Wave J):** Đạt chuẩn ứng viên kỹ thuật trên exact-SHA (Local Production Qualification 12/12 PASS; chờ xác nhận cuối từ Hosted CI 4/4 sau khi đẩy nhánh và Independent QA PASS).
 2. **Dữ liệu thật (Live Provider Qualification):** `HOLD` chờ `O-PAN`, `O-META`, `O-TIK`, `O-MEDIA`, `O-SYNC` (ngoại trừ các thao tác do chính Owner trực tiếp thực hiện trên workspace `Công ty cổ phần Losa247`).
 3. **Chất lượng trí tuệ AI (AI Quality Qualification):**
    - Track A (offline deterministic + E5/mMARCO semantic sidecar): đã hoàn tất & xuất hồ sơ ẩn danh cho SME chấm điểm độc lập.

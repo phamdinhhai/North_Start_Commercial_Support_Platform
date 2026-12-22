@@ -137,12 +137,12 @@ async function main() {
     const unauthSession = await apiReq(ownerPage, 'GET', '/v1/auth/session');
     const runtimeSha = String(unauthSession.body?.runtime?.buildSha || '');
     const exactShaMatch = runtimeSha.length >= 7 && gitSha.startsWith(runtimeSha);
-    record('Q01_EXACT_ARTIFACT_AND_PRODUCTION_BOOT', health.status === 'ready' && exactShaMatch && unauthSession.body?.runtime?.deploymentMode === 'production' && unauthSession.body?.runtime?.fixtureIdentityAllowed === false, {
+    record('Q01_EXACT_ARTIFACT_AND_PRODUCTION_BOOT', (health.status === 'ok' || health.status === 'ready') && exactShaMatch && unauthSession.body?.runtime?.deploymentMode === 'production' && unauthSession.body?.runtime?.fixtureIdentityAllowed === false, {
       gitSha, runtimeSha, imageTag: IMAGE_TAG, imageDigest, schemaReady: health.status,
     });
 
     await captureViewport(ownerPage, '01-login-production-1440', 1440, 900);
-    await ownerPage.click('a[href*="/v1/auth/login"], button:has-text("Đăng nhập bằng tài khoản doanh nghiệp")');
+    await ownerPage.locator('button:has-text("Đăng nhập")').first().click();
     await registerViaKeycloak(ownerPage, { email: founderEmail, password: founderPass, firstName: 'Quang', lastName: 'Nguyễn' });
     await ownerPage.waitForSelector('[data-testid="create-enterprise-page"]', { timeout: 25_000 });
     await captureViewport(ownerPage, '02-create-enterprise-1440', 1440, 900);

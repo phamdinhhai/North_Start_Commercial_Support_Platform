@@ -9,6 +9,12 @@ import {
 } from '../../ports/browser-session';
 import type { PostgresService } from '../postgres/postgres.service';
 import { digestOpaque, equalOpaque } from './browser-session-protocol';
+import {
+  openSessionPayload,
+  openTransactionSecretsPayload,
+  sealSessionPayload,
+  sealVerifierPayload,
+} from './pg-browser-session-crypto.helper';
 
 const STRICT_DEPLOYMENT_MODES = new Set(['pilot', 'staging', 'stage', 'production', 'prod']);
 const BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/u;
@@ -105,7 +111,7 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
     }
     const nowIso = new Date(nowMs).toISOString();
     const expiresIso = new Date(tx.expiresAt).toISOString();
-    const verifierCiphertext = this.sealVerifier(tx);
+    const verifierCiphertext = sealVerifierPayload(this.#key, tx);
 
     await this.db.withTransaction(async (client) => {
       await client.query('DELETE FROM browser_login_transaction WHERE expires_at <= $1::timestamptz', [nowIso]);
@@ -146,7 +152,7 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
     if (!row) return undefined;
     const expiresAt = row.expires_at.getTime();
     if (expiresAt <= nowMs) return undefined;
-    const transactionSecrets = this.openTransactionSecrets(row);
+    const transactionSecrets = openTransactionSecretsPayload(this.#key, row);
     return {
       stateDigest: row.state_digest,
       bindingDigest: row.binding_digest,
@@ -165,7 +171,7 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
     const nowIso = new Date(nowMs).toISOString();
     const expiresIso = new Date(session.expiresAt).toISOString();
     const csrfDigest = digestOpaque(session.csrfToken);
-    const encryptedPayload = this.sealSessionPayload(session, csrfDigest);
+    const encryptedPayload = sealSessionPayload(this.#key, session, csrfDigest);
 
     await this.db.withTransaction(async (client) => {
       await client.query(
@@ -232,7 +238,7 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
       ).catch(() => undefined);
       return undefined;
     }
-    const opened = this.openSessionPayload(row);
+    const opened = openSessionPayload(this.#key, row);
     if (!equalOpaque(digestOpaque(opened.csrfToken), row.csrf_digest)) {
       throw new BrowserSessionError('SESSION_CORRUPTED', 401);
     }
@@ -445,95 +451,5 @@ export class PgBrowserSessionStore implements BrowserSessionStore {
       'UPDATE browser_pre_membership_session SET revoked_at = $2::timestamptz WHERE id_digest = $1 AND revoked_at IS NULL',
       [idDigest, new Date(nowMs).toISOString()],
     );
-  }
-
-  private sessionAad(idDigest: string, workspaceId: string, csrfDigest: string, expiresAtMs: number): Buffer {
-    return Buffer.from(JSON.stringify([
-      'browser-session/v1',
-      idDigest,
-      workspaceId,
-      csrfDigest,
-      expiresAtMs,
-    ]));
-  }
-
-  private txAad(stateDigest: string, bindingDigest: string, nonce: string, expiresAtMs: number): Buffer {
-    return Buffer.from(JSON.stringify([
-      'browser-login-tx/v1',
-      stateDigest,
-      bindingDigest,
-      nonce,
-      expiresAtMs,
-    ]));
-  }
-
-  private seal(plaintext: string, aad: Buffer): Buffer {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', this.#key, nonce);
-    cipher.setAAD(aad);
-    const body = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
-    return Buffer.concat([nonce, cipher.getAuthTag(), body]);
-  }
-
-  private open(sealed: Buffer, aad: Buffer): string {
-    if (!Buffer.isBuffer(sealed) || sealed.length < 29) {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-    try {
-      const decipher = createDecipheriv('aes-256-gcm', this.#key, sealed.subarray(0, 12));
-      decipher.setAAD(aad);
-      decipher.setAuthTag(sealed.subarray(12, 28));
-      return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8');
-    } catch {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-  }
-
-  private sealSessionPayload(session: BrowserSessionRecord, csrfDigest: string): Buffer {
-    const aad = this.sessionAad(session.idDigest, session.workspaceId, csrfDigest, session.expiresAt);
-    return this.seal(JSON.stringify({ t: session.accessToken, c: session.csrfToken }), aad);
-  }
-
-  private openSessionPayload(row: BrowserSessionRow): { accessToken: string; csrfToken: string } {
-    const aad = this.sessionAad(row.id_digest, row.workspace_id, row.csrf_digest, row.expires_at.getTime());
-    const raw = this.open(row.encrypted_access_token, aad);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-    const record = parsed as Record<string, unknown>;
-    if (typeof record.t !== 'string' || !record.t || typeof record.c !== 'string' || !record.c) {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-    return { accessToken: record.t, csrfToken: record.c };
-  }
-
-  private sealVerifier(tx: BrowserLoginTransactionRecord): Buffer {
-    const aad = this.txAad(tx.stateDigest, tx.bindingDigest, tx.nonce, tx.expiresAt);
-    if (tx.inviteTokenHash === undefined) return this.seal(tx.verifier, aad);
-    if (!HEX_64.test(tx.inviteTokenHash)) throw new BrowserSessionError('LOGIN_STATE_INVALID');
-    return this.seal(JSON.stringify({ verifier: tx.verifier, inviteTokenHash: tx.inviteTokenHash }), aad);
-  }
-
-  private openTransactionSecrets(row: LoginTransactionRow): Pick<BrowserLoginTransactionRecord, 'verifier' | 'inviteTokenHash'> {
-    const aad = this.txAad(row.state_digest, row.binding_digest, row.nonce, row.expires_at.getTime());
-    const raw = this.open(row.verifier_ciphertext, aad);
-    if (!raw) throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    // Earlier login transactions contain only the PKCE verifier.
-    if (!raw.startsWith('{')) return { verifier: raw };
-    try {
-      const value = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof value.verifier === 'string' && value.verifier && typeof value.inviteTokenHash === 'string' && HEX_64.test(value.inviteTokenHash)) {
-        return { verifier: value.verifier, inviteTokenHash: value.inviteTokenHash };
-      }
-    } catch {
-      throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
-    }
-    throw new BrowserSessionError('SESSION_DECRYPT_FAILED', 401);
   }
 }
