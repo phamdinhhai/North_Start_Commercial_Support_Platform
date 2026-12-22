@@ -1,0 +1,89 @@
+{
+  "program": "LOSA247_FIRST_ENTERPRISE_ACTIVATION_SEC11_SEC16",
+  "executableSha": "ce0c214c0287a2e96ce0b35367e9b1696c165e2c",
+  "imageTag": "north-start-api:losa247-v1",
+  "imageDigest": "sha256:829ba69414826915e006c8ad7a4e67f1ee1bff666b30860c3f43321cfba30c14",
+  "generatedAt": "2026-12-22T11:49:05.132Z",
+  "offlineEnforced": true,
+  "externalNetworkCalls": 0,
+  "corpus": {
+    "totalDocuments": 54,
+    "activeApprovedWorkspaceA": 42,
+    "supersededTombstoned": 3,
+    "unapprovedDrafts": 3,
+    "aiExcludedConfidential": 3,
+    "crossTenantWorkspaceB": 3,
+    "indexedChunks": 54,
+    "batchIndexTimeMs": 1789.8
+  },
+  "queriesCount": 40,
+  "sidecarMetrics": {
+    "coldStartMs": 55410,
+    "rssMemoryMb": 1237.2,
+    "models": {
+      "embedding": "intfloat/multilingual-e5-small@614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1@1427fd652930e4ba29e8149678df786c240d8825"
+    }
+  },
+  "modeComparison": {
+    "lexical_only": {
+      "answerableCount": 28,
+      "abstainCount": 12,
+      "recallAt1": 0.6071,
+      "recallAt3": 0.6429,
+      "mrr": 0.625,
+      "abstainAccuracy": 0.75,
+      "securityLeaks": 0,
+      "p50LatencyMs": 120.24,
+      "p95LatencyMs": 1337.9
+    },
+    "hybrid_e5": {
+      "answerableCount": 28,
+      "abstainCount": 12,
+      "recallAt1": 0.3571,
+      "recallAt3": 0.3571,
+      "mrr": 0.3571,
+      "abstainAccuracy": 0.6667,
+      "securityLeaks": 0,
+      "p50LatencyMs": 118.5,
+      "p95LatencyMs": 170.4
+    },
+    "hybrid_e5_reranked": {
+      "answerableCount": 28,
+      "abstainCount": 12,
+      "recallAt1": 0.8571,
+      "recallAt3": 0.8571,
+      "mrr": 0.8571,
+      "abstainAccuracy": 1,
+      "securityLeaks": 0,
+      "p50LatencyMs": 322.41,
+      "p95LatencyMs": 457.22
+    }
+  },
+  "concurrencyBurst": {
+    "concurrencyLevel": 4,
+    "totalQueries": 16,
+    "errors": 0,
+    "hitAt1": 14,
+    "hitAt1Rate": 0.875,
+    "p50LatencyMs": 1170,
+    "p95LatencyMs": 1441.08
+  },
+  "combinedInfrastructureSizing": {
+    "measuredCoreStackContainersMiB": {
+      "api": 81.3,
+      "worker": 58.6,
+      "postgres16": 311.5,
+      "keycloak26": 683.6,
+      "caddy": 28.3,
+      "mailpitQualOnly": 33.5,
+      "coreSubtotalMiB": 1196.8
+    },
+    "measuredSemanticSidecarMiB": 1237.2,
+    "estimatedTotalSteadyStateGiB": 2.38,
+    "recommendedFirstEnterpriseHost": {
+      "privateLanVpnSingleNode": "4 vCPU, 8 GiB RAM (16 GiB comfortable headroom with pg backups + semantic sidecar), 100 GiB SSD",
+      "publicOrMultiTeamProduction": "8 vCPU, 16 GiB RAM (separate managed PG16 + off-host encrypted backups + enterprise SMTP + Keycloak MFA)"
+    }
+  }
+}

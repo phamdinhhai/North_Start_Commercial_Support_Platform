@@ -1,0 +1,54 @@
+{
+  "program": "LOSA247_FIRST_ENTERPRISE_ACTIVATION_SEC2_SEC3_SEC5_SEC6",
+  "workspaceSlug": "cong-ty-co-phan-losa247",
+  "snapshotAt": "2026-12-22T11:30:00Z",
+  "unauthorizedExternalCallsExecuted": 0,
+  "activeRecurringSchedules": 0,
+  "postPatchLiveSyncExecuted": false,
+  "postPatchIncidentClosureStatus": "PENDING_OWNER_INITIATED_RESYNC",
+  "summaryCounts": {
+    "totalConnectedResources": 18,
+    "byProvider": { "meta": 7, "tiktok": 8, "pancake": 3 },
+    "byOperationalState": {
+      "CONNECTED": 0,
+      "AUTHENTICATED": 0,
+      "INITIAL_SYNC_COMPLETE": 11,
+      "PARTIAL_DATA": 7,
+      "SOURCE_RECONCILED": 0,
+      "RECURRING_SYNC_QUALIFIED": 0,
+      "REAUTHORIZATION_REQUIRED": 0
+    },
+    "losa247PersistedTotals": {
+      "adsReportingObservations": 26442,
+      "sourceReceipts": 10145,
+      "quarantinedReceipts": 0,
+      "conversationHeads": 450,
+      "conversationMutableContexts": 450,
+      "crmCustomers": 441,
+      "conversationsWithAdReferrals": 386,
+      "mediaAssetRecordsReferenceOnly": 672,
+      "leads": 0,
+      "crmIdentityCandidates": 0
+    }
+  },
+  "resources": [
+    { "provider": "meta-ads", "resourceId": "act_1606503820588574", "displayName": "EDA92", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "2026-09-25..2026-12-21", "counts": { "campaigns": 38, "adsets": 54, "ads": 54 }, "spendVnd": { "campaign": 31717745, "adset": 31717745, "ad": 31717745 }, "hierarchyParity": "EXACT", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_797839443363250", "displayName": "EDA90", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "2026-09-23..2026-12-17", "counts": { "campaigns": 15, "adsets": 19, "ads": 19 }, "spendVnd": { "campaign": 7799473, "adset": 7799473, "ad": 7799473 }, "hierarchyParity": "EXACT", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_1216032589684578", "displayName": "QC1", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adsets": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adset": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_1270379804457280", "displayName": "EDA93", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adsets": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adset": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_1495026762143307", "displayName": "EDA91", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adsets": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adset": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_1596053861656033", "displayName": "EDA94", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adsets": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adset": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "meta-ads", "resourceId": "act_369952813960308", "displayName": "369952813960308", "authMethod": "meta-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adsets": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adset": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "tiktok-ads", "resourceId": "7558663003218952199", "displayName": "EDURA06", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Bangkok", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "2026-10-19..2026-11-25", "counts": { "campaigns": 3, "adgroups": 4, "ads": 4 }, "spendVnd": { "campaign": 498690, "adgroup": 498690, "ad": 498690 }, "hierarchyParity": "EXACT", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "tiktok-ads", "resourceId": "7534988096904282129", "displayName": "Edura_66vzy6", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adgroups": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adgroup": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "tiktok-ads", "resourceId": "7557192699280097281", "displayName": "Edura05", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adgroups": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adgroup": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "tiktok-ads", "resourceId": "7589997734459916304", "displayName": "Edura07", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "COMPLETED", "coverage": "0_rows", "counts": { "campaigns": 0, "adgroups": 0, "ads": 0 }, "spendVnd": { "campaign": 0, "adgroup": 0, "ad": 0 }, "hierarchyParity": "ZERO_ROW", "operationalState": "INITIAL_SYNC_COMPLETE" },
+    { "provider": "tiktok-ads", "resourceId": "6766555977174024198", "displayName": "Tri Dang", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "RETRY_SCHEDULED", "errorCode": "LEASE_EXPIRED", "prePatchJob": true, "coverage": "2026-09-23..2026-12-21", "counts": { "campaigns": 449, "adgroups": 447, "ads": 765 }, "spendVnd": { "campaign": 129916856, "adgroup": 123205573, "ad": 97129424 }, "hierarchyParity": "TRUNCATED_DRIFT", "operationalState": "PARTIAL_DATA" },
+    { "provider": "tiktok-ads", "resourceId": "7522817457938612231", "displayName": "EDURA01", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "RETRY_SCHEDULED", "errorCode": "LEASE_EXPIRED", "prePatchJob": true, "coverage": "2026-09-23..2026-12-21", "counts": { "campaigns": 234, "adgroups": 235, "ads": 601 }, "spendVnd": { "campaign": 106109361, "adgroup": 106109361, "ad": 99401823 }, "hierarchyParity": "TRUNCATED_DRIFT", "operationalState": "PARTIAL_DATA" },
+    { "provider": "tiktok-ads", "resourceId": "7533443349383151633", "displayName": "JLPT01", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Ho_Chi_Minh", "currency": "VND", "lastSyncState": "RETRY_SCHEDULED", "errorCode": "LEASE_EXPIRED", "prePatchJob": true, "coverage": "2026-09-23..2026-12-21", "counts": { "campaigns": 404, "adgroups": 620, "ads": 618 }, "spendVnd": { "campaign": 164362635, "adgroup": 141743216, "ad": 140390315 }, "hierarchyParity": "TRUNCATED_DRIFT", "operationalState": "PARTIAL_DATA" },
+    { "provider": "tiktok-ads", "resourceId": "7541323488670695440", "displayName": "Kaiwa 2", "authMethod": "tiktok-ads-mcp", "timezone": "Asia/Bangkok", "currency": "VND", "lastSyncState": "RETRY_SCHEDULED", "errorCode": "LEASE_EXPIRED", "prePatchJob": true, "coverage": "2026-09-23..2026-12-21", "counts": { "campaigns": 122, "adgroups": 210, "ads": 234 }, "spendVnd": { "campaign": 205033045, "adgroup": 204498985, "ad": 202666774 }, "hierarchyParity": "TRUNCATED_DRIFT", "operationalState": "PARTIAL_DATA" },
+    { "provider": "pancake", "resourceId": "ttm_-000QI_XpG1_EacQm4Z69rgQ6dRt4Q2_-xkH", "displayName": "Shiraki Hinako", "authMethod": "pancake-page-token-api", "channel": "TikTok Business Messaging", "lastSyncState": "PARTIAL", "prePatchJob": true, "coverage": "2026-12-17..2026-12-21", "counts": { "conversations": 150, "messages": 3165, "receipts": 3167, "quarantined": 0, "nativeCustomers": 149, "adReferrals": 125 }, "operationalState": "PARTIAL_DATA" },
+    { "provider": "pancake", "resourceId": "ttm_-000lRbbO38CuZaO4iTVSIUmQn_5kwzqOjXf", "displayName": "Học tiếng Nhật cùng cô Yoko", "authMethod": "pancake-page-token-api", "channel": "TikTok Business Messaging", "lastSyncState": "PARTIAL", "prePatchJob": true, "coverage": "2026-12-18..2026-12-21", "counts": { "conversations": 150, "messages": 3630, "receipts": 3631, "quarantined": 0, "nativeCustomers": 149, "adReferrals": 136 }, "operationalState": "PARTIAL_DATA" },
+    { "provider": "pancake", "resourceId": "ttm_-000mRIRcGcyZhCQ7jEta5hsG6xE4KsMhAxp", "displayName": "Anh Anh Sensei", "authMethod": "pancake-page-token-api", "channel": "TikTok Business Messaging", "lastSyncState": "RETRY_SCHEDULED", "errorCode": "LEASE_EXPIRED", "prePatchJob": true, "coverage": "2026-11-20..2026-12-21", "counts": { "conversations": 150, "messages": 3347, "receipts": 3347, "quarantined": 0, "nativeCustomers": 150, "adReferrals": 125 }, "operationalState": "PARTIAL_DATA" }
+  ]
+}
