@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { NorthStartPermissionProvider, northStart, useSession } from '@/providers/north-start';
 import { ModelManagementCenterPanel } from './ModelManagementCenterPanel';
+import { AiToolFabricAndMemoryPanel } from './AiToolFabricAndMemoryPanel';
 
 interface GatewayProviderProfile {
   readonly providerFamily: string;
@@ -202,6 +203,8 @@ export function AiGatewayAndOpsPanel({ revision }: { readonly revision: number }
           </CardContent>
         </Card>
       )}
+
+      <AiToolFabricAndMemoryPanel revision={revision} />
 
       {isAdmin && (
         <ModelManagementCenterPanel

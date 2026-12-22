@@ -4,7 +4,9 @@ import type {
   UniversalCopilotCitation,
   UniversalCopilotIntent,
 } from '../../ports/copilot-thread-store';
+import type { CoreBrainPriorTurn } from './core-brain-context.helper';
 import type { CoreBrainService } from './core-brain.service';
+import type { OutputValidationResult } from './output-claim-validator';
 
 export interface BrainRoutingAttemptResult {
   readonly handled: boolean;
@@ -15,6 +17,13 @@ export interface BrainRoutingAttemptResult {
   readonly routeProvider?: string;
   readonly runId?: string | null;
   readonly toolsInvoked?: readonly string[];
+  readonly outputValidation?: OutputValidationResult;
+  readonly contextSummary?: Readonly<{
+    readonly dataQualityStatus: string;
+    readonly memoryEntriesLoaded: number;
+    readonly priorTurnsUsed: number;
+    readonly replanCount: number;
+  }>;
   readonly suggestedActions?: readonly UniversalCopilotActionSuggestion[];
 }
 
@@ -25,17 +34,22 @@ function foldViSimple(s: string): string {
 }
 
 /**
- * GR-A01 / BG-32 / BD-J65: Routes multi-domain and complex contextual questions
- * through the shared governed `CoreBrainService`, with explicit deterministic fallback
- * whenever model inference is disabled, blocked by data policy, or unavailable.
+ * GR-A01 / BG-32 / BD-J65 & Ultimate AI Core Priority 1:
+ * Routes commercial reasoning questions through the shared governed `CoreBrainService`
+ * (Context assembly -> LLM planning -> Authorized tools -> Observation -> Bounded replanning -> LLM synthesis -> Dual verification)
+ * whenever either an authorized LLM cognitive planner is active (`llmCentricActive`) OR a multi-domain
+ * question is detected, falling back honestly to deterministic skills when LLM is disabled or blocked.
  */
 export async function tryExecuteViaSharedCoreBrain(input: {
   readonly auth: AuthContext;
   readonly question: string;
   readonly coreBrain?: Pick<CoreBrainService, 'ask'>;
   readonly blockedByDataPolicy: boolean;
+  readonly llmCentricActive?: boolean;
   readonly activeEntityType?: string | null;
   readonly activeEntityId?: string | null;
+  readonly surfaceRoute?: string | null;
+  readonly priorTurns?: readonly CoreBrainPriorTurn[];
 }): Promise<BrainRoutingAttemptResult> {
   if (!input.coreBrain) {
     return { handled: false, fallbackReason: 'CORE_BRAIN_NOT_CONFIGURED' };
@@ -48,7 +62,10 @@ export async function tryExecuteViaSharedCoreBrain(input: {
     MULTI_DOMAIN_RE.test(folded) ||
     (Boolean(input.activeEntityId) && /(chinh\s*sach|bao\s*gia|hoc\s*phi|pipeline|chien\s*dich|san\s*pham)/i.test(folded));
 
-  if (!isComplexCrossDomain) {
+  // When LLM-centric planning is explicitly enabled & permitted by gateway policy (and actor is not viewer),
+  // let the LLM Cognitive Core plan and select authorized tools dynamically rather than gating on regex!
+  const allowLlmCognitiveLoop = Boolean(input.llmCentricActive) && input.auth.role !== 'viewer';
+  if (!isComplexCrossDomain && !allowLlmCognitiveLoop) {
     return { handled: false, fallbackReason: 'DETERMINISTIC_FAST_PATH_ELIGIBLE' };
   }
 
@@ -58,6 +75,11 @@ export async function tryExecuteViaSharedCoreBrain(input: {
         ? `[${input.activeEntityType}:${input.activeEntityId}] ${input.question}`.slice(0, 600)
         : input.question,
       maxToolSteps: 3,
+      ...(input.priorTurns && input.priorTurns.length > 0 ? { priorTurns: input.priorTurns } : {}),
+      ...(input.activeEntityType && input.activeEntityId
+        ? { activeEntity: { entityType: input.activeEntityType, entityId: input.activeEntityId } }
+        : {}),
+      ...(input.surfaceRoute ? { surfaceRoute: input.surfaceRoute } : {}),
     });
     const citations: UniversalCopilotCitation[] = res.citations.map((c) => Object.freeze({
       sourceKind: 'knowledge_document' as const,
@@ -74,6 +96,8 @@ export async function tryExecuteViaSharedCoreBrain(input: {
       routeProvider: res.executionMode === 'MODEL_ASSISTED' ? `core_brain:${res.providerId}` : 'core_brain_test_double',
       runId: res.runId,
       toolsInvoked: res.toolsInvoked,
+      ...(res.outputValidation ? { outputValidation: res.outputValidation } : {}),
+      ...(res.contextSummary ? { contextSummary: res.contextSummary } : {}),
       suggestedActions: Object.freeze([
         { label: 'Xem nhật ký chạy AI Core Brain', route: '/ai-center', actionType: 'navigate' },
       ]),

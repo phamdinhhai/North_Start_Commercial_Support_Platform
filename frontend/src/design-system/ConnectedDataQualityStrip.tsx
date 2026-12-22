@@ -57,6 +57,7 @@ export function ConnectedDataQualityStrip({
     northStart
       .request<WorkspaceDataQualityPayload>('/v1/integrations/data-quality', { redirectOnForbidden: false })
       .then((res) => {
+        if (!res || typeof res !== 'object' || !res.overall || !res.totals) return;
         cached = { at: Date.now(), data: res };
         if (active) setSnapshot(res);
       })
@@ -64,8 +65,9 @@ export function ConnectedDataQualityStrip({
     return () => { active = false; };
   }, []);
 
-  if (!snapshot) return null;
+  if (!snapshot || typeof snapshot !== 'object') return null;
   const domain = snapshot[scope] ?? snapshot.overall;
+  if (!domain || typeof domain !== 'object') return null;
   const meta = STATUS_META[domain.status] ?? STATUS_META.UNKNOWN;
   const warnings = domain.warnings ?? [];
 

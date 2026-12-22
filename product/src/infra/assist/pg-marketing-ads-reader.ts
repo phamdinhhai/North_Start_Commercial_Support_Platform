@@ -1,5 +1,42 @@
+import type { InboxConversationSummaryReader } from '../../ports/commercial-tool-registry';
 import { effectiveDataOriginSql } from '../postgres/pg-ads-reporting-entities.helper';
 import { PostgresService, resolvePilotStoreMode } from '../postgres/postgres.service';
+
+export function createPgInboxSummaryReader(db: PostgresService): InboxConversationSummaryReader {
+  return async (actor, opts) => {
+    const isScopedSales = actor.role === 'sales';
+    const rows = await db.query<{
+      conversation_id: string; page_id: string | null; page_name: string | null; display_name: string | null;
+      latest_snippet: string | null; last_activity_at: Date | string; message_count: number;
+    }>(
+      `SELECT chp.conversation_id, chp.page_id, chp.page_name, chp.display_name, chp.latest_snippet,
+              chp.last_activity_at, chp.message_count
+         FROM conversation_head_projection chp
+        WHERE chp.workspace_id = $1
+          AND ($2::boolean = FALSE OR $3 = ANY(chp.assignee_user_ids) OR cardinality(chp.assignee_user_ids) = 0)
+          AND ($4::text IS NULL OR chp.display_name ILIKE '%' || $4 || '%' OR chp.latest_snippet ILIKE '%' || $4 || '%')
+        ORDER BY chp.last_activity_at DESC LIMIT $5`,
+      [actor.workspaceId, isScopedSales, actor.userId, opts.query ?? null, opts.limit],
+    );
+    const totalRes = await db.query<{ c: string }>(
+      `SELECT count(*)::text AS c FROM conversation_head_projection WHERE workspace_id = $1`,
+      [actor.workspaceId],
+    );
+    return {
+      totalConversations: Number(totalRes.rows[0]?.c ?? rows.rows.length),
+      items: rows.rows.map((r) => ({
+        conversationId: r.conversation_id,
+        pageId: r.page_id,
+        pageName: r.page_name ?? r.page_id,
+        customerDisplayName: r.display_name,
+        lastMessagePreview: r.latest_snippet,
+        lastActivityAt: r.last_activity_at instanceof Date ? r.last_activity_at.toISOString() : String(r.last_activity_at),
+        messageCount: Number(r.message_count ?? 0),
+        linkedLeadId: null,
+      })),
+    };
+  };
+}
 
 export function createPgMarketingAdsReader(db: PostgresService) {
   return {

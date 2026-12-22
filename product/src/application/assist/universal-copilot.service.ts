@@ -343,22 +343,46 @@ export class UniversalCopilotService {
     }
 
     const folded = foldVietnameseText(question);
-    // GR-A01 / BG-32 / BD-J65: Route multi-domain / complex contextual questions through shared governed CoreBrainService.
+    // GR-A01 / BG-32 / BD-J65 & Ultimate AI Core Priority 1: Route via shared governed CoreBrainService.
     if (this.deps.coreBrain) {
       const { tryExecuteViaSharedCoreBrain } = await import('./universal-copilot-brain.router');
+      const reasoningPolicy = typeof this.deps.gateway.checkExecutionPolicy === 'function'
+        ? await this.deps.gateway.checkExecutionPolicy({
+            actor: auth,
+            taskClass: 'complex_reasoning',
+            dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
+          })
+        : {
+            allowed: !routeDecision.blockedByEmergencyStop && !routeDecision.blockedByDataPolicy && !routeDecision.blockedByCircuitBreaker && routeDecision.selectedProvider !== 'deterministic_local',
+            selectedProvider: routeDecision.selectedProvider,
+          };
+      const llmCentricActive = reasoningPolicy.allowed && reasoningPolicy.selectedProvider !== 'deterministic_local';
+      const priorTurns = thread.turns.slice(-4).map((t) => ({
+        question: t.question,
+        answer: t.answer,
+      }));
       const brainAttempt = await tryExecuteViaSharedCoreBrain({
         auth, question, coreBrain: this.deps.coreBrain,
         blockedByDataPolicy: routeDecision.blockedByDataPolicy,
+        llmCentricActive,
         activeEntityType, activeEntityId,
+        surfaceRoute: routePath,
+        priorTurns,
       });
       if (brainAttempt.handled && brainAttempt.answer) {
         return this.recordTurn(auth, grantId, thread, question, {
           status: responseStatus, answer: brainAttempt.answer, intent: brainAttempt.intent ?? 'knowledge_policy',
           sufficiencyStatus: 'SUFFICIENT_APPROVED', skillsUsed: Object.freeze(['knowledge_draft_reply']),
-          artifact: Object.freeze({ coreBrainRunId: brainAttempt.runId ?? null, toolsInvoked: brainAttempt.toolsInvoked ?? [] }),
+          artifact: Object.freeze({
+            coreBrainRunId: brainAttempt.runId ?? null,
+            toolsInvoked: brainAttempt.toolsInvoked ?? [],
+            ...(brainAttempt.contextSummary ? { contextSummary: brainAttempt.contextSummary } : {}),
+          }),
           citations: Object.freeze([...(brainAttempt.citations ?? [])]),
           suggestedActions: Object.freeze([...(brainAttempt.suggestedActions ?? [])]),
-          routeProvider: brainAttempt.routeProvider ?? 'core_brain', blockedByEmergencyStop: false,
+          routeProvider: brainAttempt.routeProvider ?? 'core_brain',
+          ...(brainAttempt.outputValidation ? { outputValidation: brainAttempt.outputValidation } : {}),
+          blockedByEmergencyStop: false,
           blockedByDataPolicy: routeDecision.blockedByDataPolicy, autoSendForbidden: true as const, commercialStateMutated: false as const,
         });
       }

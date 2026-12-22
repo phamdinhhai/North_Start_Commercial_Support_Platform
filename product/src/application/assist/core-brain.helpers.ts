@@ -1,13 +1,81 @@
+import type { CommercialToolId } from '../../ports/commercial-tool-registry';
 import type { DurableAgentId, DurableAgentRuntimeStore } from '../../ports/durable-agent-runtime';
+import { ModelProviderError, type ModelStructuredOutputContract } from '../../ports/model-provider';
 import type {
   CoreBrainNumericVerification,
   CoreBrainReceiptInput,
   CoreBrainReceiptRecord,
   CoreBrainReceiptStore,
+  CoreBrainToolStepSpec,
 } from './core-brain.service';
 import { verifyGroundedClaimsAgainstEvidence } from './core-brain-claim-grounding';
 
 export const CORE_BRAIN_AGENT_ID = 'CORE_BRAIN' as unknown as DurableAgentId;
+
+export const CORE_BRAIN_ALLOWED_TOOL_IDS: ReadonlySet<CommercialToolId> = new Set<CommercialToolId>([
+  'crm.read_lead_context', 'crm.read_customer_360', 'kb.search_approved',
+  'ops.read_manager_exceptions', 'ads.read_campaign_summary', 'inbox.read_conversation_summary',
+]);
+
+export interface CoreBrainPlanOutput {
+  readonly goal: string;
+  readonly toolId: CommercialToolId;
+  readonly toolInput: Record<string, unknown>;
+  readonly completionCriteria: string[];
+  readonly followUpToolId?: CommercialToolId;
+  readonly followUpToolInput?: Record<string, unknown>;
+  readonly additionalSteps?: readonly CoreBrainToolStepSpec[];
+  readonly needsIterativeRefinement?: boolean;
+}
+
+export interface CoreBrainAnswerOutput { readonly answer: string; }
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+export const CORE_BRAIN_PLAN_CONTRACT: ModelStructuredOutputContract<CoreBrainPlanOutput> = Object.freeze({
+  schemaId: 'north_start_core_brain_plan', schemaVersion: '1',
+  parse(raw: unknown): CoreBrainPlanOutput {
+    if (!isPlainObject(raw)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan must be an object');
+    if (typeof raw.goal !== 'string' || typeof raw.toolId !== 'string' || !isPlainObject(raw.toolInput) || !Array.isArray(raw.completionCriteria)) {
+      throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan fields are invalid');
+    }
+    if (!CORE_BRAIN_ALLOWED_TOOL_IDS.has(raw.toolId as CommercialToolId) || raw.completionCriteria.some((i) => typeof i !== 'string') ||
+      (raw.followUpToolId !== undefined && (typeof raw.followUpToolId !== 'string' || !CORE_BRAIN_ALLOWED_TOOL_IDS.has(raw.followUpToolId as CommercialToolId)))) {
+      throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain plan tool is invalid');
+    }
+    if (raw.followUpToolInput !== undefined && !isPlainObject(raw.followUpToolInput)) {
+      throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain followUpToolInput must be an object');
+    }
+    let additionalSteps: CoreBrainToolStepSpec[] | undefined;
+    if (raw.additionalSteps !== undefined) {
+      if (!Array.isArray(raw.additionalSteps)) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'additionalSteps must be an array');
+      additionalSteps = raw.additionalSteps.slice(0, 2).map((item) => {
+        if (!isPlainObject(item) || typeof item.toolId !== 'string' || !CORE_BRAIN_ALLOWED_TOOL_IDS.has(item.toolId as CommercialToolId) || !isPlainObject(item.toolInput)) {
+          throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'additionalSteps item is invalid');
+        }
+        return Object.freeze({ toolId: item.toolId as CommercialToolId, toolInput: Object.freeze({ ...item.toolInput }) });
+      });
+    }
+    return Object.freeze({
+      goal: raw.goal.slice(0, 600), toolId: raw.toolId as CommercialToolId, toolInput: raw.toolInput,
+      completionCriteria: raw.completionCriteria.slice(0, 5) as string[],
+      ...(raw.followUpToolId ? { followUpToolId: raw.followUpToolId as CommercialToolId } : {}),
+      ...(raw.followUpToolInput ? { followUpToolInput: raw.followUpToolInput } : {}),
+      ...(additionalSteps && additionalSteps.length > 0 ? { additionalSteps: Object.freeze(additionalSteps) } : {}),
+      ...(typeof raw.needsIterativeRefinement === 'boolean' ? { needsIterativeRefinement: raw.needsIterativeRefinement } : {}),
+    });
+  },
+});
+
+export const CORE_BRAIN_ANSWER_CONTRACT: ModelStructuredOutputContract<CoreBrainAnswerOutput> = Object.freeze({
+  schemaId: 'north_start_core_brain_answer', schemaVersion: '1',
+  parse(raw: unknown): CoreBrainAnswerOutput {
+    if (!isPlainObject(raw) || typeof raw.answer !== 'string') throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain answer is invalid');
+    const answer = raw.answer.trim();
+    if (!answer || answer.length > 4000) throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Core Brain answer bounds invalid');
+    return Object.freeze({ answer });
+  },
+});
 
 export function verifyNumericClaimsAgainstEvidence(answer: string, evidencePayloads: readonly unknown[]): CoreBrainNumericVerification {
   const grounded = verifyGroundedClaimsAgainstEvidence(answer, evidencePayloads);

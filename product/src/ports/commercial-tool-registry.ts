@@ -81,6 +81,25 @@ export interface CommercialToolExecutionResult<TData = unknown> {
   readonly commercialStateMutated: false;
 }
 
+export interface InboxConversationSummaryRow {
+  readonly conversationId: string;
+  readonly pageId: string | null;
+  readonly pageName: string | null;
+  readonly customerDisplayName: string | null;
+  readonly lastMessagePreview: string | null;
+  readonly lastActivityAt: string;
+  readonly messageCount: number;
+  readonly linkedLeadId: string | null;
+}
+
+export type InboxConversationSummaryReader = (
+  actor: AuthContext,
+  opts: { readonly limit: number; readonly query?: string },
+) => Promise<{
+  readonly items: readonly InboxConversationSummaryRow[];
+  readonly totalConversations: number;
+}>;
+
 export interface CommercialToolRegistry {
   listAuthorizedTools(actor: AuthContext | null): readonly CommercialToolDescriptor[];
   executeTool<TData = unknown>(

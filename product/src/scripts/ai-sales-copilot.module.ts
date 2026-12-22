@@ -47,7 +47,9 @@ import type { ModelManagementStore } from '../ports/model-management-store';
 import { PgAdsReportingStore } from '../infra/postgres/pg-ads-reporting.store';
 import { EnterprisePermissionsAndWorkhubService } from '../application/governance/enterprise-permissions-and-workhub.service';
 import { PgWorkforceGovernanceStore } from '../infra/assist/pg-workforce-governance.store';
-import { createPgMarketingAdsReader } from '../infra/assist/pg-marketing-ads-reader';
+import { PgDurableMemoryStore } from '../infra/assist/pg-durable-memory.store';
+import { PgConnectedDataQualityReader } from '../infra/integration/pg-connected-data-quality.reader';
+import { createPgInboxSummaryReader, createPgMarketingAdsReader } from '../infra/assist/pg-marketing-ads-reader';
 import { CommercialDepthService } from '../application/revenue/commercial-depth.service';
 import { CustomerConsentAndScopeService } from '../application/governance/customer-consent-and-scope.service';
 import { RbacService } from '../infra/rbac/rbac.service';
@@ -91,8 +93,10 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     {
       provide: ModelManagementService,
       inject: [PostgresService, MODEL_PROVIDER, MODEL_BUDGET_LEDGER, SYNTHETIC_PILOT_MODE],
-      useFactory: (db: PostgresService, fallback: ModelProvider, ledger: ModelBudgetLedger, syntheticOnly: boolean) =>
-        new ModelManagementService(
+      useFactory: (db: PostgresService, fallback: ModelProvider, ledger: ModelBudgetLedger, syntheticOnly: boolean) => {
+        const dailyCap = Number(process.env.MODEL_PROVIDER_DAILY_CAP_MICRO_USD ?? process.env.MODEL_MAX_DAILY_COST_MICRO_USD ?? '5000000');
+        const maxConcurrent = Number(process.env.MODEL_PROVIDER_MAX_CONCURRENT_REQUESTS ?? '4');
+        return new ModelManagementService(
           db as unknown as ModelManagementStore,
           ({ provider, baseUrl, modelId, apiKey }) => {
             if (provider === 'deterministic') return fallback;
@@ -105,25 +109,37 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               allowLoopbackForTest: isLoopback && (syntheticOnly || process.env.NODE_ENV !== 'production'),
               enableLocalOllama: provider === 'local_ollama' && isLoopback,
               apiKey,
+              budgetLedger: ledger,
             });
           },
           fetch,
-          { budgetLedger: ledger },
-        ),
+          {
+            budgetLedger: ledger,
+            dailyBudgetCapMicroUsd: Number.isFinite(dailyCap) && dailyCap > 0 ? dailyCap : 5_000_000,
+            maxConcurrentInFlight: Number.isFinite(maxConcurrent) && maxConcurrent > 0 ? maxConcurrent : 4,
+          },
+        );
+      },
     },
     {
       provide: CoreBrainService,
-      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER, DURABLE_AGENT_RUNTIME_STORE, PostgresService],
+      inject: [CommercialIntelligenceAgentsService, ModelManagementService, MODEL_PROVIDER, AiModelGatewayService, DURABLE_AGENT_RUNTIME_STORE, PostgresService, SYNTHETIC_PILOT_MODE],
       useFactory: (
         agents: CommercialIntelligenceAgentsService,
         modelManagement: ModelManagementService,
         fallback: ModelProvider,
+        gateway: AiModelGatewayService,
         runtimeStore: DurableAgentRuntimeStore,
         db: PostgresService,
+        syntheticWorkspace: boolean,
       ) => new CoreBrainService({
         tools: agents.toolRegistry,
         providerResolver: modelManagement,
         fallbackProvider: fallback,
+        gateway,
+        syntheticWorkspace,
+        dataQualityReader: resolvePilotStoreMode() === 'postgres' ? new PgConnectedDataQualityReader(db) : null,
+        memoryStore: resolvePilotStoreMode() === 'postgres' ? new PgDurableMemoryStore(db) : null,
         durableRuntimeStore: runtimeStore,
         revalidateActorScope: async (actor) => {
           if (resolvePilotStoreMode() !== 'postgres' || resolveAuthMode() !== 'oidc') return true;
@@ -233,6 +249,10 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               return false;
             }
           },
+          writeEmergencyDisabled: async (actor, disabled) => {
+            if (!workforceGov) return;
+            await workforceGov.upsertAiWorkspaceRuntimePolicy(actor, { emergencyDisabled: disabled });
+          },
         });
       },
     },
@@ -300,6 +320,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
         syntheticWorkspace: boolean,
       ) => {
         const permSvc = resolvePilotStoreMode() === 'postgres' ? new EnterprisePermissionsAndWorkhubService(db) : null;
+        const pgMode = resolvePilotStoreMode() === 'postgres';
         return new CommercialIntelligenceAgentsService({
           pilotLoop,
           leadAccessPolicy,
@@ -310,6 +331,10 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
           governedRagRetriever,
           commercialDepth,
           ...(consentScope ? { consentScope } : {}),
+          ...(pgMode ? {
+            adsReporting: new PgAdsReportingStore(db),
+            inboxSummaryReader: createPgInboxSummaryReader(db),
+          } : {}),
           ...(permSvc
             ? {
                 permissionEvaluator: (actor) =>

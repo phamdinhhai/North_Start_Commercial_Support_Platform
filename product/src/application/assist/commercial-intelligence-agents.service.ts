@@ -16,6 +16,7 @@ import {
   assertToolUuid,
   createCommercialToolDescriptor,
 } from './commercial-tool-registry.service';
+import { buildExtendedCommercialTools } from './commercial-tool-extensions.helper';
 import { analyzeCustomerCommercialIntelligence } from './customer-intelligence-analyzer';
 import type {
   AgentActionRecommendation,
@@ -231,6 +232,10 @@ export class CommercialIntelligenceAgentsService {
             }
           },
         },
+        ...buildExtendedCommercialTools(
+          { adsReporting: deps.adsReporting, inboxSummaryReader: deps.inboxSummaryReader },
+          synthetic,
+        ),
       ],
       this.clock,
       deps.permissionEvaluator,

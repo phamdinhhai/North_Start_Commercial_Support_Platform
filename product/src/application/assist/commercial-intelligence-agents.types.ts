@@ -127,6 +127,8 @@ export interface CommercialIntelligenceDeps {
   readonly consentScope?: {
     evaluateCommunicationPolicy(workspaceId: string, customerId: string, channel: string, purpose: string): Promise<{ readonly allowed: boolean; readonly status: string }>;
   };
+  readonly adsReporting?: Pick<import('../../ports/ads-reporting').AdsReportingPageStore, 'summarize'>;
+  readonly inboxSummaryReader?: import('./commercial-tool-extensions.helper').InboxConversationSummaryReader;
   readonly permissionEvaluator?: import('./commercial-tool-registry.service').CommercialToolEffectivePermissionEvaluator;
   readonly syntheticWorkspace?: boolean;
   readonly clock?: () => Date;

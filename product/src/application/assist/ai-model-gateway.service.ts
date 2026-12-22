@@ -139,8 +139,46 @@ export class AiModelGatewayService {
     private readonly extras?: {
       readonly resolveProvider?: (actor: AuthContext, taskClass: AiTaskClass) => Promise<ModelProvider | null>;
       readonly readEmergencyDisabled?: (workspaceId: string) => Promise<boolean>;
+      readonly writeEmergencyDisabled?: (actor: AuthContext, disabled: boolean) => Promise<void>;
     },
   ) {}
+
+  async checkExecutionPolicy(input: {
+    readonly actor: AuthContext;
+    readonly taskClass: AiTaskClass;
+    readonly dataClassification: 'synthetic' | 'real';
+  }): Promise<{
+    readonly allowed: boolean;
+    readonly selectedProvider: ModelProviderFamily;
+    readonly selectedModel: string;
+    readonly managedProvider?: ModelProvider | null;
+    readonly reason?: string;
+  }> {
+    if (this.extras?.readEmergencyDisabled) {
+      const dbDisabled = await this.extras.readEmergencyDisabled(input.actor.workspaceId).catch(() => false);
+      if (dbDisabled) {
+        return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'EMERGENCY_STOP_PERSISTED' };
+      }
+    }
+    let managedProvider: ModelProvider | null = null;
+    if (this.extras?.resolveProvider) {
+      const candidate = await this.extras.resolveProvider(input.actor, input.taskClass).catch(() => null);
+      if (candidate && candidate.isEnabled()) managedProvider = candidate;
+    }
+    const route = this.resolveRouteForTask({
+      workspaceId: input.actor.workspaceId,
+      taskClass: input.taskClass,
+      dataClassification: input.dataClassification,
+      managedProviderAvailable: Boolean(managedProvider),
+    });
+    if (route.blockedByEmergencyStop) return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'EMERGENCY_STOP' };
+    if (route.blockedByDataPolicy) return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'DATA_POLICY_BLOCKED' };
+    if (route.blockedByCircuitBreaker) return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'CIRCUIT_OPEN' };
+    if (route.selectedProvider === 'deterministic_local') {
+      return { allowed: false, selectedProvider: 'deterministic_local', selectedModel: 'north-start-rules-v2', reason: 'DETERMINISTIC_ROUTE_SELECTED' };
+    }
+    return { allowed: true, selectedProvider: route.selectedProvider, selectedModel: route.selectedModel, managedProvider };
+  }
 
   async executeStructured<TOutput>(input: {
     readonly actor: AuthContext;
@@ -153,27 +191,15 @@ export class AiModelGatewayService {
     readonly result?: ModelGenerateStructuredResult<TOutput>;
     readonly reason?: string;
   }> {
-    if (this.extras?.readEmergencyDisabled) {
-      const dbDisabled = await this.extras.readEmergencyDisabled(input.actor.workspaceId).catch(() => false);
-      if (dbDisabled) {
-        return { ok: false, selectedProvider: 'deterministic_local', reason: 'EMERGENCY_STOP_PERSISTED' };
-      }
-    }
-    const route = this.resolveRouteForTask({
-      workspaceId: input.actor.workspaceId,
+    const policy = await this.checkExecutionPolicy({
+      actor: input.actor,
       taskClass: input.taskClass,
       dataClassification: input.dataClassification,
     });
-    if (route.blockedByEmergencyStop) return { ok: false, selectedProvider: 'deterministic_local', reason: 'EMERGENCY_STOP' };
-    if (route.blockedByDataPolicy) return { ok: false, selectedProvider: 'deterministic_local', reason: 'DATA_POLICY_BLOCKED' };
-    if (route.blockedByCircuitBreaker) return { ok: false, selectedProvider: 'deterministic_local', reason: 'CIRCUIT_OPEN' };
-    if (route.selectedProvider === 'deterministic_local') {
-      return { ok: false, selectedProvider: 'deterministic_local', reason: 'DETERMINISTIC_ROUTE_SELECTED' };
+    if (!policy.allowed) {
+      return { ok: false, selectedProvider: 'deterministic_local', reason: policy.reason };
     }
-    let provider: Pick<ModelProvider, 'providerId' | 'isEnabled' | 'generateStructured'> | null = null;
-    if (this.extras?.resolveProvider) {
-      provider = await this.extras.resolveProvider(input.actor, input.taskClass).catch(() => null);
-    }
+    let provider: Pick<ModelProvider, 'providerId' | 'isEnabled' | 'generateStructured'> | null = policy.managedProvider ?? null;
     if (!provider && this.modelProvider.isEnabled() && typeof this.modelProvider.generateStructured === 'function') {
       provider = this.modelProvider as Pick<ModelProvider, 'providerId' | 'isEnabled' | 'generateStructured'>;
     }
@@ -182,10 +208,10 @@ export class AiModelGatewayService {
     }
     try {
       const result = await provider.generateStructured(input.request);
-      this.recordProviderOutcome(route.selectedProvider, true);
-      return { ok: true, selectedProvider: route.selectedProvider, result };
+      this.recordProviderOutcome(policy.selectedProvider, true);
+      return { ok: true, selectedProvider: policy.selectedProvider, result };
     } catch {
-      this.recordProviderOutcome(route.selectedProvider, false);
+      this.recordProviderOutcome(policy.selectedProvider, false);
       return { ok: false, selectedProvider: 'deterministic_local', reason: 'PROVIDER_EXECUTION_FAILED' };
     }
   }
@@ -219,6 +245,7 @@ export class AiModelGatewayService {
     readonly workspaceId: string;
     readonly taskClass: AiTaskClass;
     readonly dataClassification: 'synthetic' | 'real';
+    readonly managedProviderAvailable?: boolean;
   }): {
     readonly selectedProvider: ModelProviderFamily;
     readonly selectedModel: string;
@@ -247,7 +274,7 @@ export class AiModelGatewayService {
           blockedByCircuitBreaker: false,
         });
       }
-      if (!this.modelProvider.isEnabled()) {
+      if (!this.modelProvider.isEnabled() && !input.managedProviderAvailable) {
         return Object.freeze({
           selectedProvider: 'deterministic_local',
           selectedModel: 'north-start-rules-v2',
@@ -304,6 +331,9 @@ export class AiModelGatewayService {
         throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'emergencyAiDisabled must be boolean');
       }
       this.emergencyDisabledByWorkspace.set(actor.workspaceId, obj.emergencyAiDisabled);
+      if (this.extras?.writeEmergencyDisabled) {
+        void this.extras.writeEmergencyDisabled(actor, obj.emergencyAiDisabled).catch(() => undefined);
+      }
     }
     if (obj.taskRoutes !== undefined) {
       if (!Array.isArray(obj.taskRoutes) || obj.taskRoutes.length === 0 || obj.taskRoutes.length > 8) {
