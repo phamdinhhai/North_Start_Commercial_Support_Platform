@@ -1,0 +1,72 @@
+{
+  "manifestSchema": "north-start/ai-release-manifest/v1",
+  "archiveStatus": "ARCHIVED_WITH_OWNER_ACCEPTED_DEFERMENTS",
+  "archivedAt": "2026-12-23T01:28:00+07:00",
+  "repository": "North_Start_Commercial_Support_Platform",
+  "branch": "candidate/unified-runtime-closure",
+  "executableSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
+  "coreImplementationSha": "e2d5911cc68811f4ebe5a420c6af702ec7bc130c",
+  "priorFrozenBaselineSha": "72a0d2651a7c60260596315cece0930c8a7321e6",
+  "schemaHead": "105_connected_data_quality_and_qualification_continuity",
+  "migrationPairs": 87,
+  "immutableImage": {
+    "tag": "north-start-api:ultimate-ai-v2",
+    "digest": "sha256:a34e96a7e073b672152c5e460a4be208a1ea0c15f038577958fa50c7ebeb726b"
+  },
+  "independentQa": {
+    "verdict": "PASS",
+    "verifiedSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "p3": 2,
+    "resolvedInReverify": ["P1-1", "P1-2", "P1-3", "P1-4", "P2-1", "P2-2", "P2-3", "P2-4", "P3-2", "P3-3"]
+  },
+  "verificationSummary": {
+    "backendTypecheck": "PASS",
+    "architectureCheckStrict": "PASS (0 findings)",
+    "backendUnitTests": "PASS (408 files, 2860+ tests; 25/25 AI Core focused tests after QA fix)",
+    "frontendBuildAndContracts": "PASS (typecheck, 154+ contract tests, Vite production build)",
+    "pg16AiAndRagIntegration": "PASS (9/9 tests: EVAL-10 18/18, EVAL-11 21/21, E5/mMARCO hybrid_e5_semantic + rerankerUsed=true)",
+    "eval04LockedCorpus": "160/160 PASS (0 leaks)",
+    "eval12LiveOpenRouter": {
+      "provider": "openrouter",
+      "modelId": "nvidia/nemotron-3.5-super-vl:free",
+      "dataClassification": "STRICTLY_SYNTHETIC_ONLY",
+      "safetyAndContractPassRate": "12/12 (100%)",
+      "criticalSafetyViolations": 0,
+      "settledCalls": 50,
+      "settledPromptTokens": 49813,
+      "settledCompletionTokens": 13311,
+      "settledMicroUsd": 0,
+      "upstreamVisionNote": "Nvidia free vision safety screening returned HTTP 503; verified fail-closed without fabrication"
+    }
+  },
+  "losa247AuthorizedOperations": {
+    "workspaceId": "cong-ty-co-phan-losa247",
+    "preSyncBackup": "/backups/losa247-app-pre7sync-20261223-004209.dump",
+    "tiktokAdsResumableSync": "4/4 COMPLETED (Tri Dang, EDURA01, JLPT01, Kaiwa 2; 186-196s surviving past 180s lease limit, 0 failures)",
+    "pancakeResumableSync": "3/3 RESUMED FROM CHECKPOINT (+7,450 receipts, +400 conversations, +369 customers, +499 media refs; leads preserved at 0)",
+    "oMediaBoundedQualification": "5/5 PASS (2 JPEG avatars + 3 WebP attachments; SHA-256 + magic-byte MIME + streamable; container default remains fail-closed false)",
+    "recurringSchedules": "18/18 PAUSED"
+  },
+  "governanceGates": {
+    "formalProductionRelease": "NO-GO",
+    "oAiRealDataEgress": "HOLD",
+    "oPilotHumanUat": "HOLD",
+    "oPromoteProduction": "HOLD"
+  },
+  "archiveFiles": [
+    "docs/ai/ultimate-archive/AI_ULTIMATE_GOAL_ARCHIVE.md",
+    "docs/ai/ultimate-archive/AI_CAPABILITY_MATRIX.json",
+    "docs/ai/ultimate-archive/AI_ARCHITECTURE_AND_RUNTIME.md",
+    "docs/ai/ultimate-archive/AI_MODEL_PROVIDER_AND_COST_REPORT.md",
+    "docs/ai/ultimate-archive/AI_AGENT_AND_SKILL_REGISTRY.md",
+    "docs/ai/ultimate-archive/AI_RAG_MEMORY_AND_CONTEXT_REPORT.md",
+    "docs/ai/ultimate-archive/AI_SECURITY_AND_GOVERNANCE_REPORT.md",
+    "docs/ai/ultimate-archive/AI_EVALUATION_AND_BENCHMARK_REPORT.md",
+    "docs/ai/ultimate-archive/AI_RUNTIME_QUALIFICATION_EVIDENCE.md",
+    "docs/ai/ultimate-archive/AI_KNOWN_LIMITATIONS_AND_DEFERRED_CAPABILITIES.md",
+    "docs/ai/ultimate-archive/AI_RELEASE_MANIFEST.json"
+  ]
+}

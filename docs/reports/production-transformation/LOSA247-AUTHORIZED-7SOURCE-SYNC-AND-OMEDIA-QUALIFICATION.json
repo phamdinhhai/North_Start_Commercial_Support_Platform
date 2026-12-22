@@ -1,0 +1,220 @@
+{
+  "reportId": "LOSA247-AUTHORIZED-7SOURCE-SYNC-AND-OMEDIA-QUALIFICATION",
+  "executedAt": "2026-12-23T00:44:22+07:00",
+  "completedAt": "2026-12-23T01:02:45+07:00",
+  "workspaceId": "cong-ty-co-phan-losa247",
+  "preSyncBackupRef": "/backups/losa247-app-pre7sync-20261223-004209.dump (13.7M)",
+  "ownerAuthorizations": {
+    "resumable7SourceSync": "OWNER_AUTHORIZED_2026_12_23",
+    "boundedBinaryMediaQualification": "OWNER_AUTHORIZED_2026_12_23",
+    "recurringSchedulesState": "REMAIN_PAUSED_18_OF_18",
+    "containerDefaultMediaLazyFetch": "REMAINS_FAIL_CLOSED_FALSE"
+  },
+  "beforeCounts": {
+    "adsReportingObservations": 26442,
+    "sourceReceipts": 10145,
+    "conversationHeads": 450,
+    "crmCustomers": 441,
+    "mediaAssetsTotal": 672,
+    "mediaAssetsCached": 0,
+    "leads": 0
+  },
+  "afterCounts": {
+    "adsReportingObservations": 27098,
+    "sourceReceipts": 17595,
+    "conversationHeads": 850,
+    "crmCustomers": 810,
+    "mediaAssetsTotal": 1171,
+    "mediaAssetsCached": 5,
+    "leads": 0
+  },
+  "deltas": {
+    "adsReportingObservations": 656,
+    "sourceReceipts": 7450,
+    "conversationHeads": 400,
+    "crmCustomers": 369,
+    "mediaAssetsTotal": 499,
+    "mediaAssetsCached": 5,
+    "leads": 0
+  },
+  "tiktokAdsSyncResults": [
+    {
+      "connectionId": "a0df3bb4-b2ee-4343-9612-5b3718d061d0",
+      "accountName": "Tri Dang",
+      "syncJobId": "e532faf5-b55d-42a2-bba7-1fef2f1c4b6b",
+      "state": "COMPLETED",
+      "durationMs": 187078,
+      "pagesProcessed": 24,
+      "recordsAcquired": 2305,
+      "newlyAdmitted": 25,
+      "duplicates": 2280,
+      "failedRecords": 0,
+      "truncationReason": "NONE",
+      "hasContinuationCursor": false,
+      "leaseHeartbeatVerifiedOver180s": true
+    },
+    {
+      "connectionId": "f823b498-e6d7-4f0a-b570-0ecea8df2186",
+      "accountName": "EDURA01",
+      "syncJobId": "a7654876-8102-445f-91bc-b436e118a9b3",
+      "state": "COMPLETED",
+      "durationMs": 187065,
+      "pagesProcessed": 18,
+      "recordsAcquired": 1579,
+      "newlyAdmitted": 28,
+      "duplicates": 1551,
+      "failedRecords": 0,
+      "truncationReason": "NONE",
+      "hasContinuationCursor": false,
+      "leaseHeartbeatVerifiedOver180s": true
+    },
+    {
+      "connectionId": "8cb0b181-78b2-47b5-8b44-476631866374",
+      "accountName": "JLPT01",
+      "syncJobId": "a9080f66-dca7-4ed4-9cab-e6bb64b2a5a9",
+      "state": "COMPLETED",
+      "durationMs": 196627,
+      "pagesProcessed": 21,
+      "recordsAcquired": 1928,
+      "newlyAdmitted": 52,
+      "duplicates": 1876,
+      "failedRecords": 0,
+      "truncationReason": "NONE",
+      "hasContinuationCursor": false,
+      "leaseHeartbeatVerifiedOver180s": true
+    },
+    {
+      "connectionId": "f588aeae-a958-4eaa-be0e-c2ece9bc6186",
+      "accountName": "Kaiwa 2",
+      "syncJobId": "caeb5dbb-0c38-4ddf-9dc9-f8f78cd7df5b",
+      "state": "COMPLETED",
+      "durationMs": 186285,
+      "pagesProcessed": 14,
+      "recordsAcquired": 1228,
+      "newlyAdmitted": 26,
+      "duplicates": 1202,
+      "failedRecords": 0,
+      "truncationReason": "NONE",
+      "hasContinuationCursor": false,
+      "leaseHeartbeatVerifiedOver180s": true
+    }
+  ],
+  "pancakeSyncResults": [
+    {
+      "connectionId": "3c54076b-7ec7-4122-8727-8b8651c5c7ac",
+      "pageName": "Shiraki Hinako",
+      "syncJobId": "22c6c122-211f-403d-9663-1878ee615895",
+      "state": "PARTIAL",
+      "durationMs": 74897,
+      "pagesProcessed": 3,
+      "conversationsAcquired": 150,
+      "recordsPersisted": 2487,
+      "newlyAdmitted": 2487,
+      "duplicates": 0,
+      "failedRecords": 2,
+      "truncationReason": "PARTIAL_ERRORS",
+      "hasContinuationCursor": true,
+      "note": "Resumed cleanly from durable checkpoint; bounded 150-conversation batch cap with continuation cursor preserved for further bounded passes."
+    },
+    {
+      "connectionId": "423d770c-35dc-487d-ad33-5bd2088922bf",
+      "pageName": "Học tiếng Nhật cùng cô Yoko",
+      "syncJobId": "f0235903-7693-4d31-9f51-4820550531fc",
+      "state": "PARTIAL",
+      "durationMs": 78803,
+      "pagesProcessed": 3,
+      "conversationsAcquired": 150,
+      "recordsPersisted": 3269,
+      "newlyAdmitted": 2114,
+      "duplicates": 1155,
+      "failedRecords": 0,
+      "truncationReason": "ACQUISITION_CAP",
+      "hasContinuationCursor": true,
+      "note": "Resumed cleanly from durable checkpoint; bounded 150-conversation batch cap with continuation cursor preserved."
+    },
+    {
+      "connectionId": "a108acb6-b5d0-49dc-b3f4-e031276f9972",
+      "pageName": "Anh Anh Sensei",
+      "syncJobId": "8556377c-2cb7-460a-a255-0015ae101761",
+      "state": "PARTIAL",
+      "durationMs": 70958,
+      "pagesProcessed": 3,
+      "conversationsAcquired": 150,
+      "recordsPersisted": 2843,
+      "newlyAdmitted": 2843,
+      "duplicates": 0,
+      "failedRecords": 4,
+      "truncationReason": "PARTIAL_ERRORS",
+      "hasContinuationCursor": true,
+      "note": "Resumed cleanly from durable checkpoint; bounded 150-conversation batch cap with continuation cursor preserved."
+    }
+  ],
+  "oMediaBoundedQualification": {
+    "verdict": "PASS_5_OF_5",
+    "ssrfPinnedIpVerified": true,
+    "magicByteMimeDetectionVerified": true,
+    "sha256ChecksumVerified": true,
+    "assets": [
+      {
+        "assetId": "7bcf9106-bf1b-4dbe-9455-e9e98d0ad064",
+        "domain": "avatar",
+        "provider": "pancake",
+        "durationMs": 272,
+        "state": "available",
+        "storageMode": "temporary_cache",
+        "detectedMimeType": "image/jpeg",
+        "sizeBytes": 3361,
+        "sha256": "b802a1efcd0e087c05f112620549bbf87d6acfe13c2de346b8d6050317676e5b",
+        "streamable": true
+      },
+      {
+        "assetId": "46b6f549-9ad8-4468-a0db-34a957e81a63",
+        "domain": "avatar",
+        "provider": "pancake",
+        "durationMs": 113,
+        "state": "available",
+        "storageMode": "temporary_cache",
+        "detectedMimeType": "image/jpeg",
+        "sizeBytes": 2976,
+        "sha256": "36295090756ab3366c655a362ee0ed06c78ad329415cf030e8c5ed4efdee419e",
+        "streamable": true
+      },
+      {
+        "assetId": "5238cf37-6f63-4917-b260-2e7d8ab8e20e",
+        "domain": "conversation_attachment",
+        "provider": "pancake",
+        "durationMs": 91,
+        "state": "available",
+        "storageMode": "temporary_cache",
+        "detectedMimeType": "image/webp",
+        "sizeBytes": 58160,
+        "sha256": "4b335b8939d7630c12647568da9d799c1435280e7fa6aeec6981a9080409dedf",
+        "streamable": true
+      },
+      {
+        "assetId": "b8fd193c-1c17-45fb-af85-6e34bd9cc7a9",
+        "domain": "conversation_attachment",
+        "provider": "pancake",
+        "durationMs": 106,
+        "state": "available",
+        "storageMode": "temporary_cache",
+        "detectedMimeType": "image/webp",
+        "sizeBytes": 59302,
+        "sha256": "a87245e1b0bfc7715fe506be9999f0f6e4422a3b20487fd3569e55329ffe5a95",
+        "streamable": true
+      },
+      {
+        "assetId": "97c6a59d-b56b-4963-b1b2-1bd1d458a993",
+        "domain": "conversation_attachment",
+        "provider": "pancake",
+        "durationMs": 95,
+        "state": "available",
+        "storageMode": "temporary_cache",
+        "detectedMimeType": "image/webp",
+        "sizeBytes": 34514,
+        "sha256": "8d2c90a370d78dd64ee66aa6118adf9cc1c492397bc9df7a4d84664dfabbbb69",
+        "streamable": true
+      }
+    ]
+  }
+}

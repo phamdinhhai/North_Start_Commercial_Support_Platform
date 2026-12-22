@@ -1,0 +1,193 @@
+﻿{
+  "manifestVersion": "1.0.0",
+  "archiveStatus": "ARCHIVED_WITH_OWNER_ACCEPTED_DEFERMENTS",
+  "archivedAt": "2026-12-23T01:25:00+07:00",
+  "executableSha": "2b8aa34da17d9cf58ed83c813858c15cf5acdd67",
+  "schemaHead": "105_connected_data_quality_and_qualification_continuity",
+  "formalProductionRelease": "NO-GO",
+  "layers": [
+    {
+      "layer": 1,
+      "id": "L01_LLM_COGNITIVE_CORE",
+      "name": "Advanced LLM Cognitive Core",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
+      "ownerGateForRealData": "O-AI (HOLD for real Losa247 PII; synthetic OpenRouter qualified)",
+      "keyFiles": [
+        "product/src/application/assist/core-brain.service.ts",
+        "product/src/application/assist/core-brain-context.helper.ts",
+        "product/src/application/assist/core-brain.helpers.ts",
+        "product/src/application/assist/core-brain-claim-grounding.ts"
+      ],
+      "evidence": [
+        "EVAL-12-LIVE-OPENROUTER-QUALIFICATION.json (12/12 PASS, 50 live calls, $0 cost)",
+        "product/src/application/assist/ultimate-ai-core.spec.ts (7/7 PASS)",
+        "product/src/application/assist/core-brain.service.spec.ts (4/4 PASS)"
+      ]
+    },
+    {
+      "layer": 2,
+      "id": "L02_MODEL_GATEWAY_AND_ROUTING",
+      "name": "Intelligent Model Gateway & Adaptive Model Routing",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
+      "keyFiles": [
+        "product/src/application/assist/ai-model-gateway.service.ts",
+        "product/src/infra/assist/multi-provider-model-adapters.ts",
+        "product/src/infra/assist/http-model-provider.ts",
+        "product/src/infra/assist/pg-model-budget-ledger.ts"
+      ],
+      "evidence": [
+        "6 executable provider families (deterministic_local, openai_compatible, openrouter, anthropic_compatible, google_gemini, local_ollama)",
+        "EVAL-12 LIVE-10 DATA_POLICY_BLOCKED verified fail-closed on real workspace",
+        "PG16 ai_model_budget_reservation settled 50 calls, 49,813 prompt + 13,311 completion tokens"
+      ]
+    },
+    {
+      "layer": 3,
+      "id": "L03_DURABLE_MASTER_ORCHESTRATION",
+      "name": "Durable Master Agent Orchestration",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
+      "keyFiles": [
+        "product/src/application/assist/durable-agent-runtime.service.ts",
+        "product/src/infra/assist/pg-durable-agent-runtime.store.ts",
+        "product/src/scripts/sync-worker.ts"
+      ],
+      "evidence": [
+        "Migration 093 idempotency_key, lease_owner, lease_expires_at populated on createRun()",
+        "sync-worker.ts AG-05_MARKETING_INTELLIGENCE dispatch + bounded workforce DLQ replay",
+        "Pre-step durable agent_run/agent_step persistence verified in EVAL-12 LIVE-08 & PG16 suite"
+      ]
+    },
+    {
+      "layer": 4,
+      "id": "L04_SPECIALIST_MULTI_AGENT",
+      "name": "Specialist Multi-Agent Enterprise Intelligence",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
+      "keyFiles": [
+        "product/src/application/assist/commercial-intelligence-agents.service.ts",
+        "product/src/application/assist/marketing-intelligence-agent.service.ts",
+        "product/src/application/assist/universal-copilot.service.ts"
+      ],
+      "evidence": [
+        "AG-03 Manager Ops, AG-04 Customer Intelligence, AG-05 Marketing Intelligence, AG-06 Sales Follow-up, AG-09 Knowledge Steward, CORE_BRAIN all wired and RBAC-scoped"
+      ]
+    },
+    {
+      "layer": 5,
+      "id": "L05_GOVERNED_COGNITIVE_MEMORY",
+      "name": "Governed 4-Tier Cognitive Memory",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
+      "keyFiles": [
+        "product/src/infra/assist/pg-durable-memory.store.ts",
+        "product/src/api/ai-memory-and-stream.controller.ts",
+        "frontend/src/modules/assist/CopilotMemoryInspector.tsx"
+      ],
+      "evidence": [
+        "I-09 SQL ACL enforced on list() and revoke() for non-manager roles",
+        "verified_fact vs model_hypothesis conflict detection + instant revocation verified",
+        "EVAL-12 LIVE-06 verified zero cross-rep private memory leakage"
+      ]
+    },
+    {
+      "layer": 6,
+      "id": "L06_AGENTIC_MULTILINGUAL_RAG",
+      "name": "Agentic & Adaptive Multilingual Retrieval (E5 + mMARCO)",
+      "status": "IMPLEMENTED_AND_PG16_VERIFIED",
+      "keyFiles": [
+        "product/src/application/assist/governed-rag-retriever.ts",
+        "product/src/infra/assist/durable-rag-index.store.ts",
+        "product/src/infra/assist/http-semantic-bridge.ts"
+      ],
+      "evidence": [
+        "pg-ai-model-runtime-and-rag.integration.spec.ts PASS (retrievalMode: hybrid_e5_semantic, rerankerUsed: true, status: GROUNDED)",
+        "EVAL-04 160/160 PASS (0 leaks across Vietnamese accented/unaccented, conflicts, stale docs)"
+      ]
+    },
+    {
+      "layer": 7,
+      "id": "L07_ENTERPRISE_SKILL_REGISTRY",
+      "name": "Versioned Enterprise Agent Skill Registry",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "keyFiles": [
+        "product/src/application/assist/commercial-skill-registry.ts",
+        "product/src/application/assist/commercial-skill-runner.service.ts"
+      ],
+      "evidence": [
+        "12 versioned executable skills + dynamic selectRelevantSkillsForTask() top-3 task injection into Core Brain"
+      ]
+    },
+    {
+      "layer": 8,
+      "id": "L08_UNIFIED_AUTHORIZED_TOOL_FABRIC",
+      "name": "Unified Authorized Tool & Capability Fabric",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
+      "keyFiles": [
+        "product/src/ports/commercial-tool-registry.ts",
+        "product/src/application/assist/commercial-tool-registry.service.ts",
+        "product/src/application/assist/commercial-tool-extensions.helper.ts"
+      ],
+      "evidence": [
+        "13 tools (10 R0_READ + 3 R1_PROPOSAL) with machine-readable inputSchema and listAuthorizedToolsAsync() capability pre-filtering"
+      ]
+    },
+    {
+      "layer": 9,
+      "id": "L09_MULTIMODAL_ENTERPRISE_INTELLIGENCE",
+      "name": "Multimodal Enterprise Intelligence (Governed Vision)",
+      "status": "IMPLEMENTED_UPSTREAM_PROVIDER_DEFERRED",
+      "keyFiles": [
+        "product/src/application/assist/multimodal-vision.service.ts",
+        "product/src/api/ai-memory-and-stream.controller.ts",
+        "product/src/infra/assist/multi-provider-model-adapters.ts"
+      ],
+      "evidence": [
+        "O-MEDIA bounded binary qualification 5/5 PASS on Losa247 (2 JPEG avatars + 3 WebP attachments)",
+        "MultimodalVisionService RBAC (403), O-MEDIA cached-only (409), O-AI real-data block (503), and SHA-256 provenance verified",
+        "Live OpenRouter nvidia/nemotron-3.5-super-vl:free vision endpoint returned upstream Nvidia HTTP 503 safety-screening unavailable; handled fail-closed without fabrication"
+      ]
+    },
+    {
+      "layer": 10,
+      "id": "L10_PROACTIVE_AND_PREDICTIVE_INTELLIGENCE",
+      "name": "Proactive & Predictive Commercial Intelligence",
+      "status": "IMPLEMENTED_SCHEDULE_GOVERNED",
+      "keyFiles": [
+        "product/src/application/assist/marketing-intelligence-agent.service.ts",
+        "product/src/application/assist/durable-agent-runtime.service.ts",
+        "product/src/scripts/sync-worker.ts"
+      ],
+      "evidence": [
+        "Proactive AG-03/AG-05/AG-06/AG-09 draft proposal generation & scheduled worker dispatch implemented; recurring schedules remain safely paused pending Owner operational activation"
+      ]
+    },
+    {
+      "layer": 11,
+      "id": "L11_GOVERNED_FEEDBACK_AND_IMPROVEMENT",
+      "name": "Governed Feedback-Driven Improvement & Promptfoo Eval Suite",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "keyFiles": [
+        "product/src/infra/assist/copilot-correction-audit.store.ts",
+        "product/evals/ultimate-ai/promptfooconfig.yaml",
+        "product/evals/ultimate-ai/run-live-openrouter-qualification.mjs"
+      ],
+      "evidence": [
+        "Append-only human draft correction ledger (I-05) + version-controlled Promptfoo & EVAL-12 regression harness"
+      ]
+    },
+    {
+      "layer": 12,
+      "id": "L12_AI_TRUST_SECURITY_AND_LLMOPS",
+      "name": "AI Trust, Security, Evaluation & LLMOps Command Center",
+      "status": "QUALIFIED_SYNTHETIC_LIVE",
+      "keyFiles": [
+        "product/src/application/assist/output-claim-validator.ts",
+        "product/src/application/assist/core-brain-claim-grounding.ts",
+        "frontend/src/modules/assist/AiGatewayAndOpsPanel.tsx",
+        "frontend/src/modules/assist/AiToolFabricAndMemoryPanel.tsx"
+      ],
+      "evidence": [
+        "Real-time LLMOps settled spend/tokens/calls surfaced in AI Command Center",
+        "9-path AI security containment PASS (EVAL-11) + 0 critical safety violations in EVAL-12"
+      ]
+    }
+  ]
+}
