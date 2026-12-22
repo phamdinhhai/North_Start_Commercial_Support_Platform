@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "program": "NORTH_START_FINAL_ENGINEERING_BASELINE_FREEZE_AND_ULTIMATE_AI_CORE_P1",
+  "frozenAt": "2026-12-22T16:52:00Z",
+  "workspace": "D:/AI-for-Enterprise/ns-unified-runtime-closure",
+  "branch": "candidate/unified-runtime-closure",
+  "executableSha": "51efe1fe5402c5914ede5f74b9ed7e4a762ee465",
+  "lineage": {
+    "losa247V3Sha": "08d4e2ded579e3e847ba566d5e523e0e4d879618",
+    "baselineFreezeCoreSha": "dc918856",
+    "aiGatewayDiFixSha": "21721f5fd60c8a006c9b894a949fe509987e6bc1",
+    "uiPolishSha": "d3c088cd7eb4cda67d3f13b3965621a9c5cbd6ae",
+    "ultimateAiCoreP1Sha": "51efe1fe5402c5914ede5f74b9ed7e4a762ee465"
+  },
+  "image": {
+    "tags": [
+      "north-start-api:baseline-freeze-v1",
+      "north-start-api:losa247-v5"
+    ],
+    "digest": "sha256:db993b9faeeb5e5fb25ea2935badfd5226a2b91addaad7c02e2953c4c0c72c5d"
+  },
+  "database": {
+    "schemaHead": "105_connected_data_quality_and_qualification_continuity",
+    "migrationPairsCount": 87,
+    "protectedLosa247Workspace": "cong-ty-co-phan-losa247",
+    "protectedLosa247Counts": {
+      "workspaces": 4,
+      "connections": 18,
+      "adsReportingObservations": 26442,
+      "sourceReceipts": 10145,
+      "conversationHeads": 450,
+      "crmCustomers": 441,
+      "mediaAssetRecords": 672,
+      "leads": 0
+    }
+  },
+  "governance": {
+    "all17OwnerGatesStatus": "HOLD",
+    "formalProductionRelease": "NO-GO",
+    "hostedLlmSpendUsd": 0,
+    "unauthorizedExternalCalls": 0,
+    "realCustomerDataEgress": false
+  },
+  "verification": {
+    "productTypecheck": "PASS",
+    "architectureStrict": "PASS_0_FINDINGS",
+    "ciIntegrationRegisteredSuites": 126,
+    "frontendBuild": "PASS",
+    "frontendContractTests": "154/154 PASS",
+    "ultimateAiCoreCognitiveLoopPg16": "2/2 PASS (engineering/contract loopback — NOT live frontier-LLM qualification)",
+    "eval11FrozenCorpusPg16": "3/3 PASS (21 cases, 7 domains, 0 leaks, 0 mutations, SME grading PENDING)",
+    "eval06UnseenPg16": "1/1 PASS (48 cases / 8 categories)",
+    "ragE5MmarcoPg16": "3/3 PASS (hybrid_e5_semantic, rerankerUsed=true)",
+    "operationalRecoveryDrillNoEgress": "PASS (18/18 AES-GCM credentials decrypted, 29 KC users, 0 external calls)",
+    "interactiveBrowser4Viewport": "PASS (11 screenshots, 0 page errors, 0px overflow, 0 raw gate leaks)"
+  },
+  "artifacts": {
+    "ultimateAiCoreArchitectureRoadmap": "docs/reports/production-transformation/ULTIMATE-AI-CORE-ARCHITECTURE-AND-ROADMAP.md",
+    "generativeAiModelQualificationPacket": "docs/reports/production-transformation/GENERATIVE-AI-MODEL-QUALIFICATION-PACKET.md",
+    "eval11SmeReviewPacket": "docs/reports/production-transformation/EVAL11-SME-REVIEW-PACKET.json",
+    "operationalRecoveryDrillEvidence": "docs/reports/production-transformation/OPERATIONAL-RECOVERY-DRILL-EVIDENCE.json",
+    "baselineFreezeBrowserAcceptance": "docs/reports/production-transformation/BASELINE-FREEZE-BROWSER-ACCEPTANCE.json",
+    "scaledRagAndInfraSizingReport": "docs/reports/production-transformation/LOSA247-SCALED-RAG-AND-INFRA-SIZING-REPORT.json",
+    "losa247ResourceMatrix": "docs/reports/production-transformation/LOSA247-18-RESOURCE-HEALTH-AND-PROPAGATION-MATRIX.json",
+    "capabilityActivationMatrix": "docs/reports/production-transformation/PRODUCTION_CAPABILITY_ACTIVATION_MATRIX.json"
+  }
+}

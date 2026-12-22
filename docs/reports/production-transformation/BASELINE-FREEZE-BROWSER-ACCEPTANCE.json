@@ -1,0 +1,116 @@
+{
+  "program": "BASELINE_FREEZE_4_VIEWPORT_INTERACTIVE_UI_SEC8",
+  "executedAt": "2026-12-22T16:25:24.151Z",
+  "executableSha": "21721f5fd60c8a006c9b894a949fe509987e6bc1",
+  "imageTag": "north-start-api:baseline-freeze-v1",
+  "imageDigest": "sha256:a15414269396f2ecaef5606f0ef37d37042224b1e1a507df293aecc53a24eeca",
+  "datasetClassification": "SYNTHETIC_ISOLATED_ZERO_LIVE_PII",
+  "viewportsVerified": [
+    "1920x1080",
+    "1440x900",
+    "1280x800",
+    "390x844"
+  ],
+  "screenshotsDir": "C:/Users/admin/.gemini/antigravity/brain/2ae464a0-766e-4e41-a2b6-0aab928a22ee/baseline-freeze-screenshots",
+  "interactiveAssertions": {
+    "inboxAiQualificationAnalyzed": true,
+    "inboxAiQualificationPromotedToLead": true,
+    "adsMarketingContinuityMultiTouchRendered": true,
+    "integrationsDataQualityStripRendered": true,
+    "aiCenterDataQualityStripRendered": true
+  },
+  "pageErrorCount": 0,
+  "pageErrors": [],
+  "maxOverflowPx": 0,
+  "rawInternalGateLeakCount": 0,
+  "results": [
+    {
+      "name": "inbox_ai_qualification_proposal",
+      "file": "01-inbox-ai-qualification-1440.png",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "bodyLen": 2093,
+      "hasRawGate": false
+    },
+    {
+      "name": "inbox_ai_qualification_promoted",
+      "file": "02-inbox-ai-promoted-lead-1440.png",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "bodyLen": 2178,
+      "hasRawGate": false
+    },
+    {
+      "name": "ads_marketing_continuity",
+      "file": "03-ads-marketing-continuity-1440.png",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "bodyLen": 1800,
+      "hasRawGate": false
+    },
+    {
+      "name": "ai_center_workspace",
+      "file": "04-ai-center-1440.png",
+      "viewport": "1440x900",
+      "overflowPx": 0,
+      "bodyLen": 1413,
+      "hasRawGate": false
+    },
+    {
+      "name": "integrations_data_quality",
+      "file": "05-integrations-1920.png",
+      "viewport": "1920x1080",
+      "overflowPx": 0,
+      "bodyLen": 2212,
+      "hasRawGate": false
+    },
+    {
+      "name": "overview_dashboard",
+      "file": "06-overview-1920.png",
+      "viewport": "1920x1080",
+      "overflowPx": 0,
+      "bodyLen": 2000,
+      "hasRawGate": false
+    },
+    {
+      "name": "customer_360",
+      "file": "07-customers-1280.png",
+      "viewport": "1280x800",
+      "overflowPx": 0,
+      "bodyLen": 1070,
+      "hasRawGate": false
+    },
+    {
+      "name": "operations_command_center",
+      "file": "08-operations-1280.png",
+      "viewport": "1280x800",
+      "overflowPx": 0,
+      "bodyLen": 1624,
+      "hasRawGate": false
+    },
+    {
+      "name": "settings_governance",
+      "file": "09-settings-1280.png",
+      "viewport": "1280x800",
+      "overflowPx": 0,
+      "bodyLen": 1906,
+      "hasRawGate": false
+    },
+    {
+      "name": "inbox_mobile",
+      "file": "10-inbox-mobile-390.png",
+      "viewport": "390x844",
+      "overflowPx": 0,
+      "bodyLen": 479,
+      "hasRawGate": false
+    },
+    {
+      "name": "ads_mobile",
+      "file": "11-ads-mobile-390.png",
+      "viewport": "390x844",
+      "overflowPx": 0,
+      "bodyLen": 813,
+      "hasRawGate": false
+    }
+  ]
+}

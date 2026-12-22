@@ -1,10 +1,11 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "program": "NORTH_START_PRODUCTION_TRANSFORMATION_MASTER_EXECUTION_ORDER",
-  "wave": "Connected Intelligence, AI Commercial Qualification & Operational Value Realization",
-  "executableSha": "08d4e2ded579e3e847ba566d5e523e0e4d879618",
-  "imageTag": "north-start-api:losa247-v3",
-  "imageDigest": "sha256:77071f0a2f24dc3e9ca00fc287e85366ff63e745a8d27c173d8548107fab3778",
+  "wave": "Final Product Integration, Engineering Baseline Freeze & Ultimate AI Core Priority 1",
+  "executableSha": "51efe1fe5402c5914ede5f74b9ed7e4a762ee465",
+  "imageTag": "north-start-api:baseline-freeze-v1",
+  "imageDigest": "sha256:db993b9faeeb5e5fb25ea2935badfd5226a2b91addaad7c02e2953c4c0c72c5d",
+  "baselineLosa247V3Sha": "08d4e2ded579e3e847ba566d5e523e0e4d879618",
   "baselineConnectedIntelV2Sha": "343bd51588656aab1459122f863d84050d04c3ac",
   "baselineLosa247V1Sha": "4fa73883e0abd5fc27671ed06f0eafeb3b59e2f4",
   "baselineWaveJSha": "100d31faf1d8ce12b8285a5cade917c1d128f9e4",
@@ -13,12 +14,15 @@
   "migrationPairsCount": 87,
   "evidenceClassification": {
     "currentExecutableEvidence": [
-      "product/src/infra/revenue/pg-connected-intelligence-continuity.integration.spec.ts (3/3 PASS on PG16 @ 08d4e2de — includes I-09 unassigned sales fail-closed & 2 equal-priced order revenue sum)",
-      "product/src/infra/assist/eval10-holdout-qualification.integration.spec.ts (3/3 PASS on PG16 @ 08d4e2de — 18 unseen holdout cases, 0 overlap & <0.35 Jaccard vs EVAL-09, PG16 ModelBudgetLedger loopback)",
-      "product/src/api/integration-sync.controller.spec.ts (5/5 PASS @ 08d4e2de — resumeFromCheckpoint + continuationCursor + custom_range + truncationReason replay)",
-      "docs/reports/production-transformation/LOSA247-SCALED-RAG-AND-INFRA-SIZING-REPORT.json (4-mode RAG benchmark @ 343bd515, RAG code unchanged in 08d4e2de: hybrid_e5_reranked Recall@1=96.43%, lexical p95=107.4ms, 0 leaks, 2.18 GiB stack)",
-      "docs/reports/production-transformation/LOSA247-18-RESOURCE-HEALTH-AND-PROPAGATION-MATRIX.json (exact 439+2=441 identity & 139/149 TikTok referral join proof)",
-      "docs/reports/production-transformation/CONNECTED-INTELLIGENCE-VALUE-REALIZATION-REPORT.md"
+      "product/src/infra/assist/ultimate-ai-core-cognitive-loop.integration.spec.ts (2/2 PASS on PG16 @ 51efe1fe — full LLM cognitive loop via DB-managed model, data quality + memory + multi-turn context, bounded replanning across ads & inbox tools, untrusted fencing, PG16 budget ledger, dual fail-closed verifier, O-AI HOLD real-data block, persisted emergency stop; engineering contract verification — NOT live frontier-LLM qualification)",
+      "product/src/infra/assist/eval11-generative-comparison.integration.spec.ts (3/3 PASS on PG16 @ 51efe1fe — 21 unseen cases, 7 domains, 0 overlap & <0.35 Jaccard vs EVAL-09/10, 9-path AI security containment, 0 leaks, 0 mutations)",
+      "product/src/infra/assist/eval06-unseen-pg16.integration.spec.ts (1/1 PASS @ 51efe1fe — 48 unseen cases / 8 categories)",
+      "product/src/infra/assist/pg-ai-model-runtime-and-rag.integration.spec.ts (3/3 PASS @ 51efe1fe — AES-GCM custody, CoreBrain pre-step persistence, offline E5+mMARCO hybrid RAG)",
+      "frontend npm test (154/154 PASS @ 51efe1fe including protected-conversation-context.test.mjs & AiToolFabricAndMemoryPanel build)",
+      "docs/reports/production-transformation/OPERATIONAL-RECOVERY-DRILL-EVIDENCE.json (isolated --internal no-egress restore @ 21721f5f: 18/18 AES-GCM credentials decrypted, 29 Keycloak users, 0 external calls)",
+      "docs/reports/production-transformation/BASELINE-FREEZE-BROWSER-ACCEPTANCE.json (4-viewport 11-screenshot interactive Chromium proof @ 21721f5f: 0 page errors, 0px overflow, 0 raw gate leaks)",
+      "docs/reports/production-transformation/ULTIMATE-AI-CORE-ARCHITECTURE-AND-ROADMAP.md",
+      "docs/reports/production-transformation/FINAL-ENGINEERING-BASELINE-FREEZE-MANIFEST.md"
     ],
     "validInheritedEvidence": [
       "docs/reports/production-transformation/WAVE-J-PROD-QUAL-EVIDENCE.json (inherited from 100d31fa — OIDC/Keycloak/RBAC/UI runtime unchanged in auth core; re-execute full browser qual before O-PROMOTE)",
@@ -179,12 +183,12 @@
     {
       "id": "CAP-P08-AI-INTELLIGENCE",
       "workstream": "P08",
-      "module": "AI Conversation Continuity, Governed Hybrid RAG (4-Mode Verified), P0 KB Exclusion Hardening, Multi-Provider PG16 Budget Ledger & Unseen EVAL-10 Holdout",
-      "routes": ["/v1/ai-center/copilot/ask", "/v1/ai-center/copilot/threads/*", "/v1/knowledge/*", "product/infra/semantic-sidecar/server.py"],
-      "authorization": "Per-turn live I-09 revalidation + fixed P0 exclude_from_ai_retrieval lexical fallback leak + calibrated E5+mMARCO hybrid RAG (Recall@1=96.43%, lexical p95=107.4ms, 0 leaks, 0 network calls) + executable OpenAI/Anthropic/Gemini/Ollama adapters backed by PG16 ModelBudgetLedger; hosted egress fail-closed under O-AI HOLD",
+      "module": "Ultimate AI Core Priority 1 Cognitive Loop, 9-Path Security Containment, Governed Hybrid RAG, DB-Managed Gateway + PG16 Budget Ledger & Frozen EVAL-11",
+      "routes": ["/v1/ai-center/copilot/ask", "/v1/ai-center/core-brain/ask", "/v1/copilot/tools", "/v1/ai-center/memory", "/v1/ai-center/gateway*", "/v1/ai-center/models*", "/v1/knowledge/*"],
+      "authorization": "CoreBrainService upgraded with prompt-injection pre-gate, AiModelGatewayService.checkExecutionPolicy (DB-managed routing + persisted emergency pause + O-AI HOLD real-data block), ConnectedDataQuality + DurableMemory + multi-turn context assembly, 9/9 tool parity, bounded replanning, UNTRUSTED_CONTEXT fencing & dual fail-closed verifier; 9-path AI security containment verified (0 historical disclosure in north_start_qual); hosted egress fail-closed under O-AI HOLD ($0 spend)",
       "classification": "PENDING_BLINDED_HUMAN_SME_EVALUATION",
-      "evidenceSummary": "EVAL-10 unseen holdout suite @ 08d4e2de (18 brand-new cases, 0 overlap & strict <0.35 Jaccard vs EVAL-09, PG16 loopback budget ledger + 429 cap) 3/3 PASS; 4-mode RAG benchmark @ 343bd515 (RAG engine unchanged in 08d4e2de; 54 docs, 40 queries, 4x burst): hybrid_e5_reranked Recall@1=96.43% (27/28), hybrid_e5 recovered 35.7%->78.6% (+42.9pp), lexical p95 dropped 1,337.9ms->107.4ms (-92.0%), 0 security leaks, 4x burst 15/16 Hit@1 / 0 errors, combined stack 2.18 GiB. Hosted LLM Track B remains BLOCKED under O-AI HOLD ($0 spend).",
-      "externalGrant": "O-AI (for hosted LLM Track B & production model egress)",
+      "evidenceSummary": "ultimate-ai-core-cognitive-loop.integration.spec.ts (2/2 PASS @ 51efe1fe, engineering loopback contract), EVAL-11 frozen 21-case corpus (3/3 PASS @ 51efe1fe, 0 leaks, 0 mutations, SME review pending), EVAL-06 (48/48 PASS), 4-mode RAG benchmark (Recall@1=96.43%, lexical p95=107.4ms, 0 leaks, 2.18 GiB). Hosted frontier-LLM qualification remains BLOCKED under O-AI HOLD ($0 spend).",
+      "externalGrant": "O-AI (for hosted synthetic-only $5 qualification & production model egress)",
       "liveQualification": "HOLD",
       "humanAcceptance": "PENDING",
       "productionActivation": "DETERMINISTIC_AND_OFFLINE_SIDECAR_ONLY_UNTIL_O_AI"

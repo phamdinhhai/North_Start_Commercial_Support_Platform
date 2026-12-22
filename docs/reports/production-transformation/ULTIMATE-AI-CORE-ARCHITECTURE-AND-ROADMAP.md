@@ -1,0 +1,83 @@
+# NORTH START — ULTIMATE AI CORE ARCHITECTURE AUDIT & IMPLEMENTATION ROADMAP
+
+- **Repository:** `North_Start_Commercial_Support_Platform`
+- **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure`
+- **Branch:** `candidate/unified-runtime-closure`
+- **Baseline Audited:** Losa247 V3 (`08d4e2de`) → Baseline Freeze Polish (`d3c088cd`) → Ultimate AI Core Priority 1 (`51efe1fe5402c5914ede5f74b9ed7e4a762ee465`)
+- **Schema Head:** `105_connected_data_quality_and_qualification_continuity` (`87` reversible migration pairs)
+- **Owner Gates:** `17/17 HOLD` (including `O-AI HOLD` — **\$0** hosted LLM spend, zero real-customer data egress)
+- **Formal Production Release:** `NO-GO`
+- **Integration Owner:** Antigravity
+
+> [!IMPORTANT]
+> **Evidence Classification Honesty:** All automated Vitest and PostgreSQL 16 verification suites in this repository (including `EVAL-05` through `EVAL-11` and `ultimate-ai-core-cognitive-loop.integration.spec.ts`) execute against deterministic rules or local HTTP OpenAI-compatible loopback test doubles. They prove **engineering, architectural, persistence, security-containment, and gateway-contract correctness** — they are **NOT** classified as genuine frontier-LLM reasoning quality qualification, which remains gated under **`O-AI HOLD`**.
+
+---
+
+## 1. Executive Summary — 12-Layer Source-Level Classification
+
+Every layer below was audited directly against source files on disk across `product/src/**`, `product/migrations/**`, `product/infra/**`, and `frontend/src/**`. Zero duplicate AI stacks were introduced.
+
+| # | Target Capability Layer | Baseline Classification (Pre-Priority-1) | Post-Priority-1 Status | Authoritative Entry Modules / Ports | Persistence Tables (Migrations) | Primary UI Routes |
+|---|---|---|---|---|---|---|
+| **1** | **Advanced LLM Cognitive Core** | `Requires architectural refactoring` | **Upgraded (Priority 1)** — full cognitive loop + dual verifier | `core-brain.service.ts`, `core-brain-context.helper.ts`, `universal-copilot-brain.router.ts`, `universal-copilot.service.ts`, `copilot-generative-synthesizer.ts` | `agent_run`, `agent_step` (`068`, `093`), `copilot_thread_history` (`070`) | `/ai-center`, global Copilot drawer, `/ads` |
+| **2** | **Intelligent Model Gateway & Adaptive Routing** | `Requires architectural refactoring` | **Deadlock, Budget & Persistence Fixed** | `ai-model-gateway.service.ts`, `model-management.service.ts`, `multi-provider-model-adapters.ts`, `pg-model-budget-ledger.ts` | `ai_model_budget_reservation` (`067`), `ai_model_connection/definition/assignment` (`090`), `ai_workspace_runtime_policy` (`103`) | `/ai-center?tab=governance` (`AiGatewayAndOpsPanel`, `ModelManagementCenterPanel`) |
+| **3** | **Durable Master Agent Orchestration** | `Requires architectural refactoring` | `Requires architectural refactoring` (Phase 2 target) | `durable-agent-runtime.service.ts`, `pg-durable-agent-runtime.store.ts`, `pg-workforce-governance.store.ts`, `sync-worker.ts` | `agent_run`, `agent_step`, `agent_action_proposal` (`068`, `093`, `095`), `agent_schedule_state` (`093`, `103`), `automation_dead_letter` (`103`) | `/ai-center?tab=runs`, `/ai-center?tab=proposals` |
+| **4** | **Specialist Multi-Agent Enterprise Intelligence** | `Requires architectural refactoring` | `Requires architectural refactoring` (Phase 2 target) | `commercial-intelligence-agents.service.ts` (`AG-03/04/09`), `marketing-intelligence-agent.service.ts` (`AG-05`), `durable-agent-runtime.service.ts` (`AG-06`) | Writes `agent_run`/`agent_step`/`agent_action_proposal`; reads `lead`, `crm_*`, `ads_reporting_observation`, `knowledge_document` | `/ai-center`, `/ads`, `/tasks`, `/knowledge`, `/operations`, `/customers` |
+| **5** | **Governed Cognitive Memory** | `Implemented but partially integrated` | **Wired into Core Brain Context Assembly** | `pg-durable-memory.store.ts`, `ai-memory-and-stream.controller.ts`, `pg-copilot-thread.store.ts`, `core-brain-context.helper.ts` | `ai_memory_entry` (`092`), `copilot_thread_history` (`070`) | `/ai-center` (`CopilotMemoryInspector` in Workspace + Studio) |
+| **6** | **Agentic & Adaptive Multilingual Retrieval** | `Implemented but partially integrated` | `Implemented but partially integrated` (Phase 3 target) | `governed-rag-retriever.ts`, `durable-rag-index.store.ts`, `http-semantic-bridge.ts`, `product/infra/semantic-sidecar/server.py`, `knowledge.service.ts` | `knowledge_document`, `knowledge_revision`, `knowledge_chunk` (`035`, `047`, `067`), `knowledge_chunk_index` (`100`) | `/knowledge`, cited in `/ai-center` & Copilot |
+| **7** | **Versioned Enterprise Agent Skill Registry** | `Requires architectural refactoring` | **Exposed in Core Brain Discovery** (DB versioning in Phase 3) | `commercial-skill-registry.ts` (12 skills), `commercial-skill-runner.service.ts`, `ai-center.controller.ts` | None yet (compiled `Object.freeze` v1.0) | `/ai-center?tab=governance` (`AiGatewayAndOpsPanel`) |
+| **8** | **Unified Authorized Tool & Capability Fabric** | `Implemented but partially integrated` | **9/9 Tool Parity Closed + UI Studio Card** | `commercial-tool-registry.service.ts`, `commercial-tool-extensions.helper.ts`, `pg-connected-data-quality.reader.ts`, `ports/commercial-tool-registry.ts` | `user_permission_bundle`, `authority_delegation` (`103`), capability overrides (`104`), `integration_sync_job` (`105`) | `/ai-center?tab=governance` (`AiToolFabricAndMemoryPanel`), `ConnectedDataQualityStrip` (7 surfaces) |
+| **9** | **Multimodal Enterprise Intelligence** | `Requires architectural refactoring` | `Externally gated` (`O-MEDIA HOLD`) + Phase 4 target | `media-asset.controller.ts`, `pg-media-asset.store.ts`, `pinned-ip-media-fetcher.ts`, `media-asset.service.ts` | `media_asset_record` (`071`) | `/inbox`, `/customers`, `/ads` (`CreativeIntelligenceTab`) |
+| **10** | **Proactive & Predictive Intelligence** | `Requires architectural refactoring` | `Requires architectural refactoring` (Phase 4 target) | `conversation-attention.service.ts`, `workflow-automation.service.ts`, `sync-worker.ts`, `commercial-depth.service.ts`, `marketing-intelligence-agent.service.ts` | `attention_obligation` (`025`–`101`), `workflow_automation_*` (`048`–`094`), `lead_reclaim_state`, `crm_forecast_snapshot` (`101`, `102`) | `/operations`, `/ads`, `/pipeline`, `/tasks`, `/inbox`, `/customers` |
+| **11** | **Governed Feedback-Driven Improvement** | `Implemented but partially integrated` | `Implemented but partially integrated` (Phase 5 target) | `copilot-correction-audit.store.ts`, `ai-sales-copilot.service.ts`, `pg-workforce-governance.store.ts`, `commercial-execution.service.ts`, `feedback.service.ts` | `audit_record` (`001`), `feedback` (`002`), `pilot_lead_qualification` (`030`), `agent_action_proposal` (`068`, `095`), `commercial_qualification_candidate` (`101`, `105`) | `/leads/:id`, `/ai-center?tab=proposals`, `/inbox`, `/operations` |
+| **12** | **AI Trust, Security, Evaluation & LLMOps** | `Implemented but partially integrated` | **9-Path Containment + Persisted Pause + EVAL-11** | `evidence-sufficiency-gate.ts`, `output-claim-validator.ts`, `core-brain-claim-grounding.ts`, `model-pii-redaction.ts`, `pg-model-budget-ledger.ts`, `eval01..eval11` | `ai_model_budget_reservation` (`067`), `agent_run/step` (`068`), `ai_workspace_runtime_policy` (`103`), `product_event` (`002`) | `/ai-center?tab=governance` (all 11 Studio pillars surfaced) |
+
+---
+
+## 2. Source-Level Findings & Priority 1 Remediation Implemented Now
+
+### 2.1 Critical Gaps Uncovered in Source Audit & Closed in Priority 1
+
+1. **LLM-Centric Cognitive Loop (`CoreBrainService` + `UniversalCopilotService`):**
+   - *Previous gap:* `universal-copilot-brain.router.ts` gated `CoreBrainService` behind a narrow regex (`MULTI_DOMAIN_RE`); `CoreBrainService` bypassed `AiModelGatewayService` (emergency stop, real-data egress block, circuit breaker), skipped prompt-injection pre-gating, never loaded `ConnectedDataQualitySummary`, `DurableMemoryStore`, or multi-turn `priorTurns`, never ran `validateGeneratedOutput`, and passed customer/CRM evidence as `handoff_context` instead of `source_receipt`.
+   - *Implemented fix:*
+     - Created `product/src/application/assist/core-brain-context.helper.ts`: assembles workspace `ConnectedDataQualitySummary`, active non-expired `DurableMemoryStore` entries (excluding revoked/conflicting entries), last 4 multi-turn `priorTurns`, dynamic authorized tool descriptions, and role-filtered skill summaries; classifies CRM/Inbox evidence as `source_receipt` (enforcing `UNTRUSTED_CONTEXT_START..END` fencing); executes dual fail-closed verification (`verifyGroundedClaimsAgainstEvidence` + `validateGeneratedOutput`).
+     - Upgraded `product/src/application/assist/core-brain.service.ts`: runs prompt-injection pre-gate (`evaluateEvidenceSufficiency`) and `AiModelGatewayService.checkExecutionPolicy` BEFORE any LLM or tool call; executes `Context Assembly → LLM Planning → Dynamic Authorized Tools (1..4 steps) → Observation → Bounded Replanning (persisted as core_brain.replan) → LLM Synthesis → Dual Verification`; records circuit-breaker outcomes.
+     - Upgraded `product/src/application/assist/universal-copilot-brain.router.ts` & `universal-copilot.service.ts`: routes commercial requests directly to `CoreBrainService` whenever an authorized executable LLM is enabled & permitted by gateway policy (`llmCentricActive`), passing multi-turn `priorTurns`, `activeEntity`, and `surfaceRoute`, and falling back honestly to deterministic rules when disabled or blocked.
+
+2. **Layer 2 Routing Deadlock, Budget Bypass & Split-Brain Emergency Pause:**
+   - *Previous gap:* `AiModelGatewayService.executeStructured()` checked `!this.modelProvider.isEnabled()` before calling `extras.resolveProvider()`, deadlocking DB-managed models when env `MODEL_PROVIDER_MODE=disabled`; `ModelManagementService` created adapters without `budgetLedger`; `POST /v1/ai-center/gateway/policy` mutated only an in-memory `Map` instead of persisting to `ai_workspace_runtime_policy`.
+   - *Implemented fix:*
+     - Added unified `AiModelGatewayService.checkExecutionPolicy(...)` resolving DB-managed providers before route fallback and persisting `emergencyAiDisabled` to PostgreSQL `ai_workspace_runtime_policy` via `writeEmergencyDisabled` (survives restarts).
+     - Wired `budgetLedger: ledger`, `dailyBudgetCapMicroUsd`, and `maxConcurrentInFlight` into `ModelManagementService` and `createMultiProviderModelAdapter(...)` in `product/src/scripts/ai-sales-copilot.module.ts`.
+
+3. **Layer 1 / Layer 8 Tool Registration Parity (9/9 Tools):**
+   - *Previous gap:* `CORE_BRAIN_ALLOWED_TOOL_IDS` allowed `ads.read_campaign_summary` and `inbox.read_conversation_summary`, but `CommercialIntelligenceAgentsService.toolRegistry` only registered 7 tools — throwing `TOOL_NOT_FOUND` at runtime.
+   - *Implemented fix:* Created `product/src/application/assist/commercial-tool-extensions.helper.ts` + `createPgInboxSummaryReader` (`pg-marketing-ads-reader.ts`) and registered both tools in `CommercialIntelligenceAgentsService` (`R0_READ`, per-currency Ads buckets, I-09 Sales-scoped Inbox heads).
+
+4. **AI Command Center & Agent Studio 11-Pillar Alignment:**
+   - Created `frontend/src/modules/assist/AiToolFabricAndMemoryPanel.tsx` and mounted it inside `AiGatewayAndOpsPanel.tsx` (`/ai-center?tab=governance`) using Impeccable v4.13.16 + LosaCRM design tokens, exposing real `GET /v1/copilot/tools` + `CopilotMemoryInspector` alongside existing Models, Agents, Skills, Policies, Schedules, Execution Traces, Human Approvals, Budgets, and Evaluation surfaces.
+
+5. **Verified Engineering Contract Suite:**
+   - Added & registered `product/src/infra/assist/ultimate-ai-core-cognitive-loop.integration.spec.ts` (`126` required PG16 suites in `ci-integration.mjs`) proving the entire Priority 1 loop, DB-managed model routing under `MODEL_PROVIDER_MODE=disabled`, PG16 `ai_model_budget_reservation` debiting, bounded replanning, untrusted fencing, dual fail-closed validation, prompt-injection pre-gate, `O-AI HOLD` real-data block, and restart-surviving emergency stop.
+
+---
+
+## 3. Remaining Architectural Gaps & Phased Implementation Roadmap (Phases 2–5)
+
+| Phase | Target Layers | Concrete Source-Level Deliverables | Dependencies / Gates |
+|---|---|---|---|
+| **Phase 2: Durable Master Orchestration & LLM-Powered Specialists** | Layers 2, 3, 4 | 1. Populate `agent_run.idempotency_key`, `lease_owner`, `lease_expires_at` (migration `093`) in `PgDurableAgentRuntimeStore` with atomic heartbeat fencing.<br>2. Fix scheduled `AG-05` dispatch in `sync-worker.ts` (call `MarketingIntelligenceAgentService` instead of `runAgent`) and allow `workforce:*` DLQ retry.<br>3. Add native tool-calling schema (`inputJsonSchema`) on `CommercialToolDescriptor`, DNS-rebinding `assertSafeResolvedModelHost` inside `MultiProviderHttpModelAdapter`, and HTTPS support for approved hosted `openai_compatible` gateways.<br>4. Refactor `AG-03..AG-09` to invoke `CoreBrainService` for grounded synthesis while keeping deterministic calculations outside the LLM; add missing `AG-07` (Sales Pipeline/Deal Coach) and `AG-08` (Retention/CSKH Risk).<br>5. Add true SSE step/token streaming to `POST /v1/ai-center/copilot/stream`. | Engineering-only offline; hosted model execution gated by `O-AI` |
+| **Phase 3: Agentic Multilingual RAG, Skill Versioning & Memory ACL** | Layers 5, 6, 7, 8 | 1. Add `pgvector` extension + HNSW index on `knowledge_chunk_index` and asynchronous ingestion/approval embedding worker so E5 dense recall is not truncated by lexical SQL pre-filter.<br>2. Route `KnowledgeService.search` through `GovernedRagRetriever` (unifying the two search paths) and add LLM query decomposition + multi-hop retrieval inside Core Brain.<br>3. Enforce entity/user I-09 ACL filtering inside `PgDurableMemoryStore.list/revoke` and add automatic turn compaction (>20 turns → episodic summary).<br>4. Persist Skill Registry (`ai_skill_definition`, `ai_skill_version`) with draft/canary/promote/rollback lifecycle, dynamic `EnterprisePermissionsAndWorkhubService` checks, and `listAuthorizedTools` pre-filtering of denied capabilities. | Schema migration `106+`; `pgvector` container image check |
+| **Phase 4: Multimodal Intelligence & Event-Driven Proactivity** | Layers 9, 10 | 1. Move binary media cache from `media_asset_record.cached_content_b64` to S3-compatible object storage with signed short-lived streams.<br>2. Add multimodal vision/OCR/ASR/document extraction pipeline storing immutable derived artifacts linked to `media_asset_record.sha256` with confidence bands (`I-08`/`I-12`).<br>3. Introduce domain-event trigger bus waking specialist agents on high-intent messages, stalled quotes, or CPA anomalies; replace hardcoded `AdsOptimizationQueuePanel.tsx` UI thresholds and `automation-nl-draft.ts` regex lock with statistical anomaly scoring + LLM workflow drafting. | **`O-MEDIA HOLD`** for live binary fetch; **`O-ACTIONS HOLD`** for any external write |
+| **Phase 5: Closed-Loop Improvement & Real LLMOps / Frontier Eval** | Layers 11, 12 | 1. Preserve immutable before/after diff on `commercial_qualification_candidate` amendments and add structured rejection taxonomy codes.<br>2. Build governed correction-to-eval-case curation pipeline (human-approved promotion only — I-03/I-05).<br>3. Instrument OpenTelemetry spans across `Prompt → RAG → Tool → LLM → Grounding → Synthesis`, expose settled spend from `ai_model_budget_reservation` in `AiGatewayAndOpsPanel`, and wire Promptfoo + blinded human SME rubric for live frontier-LLM qualification once `O-AI` is granted. | **`O-AI HOLD`** (`\$5` synthetic-only packet in `GENERATIVE-AI-MODEL-QUALIFICATION-PACKET.md`) |
+
+---
+
+## 4. Mandatory Invariants & Governance Boundaries (Non-Negotiable)
+
+- **I-03 (Draft-Only):** Neither `CoreBrainService`, `UniversalCopilotService`, nor any specialist agent may autonomously send customer messages, modify ad budgets, or mutate canonical commercial state without explicit human confirmation.
+- **I-08 (Honest UNKNOWN & Data Quality):** Every AI context carries `ConnectedDataQualitySummary`; `PARTIAL_DATA`, `STALE_DATA`, `REAUTHORIZATION_REQUIRED`, and `UNKNOWN` are preserved verbatim — never coerced to zero or 100% coverage.
+- **I-09 (Lead/Entity-Scoped Access):** Tool execution re-validates actor membership (`revalidateActorScope`), static role allowlist, and dynamic `EnterprisePermissionsAndWorkhubService` capability bundles at execution time.
+- **Zero Unauthorized External Spend or Egress:** `O-AI HOLD`, `O-MEDIA HOLD`, `O-ACTIONS HOLD`, and all remaining Owner Gates stay **`HOLD`** until explicit Owner approval.
