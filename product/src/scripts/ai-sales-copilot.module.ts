@@ -209,13 +209,14 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
     },
     {
       provide: AiModelGatewayService,
-      inject: [MODEL_PROVIDER, ModelManagementService, PgWorkforceGovernanceStore],
+      inject: [MODEL_PROVIDER, ModelManagementService, PostgresService],
       useFactory: (
         modelProvider: ModelProvider,
         modelMgmt: ModelManagementService,
-        workforceGov: PgWorkforceGovernanceStore,
-      ) =>
-        new AiModelGatewayService(modelProvider, process.env, () => new Date(), {
+        db: PostgresService,
+      ) => {
+        const workforceGov = resolvePilotStoreMode() === 'postgres' ? new PgWorkforceGovernanceStore(db) : null;
+        return new AiModelGatewayService(modelProvider, process.env, () => new Date(), {
           resolveProvider: async (actor, taskClass) => {
             try {
               return await modelMgmt.resolveProvider(actor, taskClass, 'structured_output');
@@ -224,6 +225,7 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
             }
           },
           readEmergencyDisabled: async (workspaceId) => {
+            if (!workforceGov) return false;
             try {
               const pol = await workforceGov.getAiWorkspaceRuntimePolicy(workspaceId);
               return Boolean(pol?.emergencyDisabled);
@@ -231,7 +233,8 @@ import { WorkflowAutomationModule } from './workflow-automation.module';
               return false;
             }
           },
-        }),
+        });
+      },
     },
     {
       provide: AiSalesCopilotService,
