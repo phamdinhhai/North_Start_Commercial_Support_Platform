@@ -76,8 +76,8 @@ Measured live via `docker stats --no-stream` on `2026-12-22`:
 | Caddy 2.8.4 | `ns-prod-qual-caddy` | `28.34 MiB` | `0.00%` |
 | Mailpit (Qual only — NOT Prod SMTP) | `ns-prod-qual-mailpit` | `33.53 MiB` | `0.43%` |
 | **Core Stack Subtotal** | — | **`1,196.83 MiB` (~1.17 GiB)** | — |
-| Optional Local Semantic Sidecar (E5 + mMARCO) | `semantic-sidecar` | `~1,400 MiB` (~1.37 GiB) | Burst CPU during query |
-| **Combined Steady-State Total** | — | **`~2.54 GiB` RAM** | — |
+| Optional Local Semantic Sidecar (E5 + mMARCO) | `semantic-sidecar` | `1,237.20 MiB` (`1.21 GiB` measured) | Burst CPU during query |
+| **Combined Steady-State Total** | — | **`2,434.03 MiB` (`2.38 GiB` measured)** | — |
 
 ### Deployment Options & Unsatisfied Production Prerequisites
 1. **Option A — Private LAN / VPN First-Enterprise Host (Recommended for Losa247 Pilot):**

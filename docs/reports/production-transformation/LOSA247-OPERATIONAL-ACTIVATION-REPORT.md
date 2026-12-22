@@ -1,9 +1,9 @@
 # Losa247 First Enterprise Operational Activation & Connected Intelligence Report
 
 - **Workspace:** `D:/AI-for-Enterprise/ns-unified-runtime-closure` (`candidate/unified-runtime-closure`)
-- **Executable Source SHA:** `ce0c214c0287a2e96ce0b35367e9b1696c165e2c`
-- **Immutable Container Image:** `north-start-api:losa247-v1` (`sha256:829ba69414826915e006c8ad7a4e67f1ee1bff666b30860c3f43321cfba30c14`)
-- **Frontend Build Identity:** `buildSha = ce0c214c0287a2e96ce0b35367e9b1696c165e2c` (`indexHtmlSha256 = 1ad869be7c28cf8d173839b214b9dd4cd1caea3c617989dbcf04ee8dbbc4e45c`, `94` assets)
+- **Executable Source SHA:** `4fa73883e0abd5fc27671ed06f0eafeb3b59e2f4`
+- **Immutable Container Image:** `north-start-api:losa247-v1` (`sha256:8ffe16bd6e710bddf12246649eadda05ad220d5c388e5ecf412d12982dcdc9c0`)
+- **Frontend Build Identity:** `buildSha = 4fa73883e0abd5fc27671ed06f0eafeb3b59e2f4` (`94` assets)
 - **Schema Head:** `104_wave_j_capability_overrides_and_session_lifecycle` (`86` migration pairs, `migrationsManifestSha256 = 17d5c4d75e712ee4f7e6969136b0778bb802a2b9086ed535e9dc21a028022470`)
 - **Protected Live Application:** `https://app.qual.localhost:3595/v1/app/` (workspace `cong-ty-co-phan-losa247`)
 - **Owner Gates:** **17/17 `HOLD`** (zero unauthorized live calls, zero hosted LLM spend)

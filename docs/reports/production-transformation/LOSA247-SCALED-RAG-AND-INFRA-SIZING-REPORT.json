@@ -1,8 +1,8 @@
 {
   "program": "LOSA247_FIRST_ENTERPRISE_ACTIVATION_SEC11_SEC16",
-  "executableSha": "ce0c214c0287a2e96ce0b35367e9b1696c165e2c",
+  "executableSha": "4fa73883e0abd5fc27671ed06f0eafeb3b59e2f4",
   "imageTag": "north-start-api:losa247-v1",
-  "imageDigest": "sha256:829ba69414826915e006c8ad7a4e67f1ee1bff666b30860c3f43321cfba30c14",
+  "imageDigest": "sha256:8ffe16bd6e710bddf12246649eadda05ad220d5c388e5ecf412d12982dcdc9c0",
   "generatedAt": "2026-12-22T11:49:05.132Z",
   "offlineEnforced": true,
   "externalNetworkCalls": 0,
