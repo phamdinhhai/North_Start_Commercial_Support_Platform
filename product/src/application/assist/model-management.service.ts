@@ -4,6 +4,7 @@ import { ModelProviderError, type ModelBudgetLedger, type ModelProvider, type Mo
 import type { ModelManagementStore } from '../../ports/model-management-store';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 import { AesGcmModelCredentialCustody, isEncryptedCredentialRef, validateApiKeyInput, type ModelCredentialCustody } from './model-credential-custody';
+import { discoverModelsForProvider, type DiscoverProviderModelsResult } from './model-catalog-discovery';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
 export type ManagedConnectionStatus = 'not_configured' | 'configured_untested' | 'offline_verified' | 'disabled';
@@ -462,6 +463,26 @@ export class ModelManagementService {
       [actor.workspaceId, input.task, input.connectionId, input.modelId],
     );
     return this.snapshot(actor);
+  }
+
+  /** Discovers available models from the provider's live catalog (or curated presets when offline). */
+  async discoverModels(actor: AuthContext | null, connectionId: string): Promise<DiscoverProviderModelsResult> {
+    requireAdmin(actor);
+    if (!this.db) throw new DurableAgentRuntimeError('INVALID_STATE_TRANSITION', 503, 'Durable model management store is unavailable');
+    const current = (await this.db.query<any>('SELECT * FROM ai_model_connection WHERE workspace_id=$1 AND id=$2', [actor.workspaceId, connectionId])).rows[0];
+    if (!current) throw new DurableAgentRuntimeError('INPUT_INVALID', 404, 'Model connection not found');
+    const provider = current.provider as ManagedProviderFamily;
+    const baseUrl = typeof current.base_url === 'string' ? current.base_url : null;
+    let apiKey: string | undefined;
+    try {
+      apiKey = this.resolveConnectionApiKey({
+        workspaceId: actor.workspaceId, connectionId, provider, baseUrl,
+        credentialRef: current.credential_ref, requireHostedCredential: false,
+      });
+    } catch {
+      apiKey = undefined;
+    }
+    return discoverModelsForProvider({ provider, baseUrl, apiKey, fetchImpl: this.fetchImpl });
   }
 
   async disable(actor: AuthContext | null, connectionId: string): Promise<ManagedProviderConnection> {

@@ -251,6 +251,15 @@ export class AiCenterController {
     });
   }
 
+  @Get('models/connections/:connectionId/discover')
+  @Header('Cache-Control', 'no-store')
+  discoverManagedModels(@Headers() headers: Record<string, string | undefined>, @Param('connectionId') connectionId: string) {
+    return this.run(headers, async (ctx) => {
+      if (!this.modelManagement) throw new HttpException({ code: 'MODEL_MANAGEMENT_UNAVAILABLE' }, 503);
+      return this.modelManagement.discoverModels(ctx, connectionId);
+    });
+  }
+
   @Post('models/connections/:connectionId/models')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')

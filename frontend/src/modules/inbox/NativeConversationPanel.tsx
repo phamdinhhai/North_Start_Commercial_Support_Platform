@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RefreshCw, Search, UserCheck, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Info, MessageSquareText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RefreshCw, Search, UserCheck, UserRound, X } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -52,6 +52,7 @@ export function NativeConversationPanel({
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadSearch, setThreadSearch] = useState('');
   const [showThreadSearch, setShowThreadSearch] = useState(false);
+  const [showProvenance, setShowProvenance] = useState(false);
   const [mobilePane, setMobilePane] = useState<'list' | 'thread' | 'c360'>('list');
   const [collapseQueue, setCollapseQueue] = useState(false);
   const [collapseC360, setCollapseC360] = useState(false);
@@ -66,7 +67,7 @@ export function NativeConversationPanel({
     contextEpoch.current++;
     setSelectedCanonicalId(null); setContextData(null); setContextLoading(false); setContextError('');
     setOlderMessages([]); setOptimisticMessages([]); setOlderCursor(null); setHasMoreOlder(false);
-    setThreadSearch(''); setShowThreadSearch(false); setInternalDraft('');
+    setThreadSearch(''); setShowThreadSearch(false); setShowProvenance(false); setInternalDraft('');
   }
 
   async function load(next?: string | null) {
@@ -391,6 +392,9 @@ export function NativeConversationPanel({
                     <button type="button" onClick={() => setShowThreadSearch((p) => !p)} aria-expanded={showThreadSearch} title="Tìm trong hội thoại" aria-label="Tìm trong hội thoại" className={`inline-flex size-7 items-center justify-center rounded-md transition-colors ${showThreadSearch ? 'bg-[#E7EFFF] text-[#244FA8]' : 'text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]'}`}>
                       <Search className="size-3.5" />
                     </button>
+                    <button type="button" onClick={() => setShowProvenance((p) => !p)} aria-expanded={showProvenance} title="Nguồn dữ liệu" aria-label="Nguồn" className={`inline-flex size-7 items-center justify-center rounded-md transition-colors ${showProvenance ? 'bg-[#E7EFFF] text-[#244FA8]' : 'text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A]'}`}>
+                      <Info className="size-3.5" />
+                    </button>
                     <button type="button" onClick={() => setCollapseQueue((p) => !p)} title={collapseQueue ? 'Mở danh sách' : 'Thu gọn danh sách'} aria-label={collapseQueue ? 'Mở danh sách' : 'Thu gọn danh sách'} data-testid="inbox-toggle-queue-pane" className="hidden size-7 items-center justify-center rounded-md text-[#52657A] hover:bg-[#F0F4F8] hover:text-[#18273A] lg:inline-flex">
                       {collapseQueue ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
                     </button>
@@ -402,6 +406,13 @@ export function NativeConversationPanel({
                     </button>
                   </div>
                 </div>
+                {showProvenance && activeConv && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-[#E5ECF4] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] text-[#52657A]" data-testid="inbox-provenance-drawer">
+                    <span>{displayMessages.length} tin gần nhất</span>
+                    <span>Xác minh: <strong className="text-[#18273A]">{activeConv.verification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký nguồn'}</strong></span>
+                    <span>Đầy đủ: <strong className="text-[#18273A]">{activeConv.completeness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'}</strong></span>
+                  </div>
+                )}
                 {showThreadSearch && !contextError && (
                   <div className="mt-2 flex items-center gap-1.5">
                     <div className="relative flex-1">

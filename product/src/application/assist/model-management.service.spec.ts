@@ -240,4 +240,65 @@ describe('ModelManagementService', () => {
     await expect(service.assign(admin, { task: 'reply_draft', connectionId: conn.connectionId, modelId: 'gpt-4.1-untested' }))
       .rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
   });
+
+  it('discovers live provider models via GET /discover and falls back to presets when offline', async () => {
+    const server = createServer((req, res) => {
+      if (req.url === '/api/v1/models') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({
+          data: [
+            { id: 'nvidia/nemotron-3.5-super-vl:free', name: 'Nemotron 3.5 Super VL', context_length: 131072, architecture: { modality: 'text+image->text' }, pricing: { prompt: '0', completion: '0' } },
+            { id: 'tencent/hy4-flash', name: 'Hunyuan 4 Flash', context_length: 65536, architecture: { input_modalities: ['text', 'image'] }, pricing: { prompt: '0.0000002', completion: '0.0000004' } },
+          ],
+        }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    servers.push(server);
+    const port = (server.address() as { port: number }).port;
+
+    const store = createInMemoryModelStore();
+    const service = new ModelManagementService(store);
+    const liveConn = await service.addConnection(admin, { provider: 'openrouter', displayName: 'OR Lab', baseUrl: `http://127.0.0.1:${port}/api/v1` });
+
+    const users: Record<string, AuthContext> = { admin, sales };
+    const mod = await Test.createTestingModule({
+      controllers: [AiCenterController],
+      providers: [
+        { provide: AUTH_CONTEXT_RESOLVER, useValue: { resolve: ({ headers }: { headers: Record<string, string | undefined> }) => (headers.authorization ? users[headers.authorization] ?? null : null) } },
+        { provide: DurableAgentRuntimeService, useValue: {} },
+        { provide: ModelManagementService, useValue: service },
+      ],
+    }).compile();
+    app = mod.createNestApplication<NestFastifyApplication>(new FastifyAdapter(), { logger: false });
+    app.setGlobalPrefix('v1');
+    await app.init();
+
+    // Fail-closed auth checks
+    expect((await app.inject({ method: 'GET', url: `/v1/ai-center/models/connections/${liveConn.connectionId}/discover` })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: `/v1/ai-center/models/connections/${liveConn.connectionId}/discover`, headers: { authorization: 'sales' } })).statusCode).toBe(403);
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/ai-center/models/connections/${liveConn.connectionId}/discover`,
+      headers: { authorization: 'admin' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const body = res.json() as { provider: string; source: string; models: Array<{ modelId: string; supportsVision: boolean; pricingHint?: string }> };
+    expect(body.provider).toBe('openrouter');
+    expect(body.source).toBe('live');
+    expect(body.models.map((m) => m.modelId)).toEqual(['nvidia/nemotron-3.5-super-vl:free', 'tencent/hy4-flash']);
+    expect(body.models[0].supportsVision).toBe(true);
+    expect(body.models[0].pricingHint).toBe('Miễn phí');
+
+    // Offline fallback returns curated presets without throwing
+    const offlineConn = await service.addConnection(admin, { provider: 'anthropic', displayName: 'Claude Preset' });
+    const fallback = await service.discoverModels(admin, offlineConn.connectionId);
+    expect(fallback.source).toBe('preset');
+    expect(fallback.models.length).toBeGreaterThan(0);
+  });
 });

@@ -121,6 +121,7 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/ai-center\/proposals\/[^/]+\/(?:review|execute-work-item|edit|dispatch)$/, capability: 'ai:proposal_review', domain: 'ai' },
   { method: 'POST', pattern: /^\/ai-center\/runs\/marketing-intelligence$/, capability: 'ads:optimization_manage', domain: 'ai' },
   { method: 'POST', pattern: /^\/ai-center\/(?:gateway\/policy|models|workforce\/schedules|workforce\/agents|core-brain\/recover-interrupted|runs\/recover-interrupted|recover-interrupted)/, capability: 'ai:model_admin', domain: 'ai' },
+  { method: 'GET', pattern: /^\/ai-center\/models\/connections\/[^/]+\/discover$/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PUT', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PATCH', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'DELETE', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
