@@ -249,7 +249,7 @@ describe('Track 1 — Ads Product Closure unit verification', () => {
             code: 0,
             data: {
               currency: 'VND', timezone: 'Asia/Ho_Chi_Minh',
-              list: Array.from({ length: 20 }, (_, i) => ({
+              list: Array.from({ length: 100 }, (_, i) => ({
                 dimensions: { campaign_id: `tc_${i}`, stat_time_day: '2026-12-05', campaign_name: `TT ${i}` },
                 metrics: { impressions: '50', clicks: '2', spend: '5000' },
               })),

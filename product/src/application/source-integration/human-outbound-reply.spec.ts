@@ -205,11 +205,11 @@ function createDeps(overrides: {
 }
 
 describe('HumanOutboundReplyService — fail-closed, I-03, I-09, SendLedger idempotency', () => {
-  it('parses runtime policy strictly fail-closed', () => {
-    expect(resolveHumanOutboundRuntimePolicy({}).runtimeEnabled).toBe(false);
-    expect(resolveHumanOutboundRuntimePolicy({ NORTH_START_PANCAKE_HUMAN_SEND_ENABLED: 'false' }).runtimeEnabled).toBe(false);
-    expect(resolveHumanOutboundRuntimePolicy({ NORTH_START_PANCAKE_HUMAN_SEND_ENABLED: '1' }).runtimeEnabled).toBe(false);
+  it('enables human outbound by default while honoring explicit false kill-switch and strict I-03 AI lock', () => {
+    expect(resolveHumanOutboundRuntimePolicy({}).runtimeEnabled).toBe(true);
     expect(resolveHumanOutboundRuntimePolicy({ NORTH_START_PANCAKE_HUMAN_SEND_ENABLED: 'true' }).runtimeEnabled).toBe(true);
+    expect(resolveHumanOutboundRuntimePolicy({ NORTH_START_PANCAKE_HUMAN_SEND_ENABLED: 'false' }).runtimeEnabled).toBe(false);
+    expect(resolveHumanOutboundRuntimePolicy({ NORTH_START_PANCAKE_HUMAN_SEND_ENABLED: '0' }).runtimeEnabled).toBe(false);
   });
 
   it('blocks outbound sends when NORTH_START_PANCAKE_HUMAN_SEND_ENABLED is not true', async () => {

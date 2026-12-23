@@ -54,6 +54,26 @@ function extractTagNames(rawTags: unknown): string[] {
   return out;
 }
 
+function extractContactStrings(raw: Record<string, unknown>, keys: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const key of keys) {
+    const val = raw[key];
+    if (typeof val === 'string' && val.trim()) {
+      const clean = val.trim().slice(0, 128);
+      if (!out.includes(clean)) out.push(clean);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        const s = isObj(item)
+          ? optStr(item.phone_number ?? item.phone ?? item.email ?? item.value, 128)
+          : optStr(item, 128);
+        if (s && !out.includes(s)) out.push(s);
+        if (out.length >= 10) break;
+      }
+    }
+  }
+  return out;
+}
+
 function sanitizeNotesList(rawNotes: readonly Readonly<Record<string, unknown>>[]): readonly Readonly<Record<string, unknown>>[] {
   const masked: string[] = [];
   const out: Readonly<Record<string, unknown>>[] = [];
@@ -137,7 +157,7 @@ export async function projectPancakeSyncArtifacts(input: {
       conversationId: env.conversationId,
       messagesResponse: env.rawMessagesResponse,
       conversation: env.rawConversation,
-      allowContactPii: false,
+      allowContactPii: true,
     });
     const firstIdentity = mapped.customers[0];
     if (!firstIdentity || (!firstIdentity.pageCustomerId && !firstIdentity.psid && !firstIdentity.globalCustomerId)) continue;
@@ -241,8 +261,8 @@ export async function projectPancakeSyncArtifacts(input: {
         purchasedAmount: typeof raw.purchased_amount === 'number' ? raw.purchased_amount : null,
         levelName: optStr(raw.level_name, 64),
         notes: sanitizedNotes,
-        phoneNumbers: [],
-        emails: [],
+        phoneNumbers: extractContactStrings(raw, ['recent_phone_numbers', 'phone_numbers', 'phone_number', 'phone']),
+        emails: extractContactStrings(raw, ['recent_emails', 'emails', 'email', 'fb_email']),
         tags,
         allowUseDataForTrainingAi: typeof raw.allow_use_data_for_training_ai === 'boolean'
           ? raw.allow_use_data_for_training_ai

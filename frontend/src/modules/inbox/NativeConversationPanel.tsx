@@ -90,7 +90,7 @@ export function NativeConversationPanel({
       if (!next && incoming.length > 0) {
         const matched = deepLinkConvId ? incoming.find((i) => i.conversationId === deepLinkConvId || i.canonicalId === deepLinkConvId) : null;
         if (matched) { deepLinkedRef.current = deepLinkConvId; void openProtectedContext(matched); }
-        else setSelectedCanonicalId(incoming[0]!.canonicalId);
+        else void openProtectedContext(incoming[0]!);
       }
     } catch (e: unknown) {
       if (token === listEpoch.current) {
@@ -149,11 +149,14 @@ export function NativeConversationPanel({
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"], [data-slot="dialog-content"]')) return;
       if (showThreadSearch) { setShowThreadSearch(false); setThreadSearch(''); return; }
+      const targetEl = event.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || targetEl?.isContentEditable || internalDraft.trim().length > 0) return;
       resetProtectedContext();
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedCanonicalId, contextLoading, contextError, contextData, showThreadSearch]);
+  }, [selectedCanonicalId, contextLoading, contextError, contextData, showThreadSearch, internalDraft]);
 
   const pageOptions = useMemo<readonly QueuePageOption[]>(() => {
     const map = new Map<string, string>();
@@ -445,11 +448,13 @@ export function NativeConversationPanel({
                 <InboxHumanReplyComposer
                   connectionId={(contextItem ?? activeConv)?.connectionId}
                   conversationId={(contextItem ?? activeConv)?.conversationId}
+                  crmCustomerId={(contextItem ?? activeConv)?.crmCustomerId}
                   provider={(contextItem ?? activeConv)?.provider}
                   pageName={(contextItem ?? activeConv)?.pageName}
                   internalDraft={internalDraft}
                   onInternalDraftChange={setInternalDraft}
                   onReplySent={handleReplySent}
+                  onNoteSaved={() => { if (contextItem) void openProtectedContext(contextItem, true); }}
                 />
               )}
             </>

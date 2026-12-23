@@ -36,10 +36,16 @@ function parseCsvSet(raw: string | undefined): ReadonlySet<string> {
   );
 }
 
-/** Fail-closed parser: ONLY literal `true` enables human outbound sending. */
+/**
+ * Human outbound runtime policy (AI-boundary-only governance):
+ * - Human operators (admin/manager/sales with I-09 RBAC) are enabled by default unless explicitly
+ *   disabled via emergency deployment kill-switch `NORTH_START_PANCAKE_HUMAN_SEND_ENABLED=false`.
+ * - AI/automated/bot actors remain unconditionally forbidden (I-03).
+ */
 export function resolveHumanOutboundRuntimePolicy(env: NodeJS.ProcessEnv = process.env): HumanOutboundRuntimePolicy {
+  const rawFlag = env.NORTH_START_PANCAKE_HUMAN_SEND_ENABLED?.trim().toLowerCase();
   return Object.freeze({
-    runtimeEnabled: env.NORTH_START_PANCAKE_HUMAN_SEND_ENABLED?.trim() === 'true',
+    runtimeEnabled: rawFlag !== 'false' && rawFlag !== '0',
     allowedWorkspaces: parseCsvSet(env.NORTH_START_PANCAKE_HUMAN_SEND_WORKSPACES),
     allowedConversations: parseCsvSet(env.NORTH_START_PANCAKE_HUMAN_SEND_CONVERSATIONS),
   });
@@ -51,7 +57,16 @@ export function isAllowedOutboundRole(role: string): role is 'admin' | 'manager'
 
 export function isNonHumanActorId(userId: string): boolean {
   const normalized = userId.trim().toLowerCase();
-  return normalized.startsWith('ai:') || normalized.startsWith('agent:') || normalized.startsWith('system:');
+  return (
+    normalized.startsWith('ai:') ||
+    normalized.startsWith('agent:') ||
+    normalized.startsWith('system:') ||
+    normalized.startsWith('automation:') ||
+    normalized.startsWith('sync-worker:') ||
+    normalized.startsWith('bot:') ||
+    normalized.startsWith('workflow:') ||
+    normalized.startsWith('cron:')
+  );
 }
 
 export function computeOutboundPayloadSha256(parts: readonly (string | null)[]): string {

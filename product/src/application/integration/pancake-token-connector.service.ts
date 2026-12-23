@@ -247,7 +247,7 @@ export class PancakeTokenConnectorService {
       }),
     );
     const bundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId, pageAccessToken: token, baseUrl };
-    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync'];
+    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync', 'write'];
     const metadata = await this.broker.store(actor, {
       workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: CONNECTOR_ID,
       resourceId: pageId, bundle, allowedCapabilities, allowedExecutionModes: [executionMode],

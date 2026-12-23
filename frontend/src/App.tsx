@@ -2,6 +2,7 @@
 import {Suspense,lazy,useEffect,useMemo,useState} from 'react';
 import {CoreAdminContext,CoreAdminUI,CustomRoutes,Resource,memoryStore} from 'ra-core';
 import {QueryClient} from '@tanstack/react-query';
+import {ErrorBoundary,type FallbackProps} from 'react-error-boundary';
 import {Navigate,Route} from 'react-router';
 import {SessionProvider,useSession,NorthStartDataProvider,NorthStartAuthProvider,NorthStartPermissionProvider} from '@/providers/north-start';
 import {i18nProvider} from '@/lib/i18nProvider';
@@ -37,6 +38,35 @@ const RouteFallback = (
   </div>
 );
 
+function AppErrorFallback({ error, resetErrorBoundary }: FallbackProps) {
+  const detail = error instanceof Error ? error.message : 'Lỗi hiển thị không xác định';
+  return (
+    <div role="alert" className="mx-auto my-12 max-w-lg rounded-xl border border-red-200 bg-white p-6 text-center shadow-sm">
+      <h2 className="text-base font-semibold text-foreground">Đã xảy ra lỗi hiển thị màn hình</h2>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Dữ liệu phiên làm việc vẫn được giữ an toàn. Vui lòng thử tải lại khung này hoặc làm mới trình duyệt.
+      </p>
+      <p className="mt-2 truncate rounded bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground">{detail}</p>
+      <div className="mt-4 flex justify-center gap-2">
+        <button
+          type="button"
+          onClick={resetErrorBoundary}
+          className="rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+        >
+          Thử lại
+        </button>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="rounded-lg border border-border bg-white px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          Tải lại trang
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Workspace() {
   const { session, generation } = useSession();
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
@@ -56,7 +86,7 @@ function Workspace() {
 function WorkspaceAdmin() {
   const { session } = useSession();
   const queryClient = useMemo(() => new QueryClient({
-    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 30_000, gcTime: 5 * 60_000 }, mutations: { retry: false } },
   }), []);
   const store = useMemo(() => memoryStore(), []);
   useEffect(() => () => { void queryClient.cancelQueries(); queryClient.clear(); }, [queryClient]);
@@ -108,12 +138,16 @@ function WorkspaceAdmin() {
   </CoreAdminContext>;
 }
 export default function App() {
-  return <SessionProvider>
-    {document.documentElement.dataset.aiLab === 'true' && (
-      <aside aria-label="Môi trường thử nghiệm" className="fixed right-3 bottom-2 z-40 rounded-md border bg-background px-3 py-1 text-xs shadow-sm">
-        AI Intelligence Lab · Dữ liệu giả lập · Mô hình ngoài đã tắt
-      </aside>
-    )}
-    <Workspace />
-  </SessionProvider>;
+  return <ErrorBoundary FallbackComponent={AppErrorFallback}>
+    <SessionProvider>
+      {document.documentElement.dataset.aiLab === 'true' && (
+        <aside aria-label="Môi trường thử nghiệm" className="fixed right-3 bottom-2 z-40 rounded-md border bg-background px-3 py-1 text-xs shadow-sm">
+          AI Intelligence Lab · Dữ liệu giả lập · Mô hình ngoài đã tắt
+        </aside>
+      )}
+      <ErrorBoundary FallbackComponent={AppErrorFallback}>
+        <Workspace />
+      </ErrorBoundary>
+    </SessionProvider>
+  </ErrorBoundary>;
 }

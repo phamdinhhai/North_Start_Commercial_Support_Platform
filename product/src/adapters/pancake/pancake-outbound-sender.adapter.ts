@@ -242,12 +242,27 @@ export class PancakeOutboundSenderAdapter implements PancakeOutboundSenderPort {
       };
     }
 
-    // 408 / 429 / 5xx: server-side or transient failure where downstream delivery cannot be ruled out.
-    if (response.status === 408 || response.status === 429 || response.status >= 500) {
+    // 429 is a pre-delivery rate-limit rejection; allow safe retry without locking idempotencyKey as AMBIGUOUS.
+    if (response.status === 429) {
+      return {
+        outcome: 'FAILED',
+        httpStatus: 429,
+        errorCode: 'PROVIDER_RATE_LIMITED',
+        errorMessage: extractProviderErrorMessage(
+          body,
+          request.accessToken,
+          'Pancake tạm giới hạn tốc độ gửi tin (HTTP 429); vui lòng thử lại sau vài giây',
+        ),
+        endpointStrategy: strategy,
+      };
+    }
+
+    // 408 / 5xx: server-side or timeout failure where downstream delivery cannot be ruled out.
+    if (response.status === 408 || response.status >= 500) {
       return {
         outcome: 'AMBIGUOUS',
         httpStatus: response.status,
-        errorCode: response.status === 429 ? 'PROVIDER_RATE_LIMITED' : `PROVIDER_HTTP_${response.status}`,
+        errorCode: `PROVIDER_HTTP_${response.status}`,
         errorMessage: extractProviderErrorMessage(
           body,
           request.accessToken,

@@ -19,7 +19,7 @@ export function useRemote<T>(path:string|null,revision=0){
     if(!path){
       return()=>{alive=false;controller.abort();};
     }
-    northStart.request<T>(path,{signal:controller.signal})
+    northStart.request<T>(path,{signal:controller.signal,redirectOnForbidden:false})
       .then(data=>{
         if(alive)setState(resolveRemoteSuccess(data,path,generation));
       })

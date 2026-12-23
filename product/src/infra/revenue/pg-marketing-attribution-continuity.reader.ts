@@ -112,8 +112,12 @@ export class PgMarketingAttributionContinuityReader {
              AND ($2::int IS NULL OR period_end >= (current_date - $2::int))
            ORDER BY provider, advertiser_scope, native_resource_id, period_start, period_end, currency, observed_at DESC
          )
-         SELECT ad_id, provider, advertiser_scope, COALESCE(NULLIF(currency, ''), 'UNKNOWN') AS currency,
-                round(sum(spend_val))::text AS spend_minor
+         SELECT ad_id, provider, advertiser_scope, COALESCE(NULLIF(upper(currency), ''), 'UNKNOWN') AS currency,
+                CASE
+                  WHEN upper(COALESCE(currency, '')) IN ('VND', 'JPY', 'KRW', 'CLP', 'PYG', 'UGX', 'RWF', 'VUV')
+                    THEN round(sum(spend_val))::text
+                  ELSE round(sum(spend_val) * 100)::text
+                END AS spend_minor
            FROM dedup
           WHERE ad_id IS NOT NULL AND ad_id <> ''
           GROUP BY ad_id, provider, advertiser_scope, currency`,
@@ -137,13 +141,23 @@ export class PgMarketingAttributionContinuityReader {
               AND c.custom_fields->>'pancakePageId' = rc.page_id
               AND c.custom_fields->>'pancakePageCustomerId' = rc.pancake_page_customer_id
          ),
+         active_cll AS (
+           SELECT customer_id, lead_id
+             FROM (
+               SELECT DISTINCT ON (customer_id, lead_id) customer_id, lead_id, action
+                 FROM crm_customer_lead_link
+                WHERE workspace_id = $1
+                ORDER BY customer_id, lead_id, recorded_at DESC, id DESC
+             ) latest_cll
+            WHERE action = 'link'
+         ),
          conv_lead AS (
            SELECT cc.ad_id, cc.conversation_id, cc.customer_id, l.id AS lead_id, l.status AS lead_status
              FROM conv_cust cc
              LEFT JOIN crm_lead_extension ext
                ON ext.workspace_id = $1 AND ext.conversation_id = cc.conversation_id
-             LEFT JOIN crm_customer_lead_link cll
-               ON cll.workspace_id = $1 AND cll.customer_id = cc.customer_id
+             LEFT JOIN active_cll cll
+               ON cll.customer_id = cc.customer_id
              LEFT JOIN lead l
                ON l.workspace_id = $1 AND l.id = COALESCE(ext.lead_id, cll.lead_id)
          ),
@@ -210,6 +224,16 @@ export class PgMarketingAttributionContinuityReader {
               AND ch.ad_ids IS NOT NULL AND array_length(ch.ad_ids, 1) > 0
               AND ($2::int IS NULL OR ch.last_activity_at >= now() - ($2::int || ' days')::interval)
          ),
+         active_cll AS (
+           SELECT customer_id, lead_id
+             FROM (
+               SELECT DISTINCT ON (customer_id, lead_id) customer_id, lead_id, action
+                 FROM crm_customer_lead_link
+                WHERE workspace_id = $1
+                ORDER BY customer_id, lead_id, recorded_at DESC, id DESC
+             ) latest_cll
+            WHERE action = 'link'
+         ),
          conv_lead AS (
            SELECT rc.ad_id, c.id AS customer_id, l.id AS lead_id
              FROM ref_convs rc
@@ -218,7 +242,7 @@ export class PgMarketingAttributionContinuityReader {
               AND c.custom_fields->>'pancakePageId' = rc.page_id
               AND c.custom_fields->>'pancakePageCustomerId' = rc.pancake_page_customer_id
              LEFT JOIN crm_lead_extension ext ON ext.workspace_id = $1 AND ext.conversation_id = rc.conversation_id
-             LEFT JOIN crm_customer_lead_link cll ON cll.workspace_id = $1 AND cll.customer_id = c.id
+             LEFT JOIN active_cll cll ON cll.customer_id = c.id
              LEFT JOIN lead l ON l.workspace_id = $1 AND l.id = COALESCE(ext.lead_id, cll.lead_id)
          ),
          pay_by_order AS (
@@ -251,20 +275,34 @@ export class PgMarketingAttributionContinuityReader {
     ]);
 
     const hasPartialAdsData = Number(partialAdsRes.rows[0]?.partial_count ?? 0) > 0;
-    const spendByAd = new Map<string, AdSpendRow>();
-    for (const r of adSpendRes.rows) spendByAd.set(r.ad_id, r);
+    const spendByAd = new Map<string, { readonly row: AdSpendRow; readonly multiCurrency: boolean }>();
+    for (const r of adSpendRes.rows) {
+      const prev = spendByAd.get(r.ad_id);
+      if (!prev) {
+        spendByAd.set(r.ad_id, { row: r, multiCurrency: false });
+      } else if (prev.row.currency === r.currency) {
+        spendByAd.set(r.ad_id, {
+          row: { ...prev.row, spend_minor: String(Number(prev.row.spend_minor) + Number(r.spend_minor)) },
+          multiCurrency: prev.multiCurrency,
+        });
+      } else {
+        spendByAd.set(r.ad_id, { row: prev.row, multiCurrency: true });
+      }
+    }
 
     const inputs: AttributionContinuityBucketInput[] = [];
     let matchedAdsInObservations = 0;
     let hasCurrencyMismatch = false;
 
     for (const rc of refChainRes.rows) {
-      const ad = spendByAd.get(rc.ad_id);
+      const adEntry = spendByAd.get(rc.ad_id);
+      const ad = adEntry?.row;
       if (ad) matchedAdsInObservations += 1;
       const payCurrencies = Array.isArray(rc.payment_currencies) ? rc.payment_currencies.filter(Boolean) : [];
       const adCurrency = ad?.currency?.toUpperCase() ?? null;
       const currencyMismatch = Boolean(
-        adCurrency && payCurrencies.length > 0 && (payCurrencies.length > 1 || payCurrencies[0] !== adCurrency),
+        adEntry?.multiCurrency ||
+        (adCurrency && payCurrencies.length > 0 && (payCurrencies.length > 1 || payCurrencies[0] !== adCurrency)),
       );
       if (currencyMismatch) hasCurrencyMismatch = true;
       inputs.push({

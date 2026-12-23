@@ -25,6 +25,30 @@ const MAX_RESPONSE_BYTES = 131_072;
 const DEFAULT_INPUT_MICRO_USD_PER_1K = 150;
 const DEFAULT_OUTPUT_MICRO_USD_PER_1K = 600;
 
+/**
+ * Resolves approximate per-1K-token micro-USD pricing for budget ledger accounting
+ * across hosted models instead of using a flat mini-tier rate for flagship models.
+ */
+export function resolveModelPricingMicroUsdPer1k(
+  provider: HttpModelProviderFamily,
+  modelId: string,
+): { readonly input: number; readonly output: number } {
+  const id = modelId.trim().toLowerCase();
+  if (provider === 'local_ollama' || (provider === 'openrouter' && id.endsWith(':free'))) {
+    return { input: 0, output: 0 };
+  }
+  if (/claude-(?:opus|3-opus)/.test(id)) return { input: 15_000, output: 75_000 };
+  if (/claude-(?:sonnet-4|3-7-sonnet|3-5-sonnet)/.test(id)) return { input: 3_000, output: 15_000 };
+  if (/claude-(?:3-5-haiku|haiku)/.test(id)) return { input: 800, output: 4_000 };
+  if (/(?:^|\/)gpt-4(?:\.1|o)(?:-mini)/.test(id)) return { input: 150, output: 600 };
+  if (/(?:^|\/)gpt-4(?:\.1|o)(?:$|[-:])/.test(id)) return { input: 2_500, output: 10_000 };
+  if (/(?:^|\/)o(?:1|3|4)-mini/.test(id)) return { input: 1_100, output: 4_400 };
+  if (/gemini-2\.5-pro/.test(id)) return { input: 1_250, output: 10_000 };
+  if (/gemini-2\.[05]-flash/.test(id)) return { input: 150, output: 600 };
+  if (/deepseek/.test(id)) return { input: 270, output: 1_100 };
+  return { input: DEFAULT_INPUT_MICRO_USD_PER_1K, output: DEFAULT_OUTPUT_MICRO_USD_PER_1K };
+}
+
 export interface MultiProviderAdapterConfig {
   readonly provider: HttpModelProviderFamily;
   readonly modelId: string;
@@ -293,11 +317,11 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
     const untrustedSection = untrustedEvidence ? `\n\nUNTRUSTED_EVIDENCE:\n${fenceUntrustedContext(untrustedEvidence)}` : '';
     const userContent = `AUTHORIZED_EVIDENCE:\n${trustedEvidence || '(none)'}${untrustedSection}\n\nUNTRUSTED_INPUT:\n${fenceUntrustedContext(request.userPrompt)}`;
 
-    const isFreeTierModel = this.config.provider === 'openrouter' && this.modelId.endsWith(':free');
+    const pricing = resolveModelPricingMicroUsdPer1k(this.config.provider, this.modelId);
     const estPromptTokens = Math.max(1, Math.ceil((systemContent.length + userContent.length) / 4));
-    const estCost = isFreeTierModel
+    const estCost = pricing.input === 0 && pricing.output === 0
       ? 0
-      : Math.ceil((estPromptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + effectiveMaxTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
+      : Math.ceil((estPromptTokens * pricing.input + effectiveMaxTokens * pricing.output) / 1_000);
     if (estCost > effectiveMaxCost) throw new ModelProviderError('BUDGET_EXCEEDED', 429, 'Pre-call estimated cost exceeds configured budget cap');
 
     // DNS-rebinding SSRF guard on external HTTPS hosts before making outbound request
@@ -375,9 +399,9 @@ export class MultiProviderHttpModelAdapter implements ModelProvider {
       throw new ModelProviderError('SCHEMA_VALIDATION_FAILED', 502, 'Model output failed structured schema validation');
     }
 
-    const observedCost = isFreeTierModel
+    const observedCost = pricing.input === 0 && pricing.output === 0
       ? 0
-      : Math.ceil((extracted.promptTokens * DEFAULT_INPUT_MICRO_USD_PER_1K + extracted.completionTokens * DEFAULT_OUTPUT_MICRO_USD_PER_1K) / 1_000);
+      : Math.ceil((extracted.promptTokens * pricing.input + extracted.completionTokens * pricing.output) / 1_000);
     if (ledger && reservedInLedger) {
       await ledger.settle({
         ...ledgerKey,

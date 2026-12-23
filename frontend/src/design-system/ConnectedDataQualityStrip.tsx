@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
-import { northStart } from '@/providers/north-start';
+import { northStart, useSession } from '@/providers/north-start';
 
 export interface DataQualityDomainSummary {
   readonly status: string;
@@ -35,7 +35,7 @@ const STATUS_META: Record<string, { readonly label: string; readonly tone: 'ok' 
   UNKNOWN: { label: 'Độ phủ chưa xác định (UNKNOWN)', tone: 'muted' },
 };
 
-let cached: { readonly at: number; readonly data: WorkspaceDataQualityPayload } | null = null;
+const cacheBySessionKey = new Map<string, { readonly at: number; readonly data: WorkspaceDataQualityPayload }>();
 
 export function ConnectedDataQualityStrip({
   scope,
@@ -44,34 +44,47 @@ export function ConnectedDataQualityStrip({
   readonly scope: 'overall' | 'ads' | 'messaging';
   readonly compact?: boolean;
 }) {
-  const [snapshot, setSnapshot] = useState<WorkspaceDataQualityPayload | null>(() =>
-    cached && Date.now() - cached.at < 30_000 ? cached.data : null,
-  );
+  const { session, generation } = useSession();
+  const cacheKey = `${session.context?.workspaceId ?? 'anon'}:${generation}`;
+  const [snapshot, setSnapshot] = useState<WorkspaceDataQualityPayload | null>(() => {
+    const hit = cacheBySessionKey.get(cacheKey);
+    return hit && Date.now() - hit.at < 30_000 ? hit.data : null;
+  });
 
   useEffect(() => {
-    if (cached && Date.now() - cached.at < 30_000) {
-      setSnapshot(cached.data);
+    const hit = cacheBySessionKey.get(cacheKey);
+    if (hit && Date.now() - hit.at < 30_000) {
+      setSnapshot(hit.data);
       return;
     }
+    setSnapshot(null);
     let active = true;
     northStart
       .request<WorkspaceDataQualityPayload>('/v1/integrations/data-quality', { redirectOnForbidden: false })
       .then((res) => {
         if (!res || typeof res !== 'object' || !res.overall || !res.totals) return;
-        cached = { at: Date.now(), data: res };
+        cacheBySessionKey.set(cacheKey, { at: Date.now(), data: res });
+        if (cacheBySessionKey.size > 16) {
+          const oldestKey = cacheBySessionKey.keys().next().value;
+          if (oldestKey) cacheBySessionKey.delete(oldestKey);
+        }
         if (active) setSnapshot(res);
       })
       .catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [cacheKey]);
 
   if (!snapshot || typeof snapshot !== 'object') return null;
   const domain = snapshot[scope] ?? snapshot.overall;
   if (!domain || typeof domain !== 'object') return null;
-  const meta = STATUS_META[domain.status] ?? STATUS_META.UNKNOWN;
+  const baseMeta = STATUS_META[domain.status] ?? STATUS_META.UNKNOWN;
+  const reauthCount = snapshot.totals.reauthRequiredConnections ?? 0;
+  const meta = reauthCount > 0 && baseMeta.tone !== 'warn'
+    ? { label: `${reauthCount} nguồn cần cấp quyền lại để tiếp tục đồng bộ`, tone: 'warn' as const }
+    : baseMeta;
   const warnings = domain.warnings ?? [];
 
-  if (compact && meta.tone === 'ok' && warnings.length === 0) return null;
+  if (compact && meta.tone === 'ok' && warnings.length === 0 && reauthCount === 0) return null;
 
   const toneClasses = meta.tone === 'warn'
     ? 'border-amber-200/90 bg-amber-50/75 text-amber-950'
@@ -87,9 +100,12 @@ export function ConnectedDataQualityStrip({
       data-testid={`data-quality-strip-${scope}`}
       data-quality-status={domain.status}
     >
-      <div className="flex items-center gap-1.5 font-medium">
+      <div className="flex flex-wrap items-center gap-1.5 font-medium">
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span>Chất lượng dữ liệu kết nối: {meta.label}</span>
+        {reauthCount > 0 && baseMeta.tone === 'warn' && (
+          <span className="font-semibold text-amber-900">· {reauthCount} nguồn cần cấp quyền lại</span>
+        )}
         {snapshot.totals.partialConnections > 0 && scope !== 'ads' && (
           <span className="font-normal opacity-85">· {snapshot.totals.partialConnections} nguồn đang một phần</span>
         )}

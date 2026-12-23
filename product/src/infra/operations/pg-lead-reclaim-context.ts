@@ -107,13 +107,14 @@ export async function attachPromotedCandidateLineage(
   },
 ): Promise<void> {
   if (input.customerId) {
-    const exists = await db.query<{ ok: number }>(
-      `SELECT 1 AS ok FROM crm_customer_lead_link
-        WHERE workspace_id=$1 AND customer_id=$2::uuid AND lead_id=$3::uuid AND action='link'
+    const latest = await db.query<{ action: string }>(
+      `SELECT action FROM crm_customer_lead_link
+        WHERE workspace_id=$1 AND customer_id=$2::uuid AND lead_id=$3::uuid
+        ORDER BY recorded_at DESC, id DESC
         LIMIT 1`,
       [ctx.workspaceId, input.customerId, input.leadId],
     );
-    if (exists.rows.length === 0) {
+    if (latest.rows[0]?.action !== 'link') {
       const custExists = await db.query<{ ok: number }>(
         `SELECT 1 AS ok FROM crm_customer WHERE workspace_id=$1 AND id=$2::uuid LIMIT 1`,
         [ctx.workspaceId, input.customerId],

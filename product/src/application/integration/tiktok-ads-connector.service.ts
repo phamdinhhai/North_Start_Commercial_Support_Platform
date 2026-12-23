@@ -36,7 +36,8 @@ const ALLOWED_LIVE_ORIGINS: ReadonlySet<string> = new Set([DEFAULT_LIVE_BASE_URL
 const TIKTOK_READ_SCOPES: readonly string[] = ['campaign.read', 'report.read'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ADVERTISER_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
-const MAX_CAMPAIGNS_PER_SYNC = 100;
+const MAX_CAMPAIGNS_PER_SYNC = 500;
+const DEFAULT_SYNC_LIMIT = 100;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type TikTokAdsConnectorErrorCode =
@@ -231,7 +232,7 @@ export class TikTokAdsConnectorService {
     const actor = this.requireAdmin(ctx);
     const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
-    const limit = input.limit ?? 20;
+    const limit = input.limit ?? DEFAULT_SYNC_LIMIT;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
       throw new TikTokAdsConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CAMPAIGNS_PER_SYNC}`);
     }
@@ -274,7 +275,7 @@ export class TikTokAdsConnectorService {
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: TIKTOK_ADS_CONNECTOR_ID,
           provider: 'tiktok-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
           executionMode, rows, accountCurrency: report.currency ?? input.accountCurrency ?? null,
-          accountTimezone: report.timezone ?? input.accountTimezone ?? null, queryShape, syncedAt, checkpointLease,
+          accountTimezone: report.timezone ?? input.accountTimezone ?? null, queryShape, syncedAt, truncated: report.truncated, checkpointLease,
         });
         return {
           connectionId: connection.id, provider: 'tiktok-ads', connectorId: TIKTOK_ADS_CONNECTOR_ID,

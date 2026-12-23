@@ -57,9 +57,11 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/pilot\/lifecycle\/(?:policies|previews\/[^/]+)$/, capability: 'data:export_delete', domain: 'lifecycle' },
   { method: 'POST', pattern: /^\/integrations\/adaptive\/kill-switch$/, capability: 'kill_switch:manage', domain: 'integrations' },
   { method: 'POST', pattern: /^\/ai-center\/workforce\/runtime-policy$/, capability: 'kill_switch:manage', domain: 'ai' },
+  { method: 'POST', pattern: /^\/knowledge\/documents$/, capability: 'workspace:admin', domain: 'knowledge' },
   { method: 'POST', pattern: /^\/knowledge\/documents\/[^/]+\/(?:approve|tombstone)$/, capability: 'workspace:admin', domain: 'knowledge' },
   { method: 'POST', pattern: /^\/knowledge\/retention\/purge-expired$/, capability: 'data:export_delete', domain: 'knowledge' },
   { method: 'POST', pattern: /^\/media\/(?:[^/]+\/revoke|purge-expired)$/, capability: 'data:export_delete', domain: 'media' },
+  { method: 'POST', pattern: /^\/media\/(?:ingest|[^/]+\/refresh)$/, capability: 'inbox:read_assigned', domain: 'media' },
   { method: 'POST', pattern: /^\/internal\/assertion-delivery\/[^/]+\/(?:replay|stop)$/, capability: 'workspace:admin', domain: 'internal' },
 
   // --- Integrations, Credentials, Webhooks, MCP & OAuth Admin Mutations ---
@@ -69,8 +71,11 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/integrations\/(?:connectors|accounts|adaptive|pancake\/webhooks|oauth|mcp|pancake-mcp|connections)\//, capability: 'workspace:admin', domain: 'integrations' },
   { method: 'DELETE', pattern: /^\/integrations\/oauth\/grants\/[^/]+$/, capability: 'workspace:admin', domain: 'integrations' },
   { method: 'POST', pattern: /^\/source-integrations\/connections(?:\/|$)/, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/source-integrations\/sync-health\/[^/]+\/control$/, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/source-integrations\/leads\/[^/]+\/source-links$/, capability: 'crm:lead_write', domain: 'integrations' },
   { method: 'POST', pattern: /^\/integration\//, capability: 'workspace:admin', domain: 'integrations' },
   { method: 'POST', pattern: /^\/ads\/mcp\//, capability: 'workspace:admin', domain: 'integrations' },
+  { method: 'POST', pattern: /^\/ads\/reporting\/acquire-(?:meta|tiktok|google)$/, capability: 'workspace:admin', domain: 'integrations' },
 
   // --- Revenue, Orders, Quotes & Payment Corroboration ---
   { method: 'GET', pattern: /^\/revenue\/(?:orders|quotes|intelligence|attribution)/, capability: 'revenue:read', domain: 'revenue' },
@@ -104,6 +109,7 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/execution\/(?:candidates|nurture)/, capability: 'crm:lead_write', domain: 'execution' },
   { method: 'POST', pattern: /^\/pilot\/leads\/[^/]+\/(?:commands\/)?outcome$/, capability: 'crm:outcome_mutate', domain: 'pilot' },
   { method: 'POST', pattern: /^\/pilot\/(?:leads\/[^/]+\/)?outcomes\/[^/]+\/correct$/, capability: 'crm:outcome_mutate', domain: 'pilot' },
+  { method: 'POST', pattern: /^\/pilot\/leads\/[^/]+\/(?:accept|advance|complete|handoff|qualification|reschedule|unobserved|commands\/|next-actions\/|contact-attempts)/, capability: 'crm:lead_write', domain: 'pilot' },
 
   // --- Ads & Marketing Initiatives / Optimization ---
   { method: 'GET', pattern: /^\/ads\/(?:reporting|creatives-intelligence)/, capability: 'ads:read', domain: 'ads' },
@@ -121,11 +127,15 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/ai-center\/proposals\/[^/]+\/(?:review|execute-work-item|edit|dispatch)$/, capability: 'ai:proposal_review', domain: 'ai' },
   { method: 'POST', pattern: /^\/ai-center\/runs\/marketing-intelligence$/, capability: 'ads:optimization_manage', domain: 'ai' },
   { method: 'POST', pattern: /^\/ai-center\/(?:gateway\/policy|models|workforce\/schedules|workforce\/agents|core-brain\/recover-interrupted|runs\/recover-interrupted|recover-interrupted)/, capability: 'ai:model_admin', domain: 'ai' },
+  { method: 'GET', pattern: /^\/ai-center\/models$/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'GET', pattern: /^\/ai-center\/models\/connections\/[^/]+\/discover$/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PUT', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'PATCH', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'DELETE', pattern: /^\/ai-center\/models/, capability: 'ai:model_admin', domain: 'ai' },
-  { method: 'POST', pattern: /^\/ai-center\/(?:copilot\/(?:ask|stream)|core-brain\/ask|memory(?:\/|$)|skills\/|runs\/)/, capability: 'ai:copilot_use', domain: 'ai' },
+  { method: 'POST', pattern: /^\/ai-center\/(?:studio\/(?:agents|skills)|improvement\/proposals)(?:\/|$)/, capability: 'ai:model_admin', domain: 'ai' },
+  { method: 'DELETE', pattern: /^\/ai-center\/studio\/(?:agents|skills)(?:\/|$)/, capability: 'ai:model_admin', domain: 'ai' },
+  { method: 'POST', pattern: /^\/ai-center\/(?:copilot\/(?:ask|stream|threads)|core-brain\/ask|memory(?:\/|$)|skills\/|runs\/|executive\/root-cause-analysis|multimodal\/analyze-tabular|intelligence\/detect-anomalies)/, capability: 'ai:copilot_use', domain: 'ai' },
+  { method: 'DELETE', pattern: /^\/ai-center\/copilot\/threads(?:\/|$)/, capability: 'ai:copilot_use', domain: 'ai' },
   { method: 'DELETE', pattern: /^\/ai-center\/memory\//, capability: 'ai:model_admin', domain: 'ai' },
   { method: 'POST', pattern: /^\/copilot\//, capability: 'ai:copilot_use', domain: 'ai' },
 

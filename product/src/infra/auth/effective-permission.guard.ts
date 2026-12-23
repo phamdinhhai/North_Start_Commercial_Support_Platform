@@ -18,8 +18,13 @@ import {
 } from '../../domain/governance/enterprise-permission-bundles';
 import {
   MalformedPolicyPathError,
+  normalizePolicyPath,
   resolveRequiredRouteCapability,
 } from '../../domain/governance/route-capability-policy';
+
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const UNMAPPED_MUTATION_EXEMPT_RE =
+  /^\/(?:auth|health|ready|live|metrics|session|workspaces?|workspace\/(?:select|create)|enterprise\/create|invitations\/accept)(?:\/|$)/;
 
 /**
  * Single Global Server-Side Effective Permission Guard (Wave H / P04).
@@ -67,7 +72,13 @@ export class EffectivePermissionGuard implements CanActivate {
       }
       throw err;
     }
-    if (!requiredCapability) return true;
+    const normalizedPath = normalizePolicyPath(candidatePath);
+    const isUnmappedMutation =
+      !requiredCapability &&
+      MUTATION_METHODS.has(method.toUpperCase()) &&
+      !UNMAPPED_MUTATION_EXEMPT_RE.test(normalizedPath);
+
+    if (!requiredCapability && !isUnmappedMutation) return true;
 
     if (!this.auth) return true;
     const ctx = this.auth.resolve({ headers: req.headers ?? {}, query: req.query });
@@ -83,7 +94,28 @@ export class EffectivePermissionGuard implements CanActivate {
     }
     const evaluation = await pending;
 
-    if (!hasEffectiveCapability(evaluation, requiredCapability)) {
+    if (isUnmappedMutation) {
+      // Fail-closed for viewers and explicitly narrowed functional bundles (e.g. finance_reviewer)
+      // on any mutation route not yet explicitly declared in ROUTE_CAPABILITY_POLICY.
+      const restrictedBundleWithoutAdmin =
+        evaluation.activeBundles.length > 0 && !hasEffectiveCapability(evaluation, 'workspace:admin');
+      if (evaluation.baseRole === 'viewer' || restrictedBundleWithoutAdmin) {
+        throw new HttpException(
+          {
+            code: 'CAPABILITY_DENIED',
+            requiredCapability: 'workspace:admin',
+            baseRole: evaluation.baseRole,
+            activeBundles: evaluation.activeBundles,
+            delegatedBundles: evaluation.delegatedBundles,
+            message: `Từ chối thao tác chưa khai báo quyền cụ thể (${method.toUpperCase()} ${normalizedPath}): ${evaluation.explanationVi}`,
+          },
+          403,
+        );
+      }
+      return true;
+    }
+
+    if (!hasEffectiveCapability(evaluation, requiredCapability!)) {
       throw new HttpException(
         {
           code: 'CAPABILITY_DENIED',

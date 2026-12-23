@@ -56,6 +56,69 @@ const PRESET_MODELS: Readonly<Record<ManagedProviderFamily, readonly DiscoveredP
 });
 
 const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{2,100}$/;
+const LOOPBACK_HTTP_RE = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}(?:\/|$)/i;
+
+export interface TransportProbeRequest {
+  readonly method: 'GET' | 'POST';
+  readonly url: string;
+  readonly headers: Record<string, string>;
+  readonly body?: Record<string, unknown>;
+}
+
+/**
+ * Builds an endpoint reachability probe: uses lightweight read-only `/models` GET
+ * on official HTTPS hosted providers (avoiding bogus `model: "connection-test"` HTTP 400s),
+ * while preserving `POST` loopback probes for local Ollama and offline test doubles.
+ */
+export function buildTransportProbe(
+  provider: ManagedProviderFamily,
+  rawBaseUrl: string,
+  apiKey?: string,
+): TransportProbeRequest {
+  const base = rawBaseUrl.replace(/\/+$/, '');
+  const key = apiKey?.trim();
+  const isLoopback = LOOPBACK_HTTP_RE.test(base);
+
+  if (!isLoopback && (provider === 'openrouter' || provider === 'openai' || provider === 'google' || provider === 'anthropic')) {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (provider === 'openrouter') {
+      if (key) headers.authorization = `Bearer ${key}`;
+      return { method: 'GET', url: base.endsWith('/api/v1') ? `${base}/models` : `${base}/api/v1/models`, headers };
+    }
+    if (provider === 'openai') {
+      if (key) headers.authorization = `Bearer ${key}`;
+      return { method: 'GET', url: base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`, headers };
+    }
+    if (provider === 'google') {
+      if (key) headers['x-goog-api-key'] = key;
+      return { method: 'GET', url: `${base}/v1beta/models`, headers };
+    }
+    if (key) headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+    return { method: 'GET', url: base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`, headers };
+  }
+
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (provider === 'anthropic') {
+    if (key) headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+    return { method: 'POST', url: base.endsWith('/v1/messages') ? base : `${base}/v1/messages`, headers, body: { model: 'connection-test', max_tokens: 1, messages: [{ role: 'user', content: 'connection test' }] } };
+  }
+  if (provider === 'google') {
+    if (key) headers['x-goog-api-key'] = key;
+    return { method: 'POST', url: `${base}/v1beta/models/connection-test:generateContent`, headers, body: { contents: [{ role: 'user', parts: [{ text: 'connection test' }] }], generationConfig: { maxOutputTokens: 1 } } };
+  }
+  if (provider === 'openrouter') {
+    if (key) headers.authorization = `Bearer ${key}`;
+    return { method: 'POST', url: base.endsWith('/api/v1/chat/completions') ? base : `${base}/api/v1/chat/completions`, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
+  }
+  if (provider === 'local_ollama') {
+    return { method: 'POST', url: base.endsWith('/api/chat') ? base : `${base}/api/chat`, headers, body: { model: 'connection-test', stream: false, format: 'json', messages: [{ role: 'user', content: 'connection test' }] } };
+  }
+  if (key) headers.authorization = `Bearer ${key}`;
+  const url = base.endsWith('/chat/completions') ? base : `${base}${base.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
+  return { method: 'POST', url, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
+}
 
 function formatOpenRouterPricing(pricing: unknown): string | null {
   if (!pricing || typeof pricing !== 'object') return null;
@@ -88,6 +151,9 @@ export async function discoverModelsForProvider(params: {
   }
 
   const base = baseUrl.replace(/\/+$/, '');
+  if (provider !== 'local_ollama' && process.env.NODE_ENV === 'production' && LOOPBACK_HTTP_RE.test(base)) {
+    return Object.freeze({ provider, source: 'preset' as const, models: presets });
+  }
   const headers: Record<string, string> = { accept: 'application/json' };
   let url = '';
   if (provider === 'openrouter') {

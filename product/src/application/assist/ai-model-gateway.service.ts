@@ -98,7 +98,7 @@ const DEFAULT_TASK_ROUTES: readonly TaskRoutingPolicy[] = Object.freeze([
 export class AiModelGatewayService {
   private readonly emergencyDisabledByWorkspace = new Map<string, boolean>();
   private readonly customRoutesByWorkspace = new Map<string, readonly TaskRoutingPolicy[]>();
-  private readonly circuitFailures = new Map<ModelProviderFamily, { count: number; openedAtMs: number | null }>();
+  private readonly circuitFailures = new Map<string, { count: number; openedAtMs: number | null }>();
   private readonly updatedAtByWorkspace = new Map<string, string>();
 
   constructor(
@@ -192,20 +192,24 @@ export class AiModelGatewayService {
     if (!provider || !provider.isEnabled()) {
       return { ok: false, selectedProvider: 'deterministic_local', reason: 'NO_EXECUTABLE_PROVIDER' };
     }
-    // P1-2: Verify resolved provider identity matches local-only policy when dataClassification === 'real'
+    // P1-2: Verify resolved provider identity matches local-only policy when dataClassification === 'real'.
+    // A workspace-managed qualified DB model (`policy.managedProvider`) explicitly configured by workspace
+    // admin is authorized unless custom route policy explicitly denies external real-data execution.
     const isLocalProvider = provider.providerId.includes('ollama') || provider.providerId.includes('deterministic');
     if (input.dataClassification === 'real' && !isLocalProvider) {
+      const hasCustomOverride = this.customRoutesByWorkspace.has(input.actor.workspaceId);
       const route = this.getWorkspacePolicyInternal(input.actor.workspaceId).taskRoutes.find((r) => r.taskClass === input.taskClass);
-      if (!route?.allowExternalProviderForRealData) {
+      const authorizedByManagedModel = Boolean(policy.managedProvider) && !hasCustomOverride;
+      if (!route?.allowExternalProviderForRealData && !authorizedByManagedModel) {
         return { ok: false, selectedProvider: 'deterministic_local', reason: 'DATA_POLICY_BLOCKED' };
       }
     }
     try {
       const result = await provider.generateStructured(input.request);
-      this.recordProviderOutcome(policy.selectedProvider, true);
+      this.recordProviderOutcome(policy.selectedProvider, true, input.actor.workspaceId);
       return { ok: true, selectedProvider: policy.selectedProvider, result };
     } catch {
-      this.recordProviderOutcome(policy.selectedProvider, false);
+      this.recordProviderOutcome(policy.selectedProvider, false, input.actor.workspaceId);
       return { ok: false, selectedProvider: 'deterministic_local', reason: 'PROVIDER_EXECUTION_FAILED' };
     }
   }
@@ -214,21 +218,22 @@ export class AiModelGatewayService {
     return this.emergencyDisabledByWorkspace.get(workspaceId) === true;
   }
 
-  recordProviderOutcome(family: ModelProviderFamily, ok: boolean): void {
+  recordProviderOutcome(family: ModelProviderFamily, ok: boolean, workspaceId = '_global'): void {
+    const key = `${workspaceId}:${family}`;
     if (ok) {
-      this.circuitFailures.set(family, { count: 0, openedAtMs: null });
+      this.circuitFailures.set(key, { count: 0, openedAtMs: null });
       return;
     }
-    const prev = this.circuitFailures.get(family) ?? { count: 0, openedAtMs: null };
+    const prev = this.circuitFailures.get(key) ?? { count: 0, openedAtMs: null };
     const nextCount = prev.count + 1;
-    this.circuitFailures.set(family, {
+    this.circuitFailures.set(key, {
       count: nextCount,
       openedAtMs: nextCount >= 3 ? this.clock().getTime() : prev.openedAtMs,
     });
   }
 
-  getCircuitState(family: ModelProviderFamily): 'closed' | 'half_open' | 'open' {
-    const state = this.circuitFailures.get(family);
+  getCircuitState(family: ModelProviderFamily, workspaceId = '_global'): 'closed' | 'half_open' | 'open' {
+    const state = this.circuitFailures.get(`${workspaceId}:${family}`) ?? this.circuitFailures.get(`_global:${family}`);
     if (!state || state.openedAtMs === null) return 'closed';
     const elapsed = this.clock().getTime() - state.openedAtMs;
     if (elapsed >= 60_000) return 'half_open';
@@ -259,7 +264,8 @@ export class AiModelGatewayService {
     const policy = this.getWorkspacePolicyInternal(input.workspaceId);
     const route = policy.taskRoutes.find((r) => r.taskClass === input.taskClass) ?? DEFAULT_TASK_ROUTES[0];
     if (route.preferredProvider !== 'deterministic_local' && route.preferredProvider !== 'local_ollama') {
-      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData) {
+      const managedAuthorized = Boolean(input.managedProviderAvailable) && !this.customRoutesByWorkspace.has(input.workspaceId);
+      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData && !managedAuthorized) {
         return Object.freeze({
           selectedProvider: 'deterministic_local',
           selectedModel: 'north-start-rules-v2',
@@ -277,7 +283,7 @@ export class AiModelGatewayService {
           blockedByCircuitBreaker: false,
         });
       }
-      if (this.getCircuitState(route.preferredProvider) === 'open') {
+      if (this.getCircuitState(route.preferredProvider, input.workspaceId) === 'open') {
         return Object.freeze({
           selectedProvider: route.fallbackProvider,
           selectedModel: 'north-start-rules-v2',
@@ -423,35 +429,35 @@ export class AiModelGatewayService {
         adapterStatus: 'executable', defaultModel: activeModelId,
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only', configured: openaiConfigured, active: activeProviderFamily === 'openai_compatible',
-        circuitState: this.getCircuitState('openai_compatible'), estimatedCostPer1kTokensUsd: 0.0004,
+        circuitState: this.getCircuitState('openai_compatible', workspaceId), estimatedCostPer1kTokensUsd: 0.0004,
       },
       {
         providerFamily: 'openrouter', displayName: 'OpenRouter Multi-Model Gateway (Executable)',
         adapterStatus: 'executable', defaultModel: 'nvidia/nemotron-3.5-super-vl:free',
         capabilities: { chat: true, structuredOutput: true, toolCalling: true, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only', configured: openrouterConfigured, active: activeProviderFamily === 'openrouter',
-        circuitState: this.getCircuitState('openrouter'), estimatedCostPer1kTokensUsd: 0,
+        circuitState: this.getCircuitState('openrouter', workspaceId), estimatedCostPer1kTokensUsd: 0,
       },
       {
         providerFamily: 'anthropic_compatible', displayName: 'Anthropic Claude Adapter (Executable)',
         adapterStatus: 'executable', defaultModel: 'claude-sonnet-4-20250514',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only', configured: anthropicConfigured, active: activeProviderFamily === 'anthropic_compatible',
-        circuitState: this.getCircuitState('anthropic_compatible'), estimatedCostPer1kTokensUsd: 0.003,
+        circuitState: this.getCircuitState('anthropic_compatible', workspaceId), estimatedCostPer1kTokensUsd: 0.003,
       },
       {
         providerFamily: 'google_gemini', displayName: 'Google Gemini Adapter (Executable)',
         adapterStatus: 'executable', defaultModel: 'gemini-2.5-flash',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'redacted_pii_only', configured: geminiConfigured, active: activeProviderFamily === 'google_gemini',
-        circuitState: this.getCircuitState('google_gemini'), estimatedCostPer1kTokensUsd: 0.0003,
+        circuitState: this.getCircuitState('google_gemini', workspaceId), estimatedCostPer1kTokensUsd: 0.0003,
       },
       {
         providerFamily: 'local_ollama', displayName: 'Local Private Model Runtime (Executable)',
         adapterStatus: 'executable', defaultModel: 'qwen2.5:7b-instruct',
         capabilities: { chat: true, structuredOutput: true, toolCalling: false, streaming: false, embedding: false, reranking: false },
         dataBoundary: 'local_only', configured: ollamaConfigured, active: activeProviderFamily === 'local_ollama',
-        circuitState: this.getCircuitState('local_ollama'), estimatedCostPer1kTokensUsd: 0,
+        circuitState: this.getCircuitState('local_ollama', workspaceId), estimatedCostPer1kTokensUsd: 0,
       },
     ]);
 

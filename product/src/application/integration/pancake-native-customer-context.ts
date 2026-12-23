@@ -88,7 +88,7 @@ export interface PancakeMessagesResponseContext {
 const isRec = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const safeStr = (v: unknown, max = 256): string | null =>
   typeof v === 'string' && v.trim()
-    ? (/[\x00-\x1f\x7f]/.test(v) ? null : v.trim().slice(0, max))
+    ? (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(v) ? null : v.trim().slice(0, max))
     : typeof v === 'number' && Number.isSafeInteger(v)
       ? String(v)
       : null;
@@ -173,14 +173,18 @@ export function buildPancakeIdentityEvidence(
 
 const PII_KEY_RE = /^(?:phone|phones|phone_number|phone_numbers|phoneNumber|phoneNumbers|recent_phone_numbers|conv_phone_numbers|conv_recent_phone_numbers|bill_phone_number|customer_phone|shipping_phone|sdt|so_dien_thoai|mobile|mobile_phone|mobilePhone|tel|telephone|hotline|caller|callee|caller_number|callee_number|email|emails|recent_emails|fb_email|customer_email|mail|address|full_address|fullAddress|shipping_address|shippingAddress|billing_address|billingAddress|street_address|streetAddress|diachi|dia_chi|cccd|cmnd|id_card|idCard|citizen_id|citizenId|bank_account|bankAccount|so_tai_khoan|tax_code|taxCode|mst)$/i;
 const AUTHORIZED_NATIVE_ID_KEYS = new Set([
-  'id', 'page_id', 'conversation_id', 'message_id', 'fb_id', 'psid', 'global_id',
-  'customer_id', 'page_customer_id', 'thread_id', 'ad_id', 'post_id', 'campaign_id',
-  'adset_id', 'adgroup_id', 'order_id', 'call_id', 'user_id', 'tag_id', 'form_id',
-  'leadgen_id', 'account_id', 'advertiser_id', 'admin_id', 'sip_id', 'crm_customer_id',
-  'receipt_id', 'canonical_customer_id', 'workspace_id', 'connection_id',
+  'id', 'page_id', 'pageid', 'conversation_id', 'conversationid', 'message_id', 'messageid', 'fb_id', 'fbid', 'psid', 'global_id', 'globalid', 'customer_id', 'customerid', 'page_customer_id', 'pagecustomerid', 'thread_id', 'threadid',
+  'ad_id', 'adid', 'post_id', 'postid', 'fb_post_id', 'fbpostid', 'campaign_id', 'campaignid', 'adset_id', 'adsetid', 'adgroup_id', 'adgroupid', 'order_id', 'orderid', 'call_id', 'callid', 'user_id', 'userid', 'tag_id', 'tagid',
+  'form_id', 'formid', 'leadgen_id', 'leadgenid', 'account_id', 'accountid', 'advertiser_id', 'advertiserid', 'admin_id', 'adminid', 'sip_id', 'sipid', 'crm_customer_id', 'crmcustomerid', 'receipt_id', 'receiptid',
+  'canonical_customer_id', 'canonicalcustomerid', 'workspace_id', 'workspaceid', 'connection_id', 'connectionid', 'matchedkey', 'shop_id', 'shopid', 'product_id', 'productid', 'creative_id', 'creativeid',
+  'sender_id', 'senderid', 'assignee_id', 'assigneeid', 'display_id', 'displayid', 'system_id', 'systemid', 'tracking_number', 'trackingnumber',
+  'inserted_at', 'insertedat', 'updated_at', 'updatedat', 'created_at', 'createdat', 'clicked_at', 'clickedat', 'order_date', 'orderdate', 'assigned_at', 'assignedat', 'read_at', 'readat', 'start_time', 'starttime', 'birthday', 'date',
 ]);
 const INLINE_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const INLINE_PHONE_RE = /(?<!\d)(?:\+?\d[\d\s().-]{7,14}\d)(?!\d)/g;
+const ISO_DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VN_FORMATTED_AMOUNT_RE = /^\d{1,3}(?:\.\d{3}){2,}$/;
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 const SIGNED_URL_RE = /(https?:\/\/[^\s"'<>?]+)\?([^\s"'<>]+)/gi;
 
 export function scrubUrlQueryStrings(text: string): { readonly value: string; readonly scrubbed: boolean } {
@@ -225,12 +229,16 @@ export function redactPiiRecursive<T>(value: T, maskedPaths: string[], path = ''
       if (path && !maskedPaths.includes(path)) maskedPaths.push(path);
     }
     INLINE_EMAIL_RE.lastIndex = 0;
-    if (INLINE_PHONE_RE.test(next)) {
-      INLINE_PHONE_RE.lastIndex = 0;
-      next = next.replace(INLINE_PHONE_RE, '[REDACTED_PII]');
-      if (path && !maskedPaths.includes(path)) maskedPaths.push(path);
-    }
-    INLINE_PHONE_RE.lastIndex = 0;
+    let phoneRedacted = false;
+    next = next.replace(INLINE_PHONE_RE, (match) => {
+      const trimmed = match.trim();
+      if (ISO_DATE_PREFIX_RE.test(trimmed) || VN_FORMATTED_AMOUNT_RE.test(trimmed) || IPV4_RE.test(trimmed)) {
+        return match;
+      }
+      phoneRedacted = true;
+      return '[REDACTED_PII]';
+    });
+    if (phoneRedacted && path && !maskedPaths.includes(path)) maskedPaths.push(path);
     return next as unknown as T;
   }
   if (Array.isArray(value)) {

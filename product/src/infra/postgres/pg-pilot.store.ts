@@ -18,6 +18,7 @@ import {
   toWork,
 } from '../../infra/postgres/repositories/pilot-persistence.types';
 import { upsertPilotWorkItems } from '../../infra/postgres/repositories/pilot-work-item.persistence';
+import { loadPilotStatesBatch } from '../../infra/postgres/repositories/pilot-batch-loader';
 import { decodePilotQueueCursor, encodePilotQueueCursor, PilotDomainError, PilotStaleVersionError } from '../../ports/pilot-loop.types';
 import { effectiveLeadNotSupersededSql } from '../source-continuity/effective-lead-projection';
 import { assertSameEnvelope } from '../../ports/pilot-loop.store';
@@ -67,20 +68,20 @@ export class PgPilotStore implements PilotLoopStore {
     params.push((query.limit ?? 50)+1);
     const ids = await this.db.query<{id:string}>(`SELECT l.id FROM lead l LEFT JOIN commercial_envelope e ON e.id=l.source_envelope_id
       WHERE ${where.join(' AND ')} ORDER BY l.id LIMIT $${params.length}`,params);
-    const states = await Promise.all(ids.rows.map(r=>this.load(r.id)));
-    const page=leadPage(states.filter((s):s is PilotLoopState=>!!s),{...query,after:undefined,search:undefined});
+    const states = await loadPilotStatesBatch(this.db, ids.rows.map((r) => r.id), query.workspaceId);
+    const page=leadPage(states,{...query,after:undefined,search:undefined});
     return page.nextCursor ? {...page,nextCursor:encodeLeadCursor(query,page.items.at(-1)!.leadId)} : page;
   }
   async appendAccess(leadId: string, actor: string): Promise<void> {
     await this.db.query(`INSERT INTO audit_record(entity_type,entity_id,workspace_id,actor,event_type,new_value)
       SELECT 'lead',id::text,workspace_id,$2,'evidence_accessed','"accepted_source_evidence"'::jsonb FROM lead WHERE id=$1`,[leadId,actor]);
   }
-  async load(leadId: string): Promise<PilotLoopState | undefined> {
+  async load(leadId: string, workspaceId?: string): Promise<PilotLoopState | undefined> {
     const leadRes = await this.db.query<LeadDbRow>(
       `SELECT id, workspace_id, customer_id, conversation_source, acquisition_lineage,
               attribution, status, display_name, created_at, owner_user_id, source_envelope_id, version
-         FROM lead WHERE id = $1`,
-      [leadId],
+         FROM lead WHERE id = $1 AND ($2::text IS NULL OR workspace_id = $2)`,
+      [leadId, workspaceId ?? null],
     );
     const leadRow = leadRes.rows[0];
     if (!leadRow) return undefined;
@@ -295,7 +296,7 @@ export class PgPilotStore implements PilotLoopStore {
                 owner_user_id = EXCLUDED.owner_user_id,
                 updated_at = now(),
                 version = lead.version + 1
-          WHERE lead.version = $11
+          WHERE lead.version = $11 AND lead.workspace_id = EXCLUDED.workspace_id
          RETURNING version`, [
           state.lead.id,
           state.lead.workspaceId,

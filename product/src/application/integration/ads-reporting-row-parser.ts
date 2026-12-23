@@ -235,6 +235,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
   let units = 'provider-native';
   let metrics: Record<string, number> | null = null;
   let rowTimezone: unknown = null;
+  let campaignId: string | null = null;
   let campaignName: string | null = null;
   let campaignStatus: string | null = null;
   let objective: string | null = null;
@@ -246,7 +247,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
   let creativeId: string | null = null;
 
   if (ctx.provider === 'meta-ads') {
-    const campaignId = validId(rawRow.campaign_id);
+    campaignId = validId(rawRow.campaign_id);
     adsetId = validId(rawRow.adset_id);
     adId = validId(rawRow.ad_id);
     const explicitLevel = normalizeParsedEntityLevel(rawRow.entityLevel ?? rawRow.entity_level);
@@ -301,7 +302,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     const segments = isRecord(rawRow.segments) ? rawRow.segments : null;
     const customer = isRecord(rawRow.customer) ? rawRow.customer : null;
     const rawMetrics = isRecord(rawRow.metrics) ? rawRow.metrics : null;
-    const campaignId = validId(campaign?.id ?? rawRow.campaignId);
+    campaignId = validId(campaign?.id ?? rawRow.campaignId);
     if (!campaignId) return { kind: 'malformed_reporting', reason: 'invalid_native_resource_id' };
     if (!rawMetrics) return { kind: 'malformed_reporting', reason: 'invalid_metrics' };
     entityLevel = normalizeParsedEntityLevel(rawRow.entityLevel ?? rawRow.entity_level) ?? 'campaign';
@@ -325,7 +326,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     const metricCampaignName = isRecord(rawRow.metrics) ? rawRow.metrics.campaign_name : undefined;
     const metricCurrency = isRecord(rawRow.metrics) ? rawRow.metrics.currency : undefined;
     const numericMetricObj = isRecord(rawRow.metrics) ? stripTikTokMetricMetadata(rawRow.metrics) : rawRow;
-    const campaignId = validId(dimObj.campaign_id ?? rawRow.campaign_id);
+    campaignId = validId(dimObj.campaign_id ?? rawRow.campaign_id);
     adsetId = validId(dimObj.adgroup_id ?? rawRow.adgroup_id);
     adId = validId(dimObj.ad_id ?? rawRow.ad_id);
     const explicitLevel = normalizeParsedEntityLevel(dimObj.entityLevel ?? rawRow.entityLevel ?? rawRow.entity_level);
@@ -410,6 +411,7 @@ export function classifyAdsRow(ctx: AdsRowParseContext, rawRow: unknown): Classi
     executionMode: ctx.executionMode,
     attributionState: 'UNKNOWN',
     ...(parentEntityId ? { parentEntityId } : {}),
+    ...(campaignId ? { campaignId } : {}),
     ...(campaignName ? { campaignName } : {}),
     ...(campaignStatus ? { campaignStatus } : {}),
     ...(objective ? { objective } : {}),

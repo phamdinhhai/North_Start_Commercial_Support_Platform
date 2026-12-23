@@ -63,27 +63,33 @@ function createIdempotencyKey(): string {
 export function InboxHumanReplyComposer({
   connectionId,
   conversationId,
+  crmCustomerId,
   provider,
   pageName,
   internalDraft,
   onInternalDraftChange,
   onCapabilitiesChange,
   onReplySent,
+  onNoteSaved,
 }: {
   readonly connectionId?: string | null;
   readonly conversationId?: string | null;
+  readonly crmCustomerId?: string | null;
   readonly provider?: string | null;
   readonly pageName?: string | null;
   readonly internalDraft: string;
   readonly onInternalDraftChange: (next: string) => void;
   readonly onCapabilitiesChange?: (caps: OutboundCapabilitiesState) => void;
   readonly onReplySent?: (dispatch: OutboundDispatchItem) => void;
+  readonly onNoteSaved?: () => void;
 }) {
   const [mode, setMode] = useState<'reply' | 'internal'>('reply');
   const [caps, setCaps] = useState<OutboundCapabilitiesState>(DEFAULT_LOCKED_CAPABILITIES);
   const [replyText, setReplyText] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => createIdempotencyKey());
   const [sending, setSending] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteFeedback, setNoteFeedback] = useState<{ readonly kind: 'ok' | 'error'; readonly text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{ readonly kind: 'error' | 'ambiguous'; readonly text: string } | null>(null);
   const [ambiguousLock, setAmbiguousLock] = useState(false);
@@ -118,6 +124,7 @@ export function InboxHumanReplyComposer({
     setReplyText('');
     setIdempotencyKey(createIdempotencyKey());
     setStatusBanner(null);
+    setNoteFeedback(null);
     setAmbiguousLock(false);
     void refreshCapabilities();
     return () => { refreshEpochRef.current += 1; };
@@ -159,6 +166,28 @@ export function InboxHumanReplyComposer({
       void refreshCapabilities();
     } finally {
       setSending(false);
+    }
+  }
+
+  async function saveInternalNote() {
+    const trimmed = internalDraft.trim();
+    if (!trimmed || !crmCustomerId || savingNote) return;
+    setSavingNote(true);
+    setNoteFeedback(null);
+    try {
+      await northStart.request(`/v1/crm/customers/${encodeURIComponent(crmCustomerId)}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ body: trimmed }),
+        redirectOnForbidden: false,
+      });
+      onInternalDraftChange('');
+      setNoteFeedback({ kind: 'ok', text: 'Đã lưu ghi chú vào hồ sơ khách hàng.' });
+      setTimeout(() => setNoteFeedback(null), 2500);
+      onNoteSaved?.();
+    } catch {
+      setNoteFeedback({ kind: 'error', text: 'Không thể lưu ghi chú lúc này. Hãy thử lại.' });
+    } finally {
+      setSavingNote(false);
     }
   }
 
@@ -262,21 +291,40 @@ export function InboxHumanReplyComposer({
       )}
 
       {isInternal ? (
-        <div className="flex items-end gap-2" data-testid="inbox-internal-note-composer">
-          <textarea
-            rows={2}
-            value={internalDraft}
-            onChange={(e) => onInternalDraftChange(e.target.value)}
-            aria-label="Ghi chú nội bộ"
-            placeholder="Nhập ghi chú nội bộ hoặc bản nháp…"
-            className="max-h-28 min-h-[38px] flex-1 resize-none rounded-xl border border-amber-300/90 bg-white px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-amber-400"
-          />
-          {internalDraft.trim() && (
-            <Button type="button" size="sm" variant="outline" className="h-9 shrink-0 bg-white px-3 text-xs" onClick={copyInternalDraft}>
-              {copied ? <Check className="mr-1 size-3.5 text-[#15803D]" /> : <Copy className="mr-1 size-3.5" />}
-              {copied ? 'Đã chép' : 'Chép'}
-            </Button>
+        <div className="space-y-1.5" data-testid="inbox-internal-note-composer">
+          {noteFeedback && (
+            <p role="status" className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${noteFeedback.kind === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
+              {noteFeedback.text}
+            </p>
           )}
+          <div className="flex items-end gap-2">
+            <textarea
+              rows={2}
+              value={internalDraft}
+              onChange={(e) => { onInternalDraftChange(e.target.value); if (noteFeedback) setNoteFeedback(null); }}
+              aria-label="Ghi chú nội bộ"
+              placeholder={crmCustomerId ? 'Nhập ghi chú nội bộ để lưu vào hồ sơ khách hàng…' : 'Nhập ghi chú nội bộ hoặc bản nháp…'}
+              className="max-h-28 min-h-[38px] flex-1 resize-none rounded-xl border border-amber-300/90 bg-white px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+            {crmCustomerId && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 shrink-0 bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-45"
+                disabled={savingNote || !internalDraft.trim()}
+                onClick={() => void saveInternalNote()}
+                data-testid="inbox-save-internal-note-btn"
+              >
+                {savingNote ? 'Đang lưu…' : 'Lưu ghi chú'}
+              </Button>
+            )}
+            {internalDraft.trim() && (
+              <Button type="button" size="sm" variant="outline" className="h-9 shrink-0 bg-white px-2.5 text-xs" onClick={copyInternalDraft}>
+                {copied ? <Check className="mr-1 size-3.5 text-[#15803D]" /> : <Copy className="mr-1 size-3.5" />}
+                {copied ? 'Đã chép' : 'Chép'}
+              </Button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex items-end gap-2" data-testid="inbox-human-reply-composer">

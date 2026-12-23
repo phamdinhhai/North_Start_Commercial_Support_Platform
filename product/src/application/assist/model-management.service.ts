@@ -4,7 +4,7 @@ import { ModelProviderError, type ModelBudgetLedger, type ModelProvider, type Mo
 import type { ModelManagementStore } from '../../ports/model-management-store';
 import { DurableAgentRuntimeError } from '../../ports/durable-agent-runtime';
 import { AesGcmModelCredentialCustody, isEncryptedCredentialRef, validateApiKeyInput, type ModelCredentialCustody } from './model-credential-custody';
-import { discoverModelsForProvider, type DiscoverProviderModelsResult } from './model-catalog-discovery';
+import { buildTransportProbe, discoverModelsForProvider, type DiscoverProviderModelsResult } from './model-catalog-discovery';
 
 export type ManagedProviderFamily = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai_compatible' | 'local_ollama' | 'deterministic';
 export type ManagedConnectionStatus = 'not_configured' | 'configured_untested' | 'offline_verified' | 'disabled';
@@ -107,7 +107,12 @@ function validateConnectionUrl(provider: ManagedProviderFamily, baseUrl: unknown
   if (baseUrl === undefined || baseUrl === null || baseUrl === '') return null;
   if (typeof baseUrl !== 'string') throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'baseUrl must be a string');
   const trimmed = baseUrl.trim();
-  if (LOOPBACK_HTTP_RE.test(trimmed)) return trimmed;
+  if (LOOPBACK_HTTP_RE.test(trimmed)) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Provider ${provider} cannot use loopback HTTP in production`);
+    }
+    return trimmed;
+  }
   let parsed: URL;
   try { parsed = new URL(trimmed); } catch { throw new DurableAgentRuntimeError('INPUT_INVALID', 400, 'Invalid provider baseUrl'); }
   const officialHost = OFFICIAL_HTTPS_HOSTS[provider];
@@ -115,31 +120,6 @@ function validateConnectionUrl(provider: ManagedProviderFamily, baseUrl: unknown
     throw new DurableAgentRuntimeError('INPUT_INVALID', 400, `Provider ${provider} requires official HTTPS origin or loopback HTTP for offline testing`);
   }
   return trimmed;
-}
-
-function buildTransportProbe(provider: ManagedProviderFamily, rawBaseUrl: string, apiKey?: string) {
-  const base = rawBaseUrl.replace(/\/+$/, '');
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
-  const key = apiKey?.trim();
-  if (provider === 'anthropic') {
-    if (key) headers['x-api-key'] = key;
-    headers['anthropic-version'] = '2023-06-01';
-    return { url: base.endsWith('/v1/messages') ? base : `${base}/v1/messages`, headers, body: { model: 'connection-test', max_tokens: 1, messages: [{ role: 'user', content: 'connection test' }] } };
-  }
-  if (provider === 'google') {
-    if (key) headers['x-goog-api-key'] = key;
-    return { url: `${base}/v1beta/models/connection-test:generateContent`, headers, body: { contents: [{ role: 'user', parts: [{ text: 'connection test' }] }], generationConfig: { maxOutputTokens: 1 } } };
-  }
-  if (provider === 'openrouter') {
-    if (key) headers.authorization = `Bearer ${key}`;
-    return { url: base.endsWith('/api/v1/chat/completions') ? base : `${base}/api/v1/chat/completions`, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
-  }
-  if (provider === 'local_ollama') {
-    return { url: base.endsWith('/api/chat') ? base : `${base}/api/chat`, headers, body: { model: 'connection-test', stream: false, format: 'json', messages: [{ role: 'user', content: 'connection test' }] } };
-  }
-  if (key) headers.authorization = `Bearer ${key}`;
-  const url = base.endsWith('/chat/completions') ? base : `${base}${base.endsWith('/v1') ? '' : '/v1'}/chat/completions`;
-  return { url, headers, body: { model: 'connection-test', messages: [{ role: 'user', content: 'connection test' }], max_tokens: 1 } };
 }
 
 export class ModelManagementService {
@@ -367,7 +347,13 @@ export class ModelManagementService {
       });
       const probe = buildTransportProbe(provider, current.base_url, apiKey);
       try {
-        const response = await this.fetchImpl(probe.url, { method: 'POST', headers: probe.headers, redirect: 'error', body: JSON.stringify(probe.body), signal: AbortSignal.timeout(3_000) });
+        const response = await this.fetchImpl(probe.url, {
+          method: probe.method,
+          headers: probe.headers,
+          redirect: 'error',
+          ...(probe.body ? { body: JSON.stringify(probe.body) } : {}),
+          signal: AbortSignal.timeout(5_000),
+        });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = (await response.json()) as Record<string, unknown>;
         if (!payload || typeof payload !== 'object') throw new Error('invalid JSON response');

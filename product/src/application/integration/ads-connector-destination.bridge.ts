@@ -49,6 +49,7 @@ export interface AdsBridgePersistInput {
   readonly attributionContext?: string | Record<string, unknown> | null;
   readonly queryShape: string;
   readonly syncedAt: string;
+  readonly truncated?: boolean;
   readonly checkpointLease?: ConnectorCheckpointLease | null;
 }
 
@@ -215,6 +216,10 @@ export class AdsConnectorDestinationBridge {
       const objective = typeof p.objective === 'string' ? p.objective : null;
       const campaignType = typeof p.campaignType === 'string' ? p.campaignType : null;
       const parentEntityId = typeof d.parentEntityId === 'string' ? d.parentEntityId : (typeof p.parentEntityId === 'string' ? p.parentEntityId : null);
+      const explicitCampaignId = typeof p.campaignId === 'string' ? p.campaignId : (typeof d.campaignId === 'string' ? d.campaignId : null);
+      const resolvedCampaignId = entityLevel === 'campaign'
+        ? entityId
+        : (explicitCampaignId ?? (entityLevel === 'ad_set' || entityLevel === 'adgroup' ? parentEntityId : null));
       if (!entityName && !status && !objective && !campaignType && !parentEntityId) return;
       const key = `${parsed.input.provider}:${parsed.input.advertiserScope}:${entityLevel}:${entityId}`;
       metadataEntries.set(key, {
@@ -225,7 +230,7 @@ export class AdsConnectorDestinationBridge {
         entityId,
         nativeResourceId: parsed.input.nativeResourceId,
         parentEntityId,
-        campaignId: entityLevel === 'campaign' ? entityId : parentEntityId,
+        campaignId: resolvedCampaignId,
         entityName,
         status,
         objective,
@@ -281,8 +286,13 @@ export class AdsConnectorDestinationBridge {
     }
 
     const totalUnpersistedErrors = failedRecords + invalidReportingRows;
+    const isTruncated = ctx.truncated === true;
     const syncOutcome = classifyConnectorSyncOutcome({
-      state: reauthRequired ? 'REAUTHORIZATION_REQUIRED' : totalUnpersistedErrors > 0 && recordsPersisted > 0 ? 'PARTIAL' : 'COMPLETED',
+      state: reauthRequired
+        ? 'REAUTHORIZATION_REQUIRED'
+        : (isTruncated || (totalUnpersistedErrors > 0 && recordsPersisted > 0))
+          ? 'PARTIAL'
+          : 'COMPLETED',
       destinationConfigured: true,
       recordsFetched: parsedRows.length + invalidReportingRows,
       recordsPersisted,
@@ -293,8 +303,9 @@ export class AdsConnectorDestinationBridge {
 
     let cursorWatermark: string | null = null;
     let checkpointAdvanced = false;
-    // HARD INVARIANT (§8): NEVER advance completeness checkpoint when malformed/failed/quarantined rows exist.
+    // HARD INVARIANT (§8): NEVER advance completeness checkpoint when truncated or malformed/failed/quarantined rows exist.
     if (
+      !isTruncated &&
       invalidReportingRows === 0 &&
       failedRecords === 0 &&
       quarantinedRows === 0 &&

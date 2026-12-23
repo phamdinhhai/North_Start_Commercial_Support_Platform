@@ -40,7 +40,8 @@ const META_ADS_READ_SCOPES: readonly string[] = ['ads_read'];
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const AD_ACCOUNT_NUMERIC_RE = /^\d{1,32}$/;
 const BUSINESS_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
-const MAX_CAMPAIGNS_PER_SYNC = 100;
+const MAX_CAMPAIGNS_PER_SYNC = 500;
+const DEFAULT_SYNC_LIMIT = 100;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export type MetaAdsOAuthConnectorErrorCode =
@@ -239,7 +240,7 @@ export class MetaAdsOAuthConnectorService {
     const actor = this.requireAdmin(ctx);
     const executionMode = this.requireExecutionMode(actor, ['sync']);
     this.validateConnectionId(connectionId);
-    const limit = input.limit ?? 20;
+    const limit = input.limit ?? DEFAULT_SYNC_LIMIT;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CAMPAIGNS_PER_SYNC) {
       throw new MetaAdsOAuthConnectorError('INPUT_INVALID', 400, `limit must be between 1 and ${MAX_CAMPAIGNS_PER_SYNC}`);
     }
@@ -283,7 +284,7 @@ export class MetaAdsOAuthConnectorService {
         const persistence = await this.destinationBridge.persistBatch({
           workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: META_ADS_OAUTH_CONNECTOR_ID,
           provider: 'meta-ads', advertiserScope: connection.pageId, credentialVersion: lease.metadata.credentialVersion,
-          executionMode, rows, queryShape, syncedAt, checkpointLease,
+          executionMode, rows, queryShape, syncedAt, truncated: fetched.truncated, checkpointLease,
         });
         return {
           connectionId: connection.id, provider: 'meta-ads', connectorId: META_ADS_OAUTH_CONNECTOR_ID,
@@ -329,10 +330,12 @@ export class MetaAdsOAuthConnectorService {
         const paging = isRecord(payload.paging) ? payload.paging : null;
         const cursors = paging && isRecord(paging.cursors) ? paging.cursors : null;
         const nextAfter = typeof cursors?.after === 'string' ? cursors.after.trim() : '';
-        const hasNext = typeof paging?.next === 'string' && paging.next.trim().length > 0 && Boolean(nextAfter) && !seenCursors.has(nextAfter) && payload.data.length > 0;
-        if (collected.length > limit || (collected.length >= limit && (hasNext || ci < chunks.length - 1)) || (page === 9 && hasNext)) {
+        const hasPagingNext = typeof paging?.next === 'string' && paging.next.trim().length > 0 && Boolean(nextAfter) && payload.data.length > 0;
+        const repeatedCursor = hasPagingNext && seenCursors.has(nextAfter);
+        const hasNext = hasPagingNext && !repeatedCursor;
+        if (repeatedCursor || collected.length > limit || (collected.length >= limit && (hasNext || ci < chunks.length - 1)) || (page === 9 && hasNext)) {
           truncated = true;
-          continuationCursor = hasNext ? nextAfter : (ci < chunks.length - 1 ? `chunk:${chunks[ci + 1]?.startDate ?? ''}` : `limit:${limit}`);
+          continuationCursor = hasPagingNext ? nextAfter : (ci < chunks.length - 1 ? `chunk:${chunks[ci + 1]?.startDate ?? ''}` : `limit:${limit}`);
           break;
         }
         if (!hasNext) break;

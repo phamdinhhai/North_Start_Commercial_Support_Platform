@@ -34,6 +34,13 @@ const VN_NATIONAL_ID_RE =
  * Note: Regex minimization reduces PII exposure but does not replace legal DPA,
  * scope exclusions, or provider zero-retention/no-training controls.
  */
+const NATIVE_PLATFORM_ID_PREFIX_RE = /(?:ad_id|adid|campaign_id|campaignid|adgroup_id|adset_id|entity_id|page_id|post_id|conversation_id|advertiser_id|account_id|psid|act_|ttm_|#)\s*[:=#]?\s*$/i;
+
+function isSafePlatformNumericId(fullText: string, offset: number): boolean {
+  const before = fullText.slice(Math.max(0, offset - 32), offset);
+  return NATIVE_PLATFORM_ID_PREFIX_RE.test(before);
+}
+
 export function redactPiiForModel(input: string): string {
   return input
     .replace(CONTROL_CHAR_RE, ' ')
@@ -42,9 +49,10 @@ export function redactPiiForModel(input: string): string {
     .replace(API_TOKEN_RE, '[REDACTED_TOKEN]')
     .replace(EMAIL_RE, '[REDACTED_EMAIL]')
     .replace(LABELED_ADDRESS_RE, '$1[REDACTED_ADDRESS]')
-    .replace(BANK_CARD_CANDIDATE_RE, (full, prefix: string, candidate: string) => {
+    .replace(BANK_CARD_CANDIDATE_RE, (full, prefix: string, candidate: string, offset: number, source: string) => {
       const digitCount = candidate.replace(/[^\d]/g, '').length;
       if (digitCount < 13 || digitCount > 19) return full;
+      if (isSafePlatformNumericId(source, offset + prefix.length)) return full;
       return `${prefix}[REDACTED_CARD_OR_ACCOUNT]`;
     })
     .replace(VN_PHONE_RE, '$1[REDACTED_PHONE]')
