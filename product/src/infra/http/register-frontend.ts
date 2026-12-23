@@ -14,7 +14,8 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
 
 const CSP_HEADER =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; " +
+  "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; " +
+  "connect-src 'self'; frame-src 'self' https://www.tiktok.com; frame-ancestors 'none'; " +
   "base-uri 'self'; form-action 'self'";
 
 export function resolveFrontendAsset(root: string, requestPath: string): { readonly file: string; readonly type: string } {

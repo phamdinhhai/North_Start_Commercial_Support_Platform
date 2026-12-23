@@ -22,8 +22,15 @@ export interface ProtectedConversationAttachment {
   readonly fileName?: string | null;
   readonly mimeType?: string | null;
   readonly title?: string | null;
+  readonly description?: string | null;
   readonly message?: string | null;
   readonly link?: string | null;
+  readonly emoji?: string | null;
+  readonly adId?: string | null;
+  readonly embedUrl?: string | null;
+  readonly clickFrom?: string | null;
+  readonly contentType?: string | null;
+  readonly senderName?: string | null;
   readonly assetState?: string;
   readonly unavailableReason?: string | null;
   readonly buttons?: readonly ProtectedAttachmentButton[];

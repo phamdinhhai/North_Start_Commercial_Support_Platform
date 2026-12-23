@@ -85,4 +85,48 @@ describe('pancake-content-sanitizer (PAN-01 / PAN-04)', () => {
       ctwaClid: 'ctwa_abc123',
     });
   });
+
+  it('extracts TikTok/Pancake native ad_click, come_from_tiktok_ads, reaction, replied_message, embed_ttm_video, link, address, and unsupported system_message', () => {
+    const attachments = extractPancakeAttachments({
+      attachments: [
+        { type: 'reaction', emoji: '👍', reaction: '👍', user_id: 'u1' },
+        {
+          type: 'ad_click',
+          ad_id: '1885264069291106',
+          click_from: 'tiktok',
+          embed_url: 'https://www.tiktok.com/player/v1/7686082555422199047?autoplay=1',
+          post_attachments: [{ type: 'share', description: 'TIKTOK_mess_nhannv_P132' }],
+        },
+        { type: 'come_from_tiktok_ads', ad_id: '1885264069291106' },
+        { type: 'replied_message', id: 'm-prev', message: '0362108503', from: { name: 'Lynh' } },
+        { type: 'embed_ttm_video', id: '7698142756', video_data: { url: 'https://www.tiktok.com/player/v1/7698142756' } },
+        {
+          type: 'link',
+          name: 'KHÓA KAIWA 1 KÈM 1',
+          url: 'https://www.tiktok.com/@sensei/video/7712011',
+          comment: { from: 'ku', content: '1 khóa bao nhiêu ạ' },
+          post_attachments: [{ url: 'https://content.pancake.vn/thumb.webp', target: { url: 'https://www.tiktok.com/@sensei/video/7712011' } }],
+        },
+        { type: 'address', full_address: 'Mình ở á, Toyama' },
+        { type: 'system_message', message: 'Unsupported message type: other', content_type: 'tiktok_unsupported_message' },
+      ],
+    });
+
+    expect(attachments).toHaveLength(8);
+    expect(attachments[0]).toMatchObject({ kind: 'reaction', emoji: '👍', assetState: 'reference_only' });
+    expect(attachments[1]).toMatchObject({
+      kind: 'ad_click',
+      adId: '1885264069291106',
+      clickFrom: 'tiktok',
+      embedUrl: 'https://www.tiktok.com/player/v1/7686082555422199047?autoplay=1',
+      description: 'TIKTOK_mess_nhannv_P132',
+      assetState: 'reference_only',
+    });
+    expect(attachments[2]).toMatchObject({ kind: 'ad_referral', adId: '1885264069291106', assetState: 'reference_only' });
+    expect(attachments[3]).toMatchObject({ kind: 'replied_message', id: 'm-prev', senderName: 'Lynh', message: '0362108503', assetState: 'reference_only' });
+    expect(attachments[4]).toMatchObject({ kind: 'embed_video', id: '7698142756', embedUrl: 'https://www.tiktok.com/player/v1/7698142756', assetState: 'reference_only' });
+    expect(attachments[5]).toMatchObject({ kind: 'link', title: 'KHÓA KAIWA 1 KÈM 1', senderName: 'ku', message: '1 khóa bao nhiêu ạ', link: 'https://www.tiktok.com/@sensei/video/7712011', assetState: 'reference_only' });
+    expect(attachments[6]).toMatchObject({ kind: 'address', message: 'Mình ở á, Toyama', assetState: 'reference_only' });
+    expect(attachments[7]).toMatchObject({ kind: 'system_message', contentType: 'tiktok_unsupported_message', message: 'Unsupported message type: other', assetState: 'reference_only' });
+  });
 });

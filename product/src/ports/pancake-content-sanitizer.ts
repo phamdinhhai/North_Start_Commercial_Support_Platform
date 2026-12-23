@@ -10,6 +10,13 @@ export type PancakeAttachmentKind =
   | 'sticker'
   | 'template'
   | 'system_message'
+  | 'reaction'
+  | 'ad_click'
+  | 'ad_referral'
+  | 'replied_message'
+  | 'embed_video'
+  | 'link'
+  | 'address'
   | 'unknown';
 
 export type PancakeAssetState =
@@ -38,6 +45,13 @@ export interface PancakeMessageAttachment {
   readonly title?: string | null;
   readonly message?: string | null;
   readonly link?: string | null;
+  readonly emoji?: string | null;
+  readonly adId?: string | null;
+  readonly embedUrl?: string | null;
+  readonly clickFrom?: string | null;
+  readonly contentType?: string | null;
+  readonly senderName?: string | null;
+  readonly description?: string | null;
   readonly buttons?: readonly Readonly<Record<string, unknown>>[];
   readonly assetState: PancakeAssetState;
 }
@@ -183,6 +197,13 @@ export function sanitizeExternalAssetUrl(raw: unknown): string | null {
 function classifyAttachmentKind(item: Record<string, unknown>, mimeType: string | null): PancakeAttachmentKind {
   const rawType = (safeString(item.type, 64) ?? safeString(item.attachment_type, 64) ?? safeString(item.media_type, 64) ?? '').toLowerCase();
   if (rawType === 'system_message' || rawType === 'system') return 'system_message';
+  if (rawType === 'reaction') return 'reaction';
+  if (rawType === 'ad_click') return 'ad_click';
+  if (rawType === 'come_from_tiktok_ads' || rawType === 'come_from_ads' || rawType === 'ad_referral') return 'ad_referral';
+  if (rawType === 'replied_message') return 'replied_message';
+  if (rawType === 'embed_ttm_video' || rawType === 'embed_video') return 'embed_video';
+  if (rawType === 'link') return 'link';
+  if (rawType === 'address') return 'address';
   if (rawType.includes('sticker') || item.sticker_id !== undefined || item.stickerId !== undefined) return 'sticker';
   if (rawType.includes('image') || rawType === 'photo' || (mimeType?.startsWith('image/') ?? false)) return 'image';
   if (rawType.includes('video') || (mimeType?.startsWith('video/') ?? false)) return 'video';
@@ -198,6 +219,10 @@ function normalizeSingleAttachment(rawItem: unknown): PancakeMessageAttachment |
   const nestedFile = isRecord(rawItem.file_data) ? rawItem.file_data : null;
   const nestedData = isRecord(rawItem.data) ? rawItem.data : null;
   const nestedPayload = isRecord(rawItem.payload) ? rawItem.payload : null;
+  const nestedFrom = isRecord(rawItem.from) ? rawItem.from : null;
+  const nestedComment = isRecord(rawItem.comment) ? rawItem.comment : null;
+  const firstPostAtt = Array.isArray(rawItem.post_attachments) && isRecord(rawItem.post_attachments[0]) ? rawItem.post_attachments[0] : null;
+  const firstPostTarget = firstPostAtt && isRecord(firstPostAtt.target) ? firstPostAtt.target : null;
   const mimeType = safeString(rawItem.mime_type, 128) ?? safeString(rawItem.mimeType, 128) ?? safeString(nestedFile?.mime_type, 128) ?? safeString(nestedData?.mime_type, 128);
   const kind = classifyAttachmentKind(rawItem, mimeType);
   const videoUrl = nestedVideo?.url;
@@ -207,28 +232,46 @@ function normalizeSingleAttachment(rawItem: unknown): PancakeMessageAttachment |
   const url = sanitizeExternalAssetUrl(rawUrl);
   const rawPreview = kind === 'video' && videoUrl !== undefined && videoUrl !== null
     ? (rawItem.preview_url ?? rawItem.thumbnail_url ?? rawItem.url ?? nestedVideo?.preview_url ?? nestedData?.preview_url)
-    : (rawItem.preview_url ?? rawItem.thumbnail_url ?? nestedImage?.preview_url ?? nestedVideo?.preview_url ?? nestedData?.preview_url);
+    : (rawItem.preview_url ?? rawItem.thumbnail_url ?? nestedImage?.preview_url ?? nestedVideo?.preview_url ?? nestedData?.preview_url ?? firstPostAtt?.url);
   const previewUrl = sanitizeExternalAssetUrl(rawPreview);
   const stickerId = safeString(rawItem.sticker_id ?? rawItem.stickerId ?? nestedData?.sticker_id, 128);
   const fileName = safeString(rawItem.name, 256) ?? safeString(rawItem.file_name, 256) ?? safeString(rawItem.filename, 256) ?? safeString(nestedFile?.name, 256);
-  const id = safeString(rawItem.id ?? rawItem.attachment_id, 128);
+  const id = safeString(rawItem.id ?? rawItem.attachment_id ?? nestedVideo?.video_id, 128);
   const width = safePositiveInt(rawItem.width ?? nestedImage?.width ?? nestedVideo?.width);
   const height = safePositiveInt(rawItem.height ?? nestedImage?.height ?? nestedVideo?.height);
   const sizeBytes = safePositiveInt(rawItem.size ?? rawItem.file_size ?? nestedFile?.size);
-  const title = safeString(rawItem.title ?? nestedPayload?.title ?? nestedData?.title, 256);
-  const message = safeString(rawItem.message ?? rawItem.text ?? nestedPayload?.text ?? nestedPayload?.message ?? nestedData?.message, 1024);
-  const link = sanitizeExternalAssetUrl(rawItem.link ?? nestedPayload?.url ?? nestedPayload?.link ?? nestedData?.link);
+  const title = safeString(rawItem.title ?? (kind === 'link' ? rawItem.name : null) ?? nestedPayload?.title ?? nestedData?.title ?? firstPostAtt?.title, 256);
+  const description = safeString(rawItem.description ?? firstPostAtt?.description, 1024);
+  const message = safeString(
+    rawItem.message ?? rawItem.text ?? (kind === 'address' ? (rawItem.full_address ?? rawItem.address) : null)
+      ?? nestedComment?.content ?? nestedPayload?.text ?? nestedPayload?.message ?? nestedData?.message,
+    1024,
+  );
+  const link = sanitizeExternalAssetUrl(rawItem.link ?? (kind === 'link' ? rawItem.url : null) ?? firstPostTarget?.url ?? nestedPayload?.url ?? nestedPayload?.link ?? nestedData?.link);
+  const embedUrl = sanitizeExternalAssetUrl(rawItem.embed_url ?? (kind === 'embed_video' ? nestedVideo?.url : null));
+  const emoji = kind === 'reaction' ? safeString(rawItem.emoji ?? rawItem.reaction, 32) : null;
+  const adId = safeString(rawItem.ad_id ?? rawItem.adId, 128);
+  const clickFrom = safeString(rawItem.click_from ?? rawItem.clickFrom, 64);
+  const contentType = safeString(rawItem.content_type ?? rawItem.contentType, 128);
+  const senderName = safeString(nestedFrom?.name ?? nestedFrom?.username ?? nestedComment?.from, 128);
   const rawButtons = Array.isArray(nestedPayload?.buttons) ? nestedPayload.buttons : Array.isArray(rawItem.buttons) ? rawItem.buttons : [];
   const buttons = rawButtons.filter(isRecord).slice(0, 10).map((b) => Object.freeze({ ...b }));
   const isExpired = rawItem.is_expired === true || rawItem.expired === true || rawItem.status === 'expired';
   const isDeleted = rawItem.is_deleted === true || rawItem.is_removed === true;
-  const hasTemplateContent = (kind === 'template' || kind === 'system_message')
-    && (title !== null || message !== null || link !== null || buttons.length > 0);
+  const hasRichStructuredContent =
+    ((kind === 'template' || kind === 'system_message') && (title !== null || message !== null || link !== null || buttons.length > 0))
+    || (kind === 'reaction' && emoji !== null)
+    || (kind === 'ad_click' && (adId !== null || embedUrl !== null || description !== null || title !== null))
+    || kind === 'ad_referral'
+    || (kind === 'replied_message' && (message !== null || id !== null || senderName !== null))
+    || (kind === 'embed_video' && (embedUrl !== null || url !== null))
+    || (kind === 'link' && (link !== null || title !== null || message !== null))
+    || (kind === 'address' && message !== null);
   const assetState: PancakeAssetState = isExpired
     ? 'expired'
     : isDeleted
       ? 'unavailable'
-      : url !== null || previewUrl !== null || stickerId !== null || hasTemplateContent
+      : url !== null || previewUrl !== null || stickerId !== null || hasRichStructuredContent
         ? 'reference_only'
         : rawUrl !== undefined && rawUrl !== null
           ? 'unsupported'
@@ -236,8 +279,15 @@ function normalizeSingleAttachment(rawItem: unknown): PancakeMessageAttachment |
   return {
     id, kind, url, previewUrl, mimeType, fileName, sizeBytes, width, height, stickerId,
     ...(title !== null ? { title } : {}),
+    ...(description !== null ? { description } : {}),
     ...(message !== null ? { message } : {}),
     ...(link !== null ? { link } : {}),
+    ...(emoji !== null ? { emoji } : {}),
+    ...(adId !== null ? { adId } : {}),
+    ...(embedUrl !== null ? { embedUrl } : {}),
+    ...(clickFrom !== null ? { clickFrom } : {}),
+    ...(contentType !== null ? { contentType } : {}),
+    ...(senderName !== null ? { senderName } : {}),
     ...(buttons.length > 0 ? { buttons } : {}),
     assetState,
   };
@@ -272,6 +322,13 @@ export function describePancakeAttachmentFallback(attachments: readonly PancakeM
   if (first.kind === 'sticker') return `[Sticker${suffix}]`;
   if (first.kind === 'file') return first.fileName ? `[Tệp đính kèm: ${first.fileName}${suffix}]` : `[Tệp đính kèm${suffix}]`;
   if (first.kind === 'template') return first.title ? `[${first.title}${suffix}]` : `[Thẻ nội dung${suffix}]`;
+  if (first.kind === 'ad_click') return `[Quảng cáo TikTok${suffix}]`;
+  if (first.kind === 'ad_referral') return `[Truy cập từ quảng cáo${suffix}]`;
+  if (first.kind === 'embed_video') return `[Video TikTok${suffix}]`;
+  if (first.kind === 'reaction') return first.emoji ? `[Cảm xúc ${first.emoji}]` : `[Cảm xúc]`;
+  if (first.kind === 'replied_message') return `[Trả lời tin nhắn]`;
+  if (first.kind === 'link') return first.title ? `[Liên kết: ${first.title.slice(0, 80)}${suffix}]` : `[Liên kết${suffix}]`;
+  if (first.kind === 'address') return first.message ? `[Địa chỉ: ${first.message.slice(0, 80)}]` : `[Địa chỉ]`;
   if (first.kind === 'system_message') return first.message ? `[Hệ thống: ${first.message.slice(0, 120)}${suffix}]` : `[Thông báo hệ thống${suffix}]`;
   return `[Đính kèm${suffix}]`;
 }

@@ -9,6 +9,7 @@ import {
   getVnDateKey,
   maskShortId,
   nativePlatformLabel,
+  normalizeAttachmentKind,
   resolveConversationDisplayTitle,
   resolveMessageSpeakerLabel,
 } from './inbox-display-helpers';
@@ -20,7 +21,36 @@ function isOutboundMessage(m: ProtectedConversationMessage): boolean {
 function isPlaceholderAttachmentText(utterance: string | null | undefined, hasAttachments: boolean): boolean {
   if (!hasAttachments) return false;
   const trimmed = (utterance ?? '').trim();
-  return !trimmed || trimmed === '[Đính kèm]' || trimmed === '[Attachment]';
+  return !trimmed || trimmed === '[Đính kèm]' || trimmed === '[Attachment]' || trimmed === '[Video]';
+}
+
+function isUnsupportedTikTokSystemNoise(m: ProtectedConversationMessage): boolean {
+  if (m.isRemoved) return false;
+  const atts = Array.isArray(m.attachments) ? m.attachments : [];
+  if (atts.length === 0) return false;
+  const allUnsupported = atts.every((a) => {
+    const kind = normalizeAttachmentKind(a);
+    return kind === 'system_message' && (
+      a.contentType === 'tiktok_unsupported_message' ||
+      /unsupported message type/i.test(a.message ?? '')
+    );
+  });
+  if (!allUnsupported) return false;
+  const trimmed = (m.utterance ?? '').trim();
+  return !trimmed || /^\[(?:Hệ thống|System):\s*Unsupported message type/i.test(trimmed);
+}
+
+function extractInlineAdReferral(m: ProtectedConversationMessage): { readonly adId?: string | null } | null {
+  const atts = Array.isArray(m.attachments) ? m.attachments : [];
+  const referralAtt = atts.find((a) => normalizeAttachmentKind(a) === 'ad_referral');
+  const rawText = (m.utterance ?? '').trim();
+  if (referralAtt && (!rawText || /^tiktok\s+ads$/i.test(rawText) || /^\[Truy cập từ quảng cáo/.test(rawText))) {
+    return { adId: referralAtt.adId ?? null };
+  }
+  if (/^tiktok\s+ads$/i.test(rawText) && (atts.length === 0 || atts.every((a) => !a.streamUrl && !a.previewUrl && !a.embedUrl))) {
+    return { adId: null };
+  }
+  return null;
 }
 
 export function InboxMessageThreadView({
@@ -45,9 +75,18 @@ export function InboxMessageThreadView({
     return map;
   }, [messages]);
 
+  const visibleMessages = useMemo(
+    () => messages.filter((m) => !isUnsupportedTikTokSystemNoise(m)),
+    [messages],
+  );
+  const hasInlineAdReferral = useMemo(
+    () => visibleMessages.some((m) => extractInlineAdReferral(m) !== null),
+    [visibleMessages],
+  );
+
   const customerName = resolveConversationDisplayTitle(conversation);
   const platformName = nativePlatformLabel(conversation?.pagePlatform, conversation?.provider);
-  const hasReferral = Boolean(conversation?.referral?.adId || conversation?.referral?.postId);
+  const hasReferral = !hasInlineAdReferral && Boolean(conversation?.referral?.adId || conversation?.referral?.postId);
 
   return (
     <div className="space-y-3" data-testid="protected-conversation-messages">
@@ -78,32 +117,30 @@ export function InboxMessageThreadView({
         </div>
       )}
 
-      {messages.length === 0 ? (
+      {visibleMessages.length === 0 ? (
         <p className="py-12 text-center text-xs text-[#52657A]">Chưa có tin nhắn trong hội thoại này.</p>
       ) : (
-        messages.map((m, i) => {
+        visibleMessages.map((m, i) => {
           const isOutbound = isOutboundMessage(m);
           const msgIso = m.occurredAt ?? m.observedAt;
-          const prevMsg = i > 0 ? messages[i - 1] : null;
-          const nextMsg = i < messages.length - 1 ? messages[i + 1] : null;
+          const prevMsg = i > 0 ? visibleMessages[i - 1] : null;
+          const nextMsg = i < visibleMessages.length - 1 ? visibleMessages[i + 1] : null;
           const currDayKey = getVnDateKey(msgIso);
           const prevDayKey = prevMsg ? getVnDateKey(prevMsg.occurredAt ?? prevMsg.observedAt) : null;
           const showDaySep = Boolean(currDayKey && currDayKey !== prevDayKey);
 
-          const samePrevSide = Boolean(prevMsg && !showDaySep && isOutboundMessage(prevMsg) === isOutbound);
+          const samePrevSide = Boolean(prevMsg && !showDaySep && isOutboundMessage(prevMsg) === isOutbound && !extractInlineAdReferral(prevMsg));
           const sameNextSide = Boolean(
             nextMsg &&
               getVnDateKey(nextMsg.occurredAt ?? nextMsg.observedAt) === currDayKey &&
-              isOutboundMessage(nextMsg) === isOutbound,
+              isOutboundMessage(nextMsg) === isOutbound &&
+              !extractInlineAdReferral(nextMsg),
           );
 
-          const hasAttachments = Array.isArray(m.attachments) && m.attachments.length > 0;
-          const rawText = (m.utterance ?? '').trim();
-          const isAdReferralCard =
-            /^tiktok\s+ads$/i.test(rawText) &&
-            (!hasAttachments || m.attachments!.every((a) => !a.streamUrl && !a.previewUrl));
+          const allAttachments = Array.isArray(m.attachments) ? m.attachments : [];
+          const inlineAdRef = extractInlineAdReferral(m);
 
-          if (isAdReferralCard) {
+          if (inlineAdRef) {
             return (
               <Fragment key={`${m.receiptId}-${i}`}>
                 {showDaySep && (
@@ -113,17 +150,29 @@ export function InboxMessageThreadView({
                     </span>
                   </div>
                 )}
-                <div className="flex justify-center py-0.5">
+                <div className="flex justify-center py-0.5" data-testid="inbox-inline-ad-referral">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#B8E6CB] bg-[#E5F7EC] px-3 py-1 text-[11px] font-medium text-[#115E3B]">
                     <Megaphone className="size-3 shrink-0 text-[#15803D]" aria-hidden="true" />
-                    <span>{customerName} vừa truy cập từ quảng cáo TikTok</span>
+                    <span>
+                      {customerName} vừa truy cập từ quảng cáo TikTok
+                      {inlineAdRef.adId ? ` · #${inlineAdRef.adId}` : ''}
+                    </span>
                   </span>
                 </div>
               </Fragment>
             );
           }
 
-          const hideText = isPlaceholderAttachmentText(m.utterance, hasAttachments);
+          const reactions = allAttachments
+            .filter((a) => normalizeAttachmentKind(a) === 'reaction' && a.emoji)
+            .map((a) => a.emoji!);
+          const inlineReplied = allAttachments.find((a) => normalizeAttachmentKind(a) === 'replied_message');
+          const renderableAttachments = allAttachments.filter((a) => {
+            const k = normalizeAttachmentKind(a);
+            return k !== 'reaction' && k !== 'replied_message' && k !== 'ad_referral';
+          });
+          const hasRenderableAttachments = renderableAttachments.length > 0;
+          const hideText = isPlaceholderAttachmentText(m.utterance, hasRenderableAttachments);
           const speakerLabel = resolveMessageSpeakerLabel(m, isOutbound);
           const repliedMsg = m.replyToMessageId ? messageById.get(m.replyToMessageId) : null;
           const showAvatar = !isOutbound && !sameNextSide;
@@ -138,7 +187,7 @@ export function InboxMessageThreadView({
                 </div>
               )}
 
-              <div className={`flex items-end gap-2 ${isOutbound ? 'justify-end' : 'justify-start'} ${samePrevSide ? 'mt-0.5' : 'mt-2'}`}>
+              <div className={`flex items-end gap-2 ${isOutbound ? 'justify-end' : 'justify-start'} ${samePrevSide ? 'mt-0.5' : 'mt-2'} ${reactions.length > 0 ? 'mb-2' : ''}`}>
                 {!isOutbound && (
                   <div className="w-7 shrink-0">
                     {showAvatar && (
@@ -153,7 +202,7 @@ export function InboxMessageThreadView({
                 )}
 
                 <div
-                  className={`max-w-[76%] px-3 py-2 text-[13px] leading-[1.45] ${
+                  className={`relative max-w-[76%] px-3 py-2 text-[13px] leading-[1.45] ${
                     m.isRemoved
                       ? 'rounded-2xl border border-dashed border-border bg-white/70 italic text-[#64748B]'
                       : isOutbound
@@ -165,12 +214,20 @@ export function InboxMessageThreadView({
                           }`
                   }`}
                 >
-                  {m.replyToMessageId && (
-                    <div className="mb-1.5 flex items-start gap-1.5 rounded-lg border-l-2 border-[#2457D6] bg-black/[0.04] px-2 py-1 text-[11px] text-[#4A5E75]">
+                  {(inlineReplied || m.replyToMessageId) && (
+                    <div
+                      data-testid="inbox-quoted-reply"
+                      className="mb-1.5 flex items-start gap-1.5 rounded-lg border-l-2 border-[#2457D6] bg-black/[0.04] px-2 py-1 text-[11px] text-[#4A5E75]"
+                    >
                       <Reply className="mt-0.5 size-3 shrink-0 text-[#2457D6]" aria-hidden="true" />
-                      <span className="line-clamp-1">
-                        {repliedMsg?.utterance || `Tin nhắn ${maskShortId(m.replyToMessageId)}`}
-                      </span>
+                      <div className="min-w-0">
+                        {inlineReplied?.senderName && (
+                          <p className="truncate text-[10px] font-semibold text-[#2457D6]">{inlineReplied.senderName}</p>
+                        )}
+                        <p className="line-clamp-2">
+                          {inlineReplied?.message || repliedMsg?.utterance || `Tin nhắn ${maskShortId(m.replyToMessageId ?? inlineReplied?.id ?? '')}`}
+                        </p>
+                      </div>
                     </div>
                   )}
 
@@ -182,10 +239,10 @@ export function InboxMessageThreadView({
                     <>
                       {!hideText && (
                         <p className="whitespace-pre-wrap break-words">
-                          {m.utterance || (!hasAttachments ? 'Tin nhắn không có văn bản' : '')}
+                          {m.utterance || (!hasRenderableAttachments ? 'Tin nhắn không có văn bản' : '')}
                         </p>
                       )}
-                      {hasAttachments && <InboxMediaAttachmentView attachments={m.attachments!} />}
+                      {hasRenderableAttachments && <InboxMediaAttachmentView attachments={renderableAttachments} />}
                     </>
                   )}
 
@@ -204,6 +261,18 @@ export function InboxMessageThreadView({
                     <span className="tabular-nums">{formatMessageTimestamp(m)}</span>
                     {isOutbound && !m.isRemoved && <Check className="size-3 text-[#2457D6]" aria-hidden="true" />}
                   </div>
+
+                  {reactions.length > 0 && (
+                    <span
+                      data-testid="inbox-message-reactions"
+                      aria-label={`Cảm xúc: ${reactions.join(' ')}`}
+                      className={`absolute -bottom-2.5 ${isOutbound ? 'left-2' : 'right-2'} inline-flex items-center gap-0.5 rounded-full border border-border/80 bg-white px-1.5 py-0.5 text-[11px] leading-none shadow-xs`}
+                    >
+                      {reactions.map((emoji, rIdx) => (
+                        <span key={`${emoji}-${rIdx}`}>{emoji}</span>
+                      ))}
+                    </span>
+                  )}
                 </div>
               </div>
             </Fragment>

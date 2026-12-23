@@ -260,6 +260,13 @@ export function normalizeAttachmentKind(att: Pick<ProtectedConversationAttachmen
   if (raw === 'video' || raw.startsWith('video/')) return 'video';
   if (raw === 'audio' || raw === 'voice' || raw.startsWith('audio/')) return 'audio';
   if (raw === 'sticker') return 'sticker';
+  if (raw === 'reaction') return 'reaction';
+  if (raw === 'ad_click') return 'ad_click';
+  if (raw === 'ad_referral' || raw === 'come_from_tiktok_ads' || raw === 'come_from_ads') return 'ad_referral';
+  if (raw === 'replied_message') return 'replied_message';
+  if (raw === 'embed_video' || raw === 'embed_ttm_video') return 'embed_video';
+  if (raw === 'link') return 'link';
+  if (raw === 'address') return 'address';
   if (raw === 'template' || raw === 'card') return 'template';
   if (raw === 'system_message' || raw === 'system') return 'system_message';
   if (raw === 'file' || raw === 'document') return 'file';
@@ -291,6 +298,13 @@ export function formatAttachmentBadge(att: ProtectedConversationAttachment): str
     file: 'Tệp',
     sticker: 'Sticker',
     template: 'Thẻ',
+    ad_click: 'Quảng cáo TikTok',
+    ad_referral: 'Nguồn quảng cáo',
+    embed_video: 'Video TikTok',
+    link: 'Liên kết',
+    address: 'Địa chỉ',
+    reaction: 'Cảm xúc',
+    replied_message: 'Trích dẫn',
     system_message: 'Thông báo hệ thống',
   };
   const base = kindMap[kind] ?? 'Đính kèm';
@@ -342,6 +356,19 @@ export function isSafeRenderableMediaUrl(raw?: string | null): string | null {
     if (parsed.protocol === 'https:') return parsed.toString();
     if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return parsed.toString();
     return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getSafeTikTokEmbedUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'www.tiktok.com') return null;
+    if (!parsed.pathname.startsWith('/player/')) return null;
+    parsed.searchParams.set('autoplay', '1');
+    return parsed.toString();
   } catch {
     return null;
   }

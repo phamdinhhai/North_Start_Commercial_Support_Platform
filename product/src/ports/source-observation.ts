@@ -129,7 +129,7 @@ export interface SourceEvidencePageOptions { readonly limit?: number; readonly c
 export interface SourceEvidencePage { readonly items: readonly SourceEvidence[]; readonly nextCursor: string | null }
 export interface SourceConversationAttachment {
   readonly id: string | null;
-  readonly kind: 'image' | 'video' | 'audio' | 'file' | 'sticker' | 'template' | 'system_message' | 'unknown';
+  readonly kind: 'image' | 'video' | 'audio' | 'file' | 'sticker' | 'template' | 'system_message' | 'reaction' | 'ad_click' | 'ad_referral' | 'replied_message' | 'embed_video' | 'link' | 'address' | 'unknown';
   readonly url: string | null;
   readonly previewUrl: string | null;
   readonly mimeType: string | null;
@@ -139,8 +139,15 @@ export interface SourceConversationAttachment {
   readonly height: number | null;
   readonly stickerId: string | null;
   readonly title?: string | null;
+  readonly description?: string | null;
   readonly message?: string | null;
   readonly link?: string | null;
+  readonly emoji?: string | null;
+  readonly adId?: string | null;
+  readonly embedUrl?: string | null;
+  readonly clickFrom?: string | null;
+  readonly contentType?: string | null;
+  readonly senderName?: string | null;
   readonly buttons?: readonly Readonly<Record<string, unknown>>[];
   readonly assetState: 'reference_only' | 'unavailable' | 'expired' | 'unsupported';
 }

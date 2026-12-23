@@ -1,5 +1,5 @@
-import { sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
-import type { SourceActivityTimeSource, SourceConnection, SourceConversationMessage, SourceConversationTagDetail } from '../../ports/source-observation';
+import { extractPancakeAttachments, sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
+import type { SourceActivityTimeSource, SourceConnection, SourceConversationAttachment, SourceConversationMessage, SourceConversationTagDetail } from '../../ports/source-observation';
 
 export interface GroupedConversationRow {
   _sortTime: string;
@@ -59,6 +59,42 @@ export function resolveMessageTimeFields(row: Record<string, unknown>, orig: Rec
   return { effectiveIso, occurredAt: null, ingestedIso, timeSource: 'ingested_at' };
 }
 
+/**
+ * Re-normalizes legacy stored attachments from immutable `protectedEvidencePayload` on read
+ * whenever historical records still carry `unknown` or untyped `system_message` entries,
+ * unlocking TikTok `ad_click`, `reaction`, `replied_message`, `embed_ttm_video`, `link`, and `address`
+ * without requiring provider re-sync.
+ */
+export function resolveEffectiveMessageAttachments(
+  orig: Record<string, unknown> | null,
+): readonly SourceConversationAttachment[] | undefined {
+  const stored = Array.isArray(orig?.attachments) ? (orig.attachments as SourceConversationAttachment[]) : [];
+  const pep = isObj(orig?.protectedEvidencePayload) ? orig.protectedEvidencePayload : null;
+  const needsUpgrade = stored.length === 0 || stored.some(
+    (a) => a && (a.kind === 'unknown' || (a.kind === 'system_message' && !a.contentType)),
+  );
+  if (pep && needsUpgrade && (Array.isArray(pep.attachments) || isObj(pep.attachment) || pep.sticker !== undefined)) {
+    const reparsed = extractPancakeAttachments(pep);
+    if (reparsed.length > 0) {
+      if (stored.length === reparsed.length) {
+        return reparsed.map((next, idx) => {
+          const prev = stored[idx] as (SourceConversationAttachment & { streamUrl?: string | null; mediaAssetId?: string | null }) | undefined;
+          if (!prev) return next;
+          const keepPrev = prev.kind !== 'unknown' && !(prev.kind === 'system_message' && !prev.contentType);
+          if (keepPrev) return prev;
+          return {
+            ...next,
+            ...(prev.streamUrl ? { streamUrl: prev.streamUrl } : {}),
+            ...(prev.mediaAssetId ? { mediaAssetId: prev.mediaAssetId } : {}),
+          };
+        });
+      }
+      return reparsed;
+    }
+  }
+  return stored.length > 0 ? stored : undefined;
+}
+
 export function buildConversationMessageFromRow(
   row: Record<string, unknown>,
   conversationId: string,
@@ -67,6 +103,7 @@ export function buildConversationMessageFromRow(
 ): SourceConversationMessage {
   const isRemoved = orig?.isRemoved === true || row.lifecycle === 'deletion-labelled';
   const sanitized = isRemoved || row.utterance === null || row.utterance === undefined ? null : sanitizePancakeHtmlContent(row.utterance);
+  const attachments = resolveEffectiveMessageAttachments(orig);
   return {
     messageId: typeof row.message_id === 'string' ? row.message_id : null,
     conversationId,
@@ -87,7 +124,7 @@ export function buildConversationMessageFromRow(
     ...(isRemoved ? { isRemoved: true, removedBy: optStr(orig?.removedBy) } : {}),
     ...(optStr(orig?.replyToMessageId) ? { replyToMessageId: optStr(orig?.replyToMessageId) } : {}),
     ...(typeof orig?.contentType === 'string' ? { contentType: orig.contentType as SourceConversationMessage['contentType'] } : {}),
-    ...(Array.isArray(orig?.attachments) && orig.attachments.length > 0 ? { attachments: orig.attachments as SourceConversationMessage['attachments'] } : {}),
+    ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(sanitized?.hadHtml || orig?.hadHtml ? { hadHtml: true } : {}),
     verification: 'UNVERIFIED',
     completeness: 'UNKNOWN',

@@ -5,7 +5,7 @@ import type {
   PaginatedConversationMessageItem,
 } from '../../ports/wave-b-product-read';
 import { sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
-import { resolveMessageTimeFields } from './pg-source-integration.helpers';
+import { resolveEffectiveMessageAttachments, resolveMessageTimeFields } from './pg-source-integration.helpers';
 import { PostgresService } from '../postgres/postgres.service';
 
 /**
@@ -86,6 +86,7 @@ export class PgConversationMessagePageReader implements ConversationMessagePageR
       if (orig?.zeroMessageConversation === true) continue;
       const sanitized = typeof row.utterance === 'string' ? sanitizePancakeHtmlContent(row.utterance) : null;
       const time = resolveMessageTimeFields(row, orig);
+      const effectiveAttachments = resolveEffectiveMessageAttachments(orig);
       items.push(Object.freeze({
         receiptId: String(row.receipt_id),
         messageId: typeof row.message_id === 'string' ? row.message_id : null,
@@ -106,7 +107,7 @@ export class PgConversationMessagePageReader implements ConversationMessagePageR
         ...(orig?.isRemoved === true ? { isRemoved: true, removedBy: typeof orig.removedBy === 'string' ? orig.removedBy : null } : {}),
         ...(typeof orig?.replyToMessageId === 'string' ? { replyToMessageId: orig.replyToMessageId } : {}),
         ...(typeof orig?.contentType === 'string' ? { contentType: orig.contentType } : {}),
-        ...(Array.isArray(orig?.attachments) && orig.attachments.length > 0 ? { attachments: orig.attachments as Record<string, unknown>[] } : {}),
+        ...(effectiveAttachments && effectiveAttachments.length > 0 ? { attachments: effectiveAttachments as unknown as Record<string, unknown>[] } : {}),
         ...(sanitized?.hadHtml || orig?.hadHtml ? { hadHtml: true } : {}),
       }));
     }

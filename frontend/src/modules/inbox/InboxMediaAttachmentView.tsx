@@ -18,6 +18,7 @@ import {
   normalizeAssetState,
   normalizeAttachmentKind,
 } from './inbox-display-helpers';
+import { InboxRichAttachmentCard } from './InboxRichAttachmentCard';
 
 function localizeMediaReason(state?: string): string {
   switch (state) {
@@ -105,6 +106,16 @@ function AttachmentItem({
   };
   const primaryUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.streamUrl ?? att.previewUrl ?? att.url));
   const posterUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.previewUrl));
+  const isStructuredKind =
+    kind === 'template' ||
+    kind === 'system_message' ||
+    kind === 'ad_click' ||
+    kind === 'embed_video' ||
+    kind === 'link' ||
+    kind === 'address' ||
+    kind === 'reaction' ||
+    kind === 'replied_message' ||
+    kind === 'ad_referral';
   const blockedByState =
     (state === 'reference_only' && !primaryUrl) ||
     state === 'expired' ||
@@ -114,20 +125,28 @@ function AttachmentItem({
 
   const { src, loading, errorReason } = useAuthenticatedMediaSrc(
     primaryUrl,
-    blockedByState || kind === 'template' || kind === 'system_message',
+    blockedByState || isStructuredKind,
   );
+
+  if (kind === 'reaction' || kind === 'replied_message' || kind === 'ad_referral') {
+    return null;
+  }
+
+  if (kind === 'ad_click' || kind === 'embed_video' || kind === 'link' || kind === 'address') {
+    return <InboxRichAttachmentCard kind={kind} att={att} idx={idx} />;
+  }
 
   if (kind === 'system_message') {
     const rawMsg = att.message?.trim() || att.title?.trim() || '';
-    const isUnsupportedCard = /unsupported message type/i.test(rawMsg);
-    const label = isUnsupportedCard ? 'Thẻ quảng cáo / nội dung từ kênh nguồn' : (rawMsg || 'Thông báo từ kênh');
+    const isUnsupportedCard = att.contentType === 'tiktok_unsupported_message' || /unsupported message type/i.test(rawMsg);
+    if (isUnsupportedCard) return null;
     return (
       <div
         data-testid={`media-system-card-${idx}`}
         className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1 text-[11px] text-[#4A5E75]"
       >
         <Sparkles className="size-3 shrink-0 text-[#2457D6]" aria-hidden="true" />
-        <span>{label}</span>
+        <span>{rawMsg || 'Thông báo từ kênh'}</span>
       </div>
     );
   }
