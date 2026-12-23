@@ -87,7 +87,7 @@ export interface CustomerAdTouchpointView {
 
 export interface CustomerTimelineEventView {
   readonly eventId: string;
-  readonly kind: 'ad_click' | 'message_in' | 'message_out';
+  readonly kind: 'ad_click';
   readonly occurredAt: string;
   readonly timeSource: 'source_message_time' | 'ingested_at';
   readonly conversationId: string;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Briefcase, Clock, ExternalLink, FileText, Link2, Megaphone,
-  MessageSquare, Send, ShoppingCart, StickyNote, Tag,
+  ShoppingCart, StickyNote, Tag,
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { formatLeadStatus, formatShortCode, formatStageLabel } from '@/design-system/terminology';
@@ -26,7 +26,7 @@ export interface Customer360TimelineTag {
 
 export interface Customer360InteractionEvent {
   readonly eventId: string;
-  readonly kind: 'ad_click' | 'message_in' | 'message_out';
+  readonly kind: 'ad_click';
   readonly occurredAt: string;
   readonly timeSource: 'source_message_time' | 'ingested_at';
   readonly conversationId: string;
@@ -39,8 +39,8 @@ export interface Customer360InteractionEvent {
   readonly campaignName: string | null;
 }
 
-type TimelineKind = 'ad_click' | 'message_in' | 'message_out' | 'note' | 'tag' | 'lead' | 'deal' | 'quote' | 'order';
-type TimelineFilter = 'all' | 'ads' | 'messages' | 'commercial';
+type TimelineKind = 'ad_click' | 'note' | 'tag' | 'lead' | 'deal' | 'quote' | 'order';
+type TimelineFilter = 'all' | 'ads' | 'commercial';
 
 interface UnifiedTimelineEvent {
   readonly id: string;
@@ -56,8 +56,6 @@ interface UnifiedTimelineEvent {
 
 const TIMELINE_META: Readonly<Record<TimelineKind, { readonly icon: typeof Link2; readonly iconClass: string; readonly pillClass: string }>> = {
   ad_click: { icon: Megaphone, iconClass: 'border-[#B8E6CB] bg-[#E5F7EC] text-[#15803D]', pillClass: 'bg-[#E5F7EC] text-[#115E3B]' },
-  message_in: { icon: MessageSquare, iconClass: 'border-sky-200 bg-sky-50 text-sky-700', pillClass: 'bg-sky-50 text-sky-800' },
-  message_out: { icon: Send, iconClass: 'border-blue-200 bg-[#EEF4FF] text-[#2457D6]', pillClass: 'bg-[#EEF4FF] text-[#2457D6]' },
   note: { icon: StickyNote, iconClass: 'border-amber-200 bg-amber-50 text-amber-700', pillClass: 'bg-amber-50 text-amber-800' },
   tag: { icon: Tag, iconClass: 'border-slate-200 bg-slate-100 text-slate-700', pillClass: 'bg-slate-100 text-slate-700' },
   lead: { icon: Link2, iconClass: 'border-blue-200 bg-[#EEF4FF] text-[#2457D6]', pillClass: 'bg-[#EEF4FF] text-[#2457D6]' },
@@ -98,8 +96,9 @@ export function Customer360TimelinePanel({
 
   const allEvents = useMemo<readonly UnifiedTimelineEvent[]>(() => {
     const list: UnifiedTimelineEvent[] = [
-      ...interactionEvents.map((ev): UnifiedTimelineEvent => {
-        if (ev.kind === 'ad_click') {
+      ...interactionEvents
+        .filter((ev) => ev.kind === 'ad_click')
+        .map((ev): UnifiedTimelineEvent => {
           const title = ev.adName || (ev.adId ? `Quảng cáo #${ev.adId}` : 'Truy cập từ quảng cáo');
           const detailParts = [
             ev.campaignName ? `Chiến dịch: ${ev.campaignName}` : null,
@@ -111,23 +110,12 @@ export function Customer360TimelinePanel({
             kind: 'ad_click',
             occurredAt: ev.occurredAt,
             sortMs: toSortMs(ev.occurredAt),
-            badge: 'Chạm quảng cáo',
+            badge: 'Truy cập quảng cáo',
             title,
             detail: detailParts.join(' · ') || ev.summary,
             conversationId: ev.conversationId,
           };
-        }
-        return {
-          id: ev.eventId,
-          kind: ev.kind,
-          occurredAt: ev.occurredAt,
-          sortMs: toSortMs(ev.occurredAt),
-          badge: ev.kind === 'message_in' ? 'Khách nhắn tin' : `${ev.actorLabel || 'Nhân viên'} phản hồi`,
-          title: ev.pageName || 'Hội thoại đa kênh',
-          detail: ev.summary,
-          conversationId: ev.conversationId,
-        };
-      }),
+        }),
       ...notes.map((n): UnifiedTimelineEvent => ({
         id: `note-${n.id}`,
         kind: 'note',
@@ -199,15 +187,13 @@ export function Customer360TimelinePanel({
 
   const filtered = useMemo(() => {
     if (filter === 'ads') return allEvents.filter((e) => e.kind === 'ad_click');
-    if (filter === 'messages') return allEvents.filter((e) => e.kind === 'message_in' || e.kind === 'message_out');
-    if (filter === 'commercial') return allEvents.filter((e) => !['ad_click', 'message_in', 'message_out'].includes(e.kind));
+    if (filter === 'commercial') return allEvents.filter((e) => e.kind !== 'ad_click');
     return allEvents;
   }, [allEvents, filter]);
 
   const visible = filtered.slice(0, limit);
   const adCount = allEvents.filter((e) => e.kind === 'ad_click').length;
-  const msgCount = allEvents.filter((e) => e.kind === 'message_in' || e.kind === 'message_out').length;
-  const commCount = allEvents.length - adCount - msgCount;
+  const commCount = allEvents.length - adCount;
 
   return (
     <div className="space-y-3">
@@ -217,8 +203,7 @@ export function Customer360TimelinePanel({
           {([
             ['all', `Tất cả (${allEvents.length})`],
             ['ads', `Quảng cáo (${adCount})`],
-            ['messages', `Tin nhắn (${msgCount})`],
-            ['commercial', `Thương mại (${commCount})`],
+            ['commercial', `Thương mại & Ghi chú (${commCount})`],
           ] as const).map(([key, label]) => (
             <button
               key={key}
@@ -238,7 +223,7 @@ export function Customer360TimelinePanel({
 
       {visible.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-          Chưa có sự kiện nào trong mục này cho khách hàng.
+          Chưa có mốc sự kiện lớn nào được ghi nhận cho khách hàng này.
         </p>
       ) : (
         <ol
@@ -295,7 +280,7 @@ export function Customer360TimelinePanel({
           onClick={() => setLimit((prev) => prev + 20)}
           className="w-full rounded-lg border border-border bg-card py-1.5 text-xs font-medium text-[#2457D6] hover:bg-muted/40"
         >
-          Xem thêm sự kiện ({filtered.length - visible.length} sự kiện cũ hơn)
+          Xem thêm sự kiện ({filtered.length - visible.length} mốc cũ hơn)
         </button>
       )}
     </div>

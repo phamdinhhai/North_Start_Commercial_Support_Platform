@@ -1,4 +1,3 @@
-import { sanitizePancakeHtmlContent } from '../../ports/pancake-content-sanitizer';
 import type {
   CustomerAdTouchpointView,
   CustomerTimelineEventView,
@@ -11,14 +10,12 @@ export interface CustomerConversationMeta {
   readonly pagePlatform: string | null;
 }
 
-interface RawReceiptEventRow {
+interface RawReceiptAdRow {
   readonly receipt_id: string;
   readonly message_id: string | null;
   readonly conversation_id: string;
   readonly effective_time: Date | string;
   readonly has_occurred_at: boolean;
-  readonly speaker: string | null;
-  readonly utterance: string | null;
   readonly raw_original: Record<string, unknown> | null;
 }
 
@@ -63,18 +60,6 @@ function extractRawAttachments(orig: Record<string, unknown> | null): readonly R
     return orig.attachments.filter(isObj);
   }
   return [];
-}
-
-function isUnsupportedSystemNoise(atts: readonly Record<string, unknown>[], utterance: string): boolean {
-  if (atts.length === 0) return false;
-  const allUnsupported = atts.every((a) => {
-    const t = String(a.type ?? a.kind ?? '').toLowerCase();
-    const ct = String(a.content_type ?? a.contentType ?? '').toLowerCase();
-    const msg = String(a.message ?? '');
-    return (t === 'system_message' || t === 'system') && (ct === 'tiktok_unsupported_message' || /unsupported message type/i.test(msg));
-  });
-  if (!allUnsupported) return false;
-  return !utterance || /^\[(?:Hệ thống|System):\s*Unsupported message type/i.test(utterance);
 }
 
 interface DraftTouchpoint {
@@ -122,6 +107,11 @@ function dedupeTouchpoints(drafts: readonly DraftTouchpoint[]): DraftTouchpoint[
   return kept;
 }
 
+/**
+ * Loads multi-ad customer touchpoints and major chat-originating ad milestones only.
+ * Individual chat messages are intentionally omitted from the Customer 360 milestone timeline
+ * (they remain accessible inside the Conversations tab and Omnichannel Inbox).
+ */
 export async function loadCustomerAdsAndInteractionTimeline(
   db: SqlExecutor,
   workspaceId: string,
@@ -134,60 +124,28 @@ export async function loadCustomerAdsAndInteractionTimeline(
   const convMap = new Map(conversations.map((c) => [c.conversationId, c]));
   const conversationIds = [...convMap.keys()];
   const draftTouchpoints: DraftTouchpoint[] = [];
-  const rawEvents: Array<{
-    readonly eventId: string;
-    readonly kind: CustomerTimelineEventView['kind'];
-    readonly occurredAt: string;
-    readonly timeSource: CustomerTimelineEventView['timeSource'];
-    readonly conversationId: string;
-    readonly pageName: string | null;
-    readonly pagePlatform: string | null;
-    readonly actorLabel: string | null;
-    readonly summary: string;
-    readonly adId: string | null;
-    readonly fallbackAdName: string | null;
-  }> = [];
 
   if (conversationIds.length > 0) {
     const effectiveTimeSql = `COALESCE(CASE WHEN r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (r.observation->>'occurredAt')::timestamptz END, r.created_at)`;
-    const [adRowsRes, recentRowsRes] = await Promise.all([
-      db.query<RawReceiptEventRow>(
-        `SELECT r.receipt_id, r.message_id, r.conversation_id,
-                ${effectiveTimeSql} AS effective_time,
-                (r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,
-                e.raw_payload->>'speaker' AS speaker,
-                e.raw_payload->>'utterance' AS utterance,
-                e.raw_payload->'original' AS raw_original
-           FROM source_receipt r
-           JOIN commercial_envelope e ON e.id = r.envelope_id AND e.workspace_id = r.workspace_id
-          WHERE r.workspace_id = $1
-            AND r.conversation_id = ANY($2::text[])
-            AND (
-              e.raw_payload->'original'->'protectedEvidencePayload'->'attachments' @> '[{"type":"ad_click"}]'::jsonb
-              OR e.raw_payload->'original'->'protectedEvidencePayload'->'attachments' @> '[{"type":"come_from_tiktok_ads"}]'::jsonb
-              OR e.raw_payload->'original'->'referral'->>'adId' IS NOT NULL
-              OR e.raw_payload->'original'->'referral'->>'postId' IS NOT NULL
-            )
-          ORDER BY ${effectiveTimeSql} DESC
-          LIMIT 200`,
-        [workspaceId, conversationIds],
-      ),
-      db.query<RawReceiptEventRow>(
-        `SELECT r.receipt_id, r.message_id, r.conversation_id,
-                ${effectiveTimeSql} AS effective_time,
-                (r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,
-                e.raw_payload->>'speaker' AS speaker,
-                e.raw_payload->>'utterance' AS utterance,
-                e.raw_payload->'original' AS raw_original
-           FROM source_receipt r
-           JOIN commercial_envelope e ON e.id = r.envelope_id AND e.workspace_id = r.workspace_id
-          WHERE r.workspace_id = $1
-            AND r.conversation_id = ANY($2::text[])
-          ORDER BY ${effectiveTimeSql} DESC, r.created_at DESC
-          LIMIT 60`,
-        [workspaceId, conversationIds],
-      ),
-    ]);
+    const adRowsRes = await db.query<RawReceiptAdRow>(
+      `SELECT r.receipt_id, r.message_id, r.conversation_id,
+              ${effectiveTimeSql} AS effective_time,
+              (r.observation->>'occurredAt' ~ '^\\d{4}-\\d{2}-\\d{2}T') AS has_occurred_at,
+              e.raw_payload->'original' AS raw_original
+         FROM source_receipt r
+         JOIN commercial_envelope e ON e.id = r.envelope_id AND e.workspace_id = r.workspace_id
+        WHERE r.workspace_id = $1
+          AND r.conversation_id = ANY($2::text[])
+          AND (
+            e.raw_payload->'original'->'protectedEvidencePayload'->'attachments' @> '[{"type":"ad_click"}]'::jsonb
+            OR e.raw_payload->'original'->'protectedEvidencePayload'->'attachments' @> '[{"type":"come_from_tiktok_ads"}]'::jsonb
+            OR e.raw_payload->'original'->'referral'->>'adId' IS NOT NULL
+            OR e.raw_payload->'original'->'referral'->>'postId' IS NOT NULL
+          )
+        ORDER BY ${effectiveTimeSql} DESC
+        LIMIT 200`,
+      [workspaceId, conversationIds],
+    );
 
     for (const row of adRowsRes.rows) {
       const orig = isObj(row.raw_original) ? row.raw_original : null;
@@ -231,56 +189,6 @@ export async function loadCustomerAdsAndInteractionTimeline(
           priority: 1,
         });
       }
-    }
-
-    const seenMessageIds = new Set<string>();
-    for (const row of recentRowsRes.rows) {
-      if (row.message_id && seenMessageIds.has(row.message_id)) continue;
-      if (row.message_id) seenMessageIds.add(row.message_id);
-      const orig = isObj(row.raw_original) ? row.raw_original : null;
-      if (orig?.zeroMessageConversation === true) continue;
-      const meta = convMap.get(row.conversation_id);
-      const occurredAt = parseSafeIsoTimestamp(row.effective_time) ?? new Date().toISOString();
-      const timeSource: CustomerTimelineEventView['timeSource'] = row.has_occurred_at ? 'source_message_time' : 'ingested_at';
-      const atts = extractRawAttachments(orig);
-      const text = sanitizePancakeHtmlContent(row.utterance ?? '').text;
-
-      if (isUnsupportedSystemNoise(atts, text)) continue;
-      const isAdReferralDummy = atts.some((a) => String(a.type ?? a.kind ?? '').toLowerCase() === 'come_from_tiktok_ads')
-        && (!text || /^tiktok\s+ads$/i.test(text));
-      if (isAdReferralDummy) continue;
-
-      const adClickAtt = atts.find((a) => String(a.type ?? a.kind ?? '').toLowerCase() === 'ad_click');
-      if (adClickAtt) continue; // Ad clicks are emitted from the full deduplicated adTouchpoints list so older ad touches stay visible
-
-      const isOutbound = /agent|sales|page|staff|admin/i.test(String(row.speaker ?? ''))
-        || Boolean(optStr(orig?.adminId) || optStr(orig?.adminName));
-      const actorLabel = isOutbound
-        ? (optStr(orig?.adminName, 80) ?? optStr(orig?.senderName, 80) ?? 'Nhân viên')
-        : 'Khách hàng';
-      const hasNonReactionAtt = atts.some((a) => {
-        const k = String(a.type ?? a.kind ?? '').toLowerCase();
-        return k !== 'reaction' && k !== 'replied_message';
-      });
-      const summary = text && text !== '[Đính kèm]'
-        ? text.slice(0, 160)
-        : hasNonReactionAtt
-          ? 'Đã gửi tệp đính kèm trong hội thoại'
-          : 'Tương tác hội thoại';
-
-      rawEvents.push({
-        eventId: `msg-${row.message_id ?? row.receipt_id}`,
-        kind: isOutbound ? 'message_out' : 'message_in',
-        occurredAt,
-        timeSource,
-        conversationId: row.conversation_id,
-        pageName: meta?.pageName ?? null,
-        pagePlatform: meta?.pagePlatform ?? null,
-        actorLabel,
-        summary,
-        adId: null,
-        fallbackAdName: null,
-      });
     }
   }
 
@@ -349,7 +257,7 @@ export async function loadCustomerAdsAndInteractionTimeline(
     });
   });
 
-  const adEvents: CustomerTimelineEventView[] = adTouchpoints
+  const interactionEvents: CustomerTimelineEventView[] = adTouchpoints
     .filter((tp) => Boolean(tp.occurredAt))
     .map((tp) => Object.freeze({
       eventId: tp.touchpointId,
@@ -368,27 +276,8 @@ export async function loadCustomerAdsAndInteractionTimeline(
       adId: tp.adId,
       adName: tp.adName,
       campaignName: tp.campaignName,
-    }));
-
-  const interactionEvents: CustomerTimelineEventView[] = [
-    ...adEvents,
-    ...rawEvents.map((e) => Object.freeze({
-      eventId: e.eventId,
-      kind: e.kind,
-      occurredAt: e.occurredAt,
-      timeSource: e.timeSource,
-      conversationId: e.conversationId,
-      pageName: e.pageName,
-      pagePlatform: e.pagePlatform,
-      actorLabel: e.actorLabel,
-      summary: e.summary,
-      adId: e.adId,
-      adName: e.fallbackAdName,
-      campaignName: null,
-    })),
-  ]
-    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
-    .slice(0, 60);
+    }))
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
 
   return {
     adTouchpoints: Object.freeze(adTouchpoints),

@@ -147,9 +147,8 @@ describe('loadCustomerAdsAndInteractionTimeline', () => {
       source: 'customer_profile',
     });
 
-    // Noise unsupported message is excluded, while message_in and both timestamped ad_clicks are ordered DESC
+    // Timeline emits ONLY major ad_click milestones from chat (never individual messages), ordered DESC
     expect(result.interactionEvents.map((e) => [e.kind, e.occurredAt])).toEqual([
-      ['message_in', '2026-12-22T03:36:33.000Z'],
       ['ad_click', '2026-11-20T04:56:57.000Z'],
       ['ad_click', '2026-07-08T03:14:48.000Z'],
     ]);
