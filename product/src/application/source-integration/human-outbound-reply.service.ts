@@ -46,7 +46,8 @@ const PANCAKE_CONNECTOR_ID = 'pancake-page-token-api';
 export class HumanOutboundReplyService implements HumanOutboundReplyServicePort {
   constructor(
     private readonly store: OutboundDispatchStorePort,
-    private readonly sourceIntegration: Pick<SourceIntegrationService, 'protectedConversation'>,
+    private readonly sourceIntegration: Pick<SourceIntegrationService, 'protectedConversation'> &
+      Partial<Pick<SourceIntegrationService, 'conversations'>>,
     private readonly broker: CredentialBrokerPort,
     private readonly sender: PancakeOutboundSenderPort,
     private readonly env: NodeJS.ProcessEnv = process.env,
@@ -126,7 +127,7 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
     if (!UUID_RE.test(input.connectionId) || !SAFE_ID_RE.test(input.conversationId)) {
       throw new HumanOutboundReplyError('INPUT_INVALID', 400, 'Invalid connectionId or conversationId');
     }
-    await this.authorizePancakeConversation(actor, input.connectionId, input.conversationId);
+    await this.authorizePancakeConversation(actor, input.connectionId, input.conversationId, false);
     const items = await this.store.listForConversation(
       actor.workspaceId,
       input.connectionId,
@@ -372,8 +373,34 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
     return mode;
   }
 
-  private async authorizePancakeConversation(actor: AuthContext, connectionId: string, conversationId: string) {
+  private async authorizePancakeConversation(
+    actor: AuthContext,
+    connectionId: string,
+    conversationId: string,
+    recordReadAudit = true,
+  ) {
     try {
+      if (!recordReadAudit && this.sourceIntegration.conversations) {
+        const page = await this.sourceIntegration.conversations(actor, {
+          connectionId,
+          conversationId,
+          provider: 'pancake',
+          limit: 2,
+        });
+        const matches = page.items.filter(
+          (candidate) =>
+            candidate.provider === 'pancake' &&
+            candidate.connectionId === connectionId &&
+            candidate.conversationId === conversationId,
+        );
+        if (matches.length === 0) {
+          throw new HumanOutboundReplyError('CONVERSATION_NOT_FOUND', 404, 'Pancake conversation not found');
+        }
+        if (matches.length > 1 || page.nextCursor !== null) {
+          throw new HumanOutboundReplyError('OUTBOUND_UNAVAILABLE', 409, 'Conversation scope ambiguous');
+        }
+        return matches[0]!;
+      }
       const { item } = await this.sourceIntegration.protectedConversation(actor, {
         connectionId,
         conversationId,

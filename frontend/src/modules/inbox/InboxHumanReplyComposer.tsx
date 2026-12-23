@@ -101,7 +101,7 @@ export function InboxHumanReplyComposer({
   const isPancake = provider === 'pancake' && Boolean(connectionId) && Boolean(conversationId);
   const isAdmin = session.context?.role === 'admin' && !session.syntheticOnly;
 
-  async function refreshOutboundState() {
+  async function refreshOutboundState(includeDispatches = mode === 'reply') {
     const epoch = ++refreshEpochRef.current;
     if (!isPancake || !connectionId || !conversationId) {
       setCaps(DEFAULT_LOCKED_CAPABILITIES);
@@ -123,6 +123,7 @@ export function InboxHumanReplyComposer({
       setCaps(DEFAULT_LOCKED_CAPABILITIES);
       onCapabilitiesChange?.(DEFAULT_LOCKED_CAPABILITIES);
     }
+    if (!includeDispatches) return;
     try {
       const dq = new URLSearchParams({ connectionId, conversationId, limit: '5' });
       const log = await northStart.request<{ readonly items: readonly OutboundDispatchItem[] }>(
@@ -142,9 +143,14 @@ export function InboxHumanReplyComposer({
     setIdempotencyKey(createIdempotencyKey());
     setStatusBanner(null);
     setAmbiguousLock(false);
-    void refreshOutboundState();
+    setDispatches([]);
+    void refreshOutboundState(mode === 'reply');
     return () => { refreshEpochRef.current += 1; };
   }, [connectionId, conversationId, provider]);
+
+  useEffect(() => {
+    if (mode === 'reply') void refreshOutboundState(true);
+  }, [mode]);
 
   async function handleSendHumanReply() {
     if (!isPancake || !connectionId || !conversationId || !caps.enabled || sending || ambiguousLock) return;
