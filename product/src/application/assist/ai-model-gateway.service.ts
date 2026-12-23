@@ -193,14 +193,10 @@ export class AiModelGatewayService {
       return { ok: false, selectedProvider: 'deterministic_local', reason: 'NO_EXECUTABLE_PROVIDER' };
     }
     // P1-2: Verify resolved provider identity matches local-only policy when dataClassification === 'real'.
-    // A workspace-managed qualified DB model (`policy.managedProvider`) explicitly configured by workspace
-    // admin is authorized unless custom route policy explicitly denies external real-data execution.
     const isLocalProvider = provider.providerId.includes('ollama') || provider.providerId.includes('deterministic');
     if (input.dataClassification === 'real' && !isLocalProvider) {
-      const hasCustomOverride = this.customRoutesByWorkspace.has(input.actor.workspaceId);
       const route = this.getWorkspacePolicyInternal(input.actor.workspaceId).taskRoutes.find((r) => r.taskClass === input.taskClass);
-      const authorizedByManagedModel = Boolean(policy.managedProvider) && !hasCustomOverride;
-      if (!route?.allowExternalProviderForRealData && !authorizedByManagedModel) {
+      if (!route?.allowExternalProviderForRealData) {
         return { ok: false, selectedProvider: 'deterministic_local', reason: 'DATA_POLICY_BLOCKED' };
       }
     }
@@ -264,8 +260,7 @@ export class AiModelGatewayService {
     const policy = this.getWorkspacePolicyInternal(input.workspaceId);
     const route = policy.taskRoutes.find((r) => r.taskClass === input.taskClass) ?? DEFAULT_TASK_ROUTES[0];
     if (route.preferredProvider !== 'deterministic_local' && route.preferredProvider !== 'local_ollama') {
-      const managedAuthorized = Boolean(input.managedProviderAvailable) && !this.customRoutesByWorkspace.has(input.workspaceId);
-      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData && !managedAuthorized) {
+      if (input.dataClassification === 'real' && !route.allowExternalProviderForRealData) {
         return Object.freeze({
           selectedProvider: 'deterministic_local',
           selectedModel: 'north-start-rules-v2',
