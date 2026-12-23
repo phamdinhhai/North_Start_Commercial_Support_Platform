@@ -103,28 +103,31 @@ export class PgSourceIntegrationStore implements SourceIntegrationStore {
       typeof input.pagePlatform === 'string' && input.pagePlatform.trim() ? input.pagePlatform.trim().slice(0, 64) : null,
       typeof input.pageAvatarUrl === 'string' && input.pageAvatarUrl.trim() ? input.pageAvatarUrl.trim().slice(0, 1024) : null,
     ];
+    const isSyntheticRoute = input.route.endsWith('-synthetic');
     return this.db.withTransaction(async (tx) => {
-      const existing = await tx.query<ConnectionRow>(
-        `SELECT * FROM source_connection
-          WHERE workspace_id=$1 AND provider=$2 AND route=$3 AND page_id=$4 AND status='active'
-          ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`,
-        [ctx.workspaceId, input.provider, input.route, input.pageId],
-      );
-      if (existing.rows[0]) {
-        const reusedId = existing.rows[0].id;
-        const hasMeta = meta.some((v) => v !== null);
-        const updated = hasMeta
-          ? await tx.query<ConnectionRow>(
-            `UPDATE source_connection
-                SET page_name=COALESCE($3,page_name),
-                    page_platform=COALESCE($4,page_platform),
-                    page_avatar_url=COALESCE($5,page_avatar_url)
-              WHERE workspace_id=$1 AND id=$2::uuid RETURNING *`,
-            [ctx.workspaceId, reusedId, ...meta],
-          )
-          : existing;
-        await audit(tx, ctx, reusedId, 'source.connection.reused', { provider: input.provider, route: input.route, health });
-        return connection(updated.rows[0]);
+      if (!isSyntheticRoute) {
+        const existing = await tx.query<ConnectionRow>(
+          `SELECT * FROM source_connection
+            WHERE workspace_id=$1 AND provider=$2 AND route=$3 AND page_id=$4 AND status='active'
+            ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`,
+          [ctx.workspaceId, input.provider, input.route, input.pageId],
+        );
+        if (existing.rows[0]) {
+          const reusedId = existing.rows[0].id;
+          const hasMeta = meta.some((v) => v !== null);
+          const updated = hasMeta
+            ? await tx.query<ConnectionRow>(
+              `UPDATE source_connection
+                  SET page_name=COALESCE($3,page_name),
+                      page_platform=COALESCE($4,page_platform),
+                      page_avatar_url=COALESCE($5,page_avatar_url)
+                WHERE workspace_id=$1 AND id=$2::uuid RETURNING *`,
+              [ctx.workspaceId, reusedId, ...meta],
+            )
+            : existing;
+          await audit(tx, ctx, reusedId, 'source.connection.reused', { provider: input.provider, route: input.route, health });
+          return connection(updated.rows[0]);
+        }
       }
       const id = randomUUID();
       const hasMeta = meta.some((v) => v !== null);

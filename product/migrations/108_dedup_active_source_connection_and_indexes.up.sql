@@ -18,7 +18,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -63,7 +63,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 )
 DELETE FROM integration_sync_schedule s
  USING ranked r
@@ -85,7 +85,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -120,7 +120,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -152,7 +152,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -194,7 +194,7 @@ WITH ranked AS (
            ORDER BY created_at DESC, id DESC
          ) AS rn
     FROM source_connection
-   WHERE status = 'active'
+   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
 )
 UPDATE source_connection sc
    SET status = 'revoked',
@@ -203,10 +203,10 @@ UPDATE source_connection sc
  WHERE sc.id = r.id
    AND r.rn > 1;
 
--- 2. Enforce at most one active connection per (workspace_id, provider, route, page_id)
+-- 2. Enforce at most one active live connection per (workspace_id, provider, route, page_id)
 CREATE UNIQUE INDEX IF NOT EXISTS idx_source_connection_active_unique
   ON source_connection (workspace_id, provider, route, page_id)
-  WHERE status = 'active';
+  WHERE status = 'active' AND route NOT LIKE '%-synthetic';
 
 -- 3. Grant human outbound 'write' capability on active Pancake Page credentials (AI remains strictly blocked by I-03)
 UPDATE connector_credential cc
