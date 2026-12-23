@@ -238,6 +238,24 @@ export class PancakeTokenConnectorService {
     await probePancakeEndpoint(this.fetcher, baseUrl, pageId, token, input?.tokenHint);
 
     const route: SourceConnection['route'] = executionMode === 'live' ? 'pancake-page-api' : 'pancake-synthetic';
+    const bundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId, pageAccessToken: token, baseUrl };
+    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync', 'write'];
+
+    if (executionMode === 'live' && 'listConnections' in this.source && typeof this.source.listConnections === 'function') {
+      const existingConns = await this.source.listConnections(actor).catch(() => [] as readonly SourceConnection[]);
+      for (const candidate of existingConns) {
+        if (candidate.provider !== 'pancake' || candidate.route !== route || candidate.pageId !== pageId || candidate.status !== 'active') continue;
+        const meta = await this.broker.inspect(actor, candidate.id).catch(() => null);
+        if (meta && meta.connectorId === CONNECTOR_ID && meta.state === 'active') {
+          const rotated = await this.broker.rotate(actor, candidate.id, bundle);
+          return {
+            connectionId: candidate.id, provider: 'pancake', authStrategy: 'page-access-token',
+            pageId, credentialVersion: rotated.credentialVersion, status: 'active', executionMode, validatedAt: rotated.rotatedAt,
+          };
+        }
+      }
+    }
+
     const connection = await this.callSource(() =>
       this.source.createConnection(actor, {
         provider: 'pancake', route, pageId,
@@ -246,8 +264,6 @@ export class PancakeTokenConnectorService {
         ...(input?.pageAvatarUrl ? { pageAvatarUrl: input.pageAvatarUrl } : {}),
       }),
     );
-    const bundle: PageAccessTokenBundle = { strategy: 'page-access-token', pageId, pageAccessToken: token, baseUrl };
-    const allowedCapabilities: readonly ConnectorCapability[] = ['read', 'validate', 'sync', 'write'];
     const metadata = await this.broker.store(actor, {
       workspaceId: actor.workspaceId, connectionId: connection.id, connectorId: CONNECTOR_ID,
       resourceId: pageId, bundle, allowedCapabilities, allowedExecutionModes: [executionMode],

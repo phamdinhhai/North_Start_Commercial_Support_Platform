@@ -1,27 +1,33 @@
--- Migration 108: Deduplicate active source_connection records, re-point schedules to surviving active connections,
--- grant human outbound 'write' capability on active Pancake Page credentials, and add missing hot query indexes.
+-- Migration 108: Deduplicate active live connector credentials per (workspace_id, connector_id, resource_id),
+-- consolidate schedules & mutable conversation_head_projection onto surviving active connections while preserving
+-- complementary multi-route connections (e.g. pancake-page-token-api + pancake-remote-mcp), grant human outbound
+-- 'write' capability on active Pancake Page credentials, and add missing hot query indexes.
 
--- 1a. Re-point at most one schedule per (workspace_id, keeper_id, connector_id) from superseded duplicate connections
---     to the newest surviving active connection, clearing stale REAUTHORIZATION_REQUIRED pause on repointed schedules.
+-- 1a. Re-point at most one schedule per (workspace_id, keeper_id, connector_id) from superseded duplicate live
+--     credentials to the surviving active connection.
 WITH ranked AS (
-  SELECT id,
-         workspace_id,
-         provider,
-         route,
-         page_id,
-         FIRST_VALUE(id) OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
+         cc.connector_id,
+         cc.resource_id,
+         FIRST_VALUE(cc.connection_id) OVER (
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS keeper_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
 ),
 dups AS (
-  SELECT id AS old_id, keeper_id, workspace_id
+  SELECT id AS old_id, keeper_id, workspace_id, connector_id
     FROM ranked
    WHERE rn > 1
 ),
@@ -45,10 +51,6 @@ repoint_candidates AS (
 )
 UPDATE integration_sync_schedule s
    SET connection_id = rc.keeper_id,
-       paused = CASE WHEN s.pause_reason = 'REAUTHORIZATION_REQUIRED' THEN false ELSE s.paused END,
-       pause_reason = CASE WHEN s.pause_reason = 'REAUTHORIZATION_REQUIRED' THEN NULL ELSE s.pause_reason END,
-       consecutive_failures = CASE WHEN s.pause_reason = 'REAUTHORIZATION_REQUIRED' THEN 0 ELSE s.consecutive_failures END,
-       next_run_at = CASE WHEN s.pause_reason = 'REAUTHORIZATION_REQUIRED' THEN now() + interval '1 minute' ELSE s.next_run_at END,
        updated_at = now()
   FROM repoint_candidates rc
  WHERE s.ctid = rc.target_ctid
@@ -56,14 +58,19 @@ UPDATE integration_sync_schedule s
 
 -- 1b. Delete any leftover schedules still referencing superseded duplicate connections.
 WITH ranked AS (
-  SELECT id,
-         workspace_id,
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
 )
 DELETE FROM integration_sync_schedule s
  USING ranked r
@@ -74,18 +81,23 @@ DELETE FROM integration_sync_schedule s
 -- 1c. Consolidate mutable conversation_head_projection rows from superseded duplicate connections
 --     onto the surviving active connection (never touching immutable source_receipt rows per I-12).
 WITH ranked AS (
-  SELECT id,
-         workspace_id,
-         FIRST_VALUE(id) OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
+         FIRST_VALUE(cc.connection_id) OVER (
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS keeper_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -109,18 +121,23 @@ UPDATE conversation_head_projection keep_row
    AND keep_row.conversation_id = old_row.conversation_id;
 
 WITH ranked AS (
-  SELECT id,
-         workspace_id,
-         FIRST_VALUE(id) OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
+         FIRST_VALUE(cc.connection_id) OVER (
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS keeper_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -141,18 +158,23 @@ DELETE FROM conversation_head_projection old_row
    );
 
 WITH ranked AS (
-  SELECT id,
-         workspace_id,
-         FIRST_VALUE(id) OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
+         FIRST_VALUE(cc.connection_id) OVER (
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS keeper_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
 ),
 dups AS (
   SELECT id AS old_id, keeper_id, workspace_id
@@ -186,15 +208,32 @@ UPDATE conversation_head_projection old_row
  WHERE old_row.ctid = mc.target_ctid
    AND mc.proj_rn = 1;
 
--- 1d. Revoke superseded duplicate active connections (keeping only rn = 1 active).
+-- 1d. Revoke superseded duplicate active credentials and their source connections (keeping rn = 1 active).
 WITH ranked AS (
-  SELECT id,
+  SELECT cc.connection_id AS id,
+         cc.workspace_id,
          ROW_NUMBER() OVER (
-           PARTITION BY workspace_id, provider, route, page_id
-           ORDER BY created_at DESC, id DESC
+           PARTITION BY cc.workspace_id, cc.connector_id, cc.resource_id
+           ORDER BY cc.rotated_at DESC, sc.created_at DESC, cc.connection_id DESC
          ) AS rn
-    FROM source_connection
-   WHERE status = 'active' AND route NOT LIKE '%-synthetic'
+    FROM connector_credential cc
+    JOIN source_connection sc
+      ON sc.workspace_id = cc.workspace_id
+     AND sc.id = cc.connection_id
+   WHERE cc.state = 'active'
+     AND sc.status = 'active'
+     AND 'live' = ANY(cc.allowed_execution_modes)
+),
+revoked_creds AS (
+  UPDATE connector_credential cc
+     SET state = 'revoked',
+         ciphertext = NULL,
+         revoked_at = COALESCE(cc.revoked_at, now())
+    FROM ranked r
+   WHERE cc.workspace_id = r.workspace_id
+     AND cc.connection_id = r.id
+     AND r.rn > 1
+  RETURNING cc.connection_id
 )
 UPDATE source_connection sc
    SET status = 'revoked',
@@ -203,10 +242,22 @@ UPDATE source_connection sc
  WHERE sc.id = r.id
    AND r.rn > 1;
 
--- 2. Enforce at most one active live connection per (workspace_id, provider, route, page_id)
-CREATE UNIQUE INDEX IF NOT EXISTS idx_source_connection_active_unique
-  ON source_connection (workspace_id, provider, route, page_id)
-  WHERE status = 'active' AND route NOT LIKE '%-synthetic';
+-- Also revoke any stale active credentials pointing at already-revoked connections.
+UPDATE connector_credential cc
+   SET state = 'revoked',
+       ciphertext = NULL,
+       revoked_at = COALESCE(cc.revoked_at, now())
+  FROM source_connection sc
+ WHERE sc.workspace_id = cc.workspace_id
+   AND sc.id = cc.connection_id
+   AND sc.status = 'revoked'
+   AND cc.state = 'active';
+
+-- 2. Enforce at most one active live credential per (workspace_id, connector_id, resource_id),
+--    allowing complementary routes (e.g. pancake-page-token-api + pancake-remote-mcp) on the same page.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_connector_credential_active_live_unique
+  ON connector_credential (workspace_id, connector_id, resource_id)
+  WHERE state = 'active' AND 'live' = ANY(allowed_execution_modes);
 
 -- 3. Grant human outbound 'write' capability on active Pancake Page credentials (AI remains strictly blocked by I-03)
 UPDATE connector_credential cc
