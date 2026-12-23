@@ -9,8 +9,9 @@ import {
   type RemoteState,
 } from './remote-state';
 
-export function useRemote<T>(path:string|null,revision=0){
+export function useRemote<T>(path:string|null,revision=0,options?:{readonly redirectOnForbidden?:boolean}){
   const {generation}=useSession();
+  const redirectOnForbidden=options?.redirectOnForbidden??false;
   const [state,setState]=useState<RemoteState<T>>(()=>({loading:Boolean(path)}));
   useEffect(()=>{
     let alive=true;
@@ -19,7 +20,7 @@ export function useRemote<T>(path:string|null,revision=0){
     if(!path){
       return()=>{alive=false;controller.abort();};
     }
-    northStart.request<T>(path,{signal:controller.signal,redirectOnForbidden:false})
+    northStart.request<T>(path,{signal:controller.signal,redirectOnForbidden})
       .then(data=>{
         if(alive)setState(resolveRemoteSuccess(data,path,generation));
       })
@@ -27,7 +28,7 @@ export function useRemote<T>(path:string|null,revision=0){
         if(alive)setState(resolveRemoteError<T>(e,path,generation));
       });
     return()=>{alive=false;controller.abort();};
-  },[path,revision,generation]);
+  },[path,revision,generation,redirectOnForbidden]);
   return selectVisibleRemoteState(state,path,generation);
 }
 export function PageTitle({eyebrow,title,description,action}:{eyebrow?:string;title:string;description?:string;action?:ReactNode}){return <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div>{eyebrow&&<p className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{eyebrow}</p>}<h1 className="break-words text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>{description&&<p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>}</div>{action}</div>;}

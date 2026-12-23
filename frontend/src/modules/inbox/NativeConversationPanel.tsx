@@ -90,7 +90,7 @@ export function NativeConversationPanel({
       if (!next && incoming.length > 0) {
         const matched = deepLinkConvId ? incoming.find((i) => i.conversationId === deepLinkConvId || i.canonicalId === deepLinkConvId) : null;
         if (matched) { deepLinkedRef.current = deepLinkConvId; void openProtectedContext(matched); }
-        else void openProtectedContext(incoming[0]!);
+        else setSelectedCanonicalId(incoming[0]!.canonicalId);
       }
     } catch (e: unknown) {
       if (token === listEpoch.current) {
@@ -466,7 +466,7 @@ export function NativeConversationPanel({
             item={activeConv}
             leads={activeLeads}
             onMobileBack={() => setMobilePane('thread')}
-            intakeSlot={contextItem ? <InboxLeadIntakeDrawer conversation={contextItem} onCreated={() => void openProtectedContext(contextItem)} /> : undefined}
+            intakeSlot={(contextItem ?? activeConv) ? <InboxLeadIntakeDrawer conversation={(contextItem ?? activeConv)!} onCreated={() => { const target = contextItem ?? activeConv; if (target) void openProtectedContext(target); }} /> : undefined}
             aiSlot={(contextItem ?? activeConv) ? (
               <>
                 <InboxAiQualificationPanel
@@ -475,9 +475,13 @@ export function NativeConversationPanel({
                   defaultDisplayName={activeConv ? resolveConversationDisplayTitle(activeConv) : null}
                   onLeadChanged={() => { if (contextItem) void openProtectedContext(contextItem, true); }}
                 />
-                {contextItem && (
-                  <AiCopilotPanel mode="conversation" connectionId={contextItem.connectionId} conversationId={contextItem.conversationId} pageId={contextItem.pageId} provider={contextItem.provider} />
-                )}
+                <AiCopilotPanel
+                  mode="conversation"
+                  connectionId={(contextItem ?? activeConv)!.connectionId}
+                  conversationId={(contextItem ?? activeConv)!.conversationId}
+                  pageId={(contextItem ?? activeConv)!.pageId}
+                  provider={(contextItem ?? activeConv)!.provider}
+                />
               </>
             ) : undefined}
           />

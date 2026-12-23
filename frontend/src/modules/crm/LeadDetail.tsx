@@ -65,7 +65,7 @@ export function LeadDetail() {
   const assigneeDirectory = useAssigneeDirectory();
   const [revision, setRevision] = useState(0);
   const [qualificationRevision, setQualificationRevision] = useState(0);
-  const { data: d, error, loading } = useRemote<Detail>('/v1/pilot/leads/' + encodeURIComponent(id), revision);
+  const { data: d, error, loading } = useRemote<Detail>('/v1/pilot/leads/' + encodeURIComponent(id), revision, { redirectOnForbidden: true });
   const { data: crmContext } = useRemote<CrmLeadContextResponse>('/v1/crm/leads/' + encodeURIComponent(id) + '/context', revision);
   const [command, setCommand] = useState<{ action: Action; target?: string } | null>(null);
   const [tab, setTab] = useState('context');
