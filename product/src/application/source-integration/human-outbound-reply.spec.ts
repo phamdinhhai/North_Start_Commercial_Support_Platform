@@ -440,4 +440,30 @@ describe('PancakeOutboundSenderAdapter — host allowlist & secret redaction', (
     }
     expect(capturedUrls[0]).toContain('/api/public_api/v1/pages/1029384756/conversations/conv-unit-001/messages?page_access_token=');
   });
+
+  it('tries the public route first for an account JWT and only falls back on an explicit token rejection', async () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXNpZ25hdHVyZS1zaWc';
+    const urls: string[] = [];
+    const adapter = new PancakeOutboundSenderAdapter({
+      fetcher: async (url) => {
+        urls.push(url);
+        return url.includes('/api/public_api/')
+          ? { ok: true, status: 200, json: async () => ({ success: false, message: 'Invalid access_token' }) }
+          : { ok: true, status: 200, json: async () => ({ success: true, id: 'm_fallback' }) };
+      },
+    });
+    const res = await adapter.sendReply({ baseUrl: 'https://pages.fm', pageId: PAGE, conversationId: CONV, accessToken: jwt, messageText: 'Hi' });
+    expect(res.outcome).toBe('CONFIRMED');
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toContain('/api/public_api/v1/');
+    expect(urls[1]).toContain('/api/v1/pages/');
+
+    // A confirmed public send must never trigger a second POST.
+    const confirmedUrls: string[] = [];
+    const ok = new PancakeOutboundSenderAdapter({
+      fetcher: async (url) => { confirmedUrls.push(url); return { ok: true, status: 200, json: async () => ({ success: true, id: 'm1' }) }; },
+    });
+    expect((await ok.sendReply({ baseUrl: 'https://pages.fm', pageId: PAGE, conversationId: CONV, accessToken: jwt, messageText: 'Hi' })).outcome).toBe('CONFIRMED');
+    expect(confirmedUrls).toHaveLength(1);
+  });
 });

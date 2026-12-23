@@ -110,6 +110,13 @@ function extractProviderErrorMessage(body: unknown, token: string, fallback: str
 
 const defaultFetcher: PancakeOutboundHttpFetcher = (url, init) => fetch(url, init);
 
+/** True only when the provider refused the credential itself (pre-delivery), never for content/window errors. */
+function isTokenRejection(res: PancakeOutboundSendResponse): boolean {
+  if (res.outcome !== 'FAILED') return false;
+  if (res.errorCode === 'PROVIDER_AUTH_REJECTED') return true;
+  return /(invalid|renewed|expired).{0,40}(access_)?token|access_token/iu.test(res.errorMessage);
+}
+
 /**
  * Bounded HTTPS adapter for Pancake Human Outbound Reply (`reply_inbox`).
  *
@@ -131,11 +138,25 @@ export class PancakeOutboundSenderAdapter implements PancakeOutboundSenderPort {
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
+  /**
+   * Pancake's public API accepts both Page tokens and the account token (JWT) as `page_access_token`,
+   * while the internal `/api/v1` + `access_token` route rejects a renewed/foreign JWT. So the documented public
+   * route is always tried first; the account-JWT route is only tried when the provider explicitly rejected the
+   * token itself (nothing was delivered), so fallback can never duplicate a customer message.
+   */
   async sendReply(request: PancakeOutboundSendRequest): Promise<PancakeOutboundSendResponse> {
     const baseUrl = assertAllowedBaseUrl(request.baseUrl, this.allowLoopbackForTest);
-    const strategy: 'page-token-v1' | 'account-jwt' = isAccountJwt(request.accessToken)
-      ? 'account-jwt'
-      : 'page-token-v1';
+    const first = await this.attempt(request, baseUrl, 'page-token-v1');
+    if (!isAccountJwt(request.accessToken) || !isTokenRejection(first)) return first;
+    const second = await this.attempt(request, baseUrl, 'account-jwt');
+    return isTokenRejection(second) ? first : second;
+  }
+
+  private async attempt(
+    request: PancakeOutboundSendRequest,
+    baseUrl: URL,
+    strategy: 'page-token-v1' | 'account-jwt',
+  ): Promise<PancakeOutboundSendResponse> {
 
     const encodedPageId = encodeURIComponent(request.pageId);
     const encodedConversationId = encodeURIComponent(request.conversationId);
