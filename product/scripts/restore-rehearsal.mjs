@@ -88,6 +88,8 @@ export const RESTORE_TABLES = Object.freeze([
   'browser_pre_membership_session', 'workspace_onboarding_checklist', 'org_unit', 'job_position', 'employee_profile', 'employee_availability_window', 'workspace_resource_assignment_audit', 'user_permission_bundle', 'user_capability_override', 'authority_delegation', 'approval_policy_rule', 'responsibility_raci_template', 'sla_escalation_event', 'ai_workspace_runtime_policy', 'automation_dead_letter',
   // Migration 106: Ultimate AI Agent Studio, Custom Skill Registry & Governed Self-Improvement
   'ai_custom_agent_profile', 'ai_custom_skill_definition', 'ai_improvement_proposal',
+  // Migration 107: Durable Human Outbound Reply Journal (Pancake Chat, I-03 human-only)
+  'outbound_message_dispatch', 'outbound_message_dispatch_event',
 ]);
 
 export const RESEARCH_CAPTURE_SCOPE = Object.freeze({

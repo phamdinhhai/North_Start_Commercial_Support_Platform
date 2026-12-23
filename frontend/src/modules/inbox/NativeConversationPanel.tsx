@@ -11,7 +11,7 @@ import { InboxConversationQueue, type QueueFilter, type QueuePageOption, type Th
 import { fetchOlderConversationMessages, syncActivePancakeConnections } from './conversation-history-loader';
 import { InboxLeadIntakeDrawer } from './InboxLeadIntakeDrawer';
 import { InboxAiQualificationPanel } from './InboxAiQualificationPanel';
-import { InboxInternalNoteComposer } from './InboxInternalNoteComposer';
+import { InboxHumanReplyComposer } from './InboxHumanReplyComposer';
 import { InboxCustomer360Pane } from './InboxCustomer360Pane';
 import { InboxMessageThreadView } from './InboxMessageThreadView';
 import { CustomerAvatar, NativePlatformBadge } from './InboxCustomerAvatar';
@@ -39,6 +39,7 @@ export function NativeConversationPanel({
   const [channelFilter, setChannelFilter] = useState('all');
   const [internalDraft, setInternalDraft] = useState('');
   const [draftSavedNotice, setDraftSavedNotice] = useState('');
+  const [humanSendUnlocked, setHumanSendUnlocked] = useState(false);
   const [showProvenance, setShowProvenance] = useState(false);
 
   const [selectedCanonicalId, setSelectedCanonicalId] = useState<string | null>(null);
@@ -389,7 +390,7 @@ export function NativeConversationPanel({
                       {collapseQueue ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
                     </button>
                     <Badge variant="outline" className="hidden gap-1 rounded-[5px] border-[#DCE4ED] bg-[#F4F7FB] text-[10px] font-semibold text-[#344E73] sm:inline-flex">
-                      <LockKeyhole className="size-3" aria-hidden="true" /> Chỉ đọc · Gửi tin bị khóa
+                      <LockKeyhole className="size-3" aria-hidden="true" /> {humanSendUnlocked ? 'Gửi tin Pancake · Thủ công' : 'Chỉ đọc · Gửi tin bị khóa'}
                     </Badge>
                     <button type="button" onClick={() => setMobileShowSearch((p) => !p)} aria-expanded={mobileShowSearch} title="Tìm trong hội thoại" className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-[11px] font-medium text-[#52657A] hover:bg-[#F0F4F8] lg:hidden">
                       <Search className="size-3" aria-hidden="true" /> Tìm
@@ -459,7 +460,7 @@ export function NativeConversationPanel({
 
               {!contextError && (
                 <div className={`${mobileShowNote ? 'block' : 'hidden lg:block'} shrink-0 space-y-2 border-t border-border bg-card px-3.5 py-2.5`}>
-                  <InboxInternalNoteComposer value={internalDraft} onChange={setInternalDraft} notice={draftSavedNotice} />
+                  <InboxHumanReplyComposer connectionId={(contextItem ?? activeConv)?.connectionId} conversationId={(contextItem ?? activeConv)?.conversationId} provider={(contextItem ?? activeConv)?.provider} internalDraft={internalDraft} onInternalDraftChange={setInternalDraft} notice={draftSavedNotice} onCapabilitiesChange={(c) => setHumanSendUnlocked(c.enabled)} onReplySent={() => { if (contextItem) void openProtectedContext(contextItem); }} />
                   {(contextItem ?? activeConv) && (
                     <InboxAiQualificationPanel connectionId={(contextItem ?? activeConv)!.connectionId} conversationId={(contextItem ?? activeConv)!.conversationId} defaultDisplayName={activeConv ? resolveConversationDisplayTitle(activeConv) : null} onLeadChanged={() => { if (contextItem) void openProtectedContext(contextItem); }} />
                   )}

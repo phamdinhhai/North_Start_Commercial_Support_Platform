@@ -110,8 +110,11 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/lifecycle\/(?:initiatives|experiments)/, capability: 'ads:optimization_manage', domain: 'marketing' },
   { method: 'GET', pattern: /^\/lifecycle\/(?:initiatives|experiments)/, capability: 'ads:read', domain: 'marketing' },
 
-  // --- Attention / SLA ---
+  // --- Attention / SLA & Human Outbound Inbox Reply (I-03 / I-09) ---
   { method: 'POST', pattern: /^\/attention\/(?:obligations\/[^/]+\/|policy)/, capability: 'inbox:manage_sla', domain: 'inbox' },
+  { method: 'GET', pattern: /^\/inbox\/outbound\/(?:capabilities|dispatches)$/, capability: 'inbox:read_assigned', domain: 'inbox' },
+  { method: 'POST', pattern: /^\/inbox\/outbound\/reply$/, capability: 'inbox:read_assigned', domain: 'inbox' },
+  { method: 'POST', pattern: /^\/inbox\/outbound\/connections\/[^/]+\/policy$/, capability: 'workspace:admin', domain: 'inbox' },
 
   // --- AI Center, Model Admin & Workforce Governance ---
   { method: 'POST', pattern: /^\/ai-center\/proposals\/[^/]+\/(?:review|execute-work-item|edit|dispatch)$/, capability: 'ai:proposal_review', domain: 'ai' },
