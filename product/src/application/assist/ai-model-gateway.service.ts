@@ -19,7 +19,8 @@ export type AiTaskClass =
   | 'classification_extraction'
   | 'copilot_drafting'
   | 'complex_reasoning'
-  | 'executive_summary';
+  | 'executive_summary'
+  | 'multimodal_vision';
 
 export type DataSensitivityPolicy = 'synthetic_only' | 'redacted_pii_only' | 'local_only';
 
@@ -83,6 +84,7 @@ const DEFAULT_TASK_ROUTES: readonly TaskRoutingPolicy[] = Object.freeze([
   { taskClass: 'copilot_drafting', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 8_000, maxCostMicroUsd: 50_000, allowExternalProviderForRealData: false },
   { taskClass: 'complex_reasoning', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 12_000, maxCostMicroUsd: 100_000, allowExternalProviderForRealData: false },
   { taskClass: 'executive_summary', preferredProvider: 'openai_compatible', preferredModel: 'gpt-4o-mini', fallbackProvider: 'deterministic_local', maxLatencyMs: 10_000, maxCostMicroUsd: 50_000, allowExternalProviderForRealData: false },
+  { taskClass: 'multimodal_vision', preferredProvider: 'openrouter', preferredModel: 'tencent/hy4-flash', fallbackProvider: 'deterministic_local', maxLatencyMs: 20_000, maxCostMicroUsd: 50_000, allowExternalProviderForRealData: false },
 ]);
 
 /**
@@ -460,6 +462,19 @@ export class AiModelGatewayService {
       this.env.MODEL_PROVIDER_DAILY_CAP_MICRO_USD ?? this.env.MODEL_MAX_DAILY_COST_MICRO_USD ?? '5000000',
     );
 
+    const envPrimary = (this.env.AI_GATEWAY_PRIMARY_PROVIDER ?? '').trim().toLowerCase() as ModelProviderFamily;
+    const primaryOverride = VALID_PROVIDER_FAMILIES.has(envPrimary) ? envPrimary : null;
+    const allowRealForWorkspace = (this.env.AI_GATEWAY_ALLOW_EXTERNAL_REAL_WORKSPACES ?? '').split(',').map((s) => s.trim()).includes(workspaceId);
+    const openRouterModel = (this.env.OPENROUTER_MODEL_ID ?? 'nvidia/nemotron-3.5-super-vl:free').trim();
+    const visionModel = (this.env.OPENROUTER_VISION_MODEL_ID ?? 'tencent/hy4-flash').trim();
+    const defaultRoutesForWorkspace = primaryOverride || allowRealForWorkspace
+      ? Object.freeze(DEFAULT_TASK_ROUTES.map((r) => {
+          const pref = r.taskClass === 'multimodal_vision' ? (primaryOverride ?? r.preferredProvider) : (r.preferredProvider === 'deterministic_local' ? r.preferredProvider : (primaryOverride ?? r.preferredProvider));
+          const model = r.taskClass === 'multimodal_vision' ? visionModel : (pref === 'openrouter' ? openRouterModel : r.preferredModel);
+          return Object.freeze({ ...r, preferredProvider: pref, preferredModel: model, allowExternalProviderForRealData: allowRealForWorkspace });
+        }))
+      : DEFAULT_TASK_ROUTES;
+
     return Object.freeze({
       workspaceId,
       emergencyAiDisabled,
@@ -470,7 +485,7 @@ export class AiModelGatewayService {
       perRequestBudgetUsd: Number.isFinite(perReqMicro) ? Number((perReqMicro / 1_000_000).toFixed(4)) : 0.05,
       dataHandlingPolicy: activeProviderFamily === 'deterministic_local' || activeProviderFamily === 'local_ollama' ? 'local_only' : 'redacted_pii_only',
       providers,
-      taskRoutes: this.customRoutesByWorkspace.get(workspaceId) ?? DEFAULT_TASK_ROUTES,
+      taskRoutes: this.customRoutesByWorkspace.get(workspaceId) ?? defaultRoutesForWorkspace,
       updatedAt: this.updatedAtByWorkspace.get(workspaceId) ?? this.clock().toISOString(),
     });
   }

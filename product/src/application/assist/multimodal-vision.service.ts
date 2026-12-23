@@ -124,7 +124,7 @@ export class MultimodalVisionService {
 
     const exec = await this.gateway.executeStructured({
       actor,
-      taskClass: 'complex_reasoning',
+      taskClass: 'multimodal_vision',
       dataClassification: this.syntheticWorkspace ? 'synthetic' : 'real',
       request: {
         context: {

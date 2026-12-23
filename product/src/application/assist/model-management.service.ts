@@ -38,7 +38,7 @@ export interface ModelManagementOptions {
   readonly clock?: () => Date;
 }
 
-const MODEL_ID_RE = /^[A-Za-z0-9._:-]{2,100}$/;
+const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{2,100}$/;
 const LOOPBACK_HTTP_RE = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}(?:\/|$)/;
 const QUALIFIED_STATES = new Set(['offline_verified', 'offline_contract_verified', 'synthetic_verified', 'live_verified']);
 const HOSTED_PROVIDERS = new Set<ManagedProviderFamily>(['openai', 'anthropic', 'google', 'openrouter']);
@@ -397,7 +397,7 @@ export class ModelManagementService {
     const verifiedCapability: ModelQualificationCapability = options?.capability ?? 'structured_output';
 
     const provider = target.provider as ManagedProviderFamily;
-    const timeoutMs = Math.max(500, Math.min(15_000, Math.floor(options?.timeoutMs ?? 5_000)));
+    const timeoutMs = Math.max(500, Math.min(30_000, Math.floor(options?.timeoutMs ?? 15_000)));
     let providerId = 'deterministic-local';
     let latencyMs = 0;
 
