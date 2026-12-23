@@ -21,9 +21,15 @@ import { CustomerAvatar, NativePlatformBadge } from './InboxCustomerAvatar';
 import {
   formatVnFullDateTime,
   nativePlatformLabel,
+  normalizeAttachmentKind,
   resolveConversationDisplayTitle,
   summarizeConversationLeads,
 } from './inbox-display-helpers';
+
+function safeValidIso(raw?: string | null): string | null {
+  if (!raw || raw.includes('[REDACTED') || !/^\d{4}-\d{2}-\d{2}/.test(raw.trim())) return null;
+  return Number.isFinite(Date.parse(raw)) ? raw : null;
+}
 
 function formatProfileGender(gender?: string): string | null {
   if (!gender) return null;
@@ -59,11 +65,38 @@ export function InboxCustomer360Pane({
     : (item?.tags ?? []).filter(Boolean).map((text) => ({ text }));
   const pancakeNotes = profile?.notes?.filter((n) => Boolean(n?.message?.trim())) ?? [];
   const recentOrders = profile?.recentOrders ?? [];
-  const rawAdClicks = profile?.adClicks ?? [];
-  const adClicks = rawAdClicks.filter((click, idx, arr) => {
-    const key = `${click.adId ?? ''}|${click.postId ?? ''}|${click.insertedAt ?? ''}`;
-    return arr.findIndex((c) => `${c.adId ?? ''}|${c.postId ?? ''}|${c.insertedAt ?? ''}` === key) === idx;
-  });
+  const msgAdClicks = (item?.messages ?? []).flatMap((m) =>
+    (m.attachments ?? [])
+      .filter((a) => {
+        const k = normalizeAttachmentKind(a);
+        return (k === 'ad_click' || k === 'ad_referral') && Boolean(a.adId);
+      })
+      .map((a) => ({
+        adId: a.adId ?? undefined,
+        postId: undefined as string | undefined,
+        label: a.description?.trim() || a.title?.trim() || undefined,
+        insertedAt: safeValidIso(m.occurredAt ?? m.observedAt) ?? undefined,
+      })),
+  );
+  const profileAdClicks = (profile?.adClicks ?? []).map((click) => ({
+    adId: click.adId,
+    postId: click.postId,
+    label: undefined as string | undefined,
+    insertedAt: safeValidIso(click.insertedAt) ?? undefined,
+  }));
+  const adClicks: Array<{ adId?: string; postId?: string; label?: string; insertedAt?: string }> = [];
+  for (const click of [...msgAdClicks, ...profileAdClicks]) {
+    const existing = adClicks.find((c) => {
+      if ((c.adId ?? c.postId) !== (click.adId ?? click.postId)) return false;
+      if (!c.insertedAt || !click.insertedAt) return true;
+      return Math.abs(Date.parse(c.insertedAt) - Date.parse(click.insertedAt)) <= 10_000;
+    });
+    if (!existing) adClicks.push({ ...click });
+    else {
+      if (!existing.label && click.label) existing.label = click.label;
+      if (!existing.insertedAt && click.insertedAt) existing.insertedAt = click.insertedAt;
+    }
+  }
   const referral = item?.referral ?? null;
   const genderLabel = formatProfileGender(profile?.gender);
 
@@ -230,17 +263,27 @@ export function InboxCustomer360Pane({
 
           {/* Ads / Post Source */}
           {(referral?.adId || referral?.postId || adClicks.length > 0) && (
-            <div className="space-y-1 rounded-lg border border-[#B8E6CB] bg-[#E5F7EC]/60 p-2.5" data-testid="inbox-c360-attribution">
-              <p className="flex items-center gap-1 font-semibold text-[#115E3B]">
-                <Megaphone className="size-3.5 text-[#15803D]" aria-hidden="true" /> Nguồn quảng cáo
-              </p>
-              {referral?.adId && <p className="font-mono text-[11px] text-[#115E3B]">Ad #{referral.adId}</p>}
-              {referral?.postId && <p className="font-mono text-[11px] text-[#115E3B]">Post #{referral.postId}</p>}
-              {adClicks.slice(0, 3).map((click, idx) => (
-                <p key={`${click.adId ?? click.postId ?? idx}`} className="text-[11px] text-[#115E3B]/90">
-                  {click.adId ? `Ad #${click.adId}` : click.postId ? `Post #${click.postId}` : 'Quảng cáo'}
-                  {click.insertedAt ? ` · ${formatVnFullDateTime(click.insertedAt)}` : ''}
+            <div className="space-y-1.5 rounded-lg border border-[#B8E6CB] bg-[#E5F7EC]/60 p-2.5" data-testid="inbox-c360-attribution">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1 font-semibold text-[#115E3B]">
+                  <Megaphone className="size-3.5 text-[#15803D]" aria-hidden="true" /> Nguồn quảng cáo
                 </p>
+                {adClicks.length > 1 && (
+                  <span className="rounded-full bg-[#DCFCE7] px-1.5 py-0.5 text-[10px] font-semibold text-[#14532D] tabular-nums">
+                    {adClicks.length} lượt chạm
+                  </span>
+                )}
+              </div>
+              {adClicks.length === 0 && referral?.adId && <p className="font-mono text-[11px] text-[#115E3B]">Ad #{referral.adId}</p>}
+              {adClicks.length === 0 && referral?.postId && <p className="font-mono text-[11px] text-[#115E3B]">Post #{referral.postId}</p>}
+              {adClicks.slice(0, 6).map((click, idx) => (
+                <div key={`${click.adId ?? click.postId ?? idx}-${click.insertedAt ?? idx}`} className="rounded border border-[#CBEBD7] bg-white/80 px-2 py-1 text-[11px] text-[#115E3B]">
+                  {click.label && <p className="line-clamp-1 font-semibold text-[#17233B]" title={click.label}>{click.label}</p>}
+                  <p className="flex items-center justify-between gap-1 text-[10px] text-[#115E3B]/90">
+                    <span className="font-mono">{click.adId ? `Ad #${click.adId}` : click.postId ? `Post #${click.postId}` : 'Quảng cáo'}</span>
+                    {click.insertedAt && <span className="tabular-nums">{formatVnFullDateTime(click.insertedAt)}</span>}
+                  </p>
+                </div>
               ))}
             </div>
           )}

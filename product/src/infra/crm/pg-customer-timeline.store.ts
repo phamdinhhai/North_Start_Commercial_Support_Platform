@@ -7,6 +7,7 @@ import type {
   CustomerTimelineView,
 } from '../../ports/wave-b-product-read';
 import { PostgresService } from '../postgres/postgres.service';
+import { loadCustomerAdsAndInteractionTimeline } from './pg-customer-timeline-ads.helper';
 
 /**
  * W06-03 Durable Customer 360 timeline, notes, tags & authorized media assets store (migration 091).
@@ -138,20 +139,32 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
       ...(pancakePageId && pancakePageCustomerId ? [`pancake:avatar:${pancakePageId}:${pancakePageCustomerId}`] : []),
     ].map((ref) => `%${ref.replace(/[%_\\]/g, '\\$&')}%`);
 
-    const mediaRes = await this.db.query<Record<string, unknown>>(
-      `SELECT asset_id, domain, mime_type, state, source_object_ref,
-              (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes
-         FROM media_asset_record
-        WHERE workspace_id = $1
-          AND revoked_at IS NULL
-          AND state <> 'revoked'
-          AND (
-            ($2::text[] <> '{}'::text[] AND owner_lead_id = ANY($2::text[]))
-            OR source_object_ref ILIKE ANY($3::text[])
-          )
-        ORDER BY updated_at DESC LIMIT 50`,
-      [actor.workspaceId, leadIds, refPatterns],
-    );
+    const conversations = convRes.rows.map((r) => Object.freeze({
+      conversationId: String(r.conversation_id),
+      pageId: typeof r.page_id === 'string' ? r.page_id : null,
+      pageName: typeof r.page_name === 'string' ? r.page_name : null,
+      pagePlatform: typeof r.page_platform === 'string' ? r.page_platform : null,
+      lastActivityAt: new Date(String(r.last_activity_at)).toISOString(),
+      messageCount: Number(r.message_count ?? 0),
+    }));
+
+    const [mediaRes, adsAndEvents] = await Promise.all([
+      this.db.query<Record<string, unknown>>(
+        `SELECT asset_id, domain, mime_type, state, source_object_ref,
+                (cached_content_b64 IS NOT NULL AND state = 'available' AND (retention_expires_at IS NULL OR retention_expires_at > now())) AS has_cached_bytes
+           FROM media_asset_record
+          WHERE workspace_id = $1
+            AND revoked_at IS NULL
+            AND state <> 'revoked'
+            AND (
+              ($2::text[] <> '{}'::text[] AND owner_lead_id = ANY($2::text[]))
+              OR source_object_ref ILIKE ANY($3::text[])
+            )
+          ORDER BY updated_at DESC LIMIT 50`,
+        [actor.workspaceId, leadIds, refPatterns],
+      ),
+      loadCustomerAdsAndInteractionTimeline(this.db, actor.workspaceId, conversations, cf),
+    ]);
 
     const allowLazyFetch = process.env.NORTH_START_ALLOW_LIVE_MEDIA_LAZY_FETCH === 'true';
 
@@ -183,14 +196,9 @@ export class PgCustomerTimelineStore implements CustomerTimelineStorePort {
           sourceObjectRef: String(r.source_object_ref),
         });
       })),
-      conversations: Object.freeze(convRes.rows.map((r) => Object.freeze({
-        conversationId: String(r.conversation_id),
-        pageId: typeof r.page_id === 'string' ? r.page_id : null,
-        pageName: typeof r.page_name === 'string' ? r.page_name : null,
-        pagePlatform: typeof r.page_platform === 'string' ? r.page_platform : null,
-        lastActivityAt: new Date(String(r.last_activity_at)).toISOString(),
-        messageCount: Number(r.message_count ?? 0),
-      }))),
+      conversations: Object.freeze(conversations),
+      adTouchpoints: adsAndEvents.adTouchpoints,
+      interactionEvents: adsAndEvents.interactionEvents,
     });
   }
 

@@ -69,6 +69,37 @@ export interface CustomerTagView {
   readonly createdAt: string;
 }
 
+export interface CustomerAdTouchpointView {
+  readonly touchpointId: string;
+  readonly adId: string | null;
+  readonly postId: string | null;
+  readonly adName: string | null;
+  readonly adGroupName: string | null;
+  readonly campaignId: string | null;
+  readonly campaignName: string | null;
+  readonly platform: string;
+  readonly conversationId: string | null;
+  readonly pageName: string | null;
+  readonly occurredAt: string | null;
+  readonly embedUrl: string | null;
+  readonly source: 'chat_ad_click' | 'conversation_referral' | 'customer_profile';
+}
+
+export interface CustomerTimelineEventView {
+  readonly eventId: string;
+  readonly kind: 'ad_click' | 'message_in' | 'message_out';
+  readonly occurredAt: string;
+  readonly timeSource: 'source_message_time' | 'ingested_at';
+  readonly conversationId: string;
+  readonly pageName: string | null;
+  readonly pagePlatform: string | null;
+  readonly actorLabel: string | null;
+  readonly summary: string;
+  readonly adId: string | null;
+  readonly adName: string | null;
+  readonly campaignName: string | null;
+}
+
 export interface CustomerTimelineView {
   readonly customerId: string;
   readonly notes: readonly CustomerNoteView[];
@@ -89,6 +120,8 @@ export interface CustomerTimelineView {
     readonly lastActivityAt: string;
     readonly messageCount: number;
   }[];
+  readonly adTouchpoints?: readonly CustomerAdTouchpointView[];
+  readonly interactionEvents?: readonly CustomerTimelineEventView[];
 }
 
 export interface CustomerTimelineStorePort {

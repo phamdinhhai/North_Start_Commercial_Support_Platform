@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Briefcase, ExternalLink, FileText, Link2, MessageSquare,
+  ArrowLeft, ExternalLink, FileText, Link2, MessageSquare,
   RefreshCcw, Repeat, ShoppingCart, UserRound,
 } from 'lucide-react';
 import { Link } from 'react-router';
@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StatusChip } from '@/design-system/components';
 import { StageStepper, type StageStepSpec } from '@/design-system/pdx-primitives';
-import { formatLeadStatus, formatShortCode, formatStageLabel, formatWorkItemStatus } from '@/design-system/terminology';
+import { formatShortCode, formatStageLabel, formatWorkItemStatus } from '@/design-system/terminology';
 import { useRemote } from '@/app/shared';
 import { formatVnd, type CrmCustomerLinkedLead, type CrmCustomerRecord, type CrmDealRecord } from '@/api/crm-types';
 import type { LeadRecord } from '@/providers/north-start';
@@ -23,17 +23,18 @@ import { Customer360DealsTab, Customer360TasksTab } from './Customer360DealsTask
 import { CustomerServiceCasesPanel } from './CustomerServiceCasesPanel';
 import { CustomerOnboardingRetentionPanel } from './CustomerOnboardingRetentionPanel';
 import { CustomerConsentPanel } from './CustomerConsentPanel';
+import { Customer360AdsJourneyCard, type Customer360AdTouchpoint } from './Customer360AdsJourneyCard';
+import {
+  Customer360TimelinePanel,
+  type Customer360InteractionEvent,
+  type Customer360TimelineNote,
+  type Customer360TimelineTag,
+} from './Customer360TimelinePanel';
 import { labelStatus } from '../operations/business-labels';
 import { resolveAssigneeDisplayName } from './assignee-display';
 import { useAssigneeDirectory } from './use-assignee-directory';
 
 type WorkspaceTab = 'overview' | 'conversations' | 'notes' | 'deals' | 'commerce' | 'tasks' | 'service' | 'onboarding' | 'consent';
-type TimelineKind = 'lead' | 'deal' | 'quote' | 'order';
-
-interface TimelineEventItem {
-  readonly id: string; readonly kind: TimelineKind; readonly badge: string;
-  readonly title: string; readonly valueLabel?: string; readonly detail: string;
-}
 
 interface CustomerTimelineConversation {
   readonly conversationId: string;
@@ -44,12 +45,13 @@ interface CustomerTimelineConversation {
   readonly messageCount: number;
 }
 
-const TIMELINE_META: Readonly<Record<TimelineKind, { readonly icon: typeof Link2; readonly iconClass: string; readonly pillClass: string }>> = {
-  lead: { icon: Link2, iconClass: 'border-blue-200 bg-[#EEF4FF] text-[#2457D6]', pillClass: 'bg-[#EEF4FF] text-[#2457D6]' },
-  deal: { icon: Briefcase, iconClass: 'border-indigo-200 bg-indigo-50 text-indigo-700', pillClass: 'bg-indigo-50 text-indigo-700' },
-  quote: { icon: FileText, iconClass: 'border-teal-200 bg-teal-50 text-teal-700', pillClass: 'bg-teal-50 text-teal-700' },
-  order: { icon: ShoppingCart, iconClass: 'border-emerald-200 bg-emerald-50 text-emerald-700', pillClass: 'bg-emerald-50 text-emerald-700' },
-};
+interface CustomerTimelinePayload {
+  readonly conversations?: readonly CustomerTimelineConversation[];
+  readonly notes?: readonly Customer360TimelineNote[];
+  readonly tags?: readonly Customer360TimelineTag[];
+  readonly adTouchpoints?: readonly Customer360AdTouchpoint[];
+  readonly interactionEvents?: readonly Customer360InteractionEvent[];
+}
 
 interface QueueWorkItem {
   readonly id?: string; readonly leadId?: string; readonly action?: string;
@@ -125,7 +127,7 @@ export function Customer360RecordWorkspace({
     customerId ? `/v1/revenue/quotes?customerId=${encodeURIComponent(customerId)}` : null,
     revision,
   );
-  const timelineRes = useRemote<{ conversations?: readonly CustomerTimelineConversation[] }>(
+  const timelineRes = useRemote<CustomerTimelinePayload>(
     customerId ? `/v1/crm/customers/${encodeURIComponent(customerId)}/timeline` : null,
     revision,
   );
@@ -134,6 +136,10 @@ export function Customer360RecordWorkspace({
   const orders = ordersRes.data?.items ?? [];
   const quotes = quotesRes.data?.items ?? [];
   const conversations = timelineRes.data?.conversations ?? [];
+  const timelineNotes = timelineRes.data?.notes ?? [];
+  const timelineTags = timelineRes.data?.tags ?? [];
+  const adTouchpoints = timelineRes.data?.adTouchpoints ?? [];
+  const interactionEvents = timelineRes.data?.interactionEvents ?? [];
   const linkedLeadIds = new Set(linkedLeads.map((l) => l.leadId));
   const relatedTasks = (queueRes.data?.items ?? []).filter((w) => Boolean(w.leadId && linkedLeadIds.has(w.leadId)));
   const assigneeDirectory = useAssigneeDirectory();
@@ -145,36 +151,6 @@ export function Customer360RecordWorkspace({
   const channels = customer.channels ?? [];
   const isRepeat = customerDeals.length > 1 || linkedLeads.length > 1;
   const genderLabel = formatGenderLabel(customer.gender);
-
-  const timelineEvents: readonly TimelineEventItem[] = [
-    ...conversations.map((cv): TimelineEventItem => ({
-      id: `conv-${cv.conversationId}`, kind: 'lead', badge: `${cv.messageCount} tin nhắn`,
-      title: cv.pageName || 'Hội thoại đồng bộ',
-      detail: `Hoạt động gần nhất: ${cv.lastActivityAt ? new Date(cv.lastActivityAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : 'Chưa rõ'}`,
-    })),
-    ...linkedLeads.map((l): TimelineEventItem => ({
-      id: `lead-${l.leadId}`, kind: 'lead', badge: 'Lead liên kết',
-      title: l.displayName ?? formatShortCode(l.leadId),
-      valueLabel: l.status ? formatLeadStatus(l.status).label : undefined,
-      detail: openContext || 'Liên kết thủ công đã xác minh.',
-    })),
-    ...customerDeals.map((d): TimelineEventItem => ({
-      id: `deal-${d.id ?? d.dealId ?? d.title}`, kind: 'deal', badge: formatStageLabel(d.stageKey),
-      title: d.title,
-      valueLabel: typeof d.expectedValueMinor === 'number' ? formatW1Money(d.expectedValueMinor, d.currency ?? 'VND') : undefined,
-      detail: 'Cơ hội đang theo dõi trên bảng tiến độ bán hàng.',
-    })),
-    ...quotes.map((q): TimelineEventItem => ({
-      id: `quote-${q.id}`, kind: 'quote', badge: `Báo giá ${q.quoteNumber} · v${q.versionNo}`,
-      title: `Trạng thái: ${labelStatus(q.status)}`, valueLabel: formatW1Money(q.totalMinor, q.currency),
-      detail: 'Báo giá lưu phiên bản và mức giá cố định theo danh mục tại thời điểm lập.',
-    })),
-    ...orders.map((o): TimelineEventItem => ({
-      id: `order-${o.id}`, kind: 'order', badge: `Đơn hàng · ${labelStatus(o.orderStatus)}`,
-      title: 'Đơn hàng trực tiếp gắn Khách hàng 360', valueLabel: formatW1Money(o.grossAmountMinor, o.currency),
-      detail: `Doanh thu xác minh: ${o.verifiedRevenueStatus === 'CORROBORATED' && o.verifiedRevenueMinor != null ? formatW1Money(o.verifiedRevenueMinor, o.currency) : 'Chưa đối soát chứng từ'}`,
-    })),
-  ];
 
   return (
     <div className="space-y-3" data-testid="customer-360-workspace">
@@ -305,42 +281,23 @@ export function Customer360RecordWorkspace({
                 <div className="flex justify-between gap-2 py-2"><dt className="text-muted-foreground">Cơ hội mở</dt><dd className="font-semibold text-[#17233B]">{customerDeals.length} cơ hội</dd></div>
                 <div className="flex justify-between gap-2 py-2"><dt className="text-muted-foreground">Định danh</dt><dd className="font-medium text-emerald-700">Tách biệt Lead · Không tự gộp</dd></div>
               </dl>
+              <Customer360AdsJourneyCard touchpoints={adTouchpoints} />
               {canUseW1Commerce && <CustomerIntelligenceSection customerId={customerId} />}
               <CustomerSuccessRetentionPanel deals={customerDeals} canCreateRepeat={canCreateRepeatEpisode} onOpenRepeatEpisode={onOpenRepeat} />
             </div>
 
             <div className="space-y-3 lg:col-span-7">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[#17233B]">Lịch sử tương tác &amp; Dòng thời gian</h2>
-                <span className="text-[11px] font-medium text-muted-foreground">{timelineEvents.length} sự kiện</span>
-              </div>
-              {timelineEvents.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">Chưa có sự kiện thương mại nào được ghi nhận cho khách hàng này.</p>
-              ) : (
-                <ol className="relative space-y-2.5 text-xs before:absolute before:bottom-2 before:left-3.5 before:top-2 before:w-px before:bg-border" data-testid="c360-timeline-list">
-                  {timelineEvents.map((ev) => {
-                    const meta = TIMELINE_META[ev.kind];
-                    const Icon = meta.icon;
-                    return (
-                      <li key={ev.id} className="relative flex items-start gap-3">
-                        <span className={`relative z-10 grid size-7 shrink-0 place-items-center rounded-full border ${meta.iconClass}`}>
-                          <Icon className="size-3.5" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1 rounded-lg border border-border/80 bg-background/70 px-3 py-2">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${meta.pillClass}`}>{ev.badge}</span>
-                              <span className="truncate font-semibold text-[#17233B]">{ev.title}</span>
-                            </div>
-                            {ev.valueLabel && <span className="shrink-0 font-semibold tabular-nums text-[#17233B]">{ev.valueLabel}</span>}
-                          </div>
-                          <p className="mt-1 text-muted-foreground">{ev.detail}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
+              <Customer360TimelinePanel
+                interactionEvents={interactionEvents}
+                notes={timelineNotes}
+                tags={timelineTags}
+                linkedLeads={linkedLeads}
+                leadById={leadById}
+                customerDeals={customerDeals}
+                quotes={quotes}
+                orders={orders}
+                openContext={openContext}
+              />
               <div className="space-y-2 border-t border-border pt-3">
                 <h3 className="text-xs font-semibold text-[#17233B]">Công việc đang mở ({relatedTasks.length})</h3>
                 {relatedTasks.length === 0 ? (
