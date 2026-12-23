@@ -241,7 +241,7 @@ test('Inbox upgraded components enforce <500 lines, I-08 truncation guard, authe
   assert.doesNotMatch(queue, /observedAt\?\.slice\(11, 16\)/, 'Queue must not use raw UTC slice(11, 16)');
 
   const thread = read('InboxMessageThreadView.tsx');
-  assert.match(thread, /tin gần nhất.*Tải tin nhắn cũ hơn/, 'Thread must preserve truthful history-limit disclosure');
+  assert.match(thread, /inbox-load-older-messages-btn/, 'Thread must provide load-older-messages action when history is truncated');
   assert.match(thread, /inbox-day-separator/, 'Thread must render day separators');
   assert.match(thread, /inbox-ad-referral-banner/, 'Thread must render ad referral banner');
   assert.match(thread, /inbox-removed-message/, 'Thread must render tombstone for removed messages');
@@ -257,8 +257,8 @@ test('Inbox upgraded components enforce <500 lines, I-08 truncation guard, authe
 
   const c360 = read('InboxCustomer360Pane.tsx');
   assert.match(c360, /\/customers\?customerId=/);
-  assert.match(c360, /Ghi chú đồng bộ từ Pancake/);
-  assert.match(c360, /Nguồn &amp; Độ tin cậy/);
+  assert.match(c360, /inbox-c360-attribution/);
+  assert.match(c360, /inbox-right-tab-ai/);
 
   const drawer = read('InboxLeadIntakeDrawer.tsx');
   assert.match(drawer, /inferIntakeSourceChannel\(conversation\.pagePlatform, conversation\.provider\)/);

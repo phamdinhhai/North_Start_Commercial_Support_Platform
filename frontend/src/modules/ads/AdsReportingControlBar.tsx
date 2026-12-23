@@ -82,9 +82,7 @@ export function AdsReportingControlBar({
       {!prodMode && syntheticOnlyNotice && effectiveOrigin === 'synthetic' && (
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-950" data-testid="ads-synthetic-only-banner">
           <AlertTriangle className="size-4 shrink-0 text-amber-700" aria-hidden="true" />
-          <span>
-            Không gian hiện chỉ có <strong>Dữ liệu mẫu thử nghiệm</strong>; hệ thống tự động tách biệt để không lẫn với dữ liệu quảng cáo thật.
-          </span>
+          <span>Đang hiển thị dữ liệu mẫu để xem trước giao diện báo cáo quảng cáo.</span>
         </div>
       )}
     </>

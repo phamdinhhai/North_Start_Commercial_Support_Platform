@@ -52,7 +52,7 @@ function SyntheticLeadCreate() {
               }
             >
               <TextInput source="displayName" label="Tên Lead" validate={required()} helperText="Dùng tên hoàn toàn bịa đặt." />
-              <TextInput source="utterance" label="Nội dung hội thoại gốc" multiline rows={5} validate={required()} helperText="Bằng chứng raw bất biến, không tự suy diễn ý định." />
+              <TextInput source="utterance" label="Nội dung hội thoại" multiline rows={5} validate={required()} helperText="Ghi nhận nguyên văn nhu cầu ban đầu của khách hàng." />
               <TextInput source="connection" label="Nguồn hội thoại giả lập" validate={required()} />
               <TextInput source="externalRecordId" label="Mã bản ghi nguồn" validate={required()} />
             </SimpleForm>

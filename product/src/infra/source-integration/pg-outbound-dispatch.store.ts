@@ -9,6 +9,7 @@ import {
   type ReserveOutboundDispatchOutcome,
 } from '../../ports/human-outbound-reply';
 import type { PostgresService } from '../postgres/postgres.service';
+import type { PgSourceIntegrationStore } from './pg-source-integration.store';
 
 interface DispatchRow {
   id: string;
@@ -78,7 +79,10 @@ function toRecord(row: DispatchRow): OutboundMessageDispatchRecord {
  * - Never auto-replays `RESERVED`, `DISPATCH_STARTED`, `AMBIGUOUS`, or `MANUAL_REVIEW_REQUIRED`.
  */
 export class PgOutboundDispatchStore implements OutboundDispatchStorePort {
-  constructor(private readonly db: PostgresService) {}
+  constructor(
+    private readonly db: PostgresService,
+    private readonly sourceStore?: PgSourceIntegrationStore | null,
+  ) {}
 
   async reserve(input: ReserveOutboundDispatchInput): Promise<ReserveOutboundDispatchOutcome> {
     return this.db.withTransaction(async (tx) => {
@@ -309,6 +313,64 @@ export class PgOutboundDispatchStore implements OutboundDispatchStorePort {
     const row = res.rows[0];
     if (!row) return null;
     return row.state === 'active' && Array.isArray(row.allowed_capabilities) && row.allowed_capabilities.includes('write');
+  }
+
+  /**
+   * Immediately projects a CONFIRMED human outbound reply into `source_receipt`, `commercial_envelope`,
+   * and `conversation_head_projection` so the sent bubble renders instantaneously in the Inbox thread
+   * and deduplicates cleanly when the next Pancake sync observes the same `provider_message_id`.
+   */
+  async projectConfirmedReply(
+    actor: AuthContext,
+    dispatch: OutboundMessageDispatchRecord,
+    displayName?: string | null,
+  ): Promise<void> {
+    if (!this.sourceStore) return;
+    const messageId = dispatch.providerMessageId ?? `outbound:${dispatch.id}`;
+    const occurredAt = dispatch.completedAt ?? dispatch.createdAt;
+    const receiptId = `pancake:outbound:${dispatch.pageId}:${messageId}`;
+    await this.sourceStore.intake(
+      actor,
+      dispatch.connectionId,
+      {
+        schemaVersion: 1,
+        provider: 'pancake',
+        route: 'pancake-page-api',
+        sourceAuthority: 'authorized_live_api',
+        synthetic: false,
+        verification: 'UNVERIFIED',
+        completeness: 'UNKNOWN',
+        accountId: dispatch.pageId,
+        receiptId,
+        displayName: displayName?.trim() || dispatch.conversationId,
+        observedAt: occurredAt,
+        occurredAt,
+        lifecycle: 'upsert-observed',
+        native: {
+          system: 'pancake',
+          pageId: dispatch.pageId,
+          conversationId: dispatch.conversationId,
+          messageId,
+          eventId: null,
+          revision: null,
+        },
+        rawPayload: {
+          speaker: 'staff',
+          utterance: dispatch.messageText,
+          original: {
+            connector: 'pancake-page-token-api',
+            messageId,
+            conversationId: dispatch.conversationId,
+            origin: 'human_operator',
+            outboundDispatchId: dispatch.id,
+            adminId: dispatch.actorUserId,
+            ...(dispatch.replyToMessageId ? { replyToMessageId: dispatch.replyToMessageId } : {}),
+            noCommercialLeadSeed: true,
+          },
+        },
+      },
+      { claimResponsibility: false, retainWithoutLead: true },
+    );
   }
 
   async setConnectionWriteCapability(

@@ -400,8 +400,8 @@ export function IntegrationsPage() {
               </summary>
               {showDiagnostics && (
                 <div className="mt-4 space-y-5">
-                  <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-                    Khu vực cách ly dành cho Quản trị viên: dữ liệu mẫu (synthetic), chẩn đoán tuyến adaptive và công cụ thử nghiệm không tác động sang dữ liệu vận hành thật (Live).
+                  <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                    Công cụ chẩn đoán và kiểm thử kết nối dành cho quản trị viên.
                   </p>
                   <AdaptiveRouteCoverageSection />
                   <div className="grid gap-4 md:grid-cols-3">

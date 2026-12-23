@@ -43,7 +43,17 @@ const PANCAKE_CONNECTOR_ID = 'pancake-page-token-api';
  * 4. Authenticated non-demo human operator (`admin` / `manager` / `sales`), I-03 human-only origin, I-09 conversation authorization, & workspace kill-switch.
  * 5. Durable PG16 SendLedger reservation BEFORE network I/O; idempotent replay for `CONFIRMED`; zero auto-retry on `AMBIGUOUS`/`IN_FLIGHT`.
  */
+export type LiveConversationRefreshHandler = (
+  ctx: AuthContext,
+  connectionId: string,
+  conversationId: string,
+) => Promise<{ readonly newlyAdmitted: number }>;
+
+const REFRESH_COOLDOWN_MS = 6_000;
+
 export class HumanOutboundReplyService implements HumanOutboundReplyServicePort {
+  private readonly lastRefreshByKey = new Map<string, number>();
+
   constructor(
     private readonly store: OutboundDispatchStorePort,
     private readonly sourceIntegration: Pick<SourceIntegrationService, 'protectedConversation'> &
@@ -53,6 +63,7 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
     private readonly env: NodeJS.ProcessEnv = process.env,
     private readonly resolveRuntime: () => Pick<RuntimeClassification, 'providerExecutionMode'> = () =>
       resolveRuntimeClassification(this.env),
+    private readonly liveRefreshHandler?: LiveConversationRefreshHandler | null,
   ) {}
 
   async getCapabilities(
@@ -254,7 +265,50 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
     }
 
     const dispatch = await this.store.markDispatchStarted(actor.workspaceId, reservation.record.id, actor.userId);
-    return this.executeSingleDispatch(actor, dispatch.id, bundle, pageId, conversationId, messageText, replyToMessageId);
+    return this.executeSingleDispatch(
+      actor,
+      dispatch.id,
+      bundle,
+      pageId,
+      conversationId,
+      messageText,
+      replyToMessageId,
+      conversation.displayName ?? null,
+    );
+  }
+
+  async refreshConversation(
+    ctx: AuthContext | null,
+    input: { readonly connectionId: string; readonly conversationId: string },
+  ): Promise<{ readonly refreshed: boolean; readonly newlyAdmitted: number; readonly cooldownMs: number }> {
+    const actor = this.requireAuthenticated(ctx);
+    if (actor.isDemo || !isAllowedOutboundRole(actor.role)) {
+      throw new HumanOutboundReplyError('FORBIDDEN', 403, 'Insufficient role to refresh live conversation');
+    }
+    if (!UUID_RE.test(input.connectionId) || !SAFE_ID_RE.test(input.conversationId)) {
+      throw new HumanOutboundReplyError('INPUT_INVALID', 400, 'Invalid connectionId or conversationId');
+    }
+    await this.authorizePancakeConversation(actor, input.connectionId, input.conversationId, false);
+    if (!this.liveRefreshHandler) {
+      return { refreshed: false, newlyAdmitted: 0, cooldownMs: 0 };
+    }
+    const cacheKey = `${actor.workspaceId}:${input.connectionId}:${input.conversationId}`;
+    const nowMs = Date.now();
+    const lastMs = this.lastRefreshByKey.get(cacheKey) ?? 0;
+    if (nowMs - lastMs < REFRESH_COOLDOWN_MS) {
+      return { refreshed: false, newlyAdmitted: 0, cooldownMs: REFRESH_COOLDOWN_MS - (nowMs - lastMs) };
+    }
+    this.lastRefreshByKey.set(cacheKey, nowMs);
+    if (this.lastRefreshByKey.size > 500) {
+      const oldest = this.lastRefreshByKey.keys().next().value;
+      if (oldest) this.lastRefreshByKey.delete(oldest);
+    }
+    try {
+      const res = await this.liveRefreshHandler(actor, input.connectionId, input.conversationId);
+      return { refreshed: true, newlyAdmitted: res.newlyAdmitted, cooldownMs: REFRESH_COOLDOWN_MS };
+    } catch {
+      return { refreshed: false, newlyAdmitted: 0, cooldownMs: REFRESH_COOLDOWN_MS };
+    }
   }
 
   private async executeSingleDispatch(
@@ -265,6 +319,7 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
     conversationId: string,
     messageText: string,
     replyToMessageId: string | null,
+    displayName: string | null,
   ): Promise<SendHumanReplyResult> {
     let providerOutcome;
     try {
@@ -293,6 +348,13 @@ export class HumanOutboundReplyService implements HumanOutboundReplyServicePort 
         httpStatus: providerOutcome.httpStatus,
         evidence: { endpointStrategy: providerOutcome.endpointStrategy },
       });
+      if (this.store.projectConfirmedReply) {
+        try {
+          await this.store.projectConfirmedReply(actor, confirmed, displayName);
+        } catch {
+          // Best-effort local read-model projection: confirmed dispatch is already durably recorded.
+        }
+      }
       return { replayed: false, dispatch: confirmed };
     }
 

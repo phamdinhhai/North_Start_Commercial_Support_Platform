@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertCircle,
   Download,
   ExternalLink,
   FileText,
+  Film,
   ImageOff,
-  Info,
   Loader2,
   Maximize2,
+  Sparkles,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { ProtectedConversationAttachment } from './protected-conversation-context';
@@ -18,14 +19,12 @@ import {
   normalizeAttachmentKind,
 } from './inbox-display-helpers';
 
-function localizeMediaReason(state?: string, reason?: string | null): string {
-  if (reason && reason.trim()) return reason.trim();
+function localizeMediaReason(state?: string): string {
   switch (state) {
     case 'expired': return 'Liên kết đã hết hạn';
-    case 'denied': return 'Không có quyền truy cập tệp này';
-    case 'unsupported': return 'Định dạng chưa hỗ trợ xem trước';
-    case 'unavailable': return 'Tệp phương tiện không khả dụng';
-    default: return 'Không khả dụng';
+    case 'denied': return 'Không có quyền xem tệp';
+    case 'unsupported': return 'Nội dung từ kênh nguồn';
+    default: return 'Không thể tải tệp';
   }
 }
 
@@ -58,16 +57,9 @@ function useAuthenticatedMediaSrc(rawUrl: string | null, disabled: boolean): {
     })
       .then(async (res) => {
         if (!res.ok) {
-          if (res.status === 401 || res.status === 403) {
-            throw new Error('Không có quyền xem tệp phương tiện này');
-          }
-          if (res.status === 410) {
-            throw new Error('Liên kết tệp phương tiện đã hết hạn');
-          }
-          if (res.status === 404) {
-            throw new Error('Chế độ chỉ tham chiếu — tính năng tải tệp nhị phân chưa được bật');
-          }
-          throw new Error('Tệp phương tiện hiện không khả dụng');
+          if (res.status === 401 || res.status === 403) throw new Error('Không có quyền xem tệp');
+          if (res.status === 410) throw new Error('Liên kết đã hết hạn');
+          throw new Error('Không thể tải tệp');
         }
         const blob = await res.blob();
         if (controller.signal.aborted) return;
@@ -77,7 +69,7 @@ function useAuthenticatedMediaSrc(rawUrl: string | null, disabled: boolean): {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setBlobUrl(null);
-        setErrorReason(err instanceof Error ? err.message : 'Không thể tải tệp phương tiện');
+        setErrorReason(err instanceof Error ? err.message : 'Không thể tải tệp');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -113,9 +105,12 @@ function AttachmentItem({
   };
   const primaryUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.streamUrl ?? att.previewUrl ?? att.url));
   const posterUrl = isSameOriginGovernedUrl(isSafeRenderableMediaUrl(att.previewUrl));
-  const referenceOnlyHold = state === 'reference_only' && !primaryUrl;
   const blockedByState =
-    referenceOnlyHold || state === 'expired' || state === 'unavailable' || state === 'unsupported' || state === 'denied';
+    (state === 'reference_only' && !primaryUrl) ||
+    state === 'expired' ||
+    state === 'unavailable' ||
+    state === 'unsupported' ||
+    state === 'denied';
 
   const { src, loading, errorReason } = useAuthenticatedMediaSrc(
     primaryUrl,
@@ -123,14 +118,16 @@ function AttachmentItem({
   );
 
   if (kind === 'system_message') {
-    const text = att.message?.trim() || att.title?.trim() || formatAttachmentBadge(att);
+    const rawMsg = att.message?.trim() || att.title?.trim() || '';
+    const isUnsupportedCard = /unsupported message type/i.test(rawMsg);
+    const label = isUnsupportedCard ? 'Thẻ quảng cáo / nội dung từ kênh nguồn' : (rawMsg || 'Thông báo từ kênh');
     return (
       <div
         data-testid={`media-system-card-${idx}`}
-        className="inline-flex items-start gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1 text-[11px] text-[#4A5E75]"
       >
-        <Info className="mt-0.5 size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
-        <span className="whitespace-pre-wrap">{text}</span>
+        <Sparkles className="size-3 shrink-0 text-[#2457D6]" aria-hidden="true" />
+        <span>{label}</span>
       </div>
     );
   }
@@ -141,14 +138,14 @@ function AttachmentItem({
     return (
       <div
         data-testid={`media-template-card-${idx}`}
-        className="w-full max-w-[280px] overflow-hidden rounded-lg border border-border bg-white text-[11px] text-[#17233B] shadow-2xs"
+        className="w-full max-w-[280px] overflow-hidden rounded-xl border border-border/80 bg-white text-[11px] text-[#17233B] shadow-2xs"
       >
         {posterUrl && (
           <img
             src={posterUrl}
-            alt={att.title || 'Ảnh thẻ đính kèm'}
+            alt={att.title || 'Ảnh đính kèm'}
             loading="lazy"
-            className="max-h-32 w-full object-cover"
+            className="max-h-36 w-full object-cover"
           />
         )}
         <div className="space-y-1 p-2.5">
@@ -164,7 +161,7 @@ function AttachmentItem({
                     href={btnUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1 rounded-md border border-[#2457D6]/30 bg-[#EEF4FF]/60 px-2 py-1 font-medium text-[#2457D6] hover:bg-[#EEF4FF]"
+                    className="inline-flex items-center justify-center gap-1 rounded-md border border-[#2457D6]/30 bg-[#EEF4FF]/70 px-2 py-1 font-medium text-[#2457D6] hover:bg-[#EEF4FF]"
                   >
                     <span className="truncate">{btn.title}</span>
                     <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
@@ -199,33 +196,32 @@ function AttachmentItem({
     return (
       <div
         data-testid={`media-loading-${kind}`}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-[11px] text-[#52657A]"
       >
         <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        <span>Đang tải {formatAttachmentBadge(att)}…</span>
+        <span>Đang tải…</span>
       </div>
     );
   }
 
   const isUnavailable = blockedByState || !src || Boolean(errorReason) || renderFailed;
-  const degradedReason = errorReason
-    || (referenceOnlyHold ? 'Chế độ chỉ tham chiếu — tính năng tải tệp nhị phân chưa được bật' : localizeMediaReason(state, att.unavailableReason));
+  const degradedReason = errorReason || localizeMediaReason(state);
 
   if (kind === 'image' || kind === 'sticker') {
     if (isUnavailable || !src) {
       return (
         <div
           data-testid={`media-degraded-${kind}`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-medium text-amber-900"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-[11px] text-[#52657A]"
         >
           <ImageOff className="size-3.5 shrink-0" aria-hidden="true" />
           <span>{formatAttachmentBadge(att)} · {degradedReason}</span>
         </div>
       );
     }
-    const label = att.fileName || att.title || (kind === 'sticker' ? 'Nhãn dán' : 'Hình ảnh đính kèm');
+    const label = att.fileName || att.title || (kind === 'sticker' ? 'Nhãn dán' : 'Hình ảnh');
     return (
-      <div className="group relative overflow-hidden rounded-lg border border-border/80 bg-white">
+      <div className="group relative overflow-hidden rounded-xl bg-black/[0.03]">
         <button
           type="button"
           onClick={() => onOpenLightbox({ url: src, label })}
@@ -240,13 +236,13 @@ function AttachmentItem({
             onError={() => setRenderFailed(true)}
             className={
               kind === 'sticker'
-                ? 'h-16 w-16 object-contain p-1'
-                : 'max-h-44 max-w-[220px] object-cover'
+                ? 'h-20 w-20 object-contain p-1'
+                : 'max-h-60 max-w-[260px] rounded-xl object-cover'
             }
           />
-          <span className="absolute bottom-1 right-1 inline-flex items-center gap-0.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white opacity-90">
+          <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">
             <Maximize2 className="size-2.5" aria-hidden="true" />
-            {kind === 'sticker' ? 'Sticker' : 'Xem ảnh'}
+            Phóng to
           </span>
         </button>
       </div>
@@ -258,23 +254,24 @@ function AttachmentItem({
       return (
         <div
           data-testid="media-degraded-video"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-medium text-amber-900"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-[11px] text-[#52657A]"
         >
-          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{formatAttachmentBadge(att)} · {degradedReason}</span>
+          <Film className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Video · {degradedReason}</span>
         </div>
       );
     }
     return (
       <video
         controls
+        playsInline
         preload="metadata"
         poster={posterUrl && !posterUrl.startsWith('/v1/media/') ? posterUrl : undefined}
         src={src}
         onError={() => setRenderFailed(true)}
         aria-label={att.fileName || att.title || 'Video đính kèm'}
         data-testid={`media-video-player-${idx}`}
-        className="max-h-48 max-w-[260px] rounded-lg border border-border bg-black"
+        className="max-h-64 max-w-[280px] rounded-xl bg-black"
       />
     );
   }
@@ -284,10 +281,10 @@ function AttachmentItem({
       return (
         <div
           data-testid="media-degraded-audio"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] font-medium text-amber-900"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-black/[0.04] px-2.5 py-1.5 text-[11px] text-[#52657A]"
         >
-          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{formatAttachmentBadge(att)} · {degradedReason}</span>
+          <Volume2 className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Tin nhắn thoại · {degradedReason}</span>
         </div>
       );
     }
@@ -308,7 +305,7 @@ function AttachmentItem({
   return (
     <div
       data-testid={`media-file-card-${idx}`}
-      className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-2.5 py-1.5 text-[11px] text-[#17233B]"
+      className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-white/90 px-2.5 py-1.5 text-[11px] text-[#17233B]"
     >
       <FileText className="size-3.5 shrink-0 text-[#2457D6]" aria-hidden="true" />
       <span className="max-w-[160px] truncate font-medium">{fileLabel}</span>
@@ -321,10 +318,10 @@ function AttachmentItem({
           className="inline-flex items-center gap-0.5 text-[#2457D6] hover:underline"
         >
           <Download className="size-3" aria-hidden="true" />
-          <span>Tải tệp</span>
+          <span>Tải</span>
         </a>
       ) : (
-        <span className="text-[10px] text-amber-800">{degradedReason}</span>
+        <span className="text-[10px] text-[#52657A]">{degradedReason}</span>
       )}
     </div>
   );
@@ -352,8 +349,8 @@ export function InboxMediaAttachmentView({
   if (!attachments.length) return null;
 
   return (
-    <div className="mt-2 space-y-1.5" data-testid="inbox-media-attachments">
-      <div className="flex flex-wrap gap-2">
+    <div className="mt-1.5 space-y-1.5" data-testid="inbox-media-attachments">
+      <div className="flex flex-wrap gap-1.5">
         {attachments.map((att, idx) => (
           <AttachmentItem
             key={att.id ?? att.mediaAssetId ?? `${normalizeAttachmentKind(att)}-${idx}`}
@@ -370,11 +367,11 @@ export function InboxMediaAttachmentView({
           aria-modal="true"
           aria-label={`Xem trước ${lightbox.label}`}
           data-testid="inbox-media-lightbox"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={() => setLightbox(null)}
         >
           <div
-            className="relative max-h-[88vh] max-w-[90vw] rounded-xl bg-white p-3 shadow-xl"
+            className="relative max-h-[90vh] max-w-[92vw] rounded-2xl bg-white p-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between gap-4">
@@ -388,7 +385,7 @@ export function InboxMediaAttachmentView({
                 <X className="size-4" />
               </button>
             </div>
-            <img src={lightbox.url} alt={lightbox.label} className="max-h-[76vh] max-w-[84vw] rounded-lg object-contain" />
+            <img src={lightbox.url} alt={lightbox.label} className="max-h-[78vh] max-w-[86vw] rounded-lg object-contain" />
           </div>
         </div>
       )}

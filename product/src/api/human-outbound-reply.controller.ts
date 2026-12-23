@@ -154,4 +154,31 @@ export class HumanOutboundReplyController {
       return this.service.setConnectionWritePolicy(ctx, connectionId, (body as { enabled: boolean }).enabled);
     });
   }
+
+  @Post('conversations/:conversationId/refresh')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @RouteConfig({ bodyLimit: 1024 })
+  refreshConversation(
+    @Headers() headers: Record<string, string | undefined>,
+    @Param('conversationId') conversationId: string,
+    @Body() body: unknown,
+  ) {
+    return this.run(headers, (ctx) => {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new HumanOutboundReplyError('INPUT_INVALID', 400, 'Request body must be a JSON object');
+      }
+      const keys = Object.keys(body);
+      if (keys.length !== 1 || keys[0] !== 'connectionId' || typeof (body as { connectionId?: unknown }).connectionId !== 'string') {
+        throw new HumanOutboundReplyError('INPUT_INVALID', 400, 'Body must contain only string "connectionId"');
+      }
+      if (!this.service.refreshConversation) {
+        return Promise.resolve({ refreshed: false, newlyAdmitted: 0, cooldownMs: 0 });
+      }
+      return this.service.refreshConversation(ctx, {
+        connectionId: (body as { connectionId: string }).connectionId,
+        conversationId,
+      });
+    });
+  }
 }

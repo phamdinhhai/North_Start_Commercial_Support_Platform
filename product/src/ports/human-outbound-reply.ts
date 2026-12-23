@@ -160,6 +160,11 @@ export interface OutboundDispatchStorePort {
   ): Promise<readonly OutboundMessageDispatchRecord[]>;
   isWorkspaceKillSwitchActive?(workspaceId: string): Promise<boolean>;
   isConnectionWriteEnabled?(workspaceId: string, connectionId: string): Promise<boolean | null>;
+  projectConfirmedReply?(
+    actor: AuthContext,
+    dispatch: OutboundMessageDispatchRecord,
+    displayName?: string | null,
+  ): Promise<void>;
   setConnectionWriteCapability?(
     actor: AuthContext,
     connectionId: string,
@@ -213,6 +218,10 @@ export interface HumanOutboundReplyServicePort {
     input: { readonly connectionId: string; readonly conversationId: string; readonly limit?: number },
   ): Promise<{ readonly items: readonly OutboundMessageDispatchRecord[] }>;
   sendReply(ctx: AuthContext | null, input: SendHumanReplyInput): Promise<SendHumanReplyResult>;
+  refreshConversation?(
+    ctx: AuthContext | null,
+    input: { readonly connectionId: string; readonly conversationId: string },
+  ): Promise<{ readonly refreshed: boolean; readonly newlyAdmitted: number; readonly cooldownMs: number }>;
   setConnectionWritePolicy(
     ctx: AuthContext | null,
     connectionId: string,

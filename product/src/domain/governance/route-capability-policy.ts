@@ -114,6 +114,7 @@ export const ROUTE_CAPABILITY_POLICY: readonly RouteCapabilityRule[] = Object.fr
   { method: 'POST', pattern: /^\/attention\/(?:obligations\/[^/]+\/|policy)/, capability: 'inbox:manage_sla', domain: 'inbox' },
   { method: 'GET', pattern: /^\/inbox\/outbound\/(?:capabilities|dispatches)$/, capability: 'inbox:read_assigned', domain: 'inbox' },
   { method: 'POST', pattern: /^\/inbox\/outbound\/reply$/, capability: 'inbox:read_assigned', domain: 'inbox' },
+  { method: 'POST', pattern: /^\/inbox\/outbound\/conversations\/[^/]+\/refresh$/, capability: 'inbox:read_assigned', domain: 'inbox' },
   { method: 'POST', pattern: /^\/inbox\/outbound\/connections\/[^/]+\/policy$/, capability: 'workspace:admin', domain: 'inbox' },
 
   // --- AI Center, Model Admin & Workforce Governance ---

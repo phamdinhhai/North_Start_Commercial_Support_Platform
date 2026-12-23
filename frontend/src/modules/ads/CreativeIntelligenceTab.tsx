@@ -64,11 +64,11 @@ function CreativeMediaPreview({ item }: { readonly item: CreativeItemDto }) {
       <div className="flex items-center gap-1.5 text-slate-400">
         <ImageOff className="size-4" aria-hidden="true" />
         <span className="text-[11px] font-medium">
-          {item.assetAvailability === 'REFERENCE_ONLY' ? 'Chế độ chỉ tham chiếu' : 'Chưa tải ảnh thu nhỏ'}
+          {item.assetAvailability === 'REFERENCE_ONLY' ? 'Chưa tải ảnh thu nhỏ' : 'Chưa có ảnh xem trước'}
         </span>
       </div>
       <p className="line-clamp-2 max-w-[240px] text-[10px] text-slate-400">
-        {item.assetUnavailableReason || 'Dữ liệu chỉ số đồng bộ trực tiếp từ nền tảng quảng cáo (metadata-only).'}
+        {item.assetUnavailableReason || 'Đồng bộ chỉ số trực tiếp từ nền tảng quảng cáo.'}
       </p>
     </div>
   );

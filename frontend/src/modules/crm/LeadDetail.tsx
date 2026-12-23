@@ -458,7 +458,7 @@ function CommandDialog({
               <Label htmlFor="value">Kết quả (không phải doanh thu xác minh)</Label>
               <select id="value" name="value" className="h-10 rounded-md border px-3 text-sm">
                 <option value="Unknown">Chưa xác định</option>
-                <option value="Won">Thành công (chưa xác minh doanh thu)</option>
+                <option value="Won">Chốt thành công</option>
                 <option value="Lost">Không thành công</option>
               </select>
             </div>

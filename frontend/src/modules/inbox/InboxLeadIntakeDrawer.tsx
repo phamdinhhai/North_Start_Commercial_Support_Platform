@@ -176,7 +176,7 @@ export function InboxLeadIntakeDrawer({
                 <GraduationCap className="size-4 text-primary" /> Tiếp nhận Lead từ hội thoại
               </DialogTitle>
               <DialogDescription>
-                Chế độ conversation_link · Liên kết bằng chứng nguồn mà không tự suy diễn danh tính Customer (I-01, I-08).
+                Tạo Lead mới và tự động liên kết với hội thoại này.
               </DialogDescription>
             </DialogHeader>
 

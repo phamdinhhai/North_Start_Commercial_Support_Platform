@@ -157,7 +157,7 @@ export function ModelManagementCenterPanel({
   async function handleDisableConnection(connectionId: string) {
     await runAction(async () => {
       await northStart.request(`/v1/ai-center/models/connections/${connectionId}/disable`, { method: 'POST', redirectOnForbidden: false });
-      return 'Đã tắt kết nối. Các định tuyến tác vụ liên quan đã dừng (fail-closed).';
+      return 'Đã tắt kết nối. Các tác vụ AI sử dụng kết nối này đã tạm dừng.';
     });
   }
 

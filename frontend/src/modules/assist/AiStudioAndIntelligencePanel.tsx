@@ -235,7 +235,7 @@ export function AiStudioAndIntelligencePanel({ onChanged }: { readonly onChanged
               </div>
               {execResult.missingEvidenceDisclosures.length > 0 && (
                 <div className="rounded-md border border-amber-200 bg-amber-50/70 p-2 text-[11px] text-amber-950 space-y-0.5">
-                  <p className="font-semibold">Công bố dữ liệu chưa đủ (trung thực — không tự suy diễn):</p>
+                  <p className="font-semibold">Dữ liệu hiện chưa đủ để kết luận:</p>
                   {execResult.missingEvidenceDisclosures.map((d, i) => <p key={i}>• {d}</p>)}
                 </div>
               )}

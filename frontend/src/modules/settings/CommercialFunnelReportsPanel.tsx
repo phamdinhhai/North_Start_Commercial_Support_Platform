@@ -314,7 +314,7 @@ export function CommercialFunnelReportsPanel() {
           <span className="flex min-w-0 items-center gap-2">
             <Info className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate font-medium text-foreground">Dự báo Pipeline ≠ Doanh thu xác thực</span>
-            <span className="hidden truncate sm:inline">— Ước lượng theo trọng số giai đoạn, không thay thế chứng từ thanh toán đối soát.</span>
+            <span className="hidden truncate sm:inline">— Ước lượng theo trọng số từng giai đoạn.</span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary">
             Chi tiết <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />

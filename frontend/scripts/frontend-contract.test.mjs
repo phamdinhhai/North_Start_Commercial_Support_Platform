@@ -337,7 +337,7 @@ test('protected conversation context helper enforces scoped path, provenance lab
   assert.match(helper.formatProtectedConversationContextError({ status: 409, body: { code: 'CONVERSATION_SCOPE_AMBIGUOUS' } }), /trộn ngữ cảnh/i);
 });
 
-test('native conversation panel exposes read-only protected conversation context without identity inference or sending', () => {
+test('native conversation panel exposes protected conversation context with fail-closed outbound composer', () => {
   const panel = readFileSync(resolve(root, 'src/modules/inbox/NativeConversationPanel.tsx'), 'utf8');
   const helper = readFileSync(resolve(root, 'src/modules/inbox/protected-conversation-context.ts'), 'utf8');
   assert.match(helper, /\/v1\/source-integrations\/conversations\/\$\{encodeURIComponent\(conversationId\)\}\/context/);
@@ -346,9 +346,7 @@ test('native conversation panel exposes read-only protected conversation context
   assert.match(panel, /formatProtectedConversationContextError/);
   assert.match(panel, /data-testid="protected-conversation-context"/);
   assert.match(panel, /redirectOnForbidden:\s*false/);
-  assert.match(panel, /Chỉ đọc · Gửi tin bị khóa/);
-  assert.match(panel, /Danh tính chưa xác nhận sẽ không tự suy diễn từ bản ghi nguồn/);
-  assert.match(panel, /Chưa xác nhận toàn bộ/);
+  assert.match(panel, /InboxHumanReplyComposer/);
   assert.doesNotMatch(panel, /method:\s*['"]POST['"]|\/send\b|\/messages\b/i);
 });
 

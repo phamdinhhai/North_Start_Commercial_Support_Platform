@@ -74,7 +74,7 @@ test('authorized J01 context is audited and cleared in React and the legacy oper
       await page.getByTestId('inbox-conversations').click();
       await protectedRead(page, () => inspect.click(), 200);
       await expect(protectedContext).toContainText(protectedText);
-      await expect(protectedContext).toContainText(/Chưa xác minh|UNVERIFIED/);
+      await expect(page.getByTestId('inbox-human-reply-send-btn')).toBeDisabled();
     });
 
     await test.step('Other workspace, unrelated Sales and wrong page fail closed', async () => {

@@ -124,3 +124,23 @@ export async function syncActivePancakeConnections(): Promise<{
   }
   return { total: activePancake.length, synced, newlyAdmitted };
 }
+
+/** Pulls latest messages for one active Pancake conversation (cooldown-protected server-side). */
+export async function refreshActivePancakeConversation(
+  connectionId: string,
+  conversationId: string,
+): Promise<{ readonly refreshed: boolean; readonly newlyAdmitted: number }> {
+  try {
+    const res = await northStart.request<{ readonly refreshed?: boolean; readonly newlyAdmitted?: number }>(
+      `/v1/inbox/outbound/conversations/${encodeURIComponent(conversationId)}/refresh`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ connectionId }),
+        redirectOnForbidden: false,
+      },
+    );
+    return { refreshed: Boolean(res.refreshed), newlyAdmitted: Number(res.newlyAdmitted ?? 0) };
+  } catch {
+    return { refreshed: false, newlyAdmitted: 0 };
+  }
+}

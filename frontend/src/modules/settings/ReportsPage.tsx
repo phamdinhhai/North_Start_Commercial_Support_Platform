@@ -258,12 +258,9 @@ function ExceptionPage({
           </label>
         </div>
         <p className="text-xs text-muted-foreground">
-          {classification === 'unknown'
-            ? 'Dữ liệu chưa xác minh được hiển thị rõ, không tự suy diễn.'
-            : classification === 'all'
-              ? 'Hiển thị mọi phân loại; dữ liệu chưa xác minh được giữ nguyên.'
-              : `Phạm vi: ${CLASSIFICATION_LABELS[classification]}.`}{' '}
-          Mỗi trang chỉ phản ánh các Lead đã quét trong trang đó.
+          {classification === 'all'
+            ? 'Hiển thị tất cả nhóm phân loại.'
+            : `Phạm vi: ${CLASSIFICATION_LABELS[classification]}.`}
         </p>
       </CardHeader>
       <CardContent>

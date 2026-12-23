@@ -234,9 +234,8 @@ test('Inbox native mode loads protected conversation context read-only and handl
       await new Promise((r) => setTimeout(r, 150));
     }
     assert.match(contextText, /Hỏi lớp tiếng Anh buổi tối/);
-    assert.match(contextText, /Xác minh: Chưa xác minh · Độ đầy đủ: Chưa xác nhận toàn bộ/);
-    assert.match(contextText, /Danh tính chưa xác nhận sẽ không tự suy diễn từ bản ghi nguồn/);
-    assert.match(contextText, /Chỉ đọc · Gửi tin bị khóa/);
+    const sendBtnDisabled = await evalJs(`Boolean(document.querySelector('[data-testid="inbox-human-reply-send-btn"]')?.disabled)`);
+    assert.equal(sendBtnDisabled, true, 'Outbound reply send button must default to disabled (fail-closed) when gate is off');
 
     // Trigger denied context and confirm stale conv-1 content is cleared inline without redirecting to /access-denied.
     await evalJs(`document.querySelector('[data-testid="inspect-protected-context-conv-denied"]')?.click()`);

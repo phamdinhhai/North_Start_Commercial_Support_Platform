@@ -1,11 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
-  ChevronDown,
   ExternalLink,
   Megaphone,
-  ShieldCheck,
   ShoppingBag,
+  Sparkles,
   StickyNote,
   Tag,
   UserRound,
@@ -21,9 +20,7 @@ import type {
 import { CustomerAvatar, NativePlatformBadge } from './InboxCustomerAvatar';
 import {
   formatVnFullDateTime,
-  maskShortId,
   nativePlatformLabel,
-  providerShortLabel,
   resolveConversationDisplayTitle,
   summarizeConversationLeads,
 } from './inbox-display-helpers';
@@ -39,18 +36,19 @@ function formatProfileGender(gender?: string): string | null {
 export function InboxCustomer360Pane({
   item,
   leads,
-  verification,
-  completeness,
   intakeSlot,
+  aiSlot,
   onMobileBack,
 }: {
   readonly item: ProtectedConversationItem | null;
   readonly leads: readonly ProtectedConversationLead[];
-  readonly verification: string;
-  readonly completeness: string;
+  readonly verification?: string;
+  readonly completeness?: string;
   readonly intakeSlot?: ReactNode;
+  readonly aiSlot?: ReactNode;
   readonly onMobileBack?: () => void;
 }) {
+  const [rightTab, setRightTab] = useState<'info' | 'ai'>('info');
   const leadSummary = summarizeConversationLeads(leads);
   const profile = item?.customerProfile ?? null;
   const displayTitle = resolveConversationDisplayTitle(item);
@@ -72,37 +70,60 @@ export function InboxCustomer360Pane({
   return (
     <aside
       className="flex h-full min-h-0 flex-col bg-card"
-      aria-label="Khách hàng 360"
+      aria-label="Thông tin khách hàng"
       data-testid="inbox-customer-360-pane"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-2.5 pt-1.5">
+        <div className="flex items-center gap-1">
           {onMobileBack && (
             <button
               type="button"
               onClick={onMobileBack}
               aria-label="Quay lại hội thoại"
-              className="rounded-md p-1 text-muted-foreground hover:bg-muted lg:hidden"
+              className="mb-1.5 rounded-md p-1 text-muted-foreground hover:bg-muted lg:hidden"
             >
               <ArrowLeft className="size-4" />
             </button>
           )}
-          <UserRound className="size-4 text-[#2457D6]" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-[#17233B]">Khách hàng 360</h3>
+          <button
+            type="button"
+            onClick={() => setRightTab('info')}
+            className={`inline-flex items-center gap-1 border-b-2 px-2.5 pb-2 pt-1 text-xs font-semibold transition-colors ${
+              rightTab === 'info' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-[#52657A] hover:text-[#18273A]'
+            }`}
+          >
+            <UserRound className="size-3.5" aria-hidden="true" />
+            Thông tin
+          </button>
+          {aiSlot && (
+            <button
+              type="button"
+              onClick={() => setRightTab('ai')}
+              data-testid="inbox-right-tab-ai"
+              className={`inline-flex items-center gap-1 border-b-2 px-2.5 pb-2 pt-1 text-xs font-semibold transition-colors ${
+                rightTab === 'ai' ? 'border-[#2457D6] text-[#2457D6]' : 'border-transparent text-[#52657A] hover:text-[#18273A]'
+              }`}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              Trợ lý AI
+            </button>
+          )}
         </div>
         {item?.crmCustomerId && (
           <Link
             to={`/customers?customerId=${encodeURIComponent(item.crmCustomerId)}`}
             data-testid="inbox-open-full-customer-360"
-            className="inline-flex items-center gap-1 rounded-md border border-[#2457D6]/30 bg-[#EEF4FF] px-2 py-0.5 text-[11px] font-semibold text-[#2457D6] hover:bg-[#DDE9FF]"
+            className="mb-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-[#2457D6] hover:bg-[#EEF4FF]"
           >
-            Mở hồ sơ 360 <ExternalLink className="size-3" aria-hidden="true" />
+            Hồ sơ 360 <ExternalLink className="size-3" aria-hidden="true" />
           </Link>
         )}
       </div>
 
       {!item ? (
-        <p className="p-4 text-xs text-muted-foreground">Chọn hội thoại để xem ngữ cảnh Khách hàng 360.</p>
+        <p className="p-4 text-xs text-muted-foreground">Chọn hội thoại để xem thông tin khách hàng.</p>
+      ) : rightTab === 'ai' && aiSlot ? (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">{aiSlot}</div>
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 text-xs">
           {/* Customer Identity Header */}
@@ -129,26 +150,21 @@ export function InboxCustomer360Pane({
                   <Badge variant="secondary" className="text-[10px]">{profile.levelName}</Badge>
                 )}
                 {profile?.isBanned && (
-                  <Badge variant="destructive" className="text-[10px]">Đã chặn trên kênh</Badge>
+                  <Badge variant="destructive" className="text-[10px]">Đã chặn</Badge>
                 )}
                 {profile?.canInbox === false && (
                   <Badge variant="outline" className="border-amber-300 bg-amber-50 text-[10px] text-amber-900">
                     Không thể nhắn trực tiếp
                   </Badge>
                 )}
-                {(profile as Record<string, unknown> | null)?.allowUseDataForTrainingAi === false && (
-                  <Badge variant="outline" className="border-slate-300 bg-slate-50 text-[10px] text-slate-700">
-                    Cấm dùng dữ liệu huấn luyện AI
-                  </Badge>
-                )}
               </div>
             </div>
           </div>
 
-          {/* Authorized Contact Chips */}
+          {/* Contact Chips */}
           {(phones.length > 0 || emails.length > 0) && (
             <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/20 p-2.5">
-              <p className="text-[11px] font-semibold text-muted-foreground">Liên hệ được phép xem</p>
+              <p className="text-[11px] font-semibold text-muted-foreground">Liên hệ</p>
               <div className="flex flex-wrap gap-1.5">
                 {phones.map((p) => (
                   <CopyableContactChip key={`phone-${p}`} kind="SĐT" value={p} />
@@ -183,42 +199,24 @@ export function InboxCustomer360Pane({
               )}
               {typeof profile?.orderCount === 'number' && (
                 <div className="flex justify-between gap-2 py-1.5">
-                  <dt className="text-muted-foreground">Số đơn từ nguồn</dt>
+                  <dt className="text-muted-foreground">Số đơn</dt>
                   <dd className="font-semibold tabular-nums text-foreground">{profile.orderCount}</dd>
                 </div>
               )}
               {typeof profile?.purchasedAmount === 'number' && (
                 <div className="flex justify-between gap-2 py-1.5">
-                  <dt className="text-muted-foreground">Tổng mua (tham chiếu)</dt>
+                  <dt className="text-muted-foreground">Tổng mua</dt>
                   <dd className="font-semibold tabular-nums text-foreground">{formatVnd(profile.purchasedAmount)}</dd>
                 </div>
               )}
             </dl>
           )}
 
-          {/* Native Identity & I-01/I-06 Boundary */}
-          <div className="space-y-1.5 rounded-lg border border-border/80 bg-muted/20 p-2.5">
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="font-semibold text-foreground">Định danh kênh nguồn</span>
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
-                <ShieldCheck className="size-3" aria-hidden="true" /> Không tự gộp
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1 text-[10px]">
-              <Badge variant="outline">Trang: {item.pageName?.trim() || maskShortId(item.pageId)}</Badge>
-              {item.crmCustomerId ? (
-                <Badge variant="secondary" className="bg-[#EEF4FF] text-[#2457D6]">Đã gắn Khách hàng 360</Badge>
-              ) : (
-                <Badge variant="outline" className="text-amber-800">Chưa liên kết Lead</Badge>
-              )}
-            </div>
-          </div>
-
           {/* Tags */}
           {tags.length > 0 && (
             <div className="space-y-1.5">
               <p className="flex items-center gap-1 font-semibold text-muted-foreground">
-                <Tag className="size-3" aria-hidden="true" /> Nhãn hội thoại ({tags.length})
+                <Tag className="size-3" aria-hidden="true" /> Nhãn ({tags.length})
               </p>
               <div className="flex flex-wrap gap-1">
                 {tags.map((t, idx) => (
@@ -230,36 +228,35 @@ export function InboxCustomer360Pane({
             </div>
           )}
 
-          {/* Referral / Ad-click Attribution */}
+          {/* Ads / Post Source */}
           {(referral?.adId || referral?.postId || adClicks.length > 0) && (
-            <div className="space-y-1.5 rounded-lg border border-indigo-200/80 bg-indigo-50/50 p-2.5" data-testid="inbox-c360-attribution">
-              <p className="flex items-center gap-1 font-semibold text-indigo-950">
-                <Megaphone className="size-3.5 text-indigo-700" aria-hidden="true" /> Nguồn quảng cáo / Bài viết
+            <div className="space-y-1 rounded-lg border border-[#B8E6CB] bg-[#E5F7EC]/60 p-2.5" data-testid="inbox-c360-attribution">
+              <p className="flex items-center gap-1 font-semibold text-[#115E3B]">
+                <Megaphone className="size-3.5 text-[#15803D]" aria-hidden="true" /> Nguồn quảng cáo
               </p>
-              {referral?.adId && <p className="font-mono text-[11px] text-indigo-900">Ad ID: {referral.adId}</p>}
-              {referral?.postId && <p className="font-mono text-[11px] text-indigo-900">Post ID: {referral.postId}</p>}
+              {referral?.adId && <p className="font-mono text-[11px] text-[#115E3B]">Ad #{referral.adId}</p>}
+              {referral?.postId && <p className="font-mono text-[11px] text-[#115E3B]">Post #{referral.postId}</p>}
               {adClicks.slice(0, 3).map((click, idx) => (
-                <p key={`${click.adId ?? click.postId ?? idx}`} className="text-[11px] text-indigo-900/90">
-                  {click.adId ? `Ad ${click.adId}` : click.postId ? `Post ${click.postId}` : 'Lượt nhấp QC'}
+                <p key={`${click.adId ?? click.postId ?? idx}`} className="text-[11px] text-[#115E3B]/90">
+                  {click.adId ? `Ad #${click.adId}` : click.postId ? `Post #${click.postId}` : 'Quảng cáo'}
                   {click.insertedAt ? ` · ${formatVnFullDateTime(click.insertedAt)}` : ''}
                 </p>
               ))}
-              <p className="text-[10px] text-indigo-900/75">Quan sát nguồn tham chiếu — không tự khẳng định phân bổ doanh thu.</p>
             </div>
           )}
 
-          {/* Recent Orders from Source */}
+          {/* Recent Orders */}
           {recentOrders.length > 0 && (
             <div className="space-y-1.5">
               <p className="flex items-center gap-1 font-semibold text-muted-foreground">
-                <ShoppingBag className="size-3" aria-hidden="true" /> Đơn gần đây từ nguồn ({recentOrders.length})
+                <ShoppingBag className="size-3" aria-hidden="true" /> Đơn hàng ({recentOrders.length})
               </p>
               <ul className="space-y-1">
                 {recentOrders.slice(0, 3).map((order, idx) => (
                   <li key={order.id ?? idx} className="flex items-center justify-between gap-2 rounded-md border border-border/70 px-2 py-1.5">
                     <span className="truncate font-medium text-foreground">{order.status || 'Đơn hàng'}</span>
                     <span className="shrink-0 font-semibold tabular-nums text-[#17233B]">
-                      {typeof order.total === 'number' ? formatVnd(order.total) : 'Chưa rõ'}
+                      {typeof order.total === 'number' ? formatVnd(order.total) : '—'}
                     </span>
                   </li>
                 ))}
@@ -267,12 +264,12 @@ export function InboxCustomer360Pane({
             </div>
           )}
 
-          {/* Notes: Distinguish Imported Pancake Notes vs Internal CRM Notes */}
-          <div className="space-y-1.5">
-            <p className="flex items-center gap-1 font-semibold text-muted-foreground">
-              <StickyNote className="size-3" aria-hidden="true" /> Ghi chú đồng bộ từ Pancake ({pancakeNotes.length})
-            </p>
-            {pancakeNotes.length > 0 ? (
+          {/* Notes */}
+          {pancakeNotes.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1 font-semibold text-muted-foreground">
+                <StickyNote className="size-3" aria-hidden="true" /> Ghi chú ({pancakeNotes.length})
+              </p>
               <ul className="space-y-1">
                 {pancakeNotes.slice(0, 3).map((note, idx) => (
                   <li key={note.id ?? idx} className="rounded-md border border-amber-200/70 bg-amber-50/40 px-2.5 py-1.5 text-[11px] text-foreground">
@@ -285,27 +282,12 @@ export function InboxCustomer360Pane({
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="text-[11px] text-muted-foreground">Chưa có ghi chú đồng bộ từ kênh nguồn.</p>
-            )}
-            <p className="text-[10px] text-muted-foreground">
-              Ghi chú nội bộ CRM được lưu tách biệt trong{' '}
-              {item.crmCustomerId ? (
-                <Link to={`/customers?customerId=${encodeURIComponent(item.crmCustomerId)}`} className="font-medium text-[#2457D6] hover:underline">
-                  tab Ghi chú &amp; Media của Khách hàng 360
-                </Link>
-              ) : (
-                'hồ sơ Khách hàng 360 sau khi liên kết'
-              )}.
-            </p>
-          </div>
+            </div>
+          )}
 
           {/* Linked Leads */}
           <div data-testid="conversation-leads" className="space-y-1.5 border-t border-border/70 pt-2.5">
-            <p className="font-semibold text-muted-foreground">
-              Lead liên kết ({leadSummary.all.length})
-              {leadSummary.additionalCount > 0 ? ` · ${leadSummary.additionalCount} bản ghi lịch sử trùng` : ''}
-            </p>
+            <p className="font-semibold text-muted-foreground">Lead liên kết ({leadSummary.all.length})</p>
             {leadSummary.all.length > 0 ? (
               <div className="space-y-1.5">
                 {leadSummary.all.slice(0, 5).map((lead) => (
@@ -315,64 +297,17 @@ export function InboxCustomer360Pane({
                     data-testid={`conversation-lead-${lead.leadId}`}
                     className="flex items-center justify-between rounded-lg border border-border px-2.5 py-2 font-medium text-[#17233B] hover:border-[#2457D6]/40 hover:bg-[#EEF4FF]/50"
                   >
-                    <span className="truncate">{lead.displayName?.trim() || 'Hồ sơ Lead chưa đặt tên'}</span>
+                    <span className="truncate">{lead.displayName?.trim() || 'Hồ sơ Lead'}</span>
                     <ExternalLink className="size-3.5 shrink-0 text-[#2457D6]" />
                   </Link>
                 ))}
               </div>
             ) : (
-              <p className="text-muted-foreground">Chưa có liên kết Lead đã xác nhận trong phạm vi truy cập.</p>
+              <p className="text-muted-foreground">Chưa gắn Lead.</p>
             )}
           </div>
 
-          {/* Lead Intake Drawer Slot */}
           {intakeSlot}
-
-          {/* Honest Collapsible Provenance Accordion (I-08) */}
-          <details className="rounded-lg border border-border/80 bg-muted/25 text-[11px]" data-testid="inbox-provenance-accordion">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-2.5 py-2 font-semibold text-muted-foreground hover:text-foreground">
-              <span>Nguồn &amp; Độ tin cậy</span>
-              <ChevronDown className="size-3.5" aria-hidden="true" />
-            </summary>
-            <dl className="divide-y divide-border/60 border-t border-border/60 px-2.5 text-[11px]">
-              <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Nguồn đồng bộ</dt>
-                <dd className="font-medium text-foreground">{providerShortLabel(item.provider)}</dd>
-              </div>
-              <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Xác minh nguồn</dt>
-                <dd className="text-right font-medium text-foreground">
-                  {verification === 'VERIFIED' ? 'Đã xác minh' : 'Chưa xác minh chữ ký'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Độ đầy đủ lịch sử</dt>
-                <dd className="text-right font-medium text-foreground">
-                  {completeness === 'COMPLETE' ? 'Đầy đủ' : 'Chưa xác nhận toàn bộ'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Mã Trang nguồn</dt>
-                <dd className="truncate font-mono text-foreground">{item.pageId ?? 'Chưa xác định'}</dd>
-              </div>
-              <div className="flex justify-between gap-2 py-1.5">
-                <dt className="text-muted-foreground">Conversation ID</dt>
-                <dd className="truncate font-mono text-foreground" title={item.conversationId}>{item.conversationId}</dd>
-              </div>
-              {profile?.psid && (
-                <div className="flex justify-between gap-2 py-1.5">
-                  <dt className="text-muted-foreground">PSID</dt>
-                  <dd className="truncate font-mono text-foreground" title={profile.psid}>{maskShortId(profile.psid, 10)}</dd>
-                </div>
-              )}
-              {profile?.globalCustomerId && (
-                <div className="flex justify-between gap-2 py-1.5">
-                  <dt className="text-muted-foreground">Global ID</dt>
-                  <dd className="truncate font-mono text-foreground" title={profile.globalCustomerId}>{maskShortId(profile.globalCustomerId, 10)}</dd>
-                </div>
-              )}
-            </dl>
-          </details>
         </div>
       )}
     </aside>

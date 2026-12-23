@@ -264,7 +264,7 @@ export function AiCopilotPanel(props: AiCopilotPanelProps) {
                   Tóm tắt &amp; Trích xuất nhu cầu / Rào cản
                 </h4>
                 <span className="text-[11px] tabular-nums text-muted-foreground">
-                  {analysis.speakerBreakdown.total} bản ghi ({analysis.speakerBreakdown.customer} khách · {analysis.speakerBreakdown.staff} tư vấn) · {String(analysis.completeness) === 'COMPLETE' ? 'Lịch sử đầy đủ' : 'Chưa xác nhận toàn bộ'}
+                  {analysis.speakerBreakdown.total} tin nhắn ({analysis.speakerBreakdown.customer} khách · {analysis.speakerBreakdown.staff} tư vấn)
                 </span>
               </div>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-6">
