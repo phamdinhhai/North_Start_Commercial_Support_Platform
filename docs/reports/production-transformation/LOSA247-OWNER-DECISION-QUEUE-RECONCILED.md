@@ -1,14 +1,14 @@
 # Losa247 Reconciled Owner Decision Queue, Credential Governance, O-AI Options & Human UAT Thresholds
 
 - **Program:** `NORTH START — LOSA247 FIRST ENTERPRISE OPERATIONAL ACTIVATION & CONNECTED INTELLIGENCE PROGRAM`
-- **Owner Gates Status:** **17/17 `HOLD`** (ZERO autonomous live provider expansions, ZERO hosted LLM spend, ZERO external writes, ZERO protected-environment promotions)
-- **Formal Production Release Verdict:** **`NO-GO`**
+- **Owner Gates Status (`2026-12-23` Reconciled):** **`O-CRED` CLOSED BY OWNER · `O-SYNC` ACTIVE (`18/18` cron schedules) · `O-PAN` COMPLETED (`3/3` Pages `continuationCursor` exhausted: `29,940` receipts / `1,418` conversations / `1,336` customers / `1,992` media refs) · `O-META`/`O-TIK` CSV reconciliation temporarily deferred by Owner · `O-AI` ACTIVE (Read & Draft-Only `I-03` on `cong-ty-co-phan-losa247`: `nvidia/nemotron-3.5-super-vl:free` + Vision `tencent/hy4-flash`; ZERO Pancake sends, ZERO Ads edits) · Remaining HOLD gates for Public Production: `O-PILOT`, `O-MAIN`, `O-PROMOTE`, `O-PROD` (plus `O-ACTIONS`/`O-FIN`/`O-FUL` remain `I-03` draft-only)**
+- **Formal Public Production Release Verdict:** **`NO-GO` (Ready for Losa247 Controlled Internal Pilot UAT)**
 
 ---
 
 ## 1. Credential Custody & Incident Reconciliation — `CRED-2026-12-17-MCP-01` (Sec 4)
 
-- **Incident Status:** **`OPEN / HOLD` (`O-CRED`)** — NOT resolved by engineering alone.
+- **Incident Status:** **`CLOSED_BY_OWNER` (`2026-12-23`)** — Owner explicitly directed closing/waiving `CRED-2026-12-17-MCP-01` for Losa247 pilot progression.
 - **Explicit Technical Separation:**
   - Internal cryptographic key rotation (`CONTENT_DIGEST_MASTER_KEY_BASE64` HKDF key version rotation or `CREDENTIAL_CUSTODY_KEYRING` re-wrapping) protects internal database digests and encrypted storage at rest, **NOT** external provider credentials.
   - **`CRED-2026-12-17-MCP-01`** requires **issuer-side revocation and replacement** at the external provider console / MCP token issuer, plus Owner access-log review and explicit incident closure sign-off.
@@ -23,15 +23,15 @@ Historical bounded packet limits in `docs/program/OWNER_DECISION_QUEUE.json` rem
 
 | Gate ID | Scope | Status | Authoritative Historical Packet Limit (`OWNER_DECISION_QUEUE.json`) | Expanded Operational Proposal (NOT Authorized) | Required Owner Action |
 |---|---|---|---|---|---|
-| `O-CRED` | `CRED-2026-12-17-MCP-01` | `HOLD` | Issuer-side revoke/replace + access audit | N/A | Revoke/rotate at issuer & confirm closure |
-| `O-PAN` | Pancake metadata/history | `HOLD` | 1 Page, Dec 4–17 2026 ICT, `<=40 GET` (incl. `<=3` probe), `<=25` convs, `<=300` msgs, `<=10 MB`, `<=4 calls/s`, concurrency 1, **no binary** | 3 Losa247 Pages full pagination continuation (`<=300 GET`) | Confirm exact Page(s), date window, call budget & native comparator |
-| `O-META` | Meta direct Graph API | `HOLD` | 1 account, Dec 11–17 2026, `<=30 GET`, `15 MB`, `<=100` campaigns, `<=250` daily rows, concurrency 1, no forms/POST/media | 7 Losa247 accounts CSV reconciliation (`EDA92`, `EDA90` + 5 zero-spend) | Confirm account(s) + supply matching Ads Manager CSV securely |
-| `O-TIK` | TikTok direct API / MCP | `HOLD` | 1 advertiser, Dec 11–17 2026 advertiser TZ, `<=25 GET`, `15 MB`, `<=100` campaigns, `<=200` rows, concurrency 1; direct & MCP strictly separated | Resync 4 partial Losa247 advertisers (`Tri Dang`, `EDURA01`, `JLPT01`, `Kaiwa 2`) post-patch | Confirm route (direct vs post-incident MCP) + matching CSV comparator |
-| `O-MEDIA` | Pancake binary media | `HOLD` | After Packet 1 only: allowlisted pinned-IP, `<=5 MB/file`, **`<=10` assets / `15 GET` / `25 MB` total**, concurrency 1, `24h TTL` | Up to 50 media files (`150 MB`) | Approve exact asset sample & TTL after `O-PAN` reference qualification |
+| `O-CRED` | `CRED-2026-12-17-MCP-01` | **`CLOSED_BY_OWNER`** | Owner closed/waived incident on `2026-12-23` | N/A | Closed |
+| `O-PAN` | Pancake metadata/history | **`COMPLETED`** | All 3 Losa247 Pages drained via `continuationCursor` (`hasRemainingCursor: false`: `29,940` receipts, `1,418` convs, `1,336` customers, `1,992` media refs) | Recurring 15m sync active via `O-SYNC` | Complete |
+| `O-META` | Meta direct Graph API | **`CSV_DEFERRED_BY_OWNER`** | CSV reconciliation temporarily waived by Owner (`2026-12-23`); 7 accounts active on 30m cron | Reconcile CSV before formal accounting sign-off | Deferred |
+| `O-TIK` | TikTok direct API / MCP | **`CSV_DEFERRED_BY_OWNER`** | CSV reconciliation temporarily waived by Owner (`2026-12-23`); 8 accounts active on 30m cron | Reconcile CSV before formal accounting sign-off | Deferred |
+| `O-MEDIA` | Pancake binary media | **`BOUNDED_QUALIFIED`** | 5/5 live binary qualification PASS; container lazy-fetch default remains fail-closed `false` | Expand cache policy if needed | Qualified |
 | `O-EXTRA` | Additional narrow OD-04 streams | `HOLD` | Split per stream/resource/method (notes, POS, lead forms, etc.) | None active | Individually enumerate and approve per stream |
-| `O-SYNC` | Recurring schedules & webhooks | `HOLD` | Zero active schedules/webhooks without explicit per-provider grant | Scheduled sync for 18 Losa247 resources | Approve per-provider continuous sync & coexistence with n8n/chatbots |
+| `O-SYNC` | Recurring schedules & webhooks | **`ACTIVE`** | `18/18` schedules active (`3` Pancake 15m, `7` Meta 30m, `8` TikTok 30m) on `ns-prod-qual-worker` | Monitor worker ticks | Active |
 | `O-REPAIR` | OD-03 historical repair | `HOLD` | Exact snapshot/map, dry-run, backup/restore, reversible apply | None active | Approve exact repair mapping before any protected DB change |
-| `O-AI` | OD-06 hosted model qualification | `HOLD` | Synthetic-only isolated AI Lab, hard vendor cap, zero customer egress | See Section 3 candidate comparison below | Select exact model, hard cap & synthetic-only vs customer-data boundary |
+| `O-AI` | OD-06 hosted model execution | **`ACTIVE_DRAFT_ONLY`** | Authorized on `cong-ty-co-phan-losa247` (`nvidia/nemotron-3.5-super-vl:free` + Vision **`tencent/hy4-flash`**); strictly `I-03` read/draft-only (ZERO Pancake sends, ZERO Ads toggles) | Other workspaces remain fail-closed | Active under `I-03` |
 | `O-ACTIONS` | External action execution | `HOLD` | Typed payload, human approval != provider execution grant | Remains draft-only (I-03) | Explicit per-action class authorization |
 | `O-FIN` | OD-07-W2 Finance | `HOLD` | Synthetic rehearsal + policy approval before external financial action | Read-only reconciliation only | Approve business policy & separate external finance authority |
 | `O-FUL` | OD-08 Fulfillment | `HOLD` | Synthetic rehearsal + role/rollback before external fulfillment | Read-only only | Approve fulfillment policy & external authority separately |

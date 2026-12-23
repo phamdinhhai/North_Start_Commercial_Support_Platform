@@ -4,7 +4,7 @@
   "archivedAt": "2026-12-23T03:25:00+07:00",
   "repository": "North_Start_Commercial_Support_Platform",
   "branch": "candidate/unified-runtime-closure",
-  "executableSha": "4e796f6b7b3bf6790375bee376ea6826d777c8d2",
+  "executableSha": "183751e8af2118b74c3e58c4ab15ecc528b902a1",
   "qaReverifiedSha": "2b1173de271b33fd4ecb8a44509e0b0359453863",
   "coreImplementationSha": "03cf8f1e056239fb867bd036559fcca2ced99ca1",
   "priorUltimateV3Sha": "e8ddebde9ba369193b92fa321daa6b5c51206061",
@@ -13,7 +13,7 @@
   "migrationPairs": 88,
   "immutableImage": {
     "tag": "north-start-api:ultimate-ai-complete",
-    "digest": "sha256:088ade32ab63c50e8851a0335c2708bdca84ade929ae0a8340012c5889dc6011"
+    "digest": "sha256:a7378708584f1023448bb5be9698ed7bf2ed2d6ec6f037c832f46b0ffaf49779"
   },
   "independentQa": {
     "verdict": "PASS",
@@ -73,22 +73,30 @@
     "runtimeHealth": "ns-prod-qual-api healthy, ns-prod-qual-worker Up",
     "zeroDataLossParity": {
       "source_connection": 18,
-      "source_receipt": 17595,
-      "conversation_head_projection": 850,
-      "crm_customer": 813,
+      "source_receipt": 29940,
+      "conversation_head_projection": 1418,
+      "crm_customer": 1336,
+      "media_asset_record": 1992,
       "ads_reporting_observation": 27098,
-      "lead": 3
+      "losa247_leads": 0
     },
-    "tiktokAdsResumableSync": "4/4 COMPLETED",
-    "pancakeResumableSync": "3/3 RESUMED FROM CHECKPOINT",
+    "tiktokAdsResumableSync": "4/4 COMPLETED (CSV reconciliation deferred by Owner)",
+    "pancakeContinuationBackfill": "3/3 COMPLETED_EXHAUSTED (hasRemainingCursor=false; +12,345 receipts, +568 convs, +523 customers, +821 media refs)",
     "oMediaBoundedQualification": "5/5 PASS (container default remains fail-closed false)",
-    "recurringSchedules": "18/18 PAUSED"
+    "oAiLosa247Activation": "ACTIVE (I-03 read/draft-only; text=nvidia/nemotron-3.5-super-vl:free, multimodal_vision=tencent/hy4-flash verified live)",
+    "recurringSchedules": "18/18 ACTIVE (3 Pancake 15m, 7 Meta 30m, 8 TikTok 30m)"
   },
   "governanceGates": {
-    "formalProductionRelease": "NO-GO",
-    "oAiRealDataEgress": "HOLD",
+    "formalProductionRelease": "NO-GO (Ready for Losa247 Internal Pilot UAT)",
+    "oCredIncident": "CLOSED_BY_OWNER",
+    "oSyncRecurring": "ACTIVE",
+    "oPanContinuation": "COMPLETED",
+    "oMetaTikCsv": "DEFERRED_BY_OWNER",
+    "oAiLosa247ReadDraftOnly": "ACTIVE_I03_ENFORCED",
     "oPilotHumanUat": "HOLD",
-    "oPromoteProduction": "HOLD"
+    "oMainMerge": "HOLD",
+    "oPromoteProduction": "HOLD",
+    "oProdInfra": "HOLD"
   },
   "archiveFiles": [
     "docs/ai/ultimate-archive/AI_ULTIMATE_GOAL_ARCHIVE.md",
